@@ -11,6 +11,7 @@ export type HubExpandPanelKey =
   | "vitals"
   | "peptides"
   | "workouts"
+  | "community"
 
 const HUB_EXPAND_PANELS = new Set<string>([
   "calories",
@@ -20,6 +21,7 @@ const HUB_EXPAND_PANELS = new Set<string>([
   "vitals",
   "peptides",
   "workouts",
+  "community",
 ])
 
 export function parseHubExpandPanel(

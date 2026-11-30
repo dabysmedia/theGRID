@@ -1,0 +1,458 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
+import {
+  Activity,
+  ChevronLeft,
+  ChevronRight,
+  Dumbbell,
+  Footprints,
+  Scale,
+  Trophy,
+} from "lucide-react"
+import { UserProfileAvatar } from "@/components/ProfileSwitcher"
+import { Button } from "@/components/ui/button"
+import { useActiveDate } from "@/context/DateContext"
+import { useUser } from "@/context/UserContext"
+import { apiFetch } from "@/lib/api-fetch"
+import type {
+  CommunityActivity,
+  CommunityMember,
+  CommunityMonth,
+  CommunityRecord,
+} from "@/lib/community"
+import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
+import { cn, formatDate, parseLocalDate } from "@/lib/utils"
+
+const markers = [
+  { label: "Training", color: "bg-amber-300" },
+  { label: "Cardio", color: "bg-teal-300" },
+  { label: "Steps", color: "bg-sky-300" },
+  { label: "Weigh-in", color: "bg-violet-300" },
+]
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+function calendarMarkers(entries: CommunityActivity[]) {
+  return [
+    entries.some((e) => e.training.length > 0),
+    entries.some((e) => e.cardio.length > 0),
+    entries.some((e) => e.steps > 0),
+    entries.some((e) => e.weights.length > 0),
+  ]
+}
+
+function DayLog({ member, entry }: { member: CommunityMember; entry: CommunityActivity }) {
+  return (
+    <li className="space-y-2 border-t border-white/10 py-3">
+      <div className="flex items-center gap-2">
+        <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+        <h4 className="break-all text-sm font-semibold">{member.name}</h4>
+      </div>
+      <ul className="space-y-1.5 text-sm text-foreground/85">
+        {entry.training.map((w, i) => (
+          <li key={i} className="flex items-start gap-2">
+            <Dumbbell className="mt-0.5 size-4 shrink-0 text-amber-300" />
+            <span>
+              {w.name}
+              {w.planned ? " · Planned" : ""}
+              {w.minutes != null ? " · " + w.minutes + " min" : ""}
+            </span>
+          </li>
+        ))}
+        {entry.cardio.map((c, i) => (
+          <li key={i} className="flex items-start gap-2">
+            <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
+            <span>
+              {c.name} · {Math.round(c.minutes)} min
+              {c.miles != null ? " · " + Number(c.miles.toFixed(2)) + " mi" : ""}
+            </span>
+          </li>
+        ))}
+        {entry.steps > 0 && (
+          <li className="flex items-center gap-2">
+            <Footprints className="size-4 text-sky-300" />
+            {entry.steps.toLocaleString()} steps
+          </li>
+        )}
+        {entry.weights.map((w, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <Scale className="size-4 text-violet-300" />
+            {w.value} {w.unit}
+          </li>
+        ))}
+      </ul>
+    </li>
+  )
+}
+
+function TrainingWeek({
+  members,
+  days,
+  selected,
+}: {
+  members: CommunityMember[]
+  days: CommunityMonth["days"]
+  selected: string
+}) {
+  const week = stepsDayKeysEndingAt(selected, 7)
+  const dates = Object.keys(days)
+    .filter((day) => day <= selected)
+    .sort()
+    .reverse()
+  return (
+    <section className="glass-panel p-4 sm:p-6">
+      <h2 className="text-lg font-semibold">Weekly check-ins</h2>
+      <p className="mb-4 mt-1 text-xs text-muted-foreground">
+        Training and cardio days · {format(parseLocalDate(week[0]), "MMM d")} –{" "}
+        {format(parseLocalDate(selected), "MMM d")}
+      </p>
+      <ul className="divide-y divide-white/10">
+        {members.map((member) => {
+          const entries = week.map((day) => days[day]?.[member.id])
+          const sessions = entries.map((e) => e?.training.filter((t) => !t.planned).length ?? 0)
+          const trained = entries.map((e, i) => sessions[i] > 0 || Boolean(e?.cardio.length))
+          const trainingDays = trained.filter(Boolean).length
+          const workoutCount = sessions.reduce((total, count) => total + count, 0)
+          const cardioMin = Math.round(
+            entries.reduce(
+              (sum, e) => sum + (e?.cardio.reduce((n, c) => n + c.minutes, 0) ?? 0),
+              0,
+            ),
+          )
+          const latestDay = dates.find((day) => days[day][member.id]?.weights.length)
+          const weight = latestDay
+            ? days[latestDay][member.id].weights.at(-1)
+            : member.previousWeight
+          return (
+            <li
+              key={member.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(8rem,auto)]"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <UserProfileAvatar user={member} noPhotoStyle="color" size="sm" />
+                <div className="min-w-0">
+                  <h3 className="break-words font-medium">{member.name}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMin} min
+                    cardio
+                  </p>
+                </div>
+              </div>
+              <div className="order-3 col-span-2 sm:order-none sm:col-span-1">
+                <div className="flex gap-1" aria-label={trainingDays + " training days out of 7"}>
+                  {week.map((day, i) => (
+                    <span
+                      key={day}
+                      title={day + (trained[i] ? " · Trained" : " · No training logged")}
+                      className={cn(
+                        "grid size-6 place-items-center rounded text-[10px]",
+                        trained[i]
+                          ? "bg-teal-300/20 font-bold text-teal-200"
+                          : "bg-white/5 text-muted-foreground",
+                      )}
+                    >
+                      {format(parseLocalDate(day), "EEEEE")}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {trainingDays} of 7 training days
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] text-muted-foreground">Latest weigh-in</p>
+                {weight ? (
+                  <>
+                    <p className="font-semibold tabular-nums">
+                      {weight.value} {weight.unit}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {format(parseLocalDate(weight.date), "MMM d, yyyy")}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No weigh-in yet</p>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function recordText(mark: CommunityRecord, set: CommunityRecord["best"]) {
+  if (mark.basis === "bodyweight") return set.reps + " reps"
+  const unit =
+    mark.basis === "assisted"
+      ? "lb assist"
+      : mark.basis === "per-hand"
+        ? "lb/hand"
+        : mark.basis === "added"
+          ? "lb added"
+          : "lb"
+  return set.weight + " " + unit + " × " + set.reps
+}
+
+function CommunityBoard({
+  month,
+  memberId,
+  setMemberId,
+}: {
+  month: string
+  memberId: string
+  setMemberId: (id: string) => void
+}) {
+  const { activeDate, setActiveDate, goToday } = useActiveDate()
+  const [data, setData] = useState<CommunityMonth | null>(null)
+  const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let controller: AbortController
+    async function load() {
+      controller?.abort()
+      const request = new AbortController()
+      controller = request
+      try {
+        const res = await apiFetch("/api/community?month=" + month, {
+          cache: "no-store",
+          signal: request.signal,
+        })
+        if (!res.ok) throw new Error("Request failed")
+        const result: CommunityMonth = await res.json()
+        if (!request.signal.aborted) {
+          setData(result)
+          setError(false)
+        }
+      } catch {
+        if (!request.signal.aborted) setError(true)
+      }
+    }
+    void load()
+    window.addEventListener("focus", load)
+    window.addEventListener("grid:log-saved", load)
+    return () => {
+      controller?.abort()
+      window.removeEventListener("focus", load)
+      window.removeEventListener("grid:log-saved", load)
+    }
+  }, [month, retry])
+
+  const selected = parseLocalDate(activeDate)
+  const first = startOfMonth(selected)
+  const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
+  const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
+  const today = stepsDayKey()
+  const logged = members.filter((m) => data?.days[activeDate]?.[m.id])
+  const marks = data?.records.filter((mark) => !memberId || mark.userId === memberId) ?? []
+  const names = new Map(members.map((m) => [m.id, m.name]))
+  const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-kelly-slab text-2xl">Community</h2>
+        {data && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            Member
+            <select
+              aria-label="Filter by member"
+              value={memberId}
+              onChange={(e) => setMemberId(e.target.value)}
+              className="max-w-40 rounded-lg border border-white/15 bg-background px-2 py-2 text-foreground"
+            >
+              <option value="">All members</option>
+              {data.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {error && (
+        <div
+          role="alert"
+          className="glass flex items-center justify-between gap-3 rounded-xl p-3 text-sm"
+        >
+          Could not refresh community activity.
+          <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>
+            Retry
+          </Button>
+        </div>
+      )}
+      <section className="glass-panel overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(15rem,1fr)]">
+        <div className="p-4 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-medium text-muted-foreground">Activity calendar</h2>
+              <p className="font-kelly-slab text-xl sm:text-2xl">
+                <time dateTime={month}>{format(first, "MMMM yyyy")}</time>
+              </p>
+            </div>
+            <div className="flex items-center gap-0.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Previous month"
+                onClick={() => changeMonth(-1)}
+              >
+                <ChevronLeft />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={goToday}>
+                Today
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Next month"
+                onClick={() => changeMonth(1)}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {weekdays.map((day) => (
+              <span
+                key={day}
+                className="pb-1 text-center text-[10px] uppercase text-muted-foreground"
+              >
+                {day}
+              </span>
+            ))}
+            {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
+              <span key={"blank" + i} />
+            ))}
+            {dates.map((date) => {
+              const day = formatDate(date)
+              const entries = data?.days[day] ?? {}
+              const flags = calendarMarkers(
+                memberId ? (entries[memberId] ? [entries[memberId]] : []) : Object.values(entries),
+              )
+              const types = markers.filter((_, i) => flags[i])
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={day === activeDate}
+                  aria-current={day === today ? "date" : undefined}
+                  aria-label={[format(date, "MMMM d, yyyy"), ...types.map((t) => t.label)].join(
+                    ", ",
+                  )}
+                  onClick={() => setActiveDate(day)}
+                  className={cn(
+                    "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                    day === activeDate
+                      ? "border-primary/60 bg-primary/15 text-primary"
+                      : "border-transparent bg-white/[0.035] hover:bg-white/10",
+                    day === today && "font-bold underline decoration-primary/65 underline-offset-2",
+                  )}
+                >
+                  {date.getDate()}
+                  <span className="flex h-1 items-center gap-0.5" aria-hidden>
+                    {types.map((t) => (
+                      <span key={t.label} className={cn("size-1 rounded-full", t.color)} />
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+            {markers.map((m) => (
+              <span key={m.label} className="flex items-center gap-1.5">
+                <i className={cn("size-1.5 rounded-full", m.color)} />
+                {m.label}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
+          <h3 className="mb-3 text-lg font-semibold">{format(selected, "EEEE, MMM d")}</h3>
+          {data ? (
+            logged.length ? (
+              <ul className="max-h-96 overflow-y-auto">
+                {logged.map((m) => (
+                  <DayLog key={m.id} member={m} entry={data.days[activeDate][m.id]} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No activity logged on this day.</p>
+            )
+          ) : (
+            <p role="status" className="text-sm text-muted-foreground">
+              {error ? "Activity unavailable." : "Loading activity…"}
+            </p>
+          )}
+        </div>
+      </section>
+      {data && (
+        <>
+          <TrainingWeek days={data.days} members={members} selected={activeDate} />
+          <section className="glass-panel p-4 sm:p-6">
+            <div className="mb-3 flex items-center gap-2">
+              <Trophy className="size-5 text-amber-300" />
+              <h2 className="text-lg font-semibold">Personal records</h2>
+            </div>
+            <p className="mb-3 text-xs text-muted-foreground">
+              First marks and new best sets in {format(first, "MMMM yyyy")}.
+            </p>
+            {marks.length ? (
+              <ul className="max-h-[32rem] divide-y divide-white/10 overflow-y-auto">
+                {marks.map((r, i) => (
+                  <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold">
+                        {r.exercise}
+                        {r.machine && " · " + r.machine}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {names.get(r.userId)} · {format(parseLocalDate(r.day), "MMM d")}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-semibold tabular-nums text-amber-200">
+                        {recordText(r, r.best)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.previous ? "Previous " + recordText(r, r.previous) : "First mark"}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No personal records logged this month.
+              </p>
+            )}
+          </section>
+        </>
+      )}
+    </>
+  )
+}
+
+export function CommunityPanel() {
+  const { user } = useUser()
+  const { activeDate } = useActiveDate()
+  const [memberId, setMemberId] = useState("")
+  const month = activeDate.slice(0, 7)
+  return (
+    <div className="space-y-4 pb-5">
+      {user ? (
+        <CommunityBoard
+          key={user.id + month}
+          month={month}
+          memberId={memberId}
+          setMemberId={setMemberId}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">Choose a profile to view Community.</p>
+      )}
+    </div>
+  )
+}

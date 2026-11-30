@@ -86,6 +86,7 @@ import type { WeightTrendInsight, WeightTrendPoint } from "@/lib/weight-trend"
 import type { WeightAnalytics } from "@/lib/weight-projection"
 
 export type HubExpandedPanel =
+  | "community"
   | "calories"
   | "steps"
   | "sleep"

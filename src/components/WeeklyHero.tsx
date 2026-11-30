@@ -1,7 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import { CommunityPanel } from "@/components/hub/CommunityPanel"
 import {
   Flame,
   Footprints,
@@ -531,6 +531,7 @@ export function WeeklyHero({
 
   // Collapse when the active day changes
   useLayoutEffect(() => {
+    if (expanded === "community") return
     setProtocolMotionOrigin(null)
     setExpanded(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only reset on date change
@@ -689,14 +690,15 @@ export function WeeklyHero({
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
-            <Link
-              href="/community"
+            <button
+              type="button"
+              onClick={() => toggleExpand("community")}
               tabIndex={expanded != null ? -1 : undefined}
               className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
             >
               <Users className="size-3.5" aria-hidden />
               Community
-            </Link>
+            </button>
             <span
               key={progressOpen ? "progress-eyebrow" : "overview-eyebrow"}
               className="type-hud-eyebrow motion-safe:animate-fade-up motion-reduce:animate-none"
@@ -762,7 +764,9 @@ export function WeeklyHero({
           fillViewport && expanded != null && !progressOpen && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
+        {expanded === "community" && <CommunityPanel />}
         <div
+          hidden={expanded === "community"}
           className={cn(
             progressOpen
               ? "pointer-events-none invisible absolute inset-0 overflow-hidden"

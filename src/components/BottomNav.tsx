@@ -50,7 +50,7 @@ const navItems = [
 ]
 
 const quickActions: QuickActionItem[] = [
-  { href: "/community", label: "Community", icon: Users },
+  { href: hubExpandHref("community"), label: "Community", icon: Users },
   { href: "/coach", label: "Coach", icon: Sparkles, avatarSrc: COACH_AVATAR_SRC },
   {
     href: hubExpandHref("calories", { logFood: true }),

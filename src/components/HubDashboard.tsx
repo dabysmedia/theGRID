@@ -45,7 +45,10 @@ function HubExpandFromQuery({
   useEffect(() => {
     const expandRaw = searchParams.get(HUB_EXPAND_QUERY)
     const logFood = shouldOpenLogFood(searchParams)
-    if (!expandRaw && !logFood) return
+    if (!expandRaw && !logFood) {
+      handledRef.current = null
+      return
+    }
 
     const key = `${expandRaw ?? ""}|${logFood ? "1" : "0"}`
     if (handledRef.current === key) return
@@ -222,7 +225,7 @@ export function HubDashboard() {
   }, [data, calorieDayMask])
 
   useEffect(() => {
-    setHubExpanded(null)
+    setHubExpanded(current => current === "community" ? current : null)
   }, [activeDate, protocolEnabled])
 
   useEffect(() => {
@@ -329,7 +332,10 @@ export function HubDashboard() {
       <Suspense fallback={null}>
         <HubExpandFromQuery
           onExpand={(panel) => {
-            if (panel !== "peptides" || protocolEnabled) setHubExpanded(panel)
+            if (panel !== "peptides" || protocolEnabled) {
+              setProgressOpen(false)
+              setHubExpanded(panel)
+            }
           }}
         />
       </Suspense>
