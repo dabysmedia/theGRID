@@ -72,6 +72,7 @@ model User {
   notificationLogs        NotificationLog[]
   fastingProfile          FastingProfile?
   googleHealthConnection  GoogleHealthConnection?
+  garminConnection        GarminConnection?
   vitalDailyEntries       VitalDailyEntry[]
   heartRateSamples        HeartRateSample[]
 }
@@ -201,6 +202,8 @@ model RunEntry {
 }
 
 model WorkoutEntry {
+  source    String?
+  externalId String?
   id        String   @id @default(cuid())
   date      DateTime
   type      String
@@ -211,6 +214,7 @@ model WorkoutEntry {
   user      User?    @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
 
+  @@unique([userId, externalId])
   @@index([date])
   @@index([userId])
 }
@@ -440,6 +444,15 @@ model GoogleHealthConnection {
   lastSyncError String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+model GarminConnection {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  encryptedKey String
+  keyHash      String    @unique
+  lastSyncAt   DateTime?
+  lastError    String?
 }
 
 /// One row per calendar day per user: heart-rate & recovery vitals synced from Google Health.

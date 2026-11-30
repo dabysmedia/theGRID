@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { timeZone: true, birthDate: true },
+      select: { timeZone: true, birthDate: true, garminConnection: { select: { lastSyncAt: true } } },
     })
     const stepsTz = resolveStepsTimezone(user?.timeZone)
     const hrRange = getStepsDayRange(dateYmd, stepsTz)
@@ -115,8 +115,8 @@ export async function GET(req: NextRequest) {
       thresholds,
       samples: samples.map((s) => ({ time: s.time.toISOString(), bpm: s.bpm })),
       trend14: trend,
-      lastSyncAt: connection?.lastSyncAt ?? null,
-      hasConnection: connection != null,
+      lastSyncAt: user?.garminConnection?.lastSyncAt ?? connection?.lastSyncAt ?? null,
+      hasConnection: user?.garminConnection != null || connection != null,
     }
 
     return NextResponse.json(body, {

@@ -35,6 +35,8 @@ export async function GET(req: NextRequest) {
           name: true,
           avatarColor: true,
           avatarUrl: true,
+          garminConnection: { select: { lastSyncAt: true, lastError: true } },
+          googleHealthConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           longGoals: {
             where: { category: "bodyweight" },
             select: {
@@ -95,7 +97,7 @@ export async function GET(req: NextRequest) {
     function activity(userId: string, storedDate: Date): CommunityActivity {
       const day = utcCalendarDayKeyFromIso(storedDate)
       const members = (days[day] ??= {})
-      return (members[userId] ??= { training: [], cardio: [], weights: [], steps: 0 })
+      return (members[userId] ??= { training: [], cardio: [], weights: [], steps: null })
     }
     for (const row of sessions) {
       activity(row.userId!, row.date).training.push({
@@ -121,10 +123,11 @@ export async function GET(req: NextRequest) {
     for (const row of runs) {
       const entry = activity(row.userId!, row.date)
       entry.cardio.push({ name: "Run", minutes: row.duration, miles: kmToMiles(row.distance) })
-      entry.steps += runKmToStepsFromRun(row.distance)
+      entry.steps = (entry.steps ?? 0) + runKmToStepsFromRun(row.distance)
     }
     for (const row of steps) {
-      if (row.count > 0) activity(row.userId!, row.date).steps += row.count
+      const entry = activity(row.userId!, row.date)
+      entry.steps = (entry.steps ?? 0) + row.count
     }
     for (const row of weights) {
       activity(row.goal.userId!, row.date).weights.push({
@@ -151,17 +154,32 @@ export async function GET(req: NextRequest) {
       : []
 
     const data: CommunityMonth = {
-      members: profiles.map(({ longGoals, ...identity }) => {
-        const previous = longGoals
-          .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
-          .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
-        return {
-          ...identity,
-          previousWeight: previous
-            ? { ...previous, date: utcCalendarDayKeyFromIso(previous.date) }
-            : null,
-        }
-      }),
+      members: profiles.map(
+        ({ longGoals, garminConnection, googleHealthConnection, ...identity }) => {
+          const previous = longGoals
+            .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
+            .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
+          return {
+            ...identity,
+            wearable: garminConnection
+              ? {
+                  provider: "Garmin",
+                  lastSyncAt: garminConnection.lastSyncAt?.toISOString() ?? null,
+                  needsAttention: Boolean(garminConnection.lastError),
+                }
+              : googleHealthConnection
+                ? {
+                    provider: "Google Health",
+                    lastSyncAt: googleHealthConnection.lastSyncAt?.toISOString() ?? null,
+                    needsAttention: Boolean(googleHealthConnection.lastSyncError),
+                  }
+                : null,
+            previousWeight: previous
+              ? { ...previous, date: utcCalendarDayKeyFromIso(previous.date) }
+              : null,
+          }
+        },
+      ),
       days,
       records: communityRecords([...earlier, ...completed], firstDay),
     }

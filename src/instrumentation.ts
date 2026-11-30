@@ -5,4 +5,6 @@ export async function register() {
 
   const { startGoogleHealthScheduler } = await import("@/lib/google-health/scheduler")
   startGoogleHealthScheduler()
+  const { startGarminScheduler } = await import("@/lib/garmin/scheduler")
+  startGarminScheduler()
 }

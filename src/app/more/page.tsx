@@ -21,6 +21,7 @@ import { ProtocolSettings } from "@/components/ProtocolSettings"
 import { VacationModeSettings } from "@/components/VacationModeSettings"
 import { WorkCycleSettings } from "@/components/WorkCycleSettings"
 import { GoogleHealthSettings } from "@/components/GoogleHealthSettings"
+import { GarminSettings } from "@/components/GarminSettings"
 import { PushNotificationManager } from "@/components/PushNotificationManager"
 import { CATEGORY_THEME } from "@/lib/category-theme"
 import { cn, glassPanelClass } from "@/lib/utils"
@@ -129,6 +130,7 @@ export default function MorePage() {
             <Suspense fallback={null}>
               <GoogleHealthSettings />
             </Suspense>
+            <GarminSettings />
           </div>
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">

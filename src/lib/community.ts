@@ -16,13 +16,18 @@ export interface CommunityMember {
   avatarColor: string
   avatarUrl: string | null
   previousWeight: CommunityWeight | null
+  wearable: {
+    provider: "Garmin" | "Google Health"
+    lastSyncAt: string | null
+    needsAttention: boolean
+  } | null
 }
 
 export interface CommunityActivity {
   training: { name: string; minutes: number | null; planned: boolean }[]
   cardio: { name: string; minutes: number; miles: number | null }[]
   weights: CommunityWeight[]
-  steps: number
+  steps: number | null
 }
 
 interface RecordSet {

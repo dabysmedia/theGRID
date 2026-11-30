@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import {
-  resolveGoogleRedirectUri,
-  resolvePublicOrigin,
-} from "@/lib/google-health/config"
+import { resolveGoogleRedirectUri, resolvePublicOrigin } from "@/lib/google-health/config"
 import { parseOAuthState } from "@/lib/google-health/oauth-state"
 import { exchangeAuthorizationCode, revokeGoogleToken } from "@/lib/google-health/tokens"
 import { syncGoogleHealthForUser } from "@/lib/google-health/sync"
@@ -43,7 +40,8 @@ export async function GET(req: NextRequest) {
     if (!sessionUserId || sessionUserId !== userId) {
       return redirectToMore(req, {
         google_health: "error",
-        message: "The profile session changed during Google authorization. Start the connection again.",
+        message:
+          "The profile session changed during Google authorization. Start the connection again.",
       })
     }
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } })
@@ -61,7 +59,8 @@ export async function GET(req: NextRequest) {
       await revokeGoogleToken(tokens.accessToken)
       return redirectToMore(req, {
         google_health: "error",
-        message: "Google did not return a verifiable account identity. Please reconnect and approve profile access.",
+        message:
+          "Google did not return a verifiable account identity. Please reconnect and approve profile access.",
       })
     }
 
@@ -83,26 +82,31 @@ export async function GET(req: NextRequest) {
       })
     }
 
-    await prisma.googleHealthConnection.upsert({
-      where: { userId },
-      create: {
-        userId,
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        expiresAt: tokens.expiresAt,
-        scope: tokens.scope ?? null,
-        googleAccount: tokens.googleAccount ?? null,
-        googleSubject: tokens.googleSubject,
-      },
-      update: {
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        expiresAt: tokens.expiresAt,
-        scope: tokens.scope ?? null,
-        googleAccount: tokens.googleAccount ?? null,
-        googleSubject: tokens.googleSubject,
-        lastSyncError: null,
-      },
+    await prisma.$transaction(async (tx) => {
+      if (await tx.garminConnection.findUnique({ where: { userId }, select: { userId: true } })) {
+        throw new Error("Disconnect Garmin on this profile before connecting Google Health.")
+      }
+      await tx.googleHealthConnection.upsert({
+        where: { userId },
+        create: {
+          userId,
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          expiresAt: tokens.expiresAt,
+          scope: tokens.scope ?? null,
+          googleAccount: tokens.googleAccount ?? null,
+          googleSubject: tokens.googleSubject,
+        },
+        update: {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          expiresAt: tokens.expiresAt,
+          scope: tokens.scope ?? null,
+          googleAccount: tokens.googleAccount ?? null,
+          googleSubject: tokens.googleSubject,
+          lastSyncError: null,
+        },
+      })
     })
 
     try {

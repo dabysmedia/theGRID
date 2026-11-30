@@ -37,20 +37,43 @@ function calendarMarkers(entries: CommunityActivity[]) {
   return [
     entries.some((e) => e.training.length > 0),
     entries.some((e) => e.cardio.length > 0),
-    entries.some((e) => e.steps > 0),
+    entries.some((e) => e.steps != null),
     entries.some((e) => e.weights.length > 0),
   ]
 }
 
-function DayLog({ member, entry }: { member: CommunityMember; entry: CommunityActivity }) {
+function DayLog({
+  member,
+  entry,
+  today,
+}: {
+  member: CommunityMember
+  entry?: CommunityActivity
+  today: boolean
+}) {
+  const wearable = member.wearable
   return (
     <li className="space-y-2 border-t border-white/10 py-3">
       <div className="flex items-center gap-2">
         <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-        <h4 className="break-all text-sm font-semibold">{member.name}</h4>
+        <div className="min-w-0">
+          <h4 className="break-words text-sm font-semibold">{member.name}</h4>
+          {today && (
+            <p className="text-xs text-muted-foreground">
+              {wearable
+                ? wearable.provider +
+                  (wearable.needsAttention
+                    ? " · Sync needs attention"
+                    : wearable.lastSyncAt
+                      ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                      : " · Waiting for first sync")
+                : "No wearable connected"}
+            </p>
+          )}
+        </div>
       </div>
       <ul className="space-y-1.5 text-sm text-foreground/85">
-        {entry.training.map((w, i) => (
+        {entry?.training.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
             <Dumbbell className="mt-0.5 size-4 shrink-0 text-amber-300" />
             <span>
@@ -60,7 +83,7 @@ function DayLog({ member, entry }: { member: CommunityMember; entry: CommunityAc
             </span>
           </li>
         ))}
-        {entry.cardio.map((c, i) => (
+        {entry?.cardio.map((c, i) => (
           <li key={i} className="flex items-start gap-2">
             <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
             <span>
@@ -69,13 +92,15 @@ function DayLog({ member, entry }: { member: CommunityMember; entry: CommunityAc
             </span>
           </li>
         ))}
-        {entry.steps > 0 && (
-          <li className="flex items-center gap-2">
-            <Footprints className="size-4 text-sky-300" />
-            {entry.steps.toLocaleString()} steps
-          </li>
-        )}
-        {entry.weights.map((w, i) => (
+        <li className="flex items-center gap-2">
+          <Footprints className="size-4 text-sky-300" />
+          {entry?.steps == null ? (
+            <span className="text-muted-foreground">No steps received</span>
+          ) : (
+            entry.steps.toLocaleString() + " steps"
+          )}
+        </li>
+        {entry?.weights.map((w, i) => (
           <li key={i} className="flex items-center gap-2">
             <Scale className="size-4 text-violet-300" />
             {w.value} {w.unit}
@@ -233,10 +258,17 @@ function CommunityBoard({
     void load()
     window.addEventListener("focus", load)
     window.addEventListener("grid:log-saved", load)
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load()
+    }
+    const interval = window.setInterval(refresh, 60_000)
+    document.addEventListener("visibilitychange", refresh)
     return () => {
       controller?.abort()
       window.removeEventListener("focus", load)
       window.removeEventListener("grid:log-saved", load)
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", refresh)
     }
   }, [month, retry])
 
@@ -245,7 +277,8 @@ function CommunityBoard({
   const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
   const today = stepsDayKey()
-  const logged = members.filter((m) => data?.days[activeDate]?.[m.id])
+  const dayMembers =
+    activeDate === today ? members : members.filter((m) => data?.days[activeDate]?.[m.id])
   const marks = data?.records.filter((mark) => !memberId || mark.userId === memberId) ?? []
   const names = new Map(members.map((m) => [m.id, m.name]))
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
@@ -373,10 +406,15 @@ function CommunityBoard({
         <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
           <h3 className="mb-3 text-lg font-semibold">{format(selected, "EEEE, MMM d")}</h3>
           {data ? (
-            logged.length ? (
+            dayMembers.length ? (
               <ul className="max-h-96 overflow-y-auto">
-                {logged.map((m) => (
-                  <DayLog key={m.id} member={m} entry={data.days[activeDate][m.id]} />
+                {dayMembers.map((m) => (
+                  <DayLog
+                    key={m.id}
+                    member={m}
+                    entry={data.days[activeDate]?.[m.id]}
+                    today={activeDate === today}
+                  />
                 ))}
               </ul>
             ) : (
