@@ -1,9 +1,11 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, type FormEvent } from "react"
 import { useUser, type UserProfile } from "@/context/UserContext"
 import { Plus, Lock, Check, LogOut, UserCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 
 export function UserProfileAvatar({
   user,
@@ -45,15 +47,80 @@ export function UserProfileAvatar({
   )
 }
 
+function CreateProfileForm({ onClose }: { onClose: () => void }) {
+  const { refreshUsers, switchUser } = useUser()
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState("")
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submitting) return
+    const fields = new FormData(event.currentTarget)
+    const name = String(fields.get("name") ?? "").trim()
+    if (!name) {
+      setError("Enter a name for this profile.")
+      return
+    }
+
+    setError("")
+    setSubmitting(true)
+    try {
+      const res = await fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, pin: fields.get("pin") }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error || "Could not create profile.")
+        return
+      }
+      await refreshUsers()
+      switchUser(data)
+      onClose()
+    } catch {
+      setError("Could not reach the server. Try again.")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="glass min-h-0 overflow-y-auto rounded-xl p-4">
+      <fieldset disabled={submitting} className="space-y-4">
+        <legend className="font-medium">New profile</legend>
+        <label className="block space-y-1.5">
+          <span className="text-sm">Profile name</span>
+          <Input name="name" autoComplete="off" maxLength={40} required autoFocus />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="text-sm">PIN (4–8 digits)</span>
+          <Input
+            name="pin"
+            type="password"
+            inputMode="numeric"
+            autoComplete="new-password"
+            pattern="[0-9]{4,8}"
+            maxLength={8}
+            required
+          />
+        </label>
+        {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+        <div className="flex gap-2">
+          <Button type="submit" variant="glass">{submitting ? "Creating…" : "Create profile"}</Button>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        </div>
+      </fieldset>
+    </form>
+  )
+}
+
 export function ProfileSwitcher() {
   const { user, users, switchUser, logout, refreshUsers } = useUser()
   const [pinPrompt, setPinPrompt] = useState<UserProfile | null>(null)
   const [pin, setPin] = useState("")
   const [pinError, setPinError] = useState("")
   const [creating, setCreating] = useState(false)
-  const [newName, setNewName] = useState("")
-  const [newPin, setNewPin] = useState("")
-  const [createError, setCreateError] = useState("")
 
   const handleSelect = useCallback(
     async (u: UserProfile) => {
@@ -88,42 +155,30 @@ export function ProfileSwitcher() {
     }
   }, [pinPrompt, pin, refreshUsers, switchUser])
 
-  const handleCreate = useCallback(async () => {
-    setCreateError("")
-    const name = newName.trim()
-    if (!name) { setCreateError("Name is required"); return }
-    if (!/^\d{4,8}$/.test(newPin)) { setCreateError("PIN must be 4–8 digits"); return }
-    try {
-      const res = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, pin: newPin }),
-      })
-      const data = await res.json()
-      if (res.ok) {
-        await refreshUsers()
-        switchUser(data)
-        setCreating(false)
-        setNewName("")
-        setNewPin("")
-      } else {
-        setCreateError(data.error || "Failed")
-      }
-    } catch {
-      setCreateError("Network error")
-    }
-  }, [newName, newPin, refreshUsers, switchUser])
+  if (creating) return <CreateProfileForm onClose={() => setCreating(false)} />
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3 mb-2">
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+      <div className="flex shrink-0 items-center gap-3">
         <UserCircle className="h-4 w-4 text-muted-foreground/60" />
-        <h2 className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground/80">
+        <h2 className="flex-1 text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground/80">
           Profiles
         </h2>
+        <Button
+          variant="glass"
+          size="sm"
+          onClick={() => {
+            setPinPrompt(null)
+            setPin("")
+            setCreating(true)
+          }}
+        >
+          <Plus aria-hidden />
+          Add profile
+        </Button>
       </div>
 
-      <div className="space-y-2">
+      <div className="min-h-0 space-y-2 overflow-y-auto p-1 empty:hidden">
         {users.map((u) => {
           const isActive = u.id === user?.id
           return (
@@ -138,7 +193,7 @@ export function ProfileSwitcher() {
               )}
             >
               <UserProfileAvatar user={u} />
-              <span className="flex-1 font-medium text-sm tracking-wide">{u.name}</span>
+              <span className="min-w-0 flex-1 break-words font-medium text-sm tracking-wide">{u.name}</span>
               {isActive && <Check className="h-4 w-4 text-primary" />}
             </button>
           )
@@ -174,7 +229,7 @@ export function ProfileSwitcher() {
               onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
               placeholder="PIN"
               autoFocus
-              className="flex-1 glass-subtle rounded-lg px-3 py-2 text-sm bg-transparent outline-none focus:ring-1 focus:ring-primary/40"
+              className="min-w-0 flex-1 glass-subtle rounded-lg px-3 py-2 text-sm bg-transparent outline-none focus:ring-1 focus:ring-primary/40"
             />
             <button
               onClick={handleUnlock}
@@ -191,53 +246,6 @@ export function ProfileSwitcher() {
           </div>
           {pinError && <p className="text-xs text-red-400">{pinError}</p>}
         </div>
-      )}
-
-      {creating ? (
-        <div className="glass rounded-xl p-4 space-y-3 animate-fade-up">
-          <p className="text-xs font-medium uppercase tracking-[0.15em] text-muted-foreground">
-            New Profile
-          </p>
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Name"
-            autoFocus
-            className="w-full glass-subtle rounded-lg px-3 py-2 text-sm bg-transparent outline-none focus:ring-1 focus:ring-primary/40"
-          />
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={8}
-            value={newPin}
-            onChange={(e) => setNewPin(e.target.value)}
-            placeholder="PIN (4-8 digits)"
-            className="w-full glass-subtle rounded-lg px-3 py-2 text-sm bg-transparent outline-none focus:ring-1 focus:ring-primary/40"
-          />
-          {createError && <p className="text-xs text-red-400">{createError}</p>}
-          <div className="flex gap-2">
-            <button
-              onClick={handleCreate}
-              className="glass rounded-lg px-4 py-2 text-sm font-medium hover:bg-glass-highlight/40 transition-colors"
-            >
-              Create
-            </button>
-            <button
-              onClick={() => { setCreating(false); setNewName(""); setNewPin(""); setCreateError("") }}
-              className="glass-subtle rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          onClick={() => setCreating(true)}
-          className="glass-subtle w-full flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-medium uppercase tracking-[0.15em] text-muted-foreground/80 hover:text-foreground hover:bg-glass-highlight/25 transition-colors"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add Profile
-        </button>
       )}
     </div>
   )

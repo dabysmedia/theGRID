@@ -60,7 +60,10 @@ export function ProfileDialogProvider({ children }: { children: ReactNode }) {
           setOpen(next)
         }}
       >
-        <DialogContent className="glass-frost max-h-[min(32rem,85dvh)] max-w-md w-[calc(100vw-2rem)] flex flex-col overflow-hidden sm:w-full">
+        <DialogContent
+          showCloseButton={!!user}
+          className="glass-frost max-h-[min(32rem,85dvh)] max-w-md w-[calc(100vw-2rem)] flex flex-col overflow-hidden sm:w-full"
+        >
           <DialogHeader>
             <DialogTitle className="text-lg tracking-tight">
               {user ? "Profiles" : "Pick your profile"}
@@ -71,9 +74,7 @@ export function ProfileDialogProvider({ children }: { children: ReactNode }) {
                 : "Select a profile to load your data, or create one to get started."}
             </DialogDescription>
           </DialogHeader>
-          <div className="min-h-0 overflow-y-auto pe-1">
-            <ProfileSwitcher />
-          </div>
+          <ProfileSwitcher />
         </DialogContent>
       </Dialog>
     </ProfileDialogContext>
