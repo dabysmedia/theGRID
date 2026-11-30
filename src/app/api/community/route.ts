@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
 import { addDaysToYmd } from "@/lib/steps-day"
+import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { cardioActivityLabel } from "@/lib/cardio"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
 import { communityRecords, type CommunityActivity, type CommunityMonth } from "@/lib/community"
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
       lt: new Date(Date.UTC(year, monthNumber, 1)),
     }
     const owned = { date, userId: { not: null } }
-    const [profiles, sessions, legacy, cardio, runs, steps, weights] = await Promise.all([
+    const [profiles, sessions, legacy, cardio, runs, steps, weights, sleep] = await Promise.all([
       prisma.user.findMany({
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: {
@@ -91,13 +92,41 @@ export async function GET(req: NextRequest) {
         orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         select: { date: true, value: true, goal: { select: { userId: true, unit: true } } },
       }),
+      prisma.sleepEntry.findMany({
+        where: owned,
+        select: {
+          userId: true,
+          date: true,
+          bedtime: true,
+          wakeTime: true,
+          minutesAsleep: true,
+          source: true,
+        },
+      }),
     ])
 
     const days: CommunityMonth["days"] = {}
     function activity(userId: string, storedDate: Date): CommunityActivity {
       const day = utcCalendarDayKeyFromIso(storedDate)
       const members = (days[day] ??= {})
-      return (members[userId] ??= { training: [], cardio: [], weights: [], steps: null })
+      return (members[userId] ??= {
+        training: [],
+        cardio: [],
+        weights: [],
+        steps: null,
+        sleepHours: null,
+      })
+    }
+    const sleepByDay = new Map<CommunityActivity, typeof sleep>()
+    for (const row of sleep) {
+      if (!row.userId) continue
+      const entry = activity(row.userId, row.date)
+      const entries = sleepByDay.get(entry) ?? []
+      entries.push(row)
+      sleepByDay.set(entry, entries)
+    }
+    for (const [entry, rows] of sleepByDay) {
+      entry.sleepHours = dailySleepDurationHours(rows) || null
     }
     for (const row of sessions) {
       activity(row.userId!, row.date).training.push({

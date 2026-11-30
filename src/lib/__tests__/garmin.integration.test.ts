@@ -104,6 +104,7 @@ it.skipIf(!enabled)(
     expect(community.status).toBe(200)
     const snapshot = await community.json()
     expect(snapshot.days[day][a.id].steps).toBe(1234)
+    expect(snapshot.days[day][a.id].sleepHours).toBe(7.8)
     expect(
       snapshot.members.find((member: { id: string }) => member.id === a.id).wearable,
     ).toMatchObject({ provider: "Garmin", needsAttention: false })

@@ -28,6 +28,7 @@ export interface CommunityActivity {
   cardio: { name: string; minutes: number; miles: number | null }[]
   weights: CommunityWeight[]
   steps: number | null
+  sleepHours: number | null
 }
 
 interface RecordSet {

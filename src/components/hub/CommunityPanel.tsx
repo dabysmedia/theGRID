@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Dumbbell,
   Footprints,
+  Moon,
   Scale,
   Trophy,
 } from "lucide-react"
@@ -29,6 +30,7 @@ const markers = [
   { label: "Training", color: "bg-amber-300" },
   { label: "Cardio", color: "bg-teal-300" },
   { label: "Steps", color: "bg-sky-300" },
+  { label: "Sleep", color: "bg-indigo-300" },
   { label: "Weigh-in", color: "bg-violet-300" },
 ]
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -38,6 +40,7 @@ function calendarMarkers(entries: CommunityActivity[]) {
     entries.some((e) => e.training.length > 0),
     entries.some((e) => e.cardio.length > 0),
     entries.some((e) => e.steps != null),
+    entries.some((e) => e.sleepHours != null),
     entries.some((e) => e.weights.length > 0),
   ]
 }
@@ -100,6 +103,12 @@ function DayLog({
             entry.steps.toLocaleString() + " steps"
           )}
         </li>
+        {entry?.sleepHours != null && (
+          <li className="flex items-center gap-2">
+            <Moon className="size-4 text-indigo-300" aria-hidden />
+            {entry.sleepHours.toLocaleString()} hr sleep
+          </li>
+        )}
         {entry?.weights.map((w, i) => (
           <li key={i} className="flex items-center gap-2">
             <Scale className="size-4 text-violet-300" />
