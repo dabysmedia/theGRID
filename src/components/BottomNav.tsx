@@ -22,6 +22,7 @@ import {
   Utensils,
   Footprints,
   Sparkles,
+  Users,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { hubExpandHref } from "@/lib/hub-expand-deep-link"
@@ -49,6 +50,7 @@ const navItems = [
 ]
 
 const quickActions: QuickActionItem[] = [
+  { href: "/community", label: "Community", icon: Users },
   { href: "/coach", label: "Coach", icon: Sparkles, avatarSrc: COACH_AVATAR_SRC },
   {
     href: hubExpandHref("calories", { logFood: true }),

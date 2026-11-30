@@ -1,11 +1,13 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
+import Link from "next/link"
 import {
   Flame,
   Footprints,
   Moon,
   ChevronRight,
+  Users,
 } from "lucide-react"
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
 import { useGridProgress } from "@/components/progress/useGridProgress"
@@ -687,6 +689,14 @@ export function WeeklyHero({
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
+            <Link
+              href="/community"
+              tabIndex={expanded != null ? -1 : undefined}
+              className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
+            >
+              <Users className="size-3.5" aria-hidden />
+              Community
+            </Link>
             <span
               key={progressOpen ? "progress-eyebrow" : "overview-eyebrow"}
               className="type-hud-eyebrow motion-safe:animate-fade-up motion-reduce:animate-none"

@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils"
 
 interface PageHeaderProps {
   title: string
+  showDatePicker?: boolean
 }
 
-export function PageHeader({ title }: PageHeaderProps) {
+export function PageHeader({ title, showDatePicker = true }: PageHeaderProps) {
   const pathname = usePathname()
   const isHome = pathname === "/"
 
@@ -42,7 +43,7 @@ export function PageHeader({ title }: PageHeaderProps) {
             </h1>
           </div>
 
-          <DatePicker />
+          {showDatePicker && <DatePicker />}
         </div>
 
         <div className="flex shrink-0 items-start gap-2 sm:gap-2.5">

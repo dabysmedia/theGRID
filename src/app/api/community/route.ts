@@ -1,0 +1,178 @@
+import { NextRequest, NextResponse } from "next/server"
+import { prisma } from "@/lib/prisma"
+import { resolveUserId, UserError } from "@/lib/current-user"
+import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
+import { addDaysToYmd } from "@/lib/steps-day"
+import { cardioActivityLabel } from "@/lib/cardio"
+import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
+import { communityRecords, type CommunityActivity, type CommunityMonth } from "@/lib/community"
+
+const headers = { "Cache-Control": "private, no-store" }
+
+export async function GET(req: NextRequest) {
+  try {
+    await resolveUserId(req)
+    const month = req.nextUrl.searchParams.get("month")
+    if (!month || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) {
+      return NextResponse.json(
+        { error: "Choose a valid calendar month." },
+        { status: 400, headers },
+      )
+    }
+    const firstDay = month + "-01"
+    const [year, monthNumber] = month.split("-").map(Number)
+    // Include the six preceding days so the seven-day check-in works at month boundaries.
+    const date = {
+      gte: utcRangeWhereForCalendarDay(addDaysToYmd(firstDay, -6)).gte,
+      lt: new Date(Date.UTC(year, monthNumber, 1)),
+    }
+    const owned = { date, userId: { not: null } }
+    const [profiles, sessions, legacy, cardio, runs, steps, weights] = await Promise.all([
+      prisma.user.findMany({
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          avatarColor: true,
+          avatarUrl: true,
+          longGoals: {
+            where: { category: "bodyweight" },
+            select: {
+              unit: true,
+              entries: {
+                where: { date: { lt: date.gte } },
+                orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+                take: 1,
+                select: { date: true, value: true },
+              },
+            },
+          },
+        },
+      }),
+      prisma.workoutSession.findMany({
+        where: { ...owned, status: { in: ["completed", "planned"] } },
+        orderBy: [{ date: "asc" }, { startedAt: "asc" }, { id: "asc" }],
+        select: {
+          userId: true,
+          date: true,
+          name: true,
+          duration: true,
+          status: true,
+          exercises: true,
+        },
+      }),
+      prisma.workoutEntry.findMany({
+        where: owned,
+        select: { userId: true, date: true, name: true, duration: true },
+      }),
+      prisma.cardioEntry.findMany({
+        where: { ...owned, deletedAt: null },
+        select: {
+          userId: true,
+          date: true,
+          displayName: true,
+          activityType: true,
+          minutes: true,
+          distanceMeters: true,
+        },
+      }),
+      prisma.runEntry.findMany({
+        where: owned,
+        select: { userId: true, date: true, duration: true, distance: true },
+      }),
+      prisma.stepEntry.findMany({
+        where: owned,
+        select: { userId: true, date: true, count: true },
+      }),
+      prisma.longGoalEntry.findMany({
+        where: { date, goal: { category: "bodyweight", userId: { not: null } } },
+        orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+        select: { date: true, value: true, goal: { select: { userId: true, unit: true } } },
+      }),
+    ])
+
+    const days: CommunityMonth["days"] = {}
+    function activity(userId: string, storedDate: Date): CommunityActivity {
+      const day = utcCalendarDayKeyFromIso(storedDate)
+      const members = (days[day] ??= {})
+      return (members[userId] ??= { training: [], cardio: [], weights: [], steps: 0 })
+    }
+    for (const row of sessions) {
+      activity(row.userId!, row.date).training.push({
+        name: row.name,
+        minutes: row.duration,
+        planned: row.status === "planned",
+      })
+    }
+    for (const row of legacy) {
+      activity(row.userId!, row.date).training.push({
+        name: row.name,
+        minutes: row.duration,
+        planned: false,
+      })
+    }
+    for (const row of cardio) {
+      activity(row.userId!, row.date).cardio.push({
+        name: row.displayName || cardioActivityLabel(row.activityType),
+        minutes: row.minutes,
+        miles: row.distanceMeters == null ? null : kmToMiles(row.distanceMeters / 1000),
+      })
+    }
+    for (const row of runs) {
+      const entry = activity(row.userId!, row.date)
+      entry.cardio.push({ name: "Run", minutes: row.duration, miles: kmToMiles(row.distance) })
+      entry.steps += runKmToStepsFromRun(row.distance)
+    }
+    for (const row of steps) {
+      if (row.count > 0) activity(row.userId!, row.date).steps += row.count
+    }
+    for (const row of weights) {
+      activity(row.goal.userId!, row.date).weights.push({
+        date: utcCalendarDayKeyFromIso(row.date),
+        value: row.value,
+        unit: row.goal.unit,
+      })
+    }
+
+    const completed = sessions.filter((row) => row.status === "completed")
+    const lifters = [
+      ...new Set(
+        completed
+          .filter((row) => utcCalendarDayKeyFromIso(row.date) >= firstDay)
+          .map((row) => row.userId!),
+      ),
+    ]
+    const earlier = lifters.length
+      ? await prisma.workoutSession.findMany({
+          where: { userId: { in: lifters }, status: "completed", date: { lt: date.gte } },
+          orderBy: [{ date: "asc" }, { startedAt: "asc" }, { id: "asc" }],
+          select: { userId: true, date: true, exercises: true },
+        })
+      : []
+
+    const data: CommunityMonth = {
+      members: profiles.map(({ longGoals, ...identity }) => {
+        const previous = longGoals
+          .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
+          .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
+        return {
+          ...identity,
+          previousWeight: previous
+            ? { ...previous, date: utcCalendarDayKeyFromIso(previous.date) }
+            : null,
+        }
+      }),
+      days,
+      records: communityRecords([...earlier, ...completed], firstDay),
+    }
+    return NextResponse.json(data, { headers })
+  } catch (err) {
+    if (err instanceof UserError)
+      return NextResponse.json({ error: err.message }, { status: err.status, headers })
+    console.error("[community GET]", err)
+    return NextResponse.json(
+      { error: "Could not load community activity." },
+      { status: 500, headers },
+    )
+  }
+}
