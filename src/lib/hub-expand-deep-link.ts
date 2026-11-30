@@ -1,5 +1,11 @@
 import { CALORIES_LOG_FOOD_QUERY } from "@/lib/calories-log-deep-link"
 
+export type HubSection = "community" | "profile" | "settings" | "habits"
+
+export function isHubSection(panel: HubExpandPanelKey | null): panel is HubSection {
+  return panel === "community" || panel === "profile" || panel === "settings" || panel === "habits"
+}
+
 /** Query param that opens a hub expand panel on `/`. */
 export const HUB_EXPAND_QUERY = "expand" as const
 
@@ -11,7 +17,7 @@ export type HubExpandPanelKey =
   | "vitals"
   | "peptides"
   | "workouts"
-  | "community"
+  | HubSection
 
 const HUB_EXPAND_PANELS = new Set<string>([
   "calories",
@@ -22,6 +28,9 @@ const HUB_EXPAND_PANELS = new Set<string>([
   "peptides",
   "workouts",
   "community",
+  "profile",
+  "settings",
+  "habits",
 ])
 
 export function parseHubExpandPanel(

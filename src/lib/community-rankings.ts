@@ -17,7 +17,7 @@ export async function loadCommunityStandings(
   lastDay: string,
   today: string,
 ): Promise<CommunityStandings> {
-  const standings: CommunityStandings = { daily: {}, weeks: {}, month: {}, levels: {} }
+  const standings: CommunityStandings = { daily: {}, weeks: {}, month: {}, levels: {}, accountRanks: {} }
   if (today < COMMUNITY_START) return standings
 
   const logs = await loadProgression(profiles, COMMUNITY_START, today)
@@ -30,6 +30,7 @@ export async function loadCommunityStandings(
   >()
   const weeks = new Map<string, Map<string, { score: number; days: number }>>()
   const month = new Map<string, { score: number; days: number }>()
+  const accounts = new Map<string, { score: number }>()
 
   function addPeriod(
     table: Map<string, { score: number; days: number }>,
@@ -72,7 +73,9 @@ export async function loadCommunityStandings(
       addPeriod(month, id, points)
     }
     standings.levels[id] = levelFromXp(xp).level
+    if (xp > 0) accounts.set(id, { score: xp })
   }
+  standings.accountRanks = Object.fromEntries(ranks(accounts).map(({ id, rank }) => [id, rank]))
 
   for (const day of enumerateDaysInclusive(
     firstDay > COMMUNITY_START ? firstDay : COMMUNITY_START,

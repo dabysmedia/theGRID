@@ -85,26 +85,18 @@ import { CATEGORY_THEME } from "@/lib/category-theme"
 import type { WeightTrendInsight, WeightTrendPoint } from "@/lib/weight-trend"
 import type { WeightAnalytics } from "@/lib/weight-projection"
 
-export type HubExpandedPanel =
-  | "community"
-  | "calories"
-  | "steps"
-  | "sleep"
-  | "weight"
-  | "vitals"
-  | "peptides"
-  | "workouts"
+export type HubExpandedPanel = import("@/lib/hub-expand-deep-link").HubExpandPanelKey
 
 /**
  * Hub header back control — same h-7 slot / type-hud-title language as
  * Daily/Weekly Overview so expand chrome feels permanent, not bolted on.
  */
-export function HubBackToOverview({ onBack }: { onBack: () => void }) {
+export function HubBackToOverview({ onBack, label = "Overview" }: { onBack: () => void; label?: string }) {
   return (
     <button
       type="button"
       onClick={onBack}
-      aria-label="Back to overview"
+      aria-label={`Back to ${label.toLowerCase()}`}
       className="group flex h-7 w-full touch-manipulation items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/25"
     >
       <ChevronLeft
@@ -113,7 +105,7 @@ export function HubBackToOverview({ onBack }: { onBack: () => void }) {
       />
       <span className="status-dot shrink-0 opacity-70 transition-opacity duration-200 group-hover:opacity-100" />
       <span className="type-hud-title min-w-0 truncate text-foreground/85 transition-colors duration-200 group-hover:text-foreground">
-        Overview
+        {label}
       </span>
     </button>
   )

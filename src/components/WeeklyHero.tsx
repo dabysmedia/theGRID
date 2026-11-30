@@ -2,8 +2,10 @@
 
 import { useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import Link from "next/link"
 import { CommunityPanel } from "@/components/hub/CommunityPanel"
+import { ProfilePanel } from "@/components/hub/ProfilePanel"
+import { SettingsPanel } from "@/components/hub/SettingsPanel"
+import { HabitsPanel } from "@/components/hub/HabitsPanel"
 import {
   Flame,
   Footprints,
@@ -46,6 +48,7 @@ import type { NextInjectionInfo } from "@/lib/hub-tile-prefs"
 import { PEPTIDE_COLOR } from "@/lib/peptides"
 import { cn, glassPanelClass, parseLocalDate } from "@/lib/utils"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { isHubSection, type HubSection } from "@/lib/hub-expand-deep-link"
 
 /** Single-letter weekday labels indexed by `Date#getDay()` (Sun–Sat). */
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"] as const
@@ -521,12 +524,16 @@ export function WeeklyHero({
   }
 
   const [communityCheckIn, setCommunityCheckIn] = useState(false)
+  const [settingsFromProfile, setSettingsFromProfile] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
-  function switchCommunity(open: boolean, checkIn = false) {
+  function switchSection(panel: HubSection | null, checkIn = false) {
+    if (panel === expanded) return
     const update = () => {
       setCommunityCheckIn(checkIn)
+      setSettingsFromProfile(panel === "settings" && expanded === "profile")
       setProgressOpen(false)
-      setExpanded(open ? "community" : null)
+      setExpanded(panel)
     }
     if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       update()
@@ -536,8 +543,8 @@ export function WeeklyHero({
   }
 
   const returnToOverview = () => {
-    if (expanded === "community") {
-      switchCommunity(false)
+    if (isHubSection(expanded)) {
+      switchSection(expanded === "settings" && settingsFromProfile ? "profile" : null)
       return
     }
     if (expanded === "peptides" || expanded === "workouts") {
@@ -553,11 +560,17 @@ export function WeeklyHero({
 
   // Collapse when the active day changes
   useLayoutEffect(() => {
-    if (expanded === "community") return
+    if (isHubSection(expanded)) return
     setProtocolMotionOrigin(null)
     setExpanded(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only reset on date change
   }, [activeDate])
+
+  useLayoutEffect(() => {
+    if (isHubSection(expanded) && !(expanded === "community" && communityCheckIn) && bodyRef.current) {
+      bodyRef.current.scrollTop = 0
+    }
+  }, [expanded, communityCheckIn])
 
   const calGoal = data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories
   const stepsGoal = data.steps.goal ?? TRACKING_TARGET_DEFAULTS.steps
@@ -681,7 +694,7 @@ export function WeeklyHero({
           <div className="flex min-w-0 flex-1 justify-end overflow-hidden">
             <DatePicker compact />
           </div>
-          <ProfileHeaderTrigger className="!mt-0 min-h-9 min-w-9" />
+          <ProfileHeaderTrigger className="!mt-0 min-h-9 min-w-9" onOpen={() => switchSection("profile")} />
         </div>
       </div>
 
@@ -712,17 +725,18 @@ export function WeeklyHero({
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
-            <Link
-              href="/habits"
+            <button
+              type="button"
+              onClick={() => switchSection("habits")}
               tabIndex={expanded != null ? -1 : undefined}
               className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1 text-[11px] font-medium text-amber-200 hover:bg-amber-300/10 focus-visible:outline-2 focus-visible:outline-amber-300"
             >
               <ListChecks className="hidden size-3.5 sm:block" aria-hidden />
               Habits
-            </Link>
+            </button>
             <button
               type="button"
-              onClick={() => switchCommunity(true)}
+              onClick={() => switchSection("community")}
               tabIndex={expanded != null ? -1 : undefined}
               className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
             >
@@ -783,11 +797,12 @@ export function WeeklyHero({
           )}
           aria-hidden={expanded == null}
         >
-          <HubBackToOverview onBack={returnToOverview} />
+          <HubBackToOverview onBack={returnToOverview} label={expanded === "settings" && settingsFromProfile ? "Profile" : "Overview"} />
         </div>
       </div>
 
       <div
+        ref={bodyRef}
         className={cn(
           "relative z-10 [view-transition-name:hub-content]",
           fillViewport && "min-h-0 flex-1",
@@ -798,9 +813,16 @@ export function WeeklyHero({
           fillViewport && expanded != null && !progressOpen && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
-        {expanded === "community" && <HubPresence open durationMs={HUB_SECTION_MOTION_MS} className="motion-safe:animate-fade-up"><CommunityPanel focusCheckIn={communityCheckIn} /></HubPresence>}
+        {isHubSection(expanded) && (
+          <HubPresence key={expanded} open durationMs={HUB_SECTION_MOTION_MS} className="pb-4 motion-safe:animate-fade-up">
+            {expanded === "community" && <CommunityPanel focusCheckIn={communityCheckIn} />}
+            {expanded === "profile" && <ProfilePanel snapshot={progressSnapshot} loading={progressLoading} openSettings={() => switchSection("settings")} />}
+            {expanded === "settings" && <SettingsPanel />}
+            {expanded === "habits" && <HabitsPanel />}
+          </HubPresence>
+        )}
         <div
-          hidden={expanded === "community"}
+          hidden={isHubSection(expanded)}
           className={cn(
             progressOpen
               ? "pointer-events-none invisible absolute inset-0 overflow-hidden"
@@ -1312,7 +1334,7 @@ export function WeeklyHero({
               embedded
               weightTrend={data.weightTrend}
               graphFocused={expanded === "weight"}
-              onCommunityCheckIn={expanded === "weight" ? undefined : () => switchCommunity(true, true)}
+              onCommunityCheckIn={expanded === "weight" ? undefined : () => switchSection("community", true)}
               onActivate={expanded === "weight" ? undefined : () => toggleExpand("weight")}
             />
             <HubPresence

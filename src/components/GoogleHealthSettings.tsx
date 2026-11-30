@@ -60,7 +60,7 @@ export function GoogleHealthSettings() {
     } else if (flag === "error") {
       setMessage({ kind: "err", text: msg || "Google Health connection failed." })
     }
-    router.replace("/more", { scroll: false })
+    router.replace("/", { scroll: false })
     void load()
   }, [searchParams, router, load])
 

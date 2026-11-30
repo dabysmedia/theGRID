@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { apiFetch } from "@/lib/api-fetch"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -9,24 +9,35 @@ import type { ProgressSnapshot } from "@/lib/grid-progress"
 export function useGridProgress() {
   const { activeDate } = useActiveDate()
   const { user } = useUser()
-  const [snapshot, setSnapshot] = useState<ProgressSnapshot | null>(null)
+  const [result, setResult] = useState<{
+    userId: string
+    date: string
+    snapshot: ProgressSnapshot
+  } | null>(null)
+  const controller = useRef<AbortController | null>(null)
   const [loading, setLoading] = useState(true)
 
   const refresh = useCallback(
     async (opts?: { silent?: boolean }) => {
-      if (!user?.id) return
+      const userId = user?.id
+      if (!userId) return
+      controller.current?.abort()
+      const request = new AbortController()
+      controller.current = request
       if (!opts?.silent) setLoading(true)
       try {
         const res = await apiFetch(`/api/progress?d=${activeDate}&_ts=${Date.now()}`, {
           cache: "no-store",
+          signal: request.signal,
         })
         if (res.ok) {
-          setSnapshot((await res.json()) as ProgressSnapshot)
+          const snapshot = (await res.json()) as ProgressSnapshot
+          if (!request.signal.aborted) setResult({ userId, date: activeDate, snapshot })
         }
       } catch {
         // DB not ready
       } finally {
-        setLoading(false)
+        if (!request.signal.aborted) setLoading(false)
       }
     },
     [activeDate, user?.id],
@@ -34,6 +45,7 @@ export function useGridProgress() {
 
   useEffect(() => {
     void refresh()
+    return () => controller.current?.abort()
   }, [refresh])
 
   useEffect(() => {
@@ -44,8 +56,14 @@ export function useGridProgress() {
       void refresh({ silent })
     }
     window.addEventListener("grid:log-saved", onLogSaved)
-    return () => window.removeEventListener("grid:log-saved", onLogSaved)
+    window.addEventListener("grid:goals-updated", onLogSaved)
+    return () => {
+      window.removeEventListener("grid:log-saved", onLogSaved)
+      window.removeEventListener("grid:goals-updated", onLogSaved)
+    }
   }, [refresh])
 
+  const snapshot =
+    result && result.userId === user?.id && result.date === activeDate ? result.snapshot : null
   return { snapshot, loading, refresh }
 }

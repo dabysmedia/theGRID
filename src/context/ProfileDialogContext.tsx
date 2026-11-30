@@ -14,6 +14,7 @@ import { isAgentPublicPath } from "@/lib/agent/public-routes"
 import { ProfileSwitcher, UserProfileAvatar } from "@/components/ProfileSwitcher"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
+import { hubExpandHref } from "@/lib/hub-expand-deep-link"
 import {
   Dialog,
   DialogContent,
@@ -81,29 +82,21 @@ export function ProfileDialogProvider({ children }: { children: ReactNode }) {
   )
 }
 
-export function ProfileHeaderTrigger({ className }: { className?: string }) {
+export function ProfileHeaderTrigger({ className, onOpen }: { className?: string; onOpen?: () => void }) {
   const { user } = useUser()
+  const { openProfile } = useProfileDialog()
+  const label = user ? `Open ${user.name}'s profile` : "Choose a profile"
+  const classes = cn(
+    "mt-1.5 flex shrink-0 items-center justify-center rounded-full ring-1 transition-all duration-150 sm:mt-1",
+    "min-h-10 min-w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+    user ? "p-1 ring-border/50 hover:ring-primary/35 press-scale" : "ring-primary/40 bg-glass-highlight/25 hover:bg-glass-highlight/40",
+    className,
+  )
+  const avatar = user ? <UserProfileAvatar user={user} size="sm" /> : <UserCircle className="size-6 text-muted-foreground" aria-hidden />
 
-  return (
-    <Link
-      href="/more"
-      className={cn(
-        "mt-1.5 flex shrink-0 items-center justify-center rounded-full ring-1 transition-all duration-150 sm:mt-1",
-        "min-h-10 min-w-10",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-        user
-          ? "p-1 ring-border/50 hover:ring-primary/35 press-scale"
-          : "ring-primary/40 bg-glass-highlight/25 hover:bg-glass-highlight/40",
-        className
-      )}
-      aria-label={user ? `${user.name}, switch profile` : "Choose a profile"}
-      title={user ? `${user.name} — switch profile` : "Choose a profile"}
-    >
-      {user ? (
-        <UserProfileAvatar user={user} size="sm" />
-      ) : (
-        <UserCircle className="size-6 text-muted-foreground" aria-hidden />
-      )}
-    </Link>
+  return onOpen || !user ? (
+    <button type="button" className={classes} aria-label={label} title={label} onClick={user ? onOpen : openProfile}>{avatar}</button>
+  ) : (
+    <Link href={hubExpandHref("profile")} className={classes} aria-label={label} title={label}>{avatar}</Link>
   )
 }

@@ -42,8 +42,8 @@ type QuickActionItem = {
 }
 
 const navItems = [
-  { href: "/more", label: "Settings", icon: Settings },
-  { href: "/habits", label: "Habits", icon: CheckSquare },
+  { href: hubExpandHref("settings"), label: "Settings", icon: Settings },
+  { href: hubExpandHref("habits"), label: "Habits", icon: CheckSquare },
   { href: "/journal", label: "Journal", icon: NotebookPen },
   { href: "/stats", label: "Stats", icon: BarChart3 },
   { href: "/", label: "Home", icon: Home },

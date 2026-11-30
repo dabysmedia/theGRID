@@ -61,6 +61,7 @@ export interface CommunityStandings {
   weeks: Record<string, Record<string, PeriodStanding>>
   month: Record<string, PeriodStanding>
   levels: Record<string, number>
+  accountRanks: Record<string, number>
 }
 
 interface RecordSession {

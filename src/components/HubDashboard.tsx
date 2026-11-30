@@ -20,6 +20,7 @@ import {
 } from "@/lib/hub-tile-prefs"
 import {
   HUB_EXPAND_QUERY,
+  isHubSection,
   parseHubExpandPanel,
   shouldOpenLogFood,
 } from "@/lib/hub-expand-deep-link"
@@ -225,7 +226,7 @@ export function HubDashboard() {
   }, [data, calorieDayMask])
 
   useEffect(() => {
-    setHubExpanded(current => current === "community" ? current : null)
+    setHubExpanded(current => isHubSection(current) ? current : null)
   }, [activeDate, protocolEnabled])
 
   useEffect(() => {
@@ -243,6 +244,7 @@ export function HubDashboard() {
   }, [hubExpanded, progressOpen])
 
   useEffect(() => {
+    if (!user?.id) return
     let cancelled = false
 
     async function fetchDashboard(opts?: { silent?: boolean }) {
@@ -300,11 +302,13 @@ export function HubDashboard() {
       void fetchDashboard({ silent })
     }
     window.addEventListener("grid:log-saved", onLogSaved)
+    window.addEventListener("grid:goals-updated", onLogSaved)
     return () => {
       cancelled = true
       window.removeEventListener("grid:log-saved", onLogSaved)
+      window.removeEventListener("grid:goals-updated", onLogSaved)
     }
-  }, [activeDate, protocolEnabled])
+  }, [activeDate, protocolEnabled, user?.id])
 
   const lastPeptide = peptideEntries[0] ?? null
   const nextInjection = useMemo(
