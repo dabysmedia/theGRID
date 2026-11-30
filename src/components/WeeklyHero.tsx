@@ -466,7 +466,7 @@ export function WeeklyHero({
   expanded: expandedProp,
   onExpandedChange,
   fillViewport = false,
-  protocolEnabled = true,
+  protocolEnabled = false,
   peptideSummary,
   workoutSummary,
   progressOpen: progressOpenProp,
@@ -520,8 +520,11 @@ export function WeeklyHero({
     setExpanded(closing ? null : panel)
   }
 
-  function switchCommunity(open: boolean) {
+  const [communityCheckIn, setCommunityCheckIn] = useState(false)
+
+  function switchCommunity(open: boolean, checkIn = false) {
     const update = () => {
+      setCommunityCheckIn(checkIn)
       setProgressOpen(false)
       setExpanded(open ? "community" : null)
     }
@@ -791,7 +794,7 @@ export function WeeklyHero({
           fillViewport && expanded != null && !progressOpen && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
-        {expanded === "community" && <HubPresence open durationMs={HUB_SECTION_MOTION_MS} className="motion-safe:animate-fade-up"><CommunityPanel /></HubPresence>}
+        {expanded === "community" && <HubPresence open durationMs={HUB_SECTION_MOTION_MS} className="motion-safe:animate-fade-up"><CommunityPanel focusCheckIn={communityCheckIn} /></HubPresence>}
         <div
           hidden={expanded === "community"}
           className={cn(
@@ -1217,12 +1220,15 @@ export function WeeklyHero({
                   onClick={() => toggleExpand("workouts")}
                   aria-label={primaryPlan ? `Expand workouts, ${primaryPlan.name} planned` : "Expand workouts"}
                   aria-expanded={false}
-                  className="group relative flex min-h-[var(--hub-protocol-min-h)] min-w-0 items-center py-2 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/25 sm:py-3"
+                  className={cn(
+                    "group relative flex min-h-[var(--hub-protocol-min-h)] min-w-0 items-center py-2 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/25 sm:py-3",
+                    !protocolEnabled && "gap-4 px-3 sm:px-5",
+                  )}
                 >
                   <span
                     className={cn(
-                      "pointer-events-none absolute top-1/2 z-10 size-[var(--hub-protocol-glyph)] -translate-x-1/2 -translate-y-1/2",
-                      protocolEnabled ? "left-1/3" : "left-2/3",
+                      "pointer-events-none z-10 size-[var(--hub-protocol-glyph)] shrink-0",
+                      protocolEnabled && "absolute left-1/3 top-1/2 -translate-x-1/2 -translate-y-1/2",
                     )}
                   >
                     <ProtocolGlyphMorph
@@ -1245,10 +1251,10 @@ export function WeeklyHero({
                   </span>
                   <div
                     className={cn(
-                      "min-w-0 w-full",
+                      "min-w-0 flex-1",
                       protocolEnabled
                         ? "pl-[calc(33.333%+3.25rem)] sm:pl-[calc(33.333%+3.5rem)]"
-                        : "w-[calc(66.666%-3.25rem)] pr-1 text-right sm:w-[calc(66.666%-3.5rem)]",
+                        : "text-left",
                     )}
                   >
                     <p
@@ -1302,7 +1308,7 @@ export function WeeklyHero({
               embedded
               weightTrend={data.weightTrend}
               graphFocused={expanded === "weight"}
-              showProgressCheckIn={expanded !== "weight"}
+              onCommunityCheckIn={expanded === "weight" ? undefined : () => switchCommunity(true, true)}
               onActivate={expanded === "weight" ? undefined : () => toggleExpand("weight")}
             />
             <HubPresence

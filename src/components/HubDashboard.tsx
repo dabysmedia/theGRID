@@ -178,7 +178,7 @@ interface PeptideHubEntry {
 export function HubDashboard() {
   const { activeDate } = useActiveDate()
   const { user } = useUser()
-  const protocolEnabled = user?.protocolEnabled ?? true
+  const protocolEnabled = user?.protocolEnabled ?? false
   const [data, setData] = useState<DashboardData>(defaultData)
   const [peptideEntries, setPeptideEntries] = useState<PeptideHubEntry[]>([])
   const [peptideHungerLogs, setPeptideHungerLogs] = useState<

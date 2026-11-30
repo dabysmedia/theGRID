@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
@@ -234,10 +234,12 @@ function CommunityBoard({
   month,
   memberId,
   setMemberId,
+  checkInRef,
 }: {
   month: string
   memberId: string
   setMemberId: (id: string) => void
+  checkInRef: (heading: HTMLHeadingElement | null) => void
 }) {
   const { activeDate, setActiveDate, goToday } = useActiveDate()
   const [data, setData] = useState<CommunityMonth | null>(null)
@@ -413,7 +415,9 @@ function CommunityBoard({
           </div>
         </div>
         <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
-          <h3 className="mb-3 text-lg font-semibold">{format(selected, "EEEE, MMM d")}</h3>
+          <h3 ref={checkInRef} tabIndex={-1} className="mb-3 scroll-mt-2 text-lg font-semibold">
+            Daily check-in <span className="block text-sm font-normal text-muted-foreground">{format(selected, "EEEE, MMM d")}</span>
+          </h3>
           {data ? (
             dayMembers.length ? (
               <ul className="max-h-96 overflow-y-auto">
@@ -483,10 +487,17 @@ function CommunityBoard({
   )
 }
 
-export function CommunityPanel() {
+export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolean }) {
   const { user } = useUser()
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
+  const focusedCheckIn = useRef(false)
+  const checkInRef = useCallback((heading: HTMLHeadingElement | null) => {
+    if (!heading || !focusCheckIn || focusedCheckIn.current) return
+    focusedCheckIn.current = true
+    heading.scrollIntoView({ block: "start", behavior: "instant" })
+    heading.focus({ preventScroll: true })
+  }, [focusCheckIn])
   const month = activeDate.slice(0, 7)
   return (
     <div className="space-y-4 pb-5">
@@ -496,6 +507,7 @@ export function CommunityPanel() {
           month={month}
           memberId={memberId}
           setMemberId={setMemberId}
+          checkInRef={checkInRef}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Choose a profile to view Community.</p>

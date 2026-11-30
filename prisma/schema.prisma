@@ -34,7 +34,7 @@ model User {
   /// Per-profile free-form workout rotation.
   trainingSplit        String   @default("upper_lower")
   /// Hides peptide / performance-protocol tools for this profile without deleting history.
-  protocolEnabled      Boolean  @default(true)
+  protocolEnabled      Boolean  @default(false)
   /// yyyy-MM-dd — used for age-based cardio heart-rate zones.
   birthDate            String?
   createdAt            DateTime @default(now())

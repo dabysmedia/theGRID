@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, useState, useRef, useCallback, useMemo } from "react"
 import Link from "next/link"
-import { ArrowDown, ArrowUp, ChevronRight, Minus, NotebookPen, TrendingDown, TrendingUp } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronRight, Minus, Users, TrendingDown, TrendingUp } from "lucide-react"
 import { apiFetch } from "@/lib/api-fetch"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -121,22 +121,23 @@ interface DailyWeighInProps {
   onActivate?: () => void
   /** Hub shared-element state: widen and fade the sparkline into the correlation graph bay. */
   graphFocused?: boolean
-  /** Hub overview: pair the compact weight entry with the progress-journal entry point. */
-  showProgressCheckIn?: boolean
+  /** Hub overview: open the daily Community check-in. */
+  onCommunityCheckIn?: () => void
 }
 
-function ProgressCheckInLink() {
+function CommunityCheckInButton({ onClick }: { onClick: () => void }) {
   return (
-    <Link
-      href="/journal"
-      aria-label="Open progress journal and add a check-in"
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Community check-in"
       className="group relative flex min-h-[clamp(4.25rem,10svh,5rem)] min-w-0 touch-manipulation items-start overflow-hidden border-l border-white/[0.07] px-3 py-2 text-left transition-[background-color,border-color] duration-500 hover:border-teal-300/25 hover:bg-teal-300/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-300/30 active:bg-teal-300/[0.055]"
     >
       <div
         className="pointer-events-none absolute -right-2 -top-2 size-20 rounded-full bg-teal-300/[0.035] blur-xl transition-[background-color,transform] duration-700 group-hover:-translate-x-1 group-hover:translate-y-1 group-hover:bg-teal-300/[0.07]"
         aria-hidden
       />
-      <NotebookPen
+      <Users
         className="pointer-events-none absolute right-2.5 top-2.5 size-7 text-teal-100/20 transition-[color,transform] duration-500 group-hover:-translate-y-0.5 group-hover:text-teal-100/40"
         strokeWidth={1.35}
         aria-hidden
@@ -147,17 +148,17 @@ function ProgressCheckInLink() {
       />
 
       <span className="relative min-w-0 flex-1">
-        <span className="type-hud-micro block text-teal-100/65">Progress</span>
+        <span className="type-hud-micro block text-teal-100/65">Community</span>
         <span className="mt-0.5 block truncate text-[13px] font-medium tracking-[-0.01em] text-foreground/90">
           Check in
         </span>
-        <span className="type-hud-caption mt-0.5 block truncate">Photo · note · metrics</span>
+        <span className="type-hud-caption mt-0.5 block truncate">Daily activity</span>
       </span>
       <ChevronRight
         className="relative ml-1 mt-0.5 size-3.5 shrink-0 text-muted-foreground/45 transition-[color,transform] duration-300 group-hover:translate-x-0.5 group-hover:text-teal-100/80"
         aria-hidden
       />
-    </Link>
+    </button>
   )
 }
 
@@ -206,7 +207,7 @@ export function DailyWeighIn({
   weightTrend = null,
   onActivate,
   graphFocused = false,
-  showProgressCheckIn = false,
+  onCommunityCheckIn,
 }: DailyWeighInProps) {
   const { activeDate } = useActiveDate()
   const { user } = useUser()
@@ -351,11 +352,11 @@ export function DailyWeighIn({
         <div
           className={cn(
             "animate-in fade-in slide-in-from-bottom-1 duration-300",
-            showProgressCheckIn && !graphFocused && "grid grid-cols-2 gap-2 sm:gap-3",
+            onCommunityCheckIn && !graphFocused && "grid grid-cols-2 gap-2 sm:gap-3",
           )}
         >
           <div className="min-w-0">{vacationBody}</div>
-          {showProgressCheckIn && !graphFocused ? <ProgressCheckInLink /> : null}
+          {onCommunityCheckIn && !graphFocused && <CommunityCheckInButton onClick={onCommunityCheckIn} />}
         </div>
       )
     }
@@ -535,7 +536,7 @@ export function DailyWeighIn({
 
       <div
         className={cn(
-          showProgressCheckIn && embedded && !graphFocused
+          onCommunityCheckIn && embedded && !graphFocused
             ? "grid grid-cols-2 gap-2 sm:gap-3"
             : "block",
         )}
@@ -609,7 +610,7 @@ export function DailyWeighIn({
           </div>
         </div>
 
-        {showProgressCheckIn && embedded && !graphFocused ? <ProgressCheckInLink /> : null}
+        {onCommunityCheckIn && embedded && !graphFocused && <CommunityCheckInButton onClick={onCommunityCheckIn} />}
       </div>
     </div>
   )
