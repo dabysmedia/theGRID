@@ -6,6 +6,7 @@ import {
   Footprints,
   Moon,
   Dumbbell,
+  Activity,
   Weight,
   Droplets,
   CheckSquare,
@@ -28,6 +29,7 @@ const TRACK_ICONS: Record<TrackKey, LucideIcon> = {
   steps: Footprints,
   sleep: Moon,
   training: Dumbbell,
+  cardio: Activity,
   weight: Weight,
   water: Droplets,
   habits: CheckSquare,
@@ -246,9 +248,10 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
           </p>
           <p className="mt-1 text-[12px] leading-snug text-muted-foreground/70">{snapshot.today.cue}</p>
         </div>
-        <p className="shrink-0 text-right text-[11px] tabular-nums text-primary/90">
-          {snapshot.today.xp} XP
-        </p>
+        <div className="shrink-0 text-right">
+          <p className="font-kelly-slab text-2xl text-primary" aria-label={snapshot.today.tier ? `Daily grade ${snapshot.today.tier}` : "No daily grade"}>{snapshot.today.tier ?? "—"}</p>
+          <p className="text-[11px] tabular-nums text-muted-foreground">{snapshot.today.xp} XP</p>
+        </div>
       </div>
       <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
         <div
@@ -256,6 +259,10 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
           style={{ width: `${Math.min(100, Math.round(pct * 100))}%` }}
         />
       </div>
+      <details className="mb-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">How daily grades work</summary>
+        <p className="mt-2">Grades run from F to S+. Complete training, hit your step and cardio targets, and log meals within 5% of your calorie target for the strongest grades. Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP and keep your streak.</p>
+      </details>
       <div className="grid grid-cols-4 gap-1.5">
         {snapshot.today.tracks.map((track, i) => {
           const Icon = TRACK_ICONS[track.key]

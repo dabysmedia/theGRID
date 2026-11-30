@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
-import { addDaysToYmd } from "@/lib/steps-day"
+import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
+import { loadCommunityStandings } from "@/lib/community-rankings"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { cardioActivityLabel } from "@/lib/cardio"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
           name: true,
           avatarColor: true,
           avatarUrl: true,
+          timeZone: true,
           garminConnection: { select: { lastSyncAt: true, lastError: true } },
           googleHealthConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           longGoals: {
@@ -184,12 +186,23 @@ export async function GET(req: NextRequest) {
 
     const data: CommunityMonth = {
       members: profiles.map(
-        ({ longGoals, garminConnection, googleHealthConnection, ...identity }) => {
+        ({
+          id,
+          name,
+          avatarColor,
+          avatarUrl,
+          longGoals,
+          garminConnection,
+          googleHealthConnection,
+        }) => {
           const previous = longGoals
             .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
             .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
           return {
-            ...identity,
+            id,
+            name,
+            avatarColor,
+            avatarUrl,
             wearable: garminConnection
               ? {
                   provider: "Garmin",
@@ -211,6 +224,12 @@ export async function GET(req: NextRequest) {
       ),
       days,
       records: communityRecords([...earlier, ...completed], firstDay),
+      standings: await loadCommunityStandings(
+        profiles,
+        firstDay,
+        utcCalendarDayKeyFromIso(new Date(Date.UTC(year, monthNumber, 0))),
+        stepsDayKey(),
+      ),
     }
     return NextResponse.json(data, { headers })
   } catch (err) {

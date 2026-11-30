@@ -28,6 +28,7 @@ const allTracks: TrackKey[] = [
   "steps",
   "sleep",
   "training",
+  "cardio",
   "weight",
   "water",
   "habits",
@@ -39,19 +40,19 @@ function day(partial: Partial<DayValues>): DayValues {
 }
 
 describe("levelFromXp", () => {
-  it("starts at Spark with no XP", () => {
-    expect(levelFromXp(0)).toMatchObject({ level: 1, name: "Spark", xpIntoLevel: 0 })
-    expect(xpThresholdForLevel(1)).toBe(0)
+  it("starts unranked at level zero with no XP", () => {
+    expect(levelFromXp(0)).toMatchObject({ level: 0, name: "Unranked", xpIntoLevel: 0 })
+    expect(xpThresholdForLevel(0)).toBe(0)
   })
 
-  it("crosses into Signal at 90 XP", () => {
-    expect(levelFromXp(89).level).toBe(1)
-    expect(levelFromXp(90)).toMatchObject({ level: 2, name: "Signal", xpIntoLevel: 0 })
+  it("crosses into Spark at 90 XP", () => {
+    expect(levelFromXp(89).level).toBe(0)
+    expect(levelFromXp(90)).toMatchObject({ level: 1, name: "Spark", xpIntoLevel: 0 })
   })
 
   it("uses a quadratic curve so later levels take longer", () => {
-    expect(xpThresholdForLevel(5)).toBe(90 * 16)
-    expect(levelFromXp(90 * 16).level).toBe(5)
+    expect(xpThresholdForLevel(5)).toBe(90 * 25)
+    expect(levelFromXp(90 * 25).level).toBe(5)
     expect(rankName(12)).toBe("Prime 12")
   })
 })
@@ -70,33 +71,40 @@ describe("isGoalHit", () => {
 })
 
 describe("scoreDay", () => {
-  it("awards a check-in when two core tracks are logged", () => {
-    const scored = scoreDay(
-      "2026-09-17",
-      day({ calories: 1600, steps: 4000 }),
-      goals,
-      allTracks,
-    )
+  it("awards full XP and a check-in when a meal is logged", () => {
+    const scored = scoreDay("2026-09-17", day({ calories: 1600, steps: 4000 }), goals, allTracks)
     expect(scored.checkIn).toBe(true)
     expect(scored.perfect).toBe(false)
     expect(scored.xp).toBeGreaterThan(15)
   })
 
-  it("awards a perfect-day bonus when calories, steps, and sleep hit", () => {
+  it("awards S+ for the training, cardio, steps and calorie target example", () => {
     const scored = scoreDay(
       "2026-09-17",
-      day({ calories: 1900, steps: 12000, sleepHrs: 8.2 }),
+      day({ calories: 1900, steps: 12000, workouts: 1, cardioMinutes: 30 }),
       goals,
       allTracks,
     )
     expect(scored.perfect).toBe(true)
-    expect(scored.xp).toBeGreaterThanOrEqual(12 + 18 + 12 + 18 + 12 + 18 + 15 + 25)
+    expect(scored.tier).toBe("S+")
   })
 
-  it("treats a workout, run, or cardio session as training", () => {
-    expect(scoreDay("2026-09-17", day({ cardioMinutes: 30 }), goals, allTracks).tracks.find((t) => t.key === "training")?.logged).toBe(true)
-    expect(scoreDay("2026-09-17", day({ runMiles: 3.1 }), goals, allTracks).tracks.find((t) => t.key === "training")?.logged).toBe(true)
-    expect(scoreDay("2026-09-17", day({ workouts: 1 }), goals, allTracks).tracks.find((t) => t.key === "training")?.logged).toBe(true)
+  it("caps wearable-only credit and rewards a manual check-in", () => {
+    const values = { steps: 12000, sleepHrs: 8, workouts: 1, cardioMinutes: 30 }
+    const synced = scoreDay("2026-09-17", day(values), goals, allTracks)
+    const manual = scoreDay("2026-09-17", day({ ...values, manualCheckIn: true }), goals, allTracks)
+    expect(synced.checkIn).toBe(false)
+    expect(synced.tier).toBe("C")
+    expect(manual.checkIn).toBe(true)
+    expect(manual.xp).toBeGreaterThan(synced.xp)
+  })
+
+  it("distinguishes close totals without changing their tier", () => {
+    const values = { calories: 1950, workouts: 1, cardioMinutes: 30 }
+    const first = scoreDay("2026-09-17", day({ ...values, steps: 12000 }), goals, allTracks)
+    const second = scoreDay("2026-09-17", day({ ...values, steps: 11900 }), goals, allTracks)
+    expect(first.tier).toBe(second.tier)
+    expect(first.performance).toBeGreaterThan(second.performance)
   })
 })
 
@@ -156,10 +164,27 @@ describe("heatmap + snapshot", () => {
     })
     expect(snap.streak.current).toBe(10)
     expect(snap.consistency30).toBeGreaterThan(0)
-    expect(snap.today.perfect).toBe(true)
+    expect(snap.today.perfect).toBe(false)
     expect(snap.milestones.find((m) => m.id === "first_spark")?.earned).toBe(true)
     expect(snap.milestones.find((m) => m.id === "streak_7")?.earned).toBe(true)
     expect(snap.heatmap).toHaveLength(16)
     expect(snap.heatmap[0].days).toHaveLength(7)
+  })
+
+  it("excludes prior logs from the reset and leaves dates before it ungraded", () => {
+    const days = new Map([
+      ["2026-11-29", day({ workouts: 1, calories: 2000, steps: 12000, cardioMinutes: 30 })],
+    ])
+    const snap = assembleProgressSnapshot({
+      asOf: "2026-11-29",
+      isCurrent: false,
+      rangeStart: "2026-11-30",
+      days,
+      goals,
+      enabledTracks: allTracks,
+    })
+    expect(snap.level.level).toBe(0)
+    expect(snap.today.tier).toBeNull()
+    expect(snap.streak.current).toBe(0)
   })
 })

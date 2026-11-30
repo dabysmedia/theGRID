@@ -22,7 +22,9 @@ import type {
   CommunityMember,
   CommunityMonth,
   CommunityRecord,
+  PeriodStanding,
 } from "@/lib/community"
+import { COMMUNITY_START, mondayOnOrBefore, type DailyTier } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 
@@ -49,17 +51,21 @@ function DayLog({
   member,
   entry,
   today,
+  result,
+  level,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
+  result?: { rank: number; tier: DailyTier }
+  level: number
 }) {
   const wearable = member.wearable
   return (
     <li className="space-y-2 border-t border-white/10 py-3">
       <div className="flex items-center gap-2">
         <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h4 className="break-words text-sm font-semibold">{member.name}</h4>
           {today && (
             <p className="text-xs text-muted-foreground">
@@ -74,6 +80,14 @@ function DayLog({
             </p>
           )}
         </div>
+        {(result || today) && (
+          <div className="shrink-0 text-right">
+            <p className="font-kelly-slab text-lg text-primary">
+              {result ? `#${result.rank} · ${result.tier}` : "Unranked"}
+            </p>
+            <p className="text-xs text-muted-foreground">Level {level}</p>
+          </div>
+        )}
       </div>
       <ul className="space-y-1.5 text-sm text-foreground/85">
         {entry?.training.map((w, i) => (
@@ -117,6 +131,44 @@ function DayLog({
         ))}
       </ul>
     </li>
+  )
+}
+
+function Standings({
+  title,
+  results,
+  members,
+}: {
+  title: string
+  results: Record<string, PeriodStanding>
+  members: CommunityMember[]
+}) {
+  const ranked = members
+    .filter((member) => results[member.id])
+    .sort((a, b) => results[a.id].rank - results[b.id].rank)
+  return (
+    <section className="glass-panel p-4 sm:p-6">
+      <h3 className="mb-2 text-lg font-semibold">{title}</h3>
+      {ranked.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No ranked activity yet.</p>
+      ) : (
+        <ol className="divide-y divide-white/10">
+          {ranked.map((member) => {
+            const result = results[member.id]
+            return (
+              <li key={member.id} className="flex items-center gap-3 py-2 text-sm">
+                <span className="w-8 shrink-0 font-semibold text-primary">#{result.rank}</span>
+                <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+                <span className="min-w-0 flex-1 break-words">{member.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {result.days} {result.days === 1 ? "day" : "days"} ranked
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </section>
   )
 }
 
@@ -288,8 +340,13 @@ function CommunityBoard({
   const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
   const today = stepsDayKey()
-  const dayMembers =
-    activeDate === today ? members : members.filter((m) => data?.days[activeDate]?.[m.id])
+  const results = data?.standings?.daily[activeDate]
+  const week = mondayOnOrBefore(activeDate)
+  const dayMembers = (
+    activeDate === today
+      ? [...members]
+      : members.filter((m) => results?.[m.id] || data?.days[activeDate]?.[m.id])
+  ).sort((a, b) => (results?.[a.id]?.rank ?? Infinity) - (results?.[b.id]?.rank ?? Infinity))
   const marks = data?.records.filter((mark) => !memberId || mark.userId === memberId) ?? []
   const names = new Map(members.map((m) => [m.id, m.name]))
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
@@ -416,8 +473,16 @@ function CommunityBoard({
         </div>
         <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
           <h3 ref={checkInRef} tabIndex={-1} className="mb-3 scroll-mt-2 text-lg font-semibold">
-            Daily check-in <span className="block text-sm font-normal text-muted-foreground">{format(selected, "EEEE, MMM d")}</span>
+            Daily check-in{" "}
+            <span className="block text-sm font-normal text-muted-foreground">
+              {format(selected, "EEEE, MMM d")}
+            </span>
           </h3>
+          <p className="mb-2 text-xs text-muted-foreground">
+            {activeDate < COMMUNITY_START
+              ? "Rankings start Nov 30, 2026."
+              : "Ranked by daily performance"}
+          </p>
           {data ? (
             dayMembers.length ? (
               <ul className="max-h-96 overflow-y-auto">
@@ -427,6 +492,8 @@ function CommunityBoard({
                     member={m}
                     entry={data.days[activeDate]?.[m.id]}
                     today={activeDate === today}
+                    result={results?.[m.id]}
+                    level={data.standings?.levels[m.id] ?? 0}
                   />
                 ))}
               </ul>
@@ -442,6 +509,18 @@ function CommunityBoard({
       </section>
       {data && (
         <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Standings
+              title={`Week of ${format(parseLocalDate(week), "MMM d")}`}
+              results={data.standings?.weeks[week] ?? {}}
+              members={members}
+            />
+            <Standings
+              title={`${format(first, "MMMM")} leaderboard`}
+              results={data.standings?.month ?? {}}
+              members={members}
+            />
+          </div>
           <TrainingWeek days={data.days} members={members} selected={activeDate} />
           <section className="glass-panel p-4 sm:p-6">
             <div className="mb-3 flex items-center gap-2">
@@ -492,12 +571,15 @@ export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolea
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
   const focusedCheckIn = useRef(false)
-  const checkInRef = useCallback((heading: HTMLHeadingElement | null) => {
-    if (!heading || !focusCheckIn || focusedCheckIn.current) return
-    focusedCheckIn.current = true
-    heading.scrollIntoView({ block: "start", behavior: "instant" })
-    heading.focus({ preventScroll: true })
-  }, [focusCheckIn])
+  const checkInRef = useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      if (!heading || !focusCheckIn || focusedCheckIn.current) return
+      focusedCheckIn.current = true
+      heading.scrollIntoView({ block: "start", behavior: "instant" })
+      heading.focus({ preventScroll: true })
+    },
+    [focusCheckIn],
+  )
   const month = activeDate.slice(0, 7)
   return (
     <div className="space-y-4 pb-5">

@@ -1,0 +1,94 @@
+import "server-only"
+
+import {
+  addDaysYmdSafe,
+  COMMUNITY_START,
+  enumerateDaysInclusive,
+  levelFromXp,
+  mondayOnOrBefore,
+  scoreDay,
+} from "@/lib/grid-progress"
+import { loadProgression } from "@/lib/progression-data"
+import type { CommunityStandings } from "@/lib/community"
+
+export async function loadCommunityStandings(
+  profiles: { id: string; timeZone: string | null }[],
+  firstDay: string,
+  lastDay: string,
+  today: string,
+): Promise<CommunityStandings> {
+  const standings: CommunityStandings = { daily: {}, weeks: {}, month: {}, levels: {} }
+  if (today < COMMUNITY_START) return standings
+
+  const logs = await loadProgression(profiles, COMMUNITY_START, today)
+  const firstWeek = mondayOnOrBefore(firstDay)
+  const lastWeek = mondayOnOrBefore(lastDay)
+  const throughWeeks = addDaysYmdSafe(lastWeek, 6)
+  const daily = new Map<
+    string,
+    Map<string, { score: number; tier: ReturnType<typeof scoreDay>["tier"] }>
+  >()
+  const weeks = new Map<string, Map<string, { score: number; days: number }>>()
+  const month = new Map<string, { score: number; days: number }>()
+
+  function addPeriod(
+    table: Map<string, { score: number; days: number }>,
+    id: string,
+    score: number,
+  ) {
+    const entry = table.get(id) ?? { score: 0, days: 0 }
+    entry.score += score
+    entry.days++
+    table.set(id, entry)
+  }
+
+  function ranks<T extends { score: number }>(rows: Map<string, T>) {
+    let previousScore: number | undefined
+    let rank = 0
+    return [...rows]
+      .sort(([, a], [, b]) => b.score - a.score)
+      .map(([id, row], index) => {
+        if (row.score !== previousScore) rank = index + 1
+        previousScore = row.score
+        return { id, row, rank }
+      })
+  }
+
+  for (const [id, log] of logs) {
+    let xp = 0
+    for (const [day, record] of log.days) {
+      const score = scoreDay(day, record, log.goalsOn(day), log.enabledTracks)
+      xp += score.xp
+      if (score.performance <= 0 || day < firstWeek || day > throughWeeks) continue
+      const points = Math.round(score.performance * 100)
+      const week = mondayOnOrBefore(day)
+      const weekTotals = weeks.get(week) ?? new Map()
+      addPeriod(weekTotals, id, points)
+      weeks.set(week, weekTotals)
+      if (day < firstDay || day > lastDay) continue
+      const members = daily.get(day) ?? new Map()
+      members.set(id, { score: points, tier: score.tier })
+      daily.set(day, members)
+      addPeriod(month, id, points)
+    }
+    standings.levels[id] = levelFromXp(xp).level
+  }
+
+  for (const day of enumerateDaysInclusive(
+    firstDay > COMMUNITY_START ? firstDay : COMMUNITY_START,
+    lastDay < today ? lastDay : today,
+  )) {
+    standings.daily[day] = Object.fromEntries(
+      ranks(daily.get(day) ?? new Map()).map(({ id, row, rank }) => [id, { rank, tier: row.tier }]),
+    )
+  }
+  for (const [week, rows] of weeks) {
+    standings.weeks[week] = Object.fromEntries(
+      ranks(rows).map(({ id, row, rank }) => [id, { rank, days: row.days }]),
+    )
+  }
+  standings.month = Object.fromEntries(
+    ranks(month).map(({ id, row, rank }) => [id, { rank, days: row.days }]),
+  )
+  return standings
+}

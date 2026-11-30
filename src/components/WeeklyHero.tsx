@@ -754,7 +754,11 @@ export function WeeklyHero({
                 )}
                 aria-hidden
               />
-              {(progressSnapshot?.streak.current ?? 0) > 0 && (
+                {!progressOpen && progressSnapshot?.today.tier ? (
+                  <span className="rounded bg-primary/10 px-1 text-[10px] font-bold text-primary">
+                    {progressSnapshot.today.tier}
+                  </span>
+                ) : (progressSnapshot?.streak.current ?? 0) > 0 && (
                 <span className="text-[10px] font-semibold tabular-nums text-foreground/80">
                   {progressSnapshot?.streak.current}
                 </span>

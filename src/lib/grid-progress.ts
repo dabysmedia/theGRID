@@ -1,11 +1,12 @@
+import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+
 /**
  * GRID progression — derived (not stored) score from daily tracking + goal hits.
  * Pure helpers so the API, tests, and UI share one definition.
  */
 
-export const GRID_PROGRESS_LOOKBACK_DAYS = 420
+export const COMMUNITY_START = "2026-11-30"
 export const GRID_HEATMAP_WEEKS = 16
-export const GRID_CHECK_IN_MIN_TRACKS = 2
 export const GRID_LEVEL_XP_FACTOR = 90
 
 export type TrackKey =
@@ -13,6 +14,7 @@ export type TrackKey =
   | "steps"
   | "sleep"
   | "training"
+  | "cardio"
   | "weight"
   | "water"
   | "habits"
@@ -30,6 +32,15 @@ export type ProgressGoals = {
   steps: TrackGoal
   sleep: TrackGoal
   water: TrackGoal
+  cardio?: TrackGoal
+}
+
+export const DEFAULT_PROGRESS_GOALS: ProgressGoals = {
+  calories: { target: TRACKING_TARGET_DEFAULTS.calories, direction: "down" },
+  steps: { target: TRACKING_TARGET_DEFAULTS.steps, direction: "up" },
+  sleep: { target: TRACKING_TARGET_DEFAULTS.sleep, direction: "up" },
+  water: { target: TRACKING_TARGET_DEFAULTS.water, direction: "up" },
+  cardio: { target: TRACKING_TARGET_DEFAULTS.cardio, direction: "up" },
 }
 
 export type DayValues = {
@@ -38,19 +49,20 @@ export type DayValues = {
   sleepHrs: number
   workouts: number
   cardioMinutes: number
-  runMiles: number
   weight: number | null
   waterOz: number
   habitsDone: number
   habitsTotal: number
   journal: boolean
+  manualCheckIn?: boolean
+  plannedWorkouts?: number
 }
 
 export type TrackDayScore = {
   key: TrackKey
   logged: boolean
   goalHit: boolean
-  xp: number
+  points: number
   value: number
 }
 
@@ -58,6 +70,8 @@ export type DayScore = {
   date: string
   tracks: TrackDayScore[]
   xp: number
+  performance: number
+  tier: DailyTier
   loggedCount: number
   goalHits: number
   checkIn: boolean
@@ -115,6 +129,7 @@ export type Milestone = {
 export type TodayProgress = {
   xp: number
   maxXp: number
+  tier: DailyTier | null
   checkIn: boolean
   perfect: boolean
   fullLog: boolean
@@ -135,18 +150,16 @@ export type ProgressSnapshot = {
   daysLogged: number
 }
 
-export const TRACK_META: Record<
-  TrackKey,
-  { label: string; color: string; loggedXp: number; goalXp: number }
-> = {
-  calories: { label: "Calories", color: "#ef4444", loggedXp: 12, goalXp: 18 },
-  steps: { label: "Steps", color: "#22c55e", loggedXp: 12, goalXp: 18 },
-  sleep: { label: "Sleep", color: "#6366f1", loggedXp: 12, goalXp: 18 },
-  training: { label: "Training", color: "#c4d632", loggedXp: 18, goalXp: 0 },
-  weight: { label: "Weight", color: "#14b8a6", loggedXp: 10, goalXp: 0 },
-  water: { label: "Water", color: "#38bdf8", loggedXp: 8, goalXp: 8 },
-  habits: { label: "Habits", color: "#22c55e", loggedXp: 8, goalXp: 8 },
-  journal: { label: "Journal", color: "#38bdf8", loggedXp: 8, goalXp: 0 },
+export const TRACK_META: Record<TrackKey, { label: string; color: string }> = {
+  calories: { label: "Calories", color: "#ef4444" },
+  steps: { label: "Steps", color: "#22c55e" },
+  sleep: { label: "Sleep", color: "#6366f1" },
+  training: { label: "Training", color: "#c4d632" },
+  cardio: { label: "Cardio", color: "#2dd4bf" },
+  weight: { label: "Weight", color: "#14b8a6" },
+  water: { label: "Water", color: "#38bdf8" },
+  habits: { label: "Habits", color: "#22c55e" },
+  journal: { label: "Journal", color: "#38bdf8" },
 }
 
 export const TRACK_ORDER: TrackKey[] = [
@@ -154,27 +167,26 @@ export const TRACK_ORDER: TrackKey[] = [
   "steps",
   "sleep",
   "training",
+  "cardio",
   "weight",
   "water",
   "habits",
   "journal",
 ]
 
-const CORE_CHECK_IN: TrackKey[] = [
-  "calories",
-  "steps",
-  "sleep",
-  "training",
-  "weight",
-  "water",
-  "habits",
-]
-
-const PERFECT_KEYS: TrackKey[] = ["calories", "steps", "sleep"]
 const FULL_LOG_MIN = 5
-const CHECK_IN_BONUS_XP = 15
-const PERFECT_BONUS_XP = 25
-const FULL_LOG_BONUS_XP = 12
+export const DAILY_MAX_XP = 100
+export type DailyTier = "F" | "D" | "C" | "B" | "A" | "S" | "S+"
+
+export function tierFromPerformance(score: number): DailyTier {
+  if (score >= 95) return "S+"
+  if (score >= 85) return "S"
+  if (score >= 72) return "A"
+  if (score >= 58) return "B"
+  if (score >= 40) return "C"
+  if (score >= 20) return "D"
+  return "F"
+}
 
 const RANK_NAMES = [
   "Spark",
@@ -196,7 +208,6 @@ export function emptyDayValues(): DayValues {
     sleepHrs: 0,
     workouts: 0,
     cardioMinutes: 0,
-    runMiles: 0,
     weight: null,
     waterOz: 0,
     habitsDone: 0,
@@ -217,20 +228,21 @@ export function isGoalHit(
 }
 
 export function rankName(level: number): string {
+  if (level <= 0) return "Unranked"
   const n = Math.max(1, Math.floor(level))
   if (n <= RANK_NAMES.length) return RANK_NAMES[n - 1]
   return `${RANK_NAMES[RANK_NAMES.length - 1]} ${n}`
 }
 
-/** Cumulative XP required to *reach* this level (level 1 = 0). */
+/** Cumulative XP required to reach this level. */
 export function xpThresholdForLevel(level: number): number {
-  const n = Math.max(1, Math.floor(level))
-  return GRID_LEVEL_XP_FACTOR * (n - 1) * (n - 1)
+  const n = Math.max(0, Math.floor(level))
+  return GRID_LEVEL_XP_FACTOR * n * n
 }
 
 export function levelFromXp(xp: number): LevelProgress {
   const safe = Math.max(0, Math.floor(xp))
-  const level = Math.max(1, Math.floor(Math.sqrt(safe / GRID_LEVEL_XP_FACTOR)) + 1)
+  const level = Math.floor(Math.sqrt(safe / GRID_LEVEL_XP_FACTOR))
   const current = xpThresholdForLevel(level)
   const next = xpThresholdForLevel(level + 1)
   const span = Math.max(1, next - current)
@@ -245,19 +257,6 @@ export function levelFromXp(xp: number): LevelProgress {
   }
 }
 
-export function theoreticalMaxXp(enabled: TrackKey[]): number {
-  let xp = CHECK_IN_BONUS_XP + PERFECT_BONUS_XP + FULL_LOG_BONUS_XP
-  for (const key of enabled) {
-    const meta = TRACK_META[key]
-    xp += meta.loggedXp + meta.goalXp
-  }
-  return xp
-}
-
-function trainingLogged(day: DayValues): boolean {
-  return day.workouts > 0 || day.cardioMinutes > 0 || day.runMiles > 0
-}
-
 export function scoreDay(
   date: string,
   day: DayValues,
@@ -267,19 +266,21 @@ export function scoreDay(
   const enabledSet = new Set(enabled)
   const tracks: TrackDayScore[] = []
 
-  const push = (key: TrackKey, logged: boolean, goalHit: boolean, value: number) => {
+  const push = (key: TrackKey, logged: boolean, goalHit: boolean, value: number, points = 0) => {
     if (!enabledSet.has(key)) return
-    const meta = TRACK_META[key]
-    const xp = (logged ? meta.loggedXp : 0) + (goalHit ? meta.goalXp : 0)
-    tracks.push({ key, logged, goalHit, xp, value })
+    tracks.push({ key, logged, goalHit, points, value })
   }
 
+  const ratio = (value: number, target: number) => Math.min(1, Math.max(0, value / target))
+  const stepsTarget = goals.steps.target || TRACKING_TARGET_DEFAULTS.steps
   const calLogged = day.calories > 0
+  const calorieMiss = Math.abs(day.calories / (goals.calories.target || 2000) - 1)
   push(
     "calories",
     calLogged,
-    isGoalHit(day.calories, goals.calories.target, goals.calories.direction, calLogged),
+    calLogged && calorieMiss <= 0.05 + 1e-9,
     day.calories,
+    calLogged ? 5 + 25 * (1 - ratio(calorieMiss - 0.05, 0.35)) + (1 - ratio(calorieMiss, 0.05)) : 0,
   )
 
   const stepsLogged = day.steps > 0
@@ -288,6 +289,7 @@ export function scoreDay(
     stepsLogged,
     isGoalHit(day.steps, goals.steps.target, goals.steps.direction, stepsLogged),
     day.steps,
+    25 * ratio(day.steps, stepsTarget) + 2 * ratio(day.steps - stepsTarget, stepsTarget * 0.2),
   )
 
   const sleepLogged = day.sleepHrs > 0
@@ -296,10 +298,25 @@ export function scoreDay(
     sleepLogged,
     isGoalHit(day.sleepHrs, goals.sleep.target, goals.sleep.direction, sleepLogged),
     day.sleepHrs,
+    4 * ratio(day.sleepHrs, goals.sleep.target || 8),
   )
 
-  const trained = trainingLogged(day)
-  push("training", trained, trained, day.workouts + (day.cardioMinutes > 0 ? 1 : 0))
+  const trainingTarget = Math.max(1, day.workouts + (day.plannedWorkouts ?? 0))
+  push(
+    "training",
+    day.workouts > 0,
+    day.workouts >= trainingTarget,
+    day.workouts,
+    30 * ratio(day.workouts, trainingTarget),
+  )
+  const cardioTarget = goals.cardio?.target || 30
+  push(
+    "cardio",
+    day.cardioMinutes > 0,
+    day.cardioMinutes >= cardioTarget,
+    day.cardioMinutes,
+    15 * ratio(day.cardioMinutes, cardioTarget),
+  )
 
   const weighed = day.weight != null && day.weight > 0
   push("weight", weighed, weighed, day.weight ?? 0)
@@ -310,35 +327,43 @@ export function scoreDay(
     waterLogged,
     isGoalHit(day.waterOz, goals.water.target, goals.water.direction, waterLogged),
     day.waterOz,
+    3 * ratio(day.waterOz, goals.water.target || 32),
   )
 
   const habitsEnabled = day.habitsTotal > 0
   if (habitsEnabled || enabledSet.has("habits")) {
     const habitLogged = day.habitsDone > 0
     const habitGoal = habitsEnabled && day.habitsDone >= day.habitsTotal
-    push("habits", habitLogged, habitGoal, day.habitsDone)
+    push(
+      "habits",
+      habitLogged,
+      habitGoal,
+      day.habitsDone,
+      habitsEnabled ? 5 * ratio(day.habitsDone, day.habitsTotal) : 0,
+    )
   }
 
-  push("journal", day.journal, day.journal, day.journal ? 1 : 0)
+  push("journal", day.journal, day.journal, day.journal ? 1 : 0, day.journal ? 3 : 0)
 
   const loggedCount = tracks.filter((t) => t.logged).length
   const goalHits = tracks.filter((t) => t.goalHit).length
-  const coreLogged = tracks.filter((t) => t.logged && CORE_CHECK_IN.includes(t.key)).length
-  const checkIn = coreLogged >= GRID_CHECK_IN_MIN_TRACKS
-  const perfect =
-    PERFECT_KEYS.every((key) => tracks.find((t) => t.key === key)?.goalHit) &&
-    PERFECT_KEYS.every((key) => enabledSet.has(key))
+  const checkIn = Boolean(
+    day.manualCheckIn || calLogged || waterLogged || day.habitsDone > 0 || day.journal,
+  )
+  const points = tracks.reduce((sum, t) => sum + t.points, 0)
+  const performance = Math.round((checkIn ? points + 5 : Math.min(57, points)) * 100) / 100
+  const tier = tierFromPerformance(performance)
+  const perfect = tier === "S+"
   const fullLog = loggedCount >= FULL_LOG_MIN
 
-  let xp = tracks.reduce((sum, t) => sum + t.xp, 0)
-  if (checkIn) xp += CHECK_IN_BONUS_XP
-  if (perfect) xp += PERFECT_BONUS_XP
-  if (fullLog) xp += FULL_LOG_BONUS_XP
+  const xp = Math.round(Math.min(DAILY_MAX_XP, performance) * (checkIn ? 1 : 0.25))
 
   return {
     date,
     tracks,
     xp,
+    performance,
+    tier,
     loggedCount,
     goalHits,
     checkIn,
@@ -376,7 +401,11 @@ export function mondayOnOrBefore(ymd: string): string {
   return addDaysYmdSafe(ymd, -delta)
 }
 
-export function heatmapIntensity(xp: number, checkIn: boolean, perfect: boolean): 0 | 1 | 2 | 3 | 4 {
+export function heatmapIntensity(
+  xp: number,
+  checkIn: boolean,
+  perfect: boolean,
+): 0 | 1 | 2 | 3 | 4 {
   if (xp <= 0) return 0
   if (perfect || xp >= 110) return 4
   if (xp >= 70) return 3
@@ -391,7 +420,7 @@ export function computeStreaks(
 ): StreakSummary {
   const byDate = new Map(scores.map((s) => [s.date, s]))
   const today = byDate.get(asOf)
-  const grace = isCurrent && !(today?.checkIn)
+  const grace = isCurrent && !today?.checkIn
   const start = grace ? addDaysYmdSafe(asOf, -1) : asOf
 
   let current = 0
@@ -512,19 +541,16 @@ export function todayCue(today: DayScore, streak: StreakSummary, isCurrent: bool
   }
   if (today.perfect) return "Perfect day. The grid is lit."
   if (streak.atRisk) {
-    return `Log two tracks to keep the ${streak.current}-day streak.`
+    return `Log in the app to keep your ${streak.current}-day streak.`
   }
-  if (!today.checkIn) return "Log two tracks to light today."
-  if (!today.tracks.find((t) => t.key === "sleep")?.goalHit) {
-    return "Hit your sleep goal for a Perfect Day."
-  }
+  if (!today.checkIn) return "Log a meal, workout, habit, or journal entry to check in."
   if (!today.tracks.find((t) => t.key === "steps")?.goalHit) {
     return "Hit your step goal for a Perfect Day."
   }
   if (!today.tracks.find((t) => t.key === "calories")?.goalHit) {
-    return "Finish calories inside the target for a Perfect Day."
+    return "Log meals and finish within 5% of your calorie target."
   }
-  return "Checked in. Keep stacking the grid."
+  return "Checked in. Training and cardio can raise your tier."
 }
 
 export function evaluateMilestones(
@@ -538,13 +564,9 @@ export function evaluateMilestones(
   const checkIns = through.filter((s) => s.checkIn).length
   const perfectDays = through.filter((s) => s.perfect).length
   const fullLogs = through.filter((s) => s.fullLog).length
-  const bestTrackStreak = Math.max(
-    0,
-    ...TRACK_ORDER.map((key) => trackStreak(through, key, asOf)),
-  )
+  const bestTrackStreak = Math.max(0, ...TRACK_ORDER.map((key) => trackStreak(through, key, asOf)))
 
-  const pct = (value: number, target: number) =>
-    target <= 0 ? 0 : Math.min(1, value / target)
+  const pct = (value: number, target: number) => (target <= 0 ? 0 : Math.min(1, value / target))
 
   return [
     {
@@ -571,7 +593,7 @@ export function evaluateMilestones(
     {
       id: "perfect_day",
       name: "Perfect day",
-      description: "Hit calories, steps, and sleep in one day",
+      description: "Earn S+ on a daily grade",
       earned: perfectDays >= 1,
       progress: pct(perfectDays, 1),
     },
@@ -608,24 +630,30 @@ export function evaluateMilestones(
 
 export function assembleProgressSnapshot(input: {
   asOf: string
+  through?: string
   isCurrent: boolean
   rangeStart: string
   days: Map<string, DayValues>
-  goals: ProgressGoals
+  goals: ProgressGoals | ((date: string) => ProgressGoals)
   enabledTracks: TrackKey[]
 }): ProgressSnapshot {
-  const keys = enumerateDaysInclusive(input.rangeStart, input.asOf)
+  const keys = enumerateDaysInclusive(input.rangeStart, input.through ?? input.asOf)
+  const goalsOn =
+    typeof input.goals === "function" ? input.goals : () => input.goals as ProgressGoals
   const scores = keys.map((date) =>
-    scoreDay(date, input.days.get(date) ?? emptyDayValues(), input.goals, input.enabledTracks),
+    scoreDay(date, input.days.get(date) ?? emptyDayValues(), goalsOn(date), input.enabledTracks),
   )
   const byDate = new Map(scores.map((s) => [s.date, s]))
-  const today = byDate.get(input.asOf) ?? scoreDay(
-    input.asOf,
-    emptyDayValues(),
-    input.goals,
-    input.enabledTracks,
+  const today =
+    byDate.get(input.asOf) ??
+    scoreDay(input.asOf, emptyDayValues(), goalsOn(input.asOf), input.enabledTracks)
+  const totalXp = [...input.days].reduce(
+    (sum, [date, day]) =>
+      date >= input.rangeStart
+        ? sum + scoreDay(date, day, goalsOn(date), input.enabledTracks).xp
+        : sum,
+    0,
   )
-  const totalXp = scores.reduce((sum, s) => sum + s.xp, 0)
   const level = levelFromXp(totalXp)
   const streak = computeStreaks(scores, input.asOf, input.isCurrent)
   const consistency30 = rate30(scores, input.asOf, (row) => row.checkIn)
@@ -641,7 +669,8 @@ export function assembleProgressSnapshot(input: {
     consistency30,
     today: {
       xp: today.xp,
-      maxXp: theoreticalMaxXp(input.enabledTracks),
+      maxXp: DAILY_MAX_XP,
+      tier: byDate.get(input.asOf)?.tier ?? null,
       checkIn: today.checkIn,
       perfect: today.perfect,
       fullLog: today.fullLog,
