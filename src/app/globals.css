@@ -2979,3 +2979,19 @@ html {
   .aw-burst, .aw-scan,
   .aw-sheet[data-state="closing"], .aw-sheet-backdrop[data-state="closing"] { display: none; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(hub-content) {
+    animation: hub-content-out 160ms ease-in both;
+  }
+  ::view-transition-new(hub-content) {
+    animation: hub-content-in 280ms ease-out both;
+  }
+}
+
+@keyframes hub-content-out {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes hub-content-in {
+  from { opacity: 0; transform: translateY(6px); }
+}

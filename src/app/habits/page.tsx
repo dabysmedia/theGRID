@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo, useCallback } from "react"
 import { apiFetch } from "@/lib/api-fetch"
+import { useUser } from "@/context/UserContext"
 import {
   CheckSquare,
   Plus,
@@ -143,6 +144,11 @@ function getMonthRate(completions: HabitCompletion[], monthDays: Date[], todaySt
 }
 
 export default function HabitsPage() {
+  const { user } = useUser()
+  return user ? <HabitTracker key={user.id} /> : <PageHeader title="Habits" />
+}
+
+function HabitTracker() {
   const { activeDate } = useActiveDate()
   const [habits, setHabits] = useState<Habit[]>([])
   const [loading, setLoading] = useState(true)

@@ -1,6 +1,8 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
+import Link from "next/link"
 import { CommunityPanel } from "@/components/hub/CommunityPanel"
 import {
   Flame,
@@ -8,6 +10,7 @@ import {
   Moon,
   ChevronRight,
   Users,
+  ListChecks,
 } from "lucide-react"
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
 import { useGridProgress } from "@/components/progress/useGridProgress"
@@ -517,7 +520,23 @@ export function WeeklyHero({
     setExpanded(closing ? null : panel)
   }
 
+  function switchCommunity(open: boolean) {
+    const update = () => {
+      setProgressOpen(false)
+      setExpanded(open ? "community" : null)
+    }
+    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      update()
+      return
+    }
+    document.startViewTransition(() => flushSync(update))
+  }
+
   const returnToOverview = () => {
+    if (expanded === "community") {
+      switchCommunity(false)
+      return
+    }
     if (expanded === "peptides" || expanded === "workouts") {
       const rect = readHubMotionRect(protocolFocusGlyphRef.current)
       setProtocolMotionOrigin(rect ? { panel: expanded, rect } : null)
@@ -690,9 +709,17 @@ export function WeeklyHero({
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
+            <Link
+              href="/habits"
+              tabIndex={expanded != null ? -1 : undefined}
+              className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1 text-[11px] font-medium text-amber-200 hover:bg-amber-300/10 focus-visible:outline-2 focus-visible:outline-amber-300"
+            >
+              <ListChecks className="hidden size-3.5 sm:block" aria-hidden />
+              Habits
+            </Link>
             <button
               type="button"
-              onClick={() => toggleExpand("community")}
+              onClick={() => switchCommunity(true)}
               tabIndex={expanded != null ? -1 : undefined}
               className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
             >
@@ -701,7 +728,7 @@ export function WeeklyHero({
             </button>
             <span
               key={progressOpen ? "progress-eyebrow" : "overview-eyebrow"}
-              className="type-hud-eyebrow motion-safe:animate-fade-up motion-reduce:animate-none"
+              className="type-hud-eyebrow hidden sm:inline motion-safe:animate-fade-up motion-reduce:animate-none"
             >
               {dayLabel}
             </span>
@@ -755,7 +782,7 @@ export function WeeklyHero({
 
       <div
         className={cn(
-          "relative z-10",
+          "relative z-10 [view-transition-name:hub-content]",
           fillViewport && "min-h-0 flex-1",
           fillViewport && progressOpen && "flex flex-col",
           fillViewport && expanded != null && !progressOpen &&
@@ -764,7 +791,7 @@ export function WeeklyHero({
           fillViewport && expanded != null && !progressOpen && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
-        {expanded === "community" && <CommunityPanel />}
+        {expanded === "community" && <HubPresence open durationMs={HUB_SECTION_MOTION_MS} className="motion-safe:animate-fade-up"><CommunityPanel /></HubPresence>}
         <div
           hidden={expanded === "community"}
           className={cn(
