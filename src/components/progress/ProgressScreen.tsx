@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { DailyGradeBadge } from "@/components/progress/DailyGradeBadge"
 import {
   TRACK_META,
   type HeatmapCell,
@@ -161,7 +162,9 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
           <p className="mt-1 text-[12px] leading-snug text-muted-foreground/70">{snapshot.today.cue}</p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="font-kelly-slab text-2xl text-primary" aria-label={snapshot.today.tier ? `Daily grade ${snapshot.today.tier}` : "No daily grade"}>{snapshot.today.tier ?? "—"}</p>
+          {snapshot.today.grade
+            ? <DailyGradeBadge grade={snapshot.today.grade} />
+            : <span className="text-sm text-muted-foreground">No daily grade</span>}
           <p className="text-[11px] tabular-nums text-muted-foreground">{snapshot.today.xp} XP</p>
         </div>
       </div>
@@ -173,7 +176,7 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
       </div>
       <details className="mb-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer">How daily grades work</summary>
-        <p className="mt-2">Grades run from F to S+. Complete training, hit your step and cardio targets, and log meals within 5% of your calorie target for the strongest grades. Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP and keep your streak.</p>
+        <p className="mt-2">Grades run from A to F. Complete training, hit your step and cardio targets, and log meals within 5% of your calorie target for the strongest grades. Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP.</p>
       </details>
       <div className="grid grid-cols-4 gap-1.5">
         {snapshot.today.tracks.map((track, i) => {

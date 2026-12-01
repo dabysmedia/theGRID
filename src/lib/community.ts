@@ -3,7 +3,7 @@ import { machineLabel } from "@/lib/workouts/machine-brands"
 import { exerciseMachineKey } from "@/lib/workouts/machine-selection"
 import { inferEquipment, inferLoadBasis, type LoadBasis } from "@/lib/workouts/progressive-overload"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
-import type { DailyTier } from "@/lib/grid-progress"
+import type { DailyGrade } from "@/lib/grid-progress"
 
 export interface CommunityWeight {
   date: string
@@ -57,7 +57,7 @@ export interface CommunityMonth {
 export type PeriodStanding = { rank: number; days: number }
 
 export interface CommunityStandings {
-  daily: Record<string, Record<string, { rank: number; tier: DailyTier }>>
+  daily: Record<string, Record<string, { rank: number; grade: DailyGrade }>>
   weeks: Record<string, Record<string, PeriodStanding>>
   month: Record<string, PeriodStanding>
   levels: Record<string, number>

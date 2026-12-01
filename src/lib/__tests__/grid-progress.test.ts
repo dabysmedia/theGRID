@@ -5,6 +5,7 @@ import {
   computeStreaks,
   emptyDayValues,
   heatmapIntensity,
+  gradeFromPerformance,
   isGoalHit,
   levelFromXp,
   mondayOnOrBefore,
@@ -71,6 +72,24 @@ describe("isGoalHit", () => {
 })
 
 describe("scoreDay", () => {
+  it("maps the score bands to grades A through F", () => {
+    expect([100, 95, 85, 84, 72, 71, 58, 57, 40, 39, 20, 19, 0].map(gradeFromPerformance)).toEqual([
+      "A",
+      "A",
+      "A",
+      "B",
+      "B",
+      "C",
+      "C",
+      "D",
+      "D",
+      "E",
+      "E",
+      "F",
+      "F",
+    ])
+  })
+
   it("awards full XP and a check-in when a meal is logged", () => {
     const scored = scoreDay("2026-09-17", day({ calories: 1600, steps: 4000 }), goals, allTracks)
     expect(scored.checkIn).toBe(true)
@@ -78,7 +97,7 @@ describe("scoreDay", () => {
     expect(scored.xp).toBeGreaterThan(15)
   })
 
-  it("awards S+ for the training, cardio, steps and calorie target example", () => {
+  it("awards an A for the training, cardio, steps and calorie target example", () => {
     const scored = scoreDay(
       "2026-09-17",
       day({ calories: 1900, steps: 12000, workouts: 1, cardioMinutes: 30 }),
@@ -86,7 +105,7 @@ describe("scoreDay", () => {
       allTracks,
     )
     expect(scored.perfect).toBe(true)
-    expect(scored.tier).toBe("S+")
+    expect(scored.grade).toBe("A")
   })
 
   it("caps wearable-only credit and rewards a manual check-in", () => {
@@ -94,16 +113,16 @@ describe("scoreDay", () => {
     const synced = scoreDay("2026-09-17", day(values), goals, allTracks)
     const manual = scoreDay("2026-09-17", day({ ...values, manualCheckIn: true }), goals, allTracks)
     expect(synced.checkIn).toBe(false)
-    expect(synced.tier).toBe("C")
+    expect(synced.grade).toBe("D")
     expect(manual.checkIn).toBe(true)
     expect(manual.xp).toBeGreaterThan(synced.xp)
   })
 
-  it("distinguishes close totals without changing their tier", () => {
+  it("distinguishes close totals without changing their grade", () => {
     const values = { calories: 1950, workouts: 1, cardioMinutes: 30 }
     const first = scoreDay("2026-09-17", day({ ...values, steps: 12000 }), goals, allTracks)
     const second = scoreDay("2026-09-17", day({ ...values, steps: 11900 }), goals, allTracks)
-    expect(first.tier).toBe(second.tier)
+    expect(first.grade).toBe(second.grade)
     expect(first.performance).toBeGreaterThan(second.performance)
   })
 })
@@ -204,7 +223,7 @@ describe("heatmap + snapshot", () => {
       enabledTracks: allTracks,
     })
     expect(snap.level.level).toBe(0)
-    expect(snap.today.tier).toBeNull()
+    expect(snap.today.grade).toBeNull()
     expect(snap.streak.current).toBe(0)
   })
 })

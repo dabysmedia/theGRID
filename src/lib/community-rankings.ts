@@ -33,7 +33,7 @@ export async function loadCommunityStandings(
   const throughWeeks = addDaysYmdSafe(lastWeek, 6)
   const daily = new Map<
     string,
-    Map<string, { score: number; tier: ReturnType<typeof scoreDay>["tier"] }>
+    Map<string, { score: number; grade: ReturnType<typeof scoreDay>["grade"] }>
   >()
   const weeks = new Map<string, Map<string, { score: number; days: number }>>()
   const month = new Map<string, { score: number; days: number }>()
@@ -75,7 +75,7 @@ export async function loadCommunityStandings(
       weeks.set(week, weekTotals)
       if (day < firstDay || day > lastDay) continue
       const members = daily.get(day) ?? new Map()
-      members.set(id, { score: points, tier: score.tier })
+      members.set(id, { score: points, grade: score.grade })
       daily.set(day, members)
       addPeriod(month, id, points)
     }
@@ -90,7 +90,7 @@ export async function loadCommunityStandings(
     lastDay < today ? lastDay : today,
   )) {
     standings.daily[day] = Object.fromEntries(
-      ranks(daily.get(day) ?? new Map()).map(({ id, row, rank }) => [id, { rank, tier: row.tier }]),
+      ranks(daily.get(day) ?? new Map()).map(({ id, row, rank }) => [id, { rank, grade: row.grade }]),
     )
   }
   for (const [week, rows] of weeks) {

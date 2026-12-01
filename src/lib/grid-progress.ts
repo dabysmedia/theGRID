@@ -71,7 +71,7 @@ export type DayScore = {
   tracks: TrackDayScore[]
   xp: number
   performance: number
-  tier: DailyTier
+  grade: DailyGrade
   loggedCount: number
   goalHits: number
   checkIn: boolean
@@ -130,7 +130,7 @@ export type Milestone = {
 export type TodayProgress = {
   xp: number
   maxXp: number
-  tier: DailyTier | null
+  grade: DailyGrade | null
   checkIn: boolean
   perfect: boolean
   fullLog: boolean
@@ -178,15 +178,15 @@ export const TRACK_ORDER: TrackKey[] = [
 
 const FULL_LOG_MIN = 5
 export const DAILY_MAX_XP = 100
-export type DailyTier = "F" | "D" | "C" | "B" | "A" | "S" | "S+"
+export type DailyGrade = "A" | "B" | "C" | "D" | "E" | "F"
+const PERFECT_DAY_THRESHOLD = 95
 
-export function tierFromPerformance(score: number): DailyTier {
-  if (score >= 95) return "S+"
-  if (score >= 85) return "S"
-  if (score >= 72) return "A"
-  if (score >= 58) return "B"
-  if (score >= 40) return "C"
-  if (score >= 20) return "D"
+export function gradeFromPerformance(score: number): DailyGrade {
+  if (score >= 85) return "A"
+  if (score >= 72) return "B"
+  if (score >= 58) return "C"
+  if (score >= 40) return "D"
+  if (score >= 20) return "E"
   return "F"
 }
 
@@ -354,8 +354,8 @@ export function scoreDay(
   )
   const points = tracks.reduce((sum, t) => sum + t.points, 0)
   const performance = Math.round((checkIn ? points + 5 : Math.min(57, points)) * 100) / 100
-  const tier = tierFromPerformance(performance)
-  const perfect = tier === "S+"
+  const grade = gradeFromPerformance(performance)
+  const perfect = performance >= PERFECT_DAY_THRESHOLD
   const fullLog = loggedCount >= FULL_LOG_MIN
 
   const xp = Math.round(Math.min(DAILY_MAX_XP, performance) * (checkIn ? 1 : 0.25))
@@ -370,7 +370,7 @@ export function scoreDay(
     tracks,
     xp,
     performance,
-    tier,
+    grade,
     loggedCount,
     goalHits,
     checkIn,
@@ -602,7 +602,7 @@ export function evaluateMilestones(
     {
       id: "perfect_day",
       name: "Perfect day",
-      description: "Earn S+ on a daily grade",
+      description: "Earn an A with at least 95 performance points",
       earned: perfectDays >= 1,
       progress: pct(perfectDays, 1),
     },
@@ -684,7 +684,7 @@ export function assembleProgressSnapshot(input: {
     today: {
       xp: today.xp,
       maxXp: DAILY_MAX_XP,
-      tier: byDate.get(input.asOf)?.tier ?? null,
+      grade: byDate.get(input.asOf)?.grade ?? null,
       checkIn: today.checkIn,
       perfect: today.perfect,
       fullLog: today.fullLog,

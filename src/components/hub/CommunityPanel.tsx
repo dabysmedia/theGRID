@@ -15,6 +15,7 @@ import {
   Trophy,
 } from "lucide-react"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
+import { DailyGradeBadge } from "@/components/progress/DailyGradeBadge"
 import { Button } from "@/components/ui/button"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -26,7 +27,7 @@ import type {
   CommunityRecord,
   CommunityStandings,
 } from "@/lib/community"
-import { COMMUNITY_START, type DailyTier } from "@/lib/grid-progress"
+import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 
@@ -53,15 +54,17 @@ function DayLog({
   member,
   entry,
   today,
+  result,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
+  result?: { rank: number; grade: DailyGrade }
 }) {
   const wearable = member.wearable
   return (
     <li className="space-y-2 border-t border-white/10 py-3">
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
         <div className="min-w-0 flex-1">
           <h4 className="break-words text-sm font-semibold">{member.name}</h4>
@@ -78,6 +81,17 @@ function DayLog({
             </p>
           )}
         </div>
+        {result && (
+          <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5">
+            <span
+              className="font-semibold tabular-nums text-muted-foreground"
+              aria-label={`Daily rank ${result.rank}`}
+            >
+              #{result.rank}
+            </span>
+            <DailyGradeBadge grade={result.grade} />
+          </div>
+        )}
       </div>
       <ul className="space-y-1.5 text-sm text-foreground/85">
         {entry?.training.map((w, i) => (
@@ -124,70 +138,30 @@ function DayLog({
   )
 }
 
-function DailyPerformance({
-  members,
-  results,
-  userId,
-}: {
-  members: CommunityMember[]
-  results: Record<string, { rank: number; tier: DailyTier }>
-  userId: string
-}) {
-  const ranked = members.filter((member) => results[member.id])
+function DailyGradeHelp() {
   return (
-    <details className="group mt-4 rounded-xl border border-white/10 bg-background/40">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-        <Activity className="size-4 shrink-0 text-teal-300" aria-hidden />
-        <span className="flex-1">Daily performance</span>
-        {results[userId] && (
-          <span className="text-xs text-muted-foreground">Your tier · {results[userId].tier}</span>
-        )}
+    <details className="group mt-4 border-t border-white/10">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        How daily grades work
         <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180"
+          className="size-4 shrink-0 motion-safe:transition-transform group-open:rotate-180"
           aria-hidden
         />
       </summary>
-      <div className="space-y-3 border-t border-white/10 px-3 pb-3 pt-3 text-xs leading-relaxed text-muted-foreground">
+      <div className="space-y-2 pb-1 text-xs leading-relaxed text-muted-foreground">
         <p>
-          Daily tiers go from F to S+. Workouts, steps, cardio, and sticking close to your calorie
-          target count the most. Sleep, hydration, habits, and journaling can also help.
+          Grades run from A to F. Workouts, steps, cardio, and finishing close to your calorie
+          target count the most. Sleep, hydration, habits, and journaling can also improve your
+          grade.
         </p>
         <p>
           With default targets, 12,000 steps, a completed workout, 30 minutes of cardio, and
-          calories within 5% of budget can earn S+.
+          calories within 5% of budget can earn an A.
         </p>
         <p>
-          Syncing a wearable counts toward your tier. Logging something yourself unlocks full XP and
-          keeps your streak going.
+          Rank compares the underlying scores for the selected day, so two members can earn the same
+          grade and place differently.
         </p>
-        <p>
-          Rank is your place for this date. Members in the same tier can still rank differently
-          based on their underlying scores.
-        </p>
-        {ranked.length > 0 ? (
-          <ol
-            aria-label="Daily ranks and tiers"
-            className="divide-y divide-white/10 border-t border-white/10"
-          >
-            {ranked.map((member) => {
-              const result = results[member.id]
-              return (
-                <li key={member.id} className="flex items-center gap-2 py-2 text-sm">
-                  <span className="w-8 shrink-0 tabular-nums">#{result.rank}</span>
-                  <span className="min-w-0 flex-1 break-words text-foreground">{member.name}</span>
-                  <span
-                    className="shrink-0 rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-semibold text-primary"
-                    aria-label={`Tier ${result.tier}`}
-                  >
-                    {result.tier}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
-        ) : (
-          <p>No ranked activity for this selection yet.</p>
-        )}
       </div>
     </details>
   )
@@ -496,6 +470,7 @@ function CommunityBoard({
       </div>
       <div
         ref={scrollBody}
+        data-community-scroll=""
         className="-mx-1 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-1 pb-5 pt-3"
       >
         {error && (
@@ -634,7 +609,7 @@ function CommunityBoard({
               </div>
               <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
                 <h3
-                  ref={checkInRef}
+                  ref={data || error ? checkInRef : undefined}
                   tabIndex={-1}
                   className="mb-3 scroll-mt-2 text-lg font-semibold"
                 >
@@ -652,6 +627,7 @@ function CommunityBoard({
                           member={m}
                           entry={data.days[activeDate]?.[m.id]}
                           today={activeDate === today}
+                          result={results?.[m.id]}
                         />
                       ))}
                     </ul>
@@ -663,14 +639,7 @@ function CommunityBoard({
                     {error ? "Activity unavailable." : "Loading activity…"}
                   </p>
                 )}
-                {results && (
-                  <DailyPerformance
-                    key={activeDate}
-                    members={dayMembers}
-                    results={results}
-                    userId={userId}
-                  />
-                )}
+                {results && <DailyGradeHelp />}
               </div>
             </section>
             {data && (
@@ -735,9 +704,15 @@ export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolea
   const checkInRef = useCallback(
     (heading: HTMLHeadingElement | null) => {
       if (!heading || !focusCheckIn || focusedCheckIn.current) return
-      focusedCheckIn.current = true
-      heading.scrollIntoView({ block: "start", behavior: "instant" })
-      heading.focus({ preventScroll: true })
+      requestAnimationFrame(() => {
+        if (!heading.isConnected || focusedCheckIn.current) return
+        const scroller = heading.closest<HTMLElement>("[data-community-scroll]")
+        if (!scroller) return
+        focusedCheckIn.current = true
+        const offset = heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        scroller.scrollTop += offset - 8
+        heading.focus({ preventScroll: true })
+      })
     },
     [focusCheckIn],
   )
