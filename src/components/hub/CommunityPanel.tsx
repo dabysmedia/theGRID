@@ -5,6 +5,7 @@ import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "
 import {
   Activity,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
@@ -52,14 +53,10 @@ function DayLog({
   member,
   entry,
   today,
-  result,
-  level,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
-  result?: { rank: number; tier: DailyTier }
-  level: number
 }) {
   const wearable = member.wearable
   return (
@@ -81,14 +78,6 @@ function DayLog({
             </p>
           )}
         </div>
-        {(result || today) && (
-          <div className="shrink-0 text-right">
-            <p className="font-kelly-slab text-lg text-primary">
-              {result ? `#${result.rank} · ${result.tier}` : "Unranked"}
-            </p>
-            <p className="text-xs text-muted-foreground">Level {level}</p>
-          </div>
-        )}
       </div>
       <ul className="space-y-1.5 text-sm text-foreground/85">
         {entry?.training.map((w, i) => (
@@ -132,6 +121,75 @@ function DayLog({
         ))}
       </ul>
     </li>
+  )
+}
+
+function DailyPerformance({
+  members,
+  results,
+  userId,
+}: {
+  members: CommunityMember[]
+  results: Record<string, { rank: number; tier: DailyTier }>
+  userId: string
+}) {
+  const ranked = members.filter((member) => results[member.id])
+  return (
+    <details className="group mt-4 rounded-xl border border-white/10 bg-background/40">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <Activity className="size-4 shrink-0 text-teal-300" aria-hidden />
+        <span className="flex-1">Daily performance</span>
+        {results[userId] && (
+          <span className="text-xs text-muted-foreground">Your tier · {results[userId].tier}</span>
+        )}
+        <ChevronDown
+          className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180"
+          aria-hidden
+        />
+      </summary>
+      <div className="space-y-3 border-t border-white/10 px-3 pb-3 pt-3 text-xs leading-relaxed text-muted-foreground">
+        <p>
+          Daily tiers go from F to S+. Workouts, steps, cardio, and sticking close to your calorie
+          target count the most. Sleep, hydration, habits, and journaling can also help.
+        </p>
+        <p>
+          With default targets, 12,000 steps, a completed workout, 30 minutes of cardio, and
+          calories within 5% of budget can earn S+.
+        </p>
+        <p>
+          Syncing a wearable counts toward your tier. Logging something yourself unlocks full XP and
+          keeps your streak going.
+        </p>
+        <p>
+          Rank is your place for this date. Members in the same tier can still rank differently
+          based on their underlying scores.
+        </p>
+        {ranked.length > 0 ? (
+          <ol
+            aria-label="Daily ranks and tiers"
+            className="divide-y divide-white/10 border-t border-white/10"
+          >
+            {ranked.map((member) => {
+              const result = results[member.id]
+              return (
+                <li key={member.id} className="flex items-center gap-2 py-2 text-sm">
+                  <span className="w-8 shrink-0 tabular-nums">#{result.rank}</span>
+                  <span className="min-w-0 flex-1 break-words text-foreground">{member.name}</span>
+                  <span
+                    className="shrink-0 rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-semibold text-primary"
+                    aria-label={`Tier ${result.tier}`}
+                  >
+                    {result.tier}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        ) : (
+          <p>No ranked activity for this selection yet.</p>
+        )}
+      </div>
+    </details>
   )
 }
 
@@ -557,11 +615,6 @@ function CommunityBoard({
                   {format(selected, "EEEE, MMM d")}
                 </span>
               </h3>
-              <p className="mb-2 text-xs text-muted-foreground">
-                {activeDate < COMMUNITY_START
-                  ? "Rankings start Nov 30, 2026."
-                  : "Ranked by daily performance"}
-              </p>
               {data ? (
                 dayMembers.length ? (
                   <ul className="max-h-96 overflow-y-auto">
@@ -571,8 +624,6 @@ function CommunityBoard({
                         member={m}
                         entry={data.days[activeDate]?.[m.id]}
                         today={activeDate === today}
-                        result={results?.[m.id]}
-                        level={data.standings?.levels[m.id] ?? 0}
                       />
                     ))}
                   </ul>
@@ -583,6 +634,14 @@ function CommunityBoard({
                 <p role="status" className="text-sm text-muted-foreground">
                   {error ? "Activity unavailable." : "Loading activity…"}
                 </p>
+              )}
+              {results && (
+                <DailyPerformance
+                  key={activeDate}
+                  members={dayMembers}
+                  results={results}
+                  userId={userId}
+                />
               )}
             </div>
           </section>
