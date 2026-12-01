@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
       lt: new Date(Date.UTC(year, monthNumber, 1)),
     }
     const owned = { date, userId: { not: null } }
-    const [profiles, sessions, legacy, cardio, runs, steps, weights, sleep] = await Promise.all([
+    const [profiles, sessions, legacy, cardio, runs, steps, weights, sleep, calories] = await Promise.all([
       prisma.user.findMany({
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: {
@@ -107,6 +107,7 @@ export async function GET(req: NextRequest) {
           source: true,
         },
       }),
+      prisma.calorieEntry.groupBy({ by: ["userId", "date"], where: owned, _sum: { calories: true } }),
     ])
 
     const days: CommunityMonth["days"] = {}
@@ -119,6 +120,7 @@ export async function GET(req: NextRequest) {
         weights: [],
         steps: null,
         sleepHours: null,
+        calories: null,
       })
     }
     const sleepByDay = new Map<CommunityActivity, typeof sleep>()
@@ -161,6 +163,11 @@ export async function GET(req: NextRequest) {
     for (const row of steps) {
       const entry = activity(row.userId!, row.date)
       entry.steps = (entry.steps ?? 0) + row.count
+    }
+    for (const row of calories) {
+      if (!row.userId || row._sum.calories == null) continue
+      const entry = activity(row.userId, row.date)
+      entry.calories = (entry.calories ?? 0) + row._sum.calories
     }
     for (const row of weights) {
       activity(row.goal.userId!, row.date).weights.push({

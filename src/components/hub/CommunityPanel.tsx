@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Dumbbell,
+  Flame,
   Footprints,
   Moon,
   Scale,
@@ -139,6 +140,12 @@ function MemberActivityCard({
           <li className="flex items-center gap-2">
             <Moon className="size-4 text-indigo-300" aria-hidden />
             {entry.sleepHours.toLocaleString()} hr sleep
+          </li>
+        )}
+        {entry?.calories != null && (
+          <li className="flex items-center gap-2">
+            <Flame className="size-4 text-orange-300" aria-hidden />
+            {entry.calories.toLocaleString()} calories logged
           </li>
         )}
       </ul>

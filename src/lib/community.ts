@@ -30,6 +30,7 @@ export interface CommunityActivity {
   weights: CommunityWeight[]
   steps: number | null
   sleepHours: number | null
+  calories: number | null
 }
 
 interface RecordSet {
