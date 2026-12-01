@@ -2,15 +2,15 @@
 export function agentActCatalog(): string {
   return `theGRID agent commands
 POST /api/agent/act
-Authorization: Bearer <AGENT_API_TOKEN>
+Authorization: Bearer <personal agent key>
 Content-Type: application/json
 
-One call can read and write. Name the profile every time more than one exists:
-{"user":"Carlos","op":"day"}
-{"user":"Carlos","ops":[{"op":"food.search","q":"oikos","n":3},{"op":"log.add","date":"today","slot":"morning","name":"Oikos","kcal":90,"p":15,"c":6,"f":0}]}
+One call can read or write. A personal key selects its own profile automatically:
+{"op":"day"}
+{"ops":[{"op":"food.search","q":"oikos","n":3},{"op":"log.add","date":"today","slot":"morning","name":"Oikos","kcal":90,"p":15,"c":6,"f":0}]}
 
 Also accepted: ["food.search","oikos"] and ["log.del","<id>"].
-user is a profile name or id. Omit it only when the instance has one profile (or AGENT_PROFILE_ID / AGENT_PROFILE_NAME is set).
+For the legacy server token, user is a profile name or id. Omit it when the instance has one profile or a default profile is configured.
 The response always echoes user.id and user.name. userDefaulted:true means the name was chosen for you — confirm it before writing.
 HTTP 200 means the batch ran. Check results[].ok. Earlier ops are saved even if a later op fails. Ops run in order.
 Dates: YYYY-MM-DD, today, or yesterday. Times: HH:MM in the profile timezone, or an ISO timestamp.
@@ -18,11 +18,12 @@ Food slots: morning, afternoon, evening. breakfast/lunch/dinner/snack also work.
 Units: serving, g, oz, piece. Macros are kcal, p, c, f. Portion is amt + unit.
 Steps and cardio use the 5am tracking day. Every other date is a calendar day.
 Synced Google Health rows can be deleted; the next sync may recreate steps and sleep. Cardio sync rows are tombstoned.
-Window dumps stay at GET /api/agent/text/<window> and GET /api/agent/json/<window> (the public profile only). Use op day before an edit — it is much smaller.
+Personal keys can read and save tracking data. The .del commands listed here require the legacy server token.
+GET /api/agent/json/<window> or /api/agent/text/<window> with a personal key reads its own profile. Use op day before an edit for a smaller response.
 
 Read
 - help
-- users — id and name of every profile
+- users — connected profile for a personal key, all profiles for the legacy server token
 - day — one day: foods, water, weight, steps, sleep, runs, cardio, workouts, habits, alcohol, bowel, journal, recovery, peptides. date defaults to today
 - food.search — q (2+ chars) or barcode. n defaults to 6, max 12. No profile required. Copy kcal/p/c/f into log.add or foods.add
 - log.list — foods on a date

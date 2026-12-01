@@ -4,7 +4,7 @@ import { agentBaseFromRequest } from "@/lib/agent/base-url"
 import { exportRangeForAgent } from "@/lib/agent/export-profile"
 import { AGENT_RANGE_PRESETS, resolveAgentRange } from "@/lib/agent/ranges"
 import { agentTodayKey, resolveAgentTimezone } from "@/lib/agent/timezone"
-import { resolveAgentViewerFromRequest } from "@/lib/agent/viewer"
+import { agentViewerHeaders, resolveAgentViewerFromRequest } from "@/lib/agent/viewer"
 import { prisma } from "@/lib/prisma"
 
 export const dynamic = "force-dynamic"
@@ -55,14 +55,13 @@ export async function GET(
       },
       {
         headers: {
-          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-          "X-Robots-Tag": "index, follow",
+          ...agentViewerHeaders(viewer),
         },
       }
     )
   } catch (e) {
     if (e instanceof AgentAccessError) {
-      return NextResponse.json({ error: e.message }, { status: e.status })
+      return NextResponse.json({ error: e.message }, { status: e.status, headers: { "Cache-Control": "private, no-store" } })
     }
     console.error("[api/agent/json]", e)
     return NextResponse.json({ error: "Failed to build snapshot." }, { status: 500 })

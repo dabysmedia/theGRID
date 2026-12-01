@@ -6,7 +6,7 @@ import { agentActCatalog } from "@/lib/agent/act/catalog"
 import { dailyHandlers } from "@/lib/agent/act/daily"
 import { nutritionHandlers } from "@/lib/agent/act/nutrition"
 import { ActError, opsNeedUser, parseActRequest, type ActOp } from "@/lib/agent/act/parse"
-import type { ActContext, ActFn } from "@/lib/agent/act/types"
+import type { ActContext, ActFn, ActUser } from "@/lib/agent/act/types"
 import { listActUsers, resolveActUser } from "@/lib/agent/act/users"
 import { workoutHandlers } from "@/lib/agent/act/workouts"
 
@@ -40,10 +40,14 @@ async function runOp(index: number, op: ActOp, ctx: ActContext | null) {
   }
 }
 
-export async function runAgentAct(body: unknown) {
+export async function runAgentAct(body: unknown, keyOwner?: ActUser) {
   const parsed = parseActRequest(body)
   const named = Boolean(parsed.user)
-  const profile = parsed.user || opsNeedUser(parsed.ops) ? await resolveActUser(parsed.user) : null
+  if (keyOwner && parsed.user && parsed.user !== keyOwner.id &&
+      parsed.user.toLowerCase() !== keyOwner.name.trim().toLowerCase()) {
+    throw new ActError("This key can only access its own profile.", 403)
+  }
+  const profile = keyOwner ?? (parsed.user || opsNeedUser(parsed.ops) ? await resolveActUser(parsed.user) : null)
   const now = new Date()
   const ctx: ActContext | null = profile
     ? { user: profile, today: agentTodayKey(now, profile.timeZone), now }
@@ -51,12 +55,19 @@ export async function runAgentAct(body: unknown) {
 
   const results = []
   for (let index = 0; index < parsed.ops.length; index++) {
-    results.push(await runOp(index, parsed.ops[index]!, ctx))
+    const op = parsed.ops[index]!
+    if (keyOwner && op.op === "users") {
+      results.push({ i: index, op: op.op, ok: true, users: [{ id: keyOwner.id, name: keyOwner.name }] })
+    } else if (keyOwner && op.op.endsWith(".del")) {
+      results.push({ i: index, op: op.op, ok: false, error: "Personal agent keys cannot delete entries." })
+    } else {
+      results.push(await runOp(index, op, ctx))
+    }
   }
 
   return {
     ...(profile ? { user: { id: profile.id, name: profile.name } } : {}),
-    ...(profile && !named ? { userDefaulted: true } : {}),
+    ...(profile && !named && !keyOwner ? { userDefaulted: true } : {}),
     ok: results.every((result) => result.ok),
     results,
   }

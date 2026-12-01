@@ -3,13 +3,23 @@ import "server-only"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { AgentAccessError, resolvePublicAgentProfile } from "@/lib/agent/access"
+import { authenticatePersonalKey, personalKeyFromRequest } from "@/lib/agent/personal-key"
 import { resolveSessionTokenUserId, USER_SESSION_COOKIE } from "@/lib/user-session"
 
 export interface AgentViewer {
   id: string
   name: string
-  /** "session" when an authenticated browser is reading, "public" for crawlers. */
-  via: "session" | "public"
+  via: "session" | "public" | "key"
+}
+
+export function agentViewerHeaders(viewer: AgentViewer) {
+  return {
+    "Cache-Control": viewer.via === "public"
+      ? "public, max-age=60, stale-while-revalidate=300"
+      : "private, no-store",
+    "Vary": "Authorization, Cookie",
+    "X-Robots-Tag": viewer.via === "public" ? "index, follow" : "noindex, nofollow",
+  }
 }
 
 async function profileById(userId: string): Promise<{ id: string; name: string } | null> {
@@ -35,5 +45,14 @@ export async function resolveAgentViewer(
 }
 
 export async function resolveAgentViewerFromRequest(req: NextRequest): Promise<AgentViewer> {
+  const key = personalKeyFromRequest(req)
+  if (key) {
+    const { id, name } = await authenticatePersonalKey(key)
+    const requestedUser = req.headers.get("x-user-id")
+    if (requestedUser && requestedUser !== id) {
+      throw new AgentAccessError("This key can only access its own profile.", 403)
+    }
+    return { id, name, via: "key" }
+  }
   return resolveAgentViewer(req.cookies.get(USER_SESSION_COOKIE)?.value)
 }

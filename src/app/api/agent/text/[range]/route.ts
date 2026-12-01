@@ -5,7 +5,7 @@ import { exportRangeForAgent } from "@/lib/agent/export-profile"
 import { AGENT_RANGE_PRESETS, resolveAgentRange } from "@/lib/agent/ranges"
 import { buildRangeTextReport } from "@/lib/agent/text-report"
 import { agentTodayKey, resolveAgentTimezone } from "@/lib/agent/timezone"
-import { resolveAgentViewerFromRequest } from "@/lib/agent/viewer"
+import { agentViewerHeaders, resolveAgentViewerFromRequest } from "@/lib/agent/viewer"
 import { prisma } from "@/lib/prisma"
 
 export const dynamic = "force-dynamic"
@@ -50,15 +50,14 @@ export async function GET(
     return new NextResponse(buildRangeTextReport(base, viewer.name, snapshot), {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-        "X-Robots-Tag": "index, follow",
+        ...agentViewerHeaders(viewer),
       },
     })
   } catch (e) {
     if (e instanceof AgentAccessError) {
       return new NextResponse(e.message, {
         status: e.status,
-        headers: { "Content-Type": "text/plain; charset=utf-8" },
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" },
       })
     }
     console.error("[api/agent/text]", e)

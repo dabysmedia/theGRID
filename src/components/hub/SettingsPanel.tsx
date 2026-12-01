@@ -1,7 +1,8 @@
 "use client"
 
 import { Suspense } from "react"
-import { BellRing, CalendarRange, PlugZap, Settings, SlidersHorizontal } from "lucide-react"
+import { BellRing, CalendarRange, KeyRound, PlugZap, Settings, SlidersHorizontal } from "lucide-react"
+import { AgentAccessSettings } from "@/components/AgentAccessSettings"
 import { TrackingTargetSettings } from "@/components/TrackingTargetSettings"
 import { TrainingStyleSettings } from "@/components/TrainingStyleSettings"
 import { TrainingSplitSettings } from "@/components/TrainingSplitSettings"
@@ -106,6 +107,16 @@ function SettingsContent() {
             <PushNotificationManager />
           </div>
         </div>
+      </section>
+
+      <section className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5 p-4 sm:p-5 lg:p-6")}>
+        <SectionHeading
+          icon={KeyRound}
+          title="Agent access"
+          description="Give a trusted agent access to read and log food, workouts, and other tracking data for your profile."
+        />
+        <div className="hud-divider" />
+        <AgentAccessSettings />
       </section>
     </div>
   )

@@ -61,6 +61,7 @@ model User {
   journalEntries          JournalEntry[]
   journalPhotos           JournalPhoto[]
   sessions                UserSession[]
+  agentApiKey             AgentApiKey?
   unlockAttempt           UserUnlockAttempt?
   recoveryDailyEntries    RecoveryDailyEntry[]
   injuryRecords           InjuryRecord[]
@@ -75,6 +76,14 @@ model User {
   garminConnection        GarminConnection?
   vitalDailyEntries       VitalDailyEntry[]
   heartRateSamples        HeartRateSample[]
+}
+
+model AgentApiKey {
+  userId    String   @id
+  keyHash   String   @unique
+  prefix    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model WaterEntry {
