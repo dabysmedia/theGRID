@@ -16,7 +16,7 @@ export interface CommunityMember {
   name: string
   avatarColor: string
   avatarUrl: string | null
-  previousWeight: CommunityWeight | null
+  previousWeights: CommunityWeight[]
   wearable: {
     provider: "Garmin" | "Google Health"
     lastSyncAt: string | null

@@ -13,6 +13,9 @@ import {
   Moon,
   Scale,
   Trophy,
+  TrendingDown,
+  TrendingUp,
+  Minus,
 } from "lucide-react"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
 import { DailyGradeBadge } from "@/components/progress/DailyGradeBadge"
@@ -26,6 +29,7 @@ import type {
   CommunityMonth,
   CommunityRecord,
   CommunityStandings,
+  CommunityWeight,
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
@@ -51,20 +55,26 @@ function calendarMarkers(entries: CommunityActivity[]) {
   ]
 }
 
-function DayLog({
+function MemberActivityCard({
   member,
   entry,
   today,
   result,
+  week,
+  days,
+  weightDates,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
   result?: { rank: number; grade: DailyGrade }
+  week: string[]
+  days: CommunityMonth["days"]
+  weightDates: string[]
 }) {
   const wearable = member.wearable
   return (
-    <li className="space-y-2 border-t border-white/10 py-3">
+    <li className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
       <div className="flex items-start gap-2">
         <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
         <div className="min-w-0 flex-1">
@@ -94,6 +104,9 @@ function DayLog({
           </div>
         )}
       </div>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {today ? "Today’s activity" : "Activity for this day"}
+      </p>
       <ul className="space-y-1.5 text-sm text-foreground/85">
         {entry?.training.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
@@ -128,13 +141,8 @@ function DayLog({
             {entry.sleepHours.toLocaleString()} hr sleep
           </li>
         )}
-        {entry?.weights.map((w, i) => (
-          <li key={i} className="flex items-center gap-2">
-            <Scale className="size-4 text-violet-300" />
-            {w.value} {w.unit}
-          </li>
-        ))}
       </ul>
+      <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
     </li>
   )
 }
@@ -312,100 +320,110 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
   )
 }
 
-function TrainingWeek({
-  members,
+function MemberWeek({
+  member,
   days,
-  selected,
+  week,
+  weightDates,
 }: {
-  members: CommunityMember[]
+  member: CommunityMember
   days: CommunityMonth["days"]
-  selected: string
+  week: string[]
+  weightDates: string[]
 }) {
-  const week = stepsDayKeysEndingAt(selected, 7)
-  const dates = Object.keys(days)
-    .filter((day) => day <= selected)
-    .sort()
-    .reverse()
+  const training = week.map((day) => {
+    const entry = days[day]?.[member.id]
+    return {
+      workouts: entry?.training.filter((session) => !session.planned).length ?? 0,
+      cardioMinutes: entry?.cardio.reduce((sum, session) => sum + session.minutes, 0) ?? 0,
+    }
+  })
+  const workoutCount = training.reduce((sum, day) => sum + day.workouts, 0)
+  const cardioMinutes = Math.round(training.reduce((sum, day) => sum + day.cardioMinutes, 0))
+  const weights: CommunityWeight[] = []
+  for (const date of weightDates) {
+    const weight = days[date]?.[member.id]?.weights.at(-1)
+    if (weight) weights.push(weight)
+    if (weights.length === 2) break
+  }
+  weights.push(...(member.previousWeights ?? []).slice(0, 2 - weights.length))
+  const [latest, previous] = weights
+  const unitKey = (unit: string) => (/^lbs?$/i.test(unit) ? "lb" : unit.toLowerCase())
+  const change =
+    latest && previous && unitKey(latest.unit) === unitKey(previous.unit)
+      ? Math.round((latest.value - previous.value) * 10) / 10
+      : null
+  const Trend = change === null || change === 0 ? Minus : change < 0 ? TrendingDown : TrendingUp
+
   return (
-    <section className="glass-panel p-4 sm:p-6">
-      <h2 className="text-lg font-semibold">Weekly check-ins</h2>
-      <p className="mb-4 mt-1 text-xs text-muted-foreground">
-        Training and cardio days · {format(parseLocalDate(week[0]), "MMM d")} –{" "}
-        {format(parseLocalDate(selected), "MMM d")}
-      </p>
-      <ul className="divide-y divide-white/10">
-        {members.map((member) => {
-          const entries = week.map((day) => days[day]?.[member.id])
-          const sessions = entries.map((e) => e?.training.filter((t) => !t.planned).length ?? 0)
-          const trained = entries.map((e, i) => sessions[i] > 0 || Boolean(e?.cardio.length))
-          const trainingDays = trained.filter(Boolean).length
-          const workoutCount = sessions.reduce((total, count) => total + count, 0)
-          const cardioMin = Math.round(
-            entries.reduce(
-              (sum, e) => sum + (e?.cardio.reduce((n, c) => n + c.minutes, 0) ?? 0),
-              0,
-            ),
-          )
-          const latestDay = dates.find((day) => days[day][member.id]?.weights.length)
-          const weight = latestDay
-            ? days[latestDay][member.id].weights.at(-1)
-            : member.previousWeight
-          return (
-            <li
-              key={member.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(8rem,auto)]"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <UserProfileAvatar user={member} noPhotoStyle="color" size="sm" />
-                <div className="min-w-0">
-                  <h3 className="break-words font-medium">{member.name}</h3>
-                  <p className="text-xs text-muted-foreground">
-                    {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMin} min
-                    cardio
-                  </p>
-                </div>
-              </div>
-              <div className="order-3 col-span-2 sm:order-none sm:col-span-1">
-                <div className="flex gap-1" aria-label={trainingDays + " training days out of 7"}>
-                  {week.map((day, i) => (
-                    <span
-                      key={day}
-                      title={day + (trained[i] ? " · Trained" : " · No training logged")}
-                      className={cn(
-                        "grid size-6 place-items-center rounded text-[10px]",
-                        trained[i]
-                          ? "bg-teal-300/20 font-bold text-teal-200"
-                          : "bg-white/5 text-muted-foreground",
-                      )}
-                    >
-                      {format(parseLocalDate(day), "EEEEE")}
-                    </span>
-                  ))}
-                </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {trainingDays} of 7 training days
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-[11px] text-muted-foreground">Latest weigh-in</p>
-                {weight ? (
-                  <>
-                    <p className="font-semibold tabular-nums">
-                      {weight.value} {weight.unit}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {format(parseLocalDate(weight.date), "MMM d, yyyy")}
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No weigh-in yet</p>
+    <div className="space-y-3 border-t border-white/10 pt-3">
+      <div>
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Last 7 days
+        </p>
+        <ul aria-label="Training over the last seven days" className="mt-1.5 flex gap-1">
+          {week.map((day, index) => {
+            const { workouts, cardioMinutes } = training[index]
+            const label = workouts
+              ? "Workout completed"
+              : cardioMinutes > 0
+                ? "Cardio only"
+                : "No training logged"
+            return (
+              <li
+                key={day}
+                title={format(parseLocalDate(day), "MMM d") + " · " + label}
+                className={cn(
+                  "grid size-6 place-items-center rounded-md text-[10px]",
+                  workouts
+                    ? "bg-amber-300/20 font-bold text-amber-200"
+                    : cardioMinutes > 0
+                      ? "bg-teal-300/20 font-bold text-teal-200"
+                      : "bg-white/5 text-muted-foreground",
                 )}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
+              >
+                <span className="sr-only">
+                  {format(parseLocalDate(day), "EEEE, MMM d")}: {label}
+                </span>
+                <span aria-hidden>{format(parseLocalDate(day), "EEEEE")}</span>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMinutes} min cardio
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-300/[0.06] px-2.5 py-2">
+        <div>
+          <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <Scale className="size-3 text-violet-300" aria-hidden /> Latest weigh-in
+          </p>
+          {latest ? (
+            <p className="mt-0.5 font-semibold tabular-nums">
+              {latest.value} {latest.unit}{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                · {format(parseLocalDate(latest.date), "MMM d, yyyy")}
+              </span>
+            </p>
+          ) : (
+            <p className="mt-0.5 text-sm text-muted-foreground">No weigh-in yet</p>
+          )}
+        </div>
+        {change !== null && latest && (
+          <span
+            title="Change from the previous weigh-in day"
+            className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-violet-200"
+          >
+            <Trend className="size-3.5" aria-hidden />
+            {change === 0
+              ? "Steady"
+              : (change > 0 ? "+" : "−") + Math.abs(change) + " " + latest.unit}
+            <span className="sr-only"> compared with the previous weigh-in day</span>
+          </span>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -487,11 +505,14 @@ function CommunityBoard({
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
   const today = stepsDayKey()
   const results = data?.standings?.daily[activeDate]
-  const dayMembers = (
-    activeDate === today
-      ? [...members]
-      : members.filter((m) => results?.[m.id] || data?.days[activeDate]?.[m.id])
-  ).sort((a, b) => (results?.[a.id]?.rank ?? Infinity) - (results?.[b.id]?.rank ?? Infinity))
+  const dayMembers = [...members].sort(
+    (a, b) => (results?.[a.id]?.rank ?? Infinity) - (results?.[b.id]?.rank ?? Infinity),
+  )
+  const week = stepsDayKeysEndingAt(activeDate, 7)
+  const weightDates = Object.keys(data?.days ?? {})
+    .filter((day) => day <= activeDate)
+    .sort()
+    .reverse()
   const marks = data?.records.filter((mark) => !memberId || mark.userId === memberId) ?? []
   const names = new Map(members.map((m) => [m.id, m.name]))
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
@@ -562,7 +583,7 @@ function CommunityBoard({
           </div>
         ) : (
           <div key="calendar" className="space-y-4 motion-safe:animate-fade-up">
-            <section className="glass-panel overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(15rem,1fr)]">
+            <section className="glass-panel overflow-hidden">
               <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
                 <div className="mb-4 flex items-center justify-between gap-2">
                   <div>
@@ -669,44 +690,46 @@ function CommunityBoard({
                   ))}
                 </select>
               </div>
-              <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
-                <h3
-                  ref={data || error ? checkInRef : undefined}
-                  tabIndex={-1}
-                  className="mb-3 scroll-mt-2 text-lg font-semibold"
-                >
-                  Daily check-in{" "}
-                  <span className="block text-sm font-normal text-muted-foreground">
-                    {format(selected, "EEEE, MMM d")}
-                  </span>
-                </h3>
-                {data ? (
-                  dayMembers.length ? (
-                    <ul>
-                      {dayMembers.map((m) => (
-                        <DayLog
-                          key={m.id}
-                          member={m}
-                          entry={data.days[activeDate]?.[m.id]}
-                          today={activeDate === today}
-                          result={results?.[m.id]}
-                        />
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No activity logged on this day.</p>
-                  )
+            </section>
+            <section className="min-w-0">
+              <h3
+                ref={data || error ? checkInRef : undefined}
+                tabIndex={-1}
+                className="mb-3 scroll-mt-2 text-lg font-semibold"
+              >
+                {activeDate === today ? "Today’s activity" : "Member activity"}{" "}
+                <span className="block text-sm font-normal text-muted-foreground">
+                  {format(selected, "EEEE, MMM d")}
+                </span>
+              </h3>
+              {data ? (
+                dayMembers.length ? (
+                  <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {dayMembers.map((m) => (
+                      <MemberActivityCard
+                        key={m.id}
+                        member={m}
+                        entry={data.days[activeDate]?.[m.id]}
+                        today={activeDate === today}
+                        result={results?.[m.id]}
+                        week={week}
+                        days={data.days}
+                        weightDates={weightDates}
+                      />
+                    ))}
+                  </ul>
                 ) : (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {error ? "Activity unavailable." : "Loading activity…"}
-                  </p>
-                )}
-                {results && <DailyGradeHelp />}
-              </div>
+                  <p className="text-sm text-muted-foreground">No members match this selection.</p>
+                )
+              ) : (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {error ? "Activity unavailable." : "Loading activity…"}
+                </p>
+              )}
+              {results && <DailyGradeHelp />}
             </section>
             {data && (
               <>
-                <TrainingWeek days={data.days} members={members} selected={activeDate} />
                 <section className="glass-panel p-4 sm:p-6">
                   <div className="mb-3 flex items-center gap-2">
                     <Trophy className="size-5 text-amber-300" />

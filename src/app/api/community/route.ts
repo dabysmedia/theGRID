@@ -48,8 +48,9 @@ export async function GET(req: NextRequest) {
               entries: {
                 where: { date: { lt: date.gte } },
                 orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-                take: 1,
-                select: { date: true, value: true },
+                distinct: ["date"],
+                take: 2,
+                select: { date: true, value: true, createdAt: true },
               },
             },
           },
@@ -198,7 +199,18 @@ export async function GET(req: NextRequest) {
         }) => {
           const previous = longGoals
             .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
-            .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
+            .sort(
+              (a, b) =>
+                b.date.getTime() - a.date.getTime() ||
+                b.createdAt.getTime() - a.createdAt.getTime(),
+            )
+          const previousByDay = new Map<string, CommunityActivity["weights"][number]>()
+          for (const weight of previous) {
+            const date = utcCalendarDayKeyFromIso(weight.date)
+            if (!previousByDay.has(date))
+              previousByDay.set(date, { date, value: weight.value, unit: weight.unit })
+            if (previousByDay.size === 2) break
+          }
           return {
             id,
             name,
@@ -217,9 +229,7 @@ export async function GET(req: NextRequest) {
                     needsAttention: Boolean(googleHealthConnection.lastSyncError),
                   }
                 : null,
-            previousWeight: previous
-              ? { ...previous, date: utcCalendarDayKeyFromIso(previous.date) }
-              : null,
+            previousWeights: [...previousByDay.values()],
           }
         },
       ),
