@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
     const snapshot = assembleProgressSnapshot({
       asOf,
       through,
+      currentDay,
       isCurrent: asOf === currentDay,
       rangeStart: COMMUNITY_START,
       days: log?.days ?? new Map(),

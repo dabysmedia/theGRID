@@ -135,6 +135,26 @@ describe("computeStreaks", () => {
 })
 
 describe("heatmap + snapshot", () => {
+  it("keeps the current goal streak while browsing history and excludes days with unfinished plans", () => {
+    const hit = day({ calories: 2000, steps: 10000, sleepHrs: 8 })
+    const days = new Map([
+      ["2026-11-30", hit],
+      ["2026-12-01", hit],
+      ["2026-12-02", { ...hit, plannedWorkouts: 1 }],
+    ])
+    const snap = assembleProgressSnapshot({
+      asOf: "2026-11-30",
+      currentDay: "2026-12-02",
+      isCurrent: false,
+      rangeStart: "2026-11-30",
+      days,
+      goals,
+      enabledTracks: allTracks,
+    })
+    expect(snap.goalStreak).toEqual({ current: 2, best: 2, atRisk: true })
+    expect(snap.streak.current).toBe(1)
+  })
+
   it("aligns heatmap weeks to Monday", () => {
     expect(mondayOnOrBefore("2026-09-17")).toBe("2026-09-14")
     expect(addDaysYmdSafe("2026-09-14", 7)).toBe("2026-09-21")

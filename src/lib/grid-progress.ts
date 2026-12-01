@@ -75,6 +75,7 @@ export type DayScore = {
   loggedCount: number
   goalHits: number
   checkIn: boolean
+  metDailyGoals: boolean
   perfect: boolean
   fullLog: boolean
 }
@@ -142,6 +143,7 @@ export type ProgressSnapshot = {
   isCurrent: boolean
   level: LevelProgress
   streak: StreakSummary
+  goalStreak: StreakSummary
   consistency30: number
   today: TodayProgress
   heatmap: HeatmapWeek[]
@@ -357,6 +359,11 @@ export function scoreDay(
   const fullLog = loggedCount >= FULL_LOG_MIN
 
   const xp = Math.round(Math.min(DAILY_MAX_XP, performance) * (checkIn ? 1 : 0.25))
+  const metDailyGoals =
+    (day.plannedWorkouts ?? 0) === 0 &&
+    (["calories", "steps", "sleep"] as const).every((key) =>
+      tracks.some((track) => track.key === key && track.goalHit),
+    )
 
   return {
     date,
@@ -367,6 +374,7 @@ export function scoreDay(
     loggedCount,
     goalHits,
     checkIn,
+    metDailyGoals,
     perfect,
     fullLog,
   }
@@ -417,17 +425,18 @@ export function computeStreaks(
   scores: DayScore[],
   asOf: string,
   isCurrent: boolean,
+  qualifies: (day: DayScore) => boolean = (day) => day.checkIn,
 ): StreakSummary {
   const byDate = new Map(scores.map((s) => [s.date, s]))
   const today = byDate.get(asOf)
-  const grace = isCurrent && !today?.checkIn
+  const grace = isCurrent && (!today || !qualifies(today))
   const start = grace ? addDaysYmdSafe(asOf, -1) : asOf
 
   let current = 0
   let cursor = start
   while (true) {
     const row = byDate.get(cursor)
-    if (!row?.checkIn) break
+    if (!row || !qualifies(row)) break
     current++
     cursor = addDaysYmdSafe(cursor, -1)
     if (current > 2000) break
@@ -437,7 +446,7 @@ export function computeStreaks(
   let run = 0
   for (const row of scores) {
     if (row.date > asOf) continue
-    if (row.checkIn) {
+    if (qualifies(row)) {
       run++
       if (run > best) best = run
     } else {
@@ -631,18 +640,22 @@ export function evaluateMilestones(
 export function assembleProgressSnapshot(input: {
   asOf: string
   through?: string
+  currentDay?: string
   isCurrent: boolean
   rangeStart: string
   days: Map<string, DayValues>
   goals: ProgressGoals | ((date: string) => ProgressGoals)
   enabledTracks: TrackKey[]
 }): ProgressSnapshot {
-  const keys = enumerateDaysInclusive(input.rangeStart, input.through ?? input.asOf)
+  const through = input.through ?? input.asOf
+  const currentDay = input.currentDay ?? through
+  const keys = enumerateDaysInclusive(input.rangeStart, currentDay)
   const goalsOn =
     typeof input.goals === "function" ? input.goals : () => input.goals as ProgressGoals
-  const scores = keys.map((date) =>
+  const accountScores = keys.map((date) =>
     scoreDay(date, input.days.get(date) ?? emptyDayValues(), goalsOn(date), input.enabledTracks),
   )
+  const scores = accountScores.filter((score) => score.date <= through)
   const byDate = new Map(scores.map((s) => [s.date, s]))
   const today =
     byDate.get(input.asOf) ??
@@ -666,6 +679,7 @@ export function assembleProgressSnapshot(input: {
     isCurrent: input.isCurrent,
     level,
     streak,
+    goalStreak: computeStreaks(accountScores, currentDay, true, (score) => score.metDailyGoals),
     consistency30,
     today: {
       xp: today.xp,

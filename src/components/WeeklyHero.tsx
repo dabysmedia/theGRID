@@ -10,11 +10,9 @@ import {
   Flame,
   Footprints,
   Moon,
-  ChevronRight,
   Users,
   ListChecks,
 } from "lucide-react"
-import { ProgressScreen } from "@/components/progress/ProgressScreen"
 import { useGridProgress } from "@/components/progress/useGridProgress"
 import { DailyWeighIn } from "@/components/DailyWeighIn"
 import { DatePicker } from "@/components/DatePicker"
@@ -327,8 +325,6 @@ interface WeeklyHeroProps {
    */
   fillViewport?: boolean
   /** GRID progression overlay that replaced the today/week toggle. */
-  progressOpen?: boolean
-  onProgressOpenChange?: (open: boolean) => void
   /** Per-profile feature flag. Disabled hides all peptide / protocol surfaces. */
   protocolEnabled?: boolean
   /** Peptides / workouts summary for the protocol/training instrument rail + expand panels. */
@@ -472,12 +468,10 @@ export function WeeklyHero({
   protocolEnabled = false,
   peptideSummary,
   workoutSummary,
-  progressOpen: progressOpenProp,
-  onProgressOpenChange,
 }: WeeklyHeroProps) {
   const { activeDate, isToday } = useActiveDate()
   const { snapshot: progressSnapshot, loading: progressLoading } = useGridProgress()
-  const [progressLocal, setProgressLocal] = useState(false)
+  const goalStreak = progressSnapshot?.goalStreak?.current ?? 0
   const [expandedLocal, setExpandedLocal] = useState<HubExpandedPanel | null>(null)
   const [protocolMotionOrigin, setProtocolMotionOrigin] =
     useState<ProtocolMotionOrigin | null>(null)
@@ -485,29 +479,12 @@ export function WeeklyHero({
   const workoutRailGlyphRef = useRef<HTMLDivElement>(null)
   const protocolFocusGlyphRef = useRef<HTMLDivElement>(null)
   const expanded = expandedProp !== undefined ? expandedProp : expandedLocal
-  const progressOpen = progressOpenProp !== undefined ? progressOpenProp : progressLocal
   const setExpanded = (panel: HubExpandedPanel | null) => {
     onExpandedChange?.(panel)
     if (expandedProp === undefined) setExpandedLocal(panel)
   }
-  const setProgressOpen = (open: boolean) => {
-    onProgressOpenChange?.(open)
-    if (progressOpenProp === undefined) setProgressLocal(open)
-  }
-
-  const toggleProgress = () => {
-    if (!progressOpen) {
-      setProtocolMotionOrigin(null)
-      setExpanded(null)
-      setProgressOpen(true)
-      return
-    }
-    setProgressOpen(false)
-  }
-
   const toggleExpand = (panel: HubExpandedPanel) => {
     if (panel === "peptides" && !protocolEnabled) return
-    if (progressOpen) setProgressOpen(false)
     const closing = expanded === panel
     if (panel === "peptides" || panel === "workouts") {
       const source = closing
@@ -532,7 +509,6 @@ export function WeeklyHero({
     const update = () => {
       setCommunityCheckIn(checkIn)
       setSettingsFromProfile(panel === "settings" && expanded === "profile")
-      setProgressOpen(false)
       setExpanded(panel)
     }
     if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -718,10 +694,9 @@ export function WeeklyHero({
           <div className="flex items-center gap-2">
             <div className="status-dot" />
             <h2
-              key={progressOpen ? "progress" : "overview"}
               className="type-hud-title motion-safe:animate-fade-up motion-reduce:animate-none"
             >
-              {progressOpen ? "Progression" : "Daily Overview"}
+              Daily Overview
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
@@ -744,47 +719,19 @@ export function WeeklyHero({
               Community
             </button>
             <span
-              key={progressOpen ? "progress-eyebrow" : "overview-eyebrow"}
               className="type-hud-eyebrow hidden sm:inline motion-safe:animate-fade-up motion-reduce:animate-none"
             >
               {dayLabel}
             </span>
-            <button
-              type="button"
-              onClick={toggleProgress}
-              aria-label={progressOpen ? "Back to daily overview" : "Show progression"}
-              aria-pressed={progressOpen}
-              tabIndex={expanded != null ? -1 : undefined}
-              className="flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-lg px-1 text-muted-foreground transition-colors hover:bg-muted/20 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25"
+            <div
+              role="img"
+              aria-label={`Goal streak: ${goalStreak} ${goalStreak === 1 ? "day" : "days"}`}
+              title="Goal streak"
+              className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-orange-400/10 px-1.5 text-[11px] font-bold tabular-nums text-orange-200"
             >
-              <Flame
-                className={cn(
-                  "h-3.5 w-3.5 transition-colors duration-300",
-                  progressSnapshot?.streak.atRisk
-                    ? "text-orange-400 motion-safe:animate-pulse"
-                    : progressOpen || (progressSnapshot?.streak.current ?? 0) > 0
-                      ? "text-orange-300"
-                      : "text-muted-foreground",
-                )}
-                aria-hidden
-              />
-                {!progressOpen && progressSnapshot?.today.tier ? (
-                  <span className="rounded bg-primary/10 px-1 text-[10px] font-bold text-primary">
-                    {progressSnapshot.today.tier}
-                  </span>
-                ) : (progressSnapshot?.streak.current ?? 0) > 0 && (
-                <span className="text-[10px] font-semibold tabular-nums text-foreground/80">
-                  {progressSnapshot?.streak.current}
-                </span>
-              )}
-              <ChevronRight
-                className={cn(
-                  "h-3.5 w-3.5 transition-transform duration-300 ease-out",
-                  progressOpen && "rotate-180",
-                )}
-                aria-hidden
-              />
-            </button>
+              <span aria-hidden>🔥</span>
+              <span aria-hidden>{goalStreak}</span>
+            </div>
           </div>
         </div>
 
@@ -806,11 +753,10 @@ export function WeeklyHero({
         className={cn(
           "relative z-10 [view-transition-name:hub-content]",
           fillViewport && "min-h-0 flex-1",
-          fillViewport && progressOpen && "flex flex-col",
-          fillViewport && expanded != null && !progressOpen &&
+          fillViewport && expanded != null &&
             "overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
-          fillViewport && (expanded == null || progressOpen) && "overflow-hidden",
-          fillViewport && expanded != null && !progressOpen && "-mx-3 px-3 lg:-mx-5 lg:px-5",
+          fillViewport && expanded == null && "overflow-hidden",
+          fillViewport && expanded != null && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
         {isHubSection(expanded) && (
@@ -824,19 +770,13 @@ export function WeeklyHero({
         <div
           hidden={isHubSection(expanded)}
           className={cn(
-            progressOpen
-              ? "pointer-events-none invisible absolute inset-0 overflow-hidden"
-              : "relative motion-safe:animate-fade-up motion-reduce:animate-none",
-            !progressOpen && (protocolFocused || weightFocused || expanded === "vitals")
+            "relative motion-safe:animate-fade-up motion-reduce:animate-none",
+            (protocolFocused || weightFocused || expanded === "vitals")
               ? "space-y-0"
-              : !progressOpen && fillViewport && expanded == null
+              : fillViewport && expanded == null
               ? "flex h-full min-h-0 flex-1 flex-col justify-between gap-[var(--hub-section-gap)] pb-1 space-y-0"
-              : !progressOpen
-                ? "space-y-4"
-                : undefined,
+              : "space-y-4",
           )}
-          aria-hidden={progressOpen}
-          inert={progressOpen || undefined}
         >
         {/* Rings — HubRingBay owns center-morph (see hub-expand-motion rule).
             Relative wrapper kept so CaloriesExpandShell can absolute-position chrome. */}
@@ -1348,11 +1288,6 @@ export function WeeklyHero({
         </FadeSection>
         </div>
 
-        {progressOpen ? (
-          <div className="relative z-10 flex h-full min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0 motion-safe:animate-fade-up motion-reduce:animate-none">
-            <ProgressScreen snapshot={progressSnapshot} loading={progressLoading} />
-          </div>
-        ) : null}
       </div>
     </div>
   )

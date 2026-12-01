@@ -46,11 +46,6 @@ const INTENSITY_FILL = [
   "oklch(0.86 0.18 110)",
 ] as const
 
-function formatXp(n: number): string {
-  if (n >= 10000) return `${(n / 1000).toFixed(1)}k`
-  return n.toLocaleString()
-}
-
 function formatShortDate(ymd: string): string {
   const [, m, d] = ymd.split("-")
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -81,7 +76,6 @@ export function ProgressScreen({
 
   return (
     <div className="grid-progress-screen mx-auto flex w-full max-w-2xl min-h-0 flex-1 flex-col gap-5 pb-6">
-      <LevelHero snapshot={snapshot} />
       <StatStrip snapshot={snapshot} />
       <TodayBoard snapshot={snapshot} />
       <HeatmapCard snapshot={snapshot} />
@@ -103,88 +97,6 @@ function ProgressSkeleton() {
       </div>
       <div className="h-24 w-full rounded-2xl bg-white/[0.04]" />
     </div>
-  )
-}
-
-function LevelHero({ snapshot }: { snapshot: ProgressSnapshot }) {
-  const { level } = snapshot
-  const radius = 46
-  const circumference = 2 * Math.PI * radius
-  const offset = circumference - level.progress * circumference
-  const remaining = Math.max(0, level.xpForNext - level.xpIntoLevel)
-
-  return (
-    <section className="grid-progress-hero relative flex flex-col items-center pt-1">
-      <div
-        className="pointer-events-none absolute left-1/2 top-4 h-36 w-44 -translate-x-1/2 rounded-full opacity-80"
-        aria-hidden
-        style={{
-          background:
-            "radial-gradient(ellipse at center, oklch(0.78 0.17 110 / 18%) 0%, transparent 70%)",
-        }}
-      />
-      <div className="relative size-[8.75rem] motion-safe:animate-ring-pop motion-reduce:animate-none">
-        <svg className="h-full w-full -rotate-90" viewBox="0 0 112 112">
-          <defs>
-            <linearGradient id="grid-progress-ring" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#e8f27a" />
-              <stop offset="55%" stopColor="#c4d632" />
-              <stop offset="100%" stopColor="#9aaa20" />
-            </linearGradient>
-          </defs>
-          <circle
-            cx="56"
-            cy="56"
-            r="52"
-            fill="none"
-            stroke="oklch(0.38 0.015 250)"
-            strokeWidth="0.6"
-            opacity="0.4"
-          />
-          <circle
-            cx="56"
-            cy="56"
-            r={radius}
-            fill="none"
-            stroke="oklch(0.32 0.01 250)"
-            strokeWidth="7"
-            opacity="0.35"
-          />
-          <circle
-            cx="56"
-            cy="56"
-            r={radius}
-            fill="none"
-            stroke="url(#grid-progress-ring)"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            className="hub-progress-ring-arc motion-reduce:animate-none"
-            style={{
-              filter: "drop-shadow(0 0 10px oklch(0.78 0.17 110 / 45%))",
-              // @ts-expect-error CSS custom properties
-              "--ring-circumference": circumference,
-              "--ring-offset": offset,
-            }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <p className="type-hud-micro text-primary/80">Level</p>
-          <p className="font-kelly-slab text-[2.15rem] leading-none tracking-tight text-foreground">
-            {level.level}
-          </p>
-        </div>
-      </div>
-      <p className="mt-3 font-kelly-slab text-lg leading-none tracking-[-0.03em] text-foreground">
-        {level.name}
-      </p>
-      <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground/70">
-        {formatXp(level.xpIntoLevel)} / {formatXp(level.xpForNext)} XP
-        <span className="text-muted-foreground/40"> · </span>
-        {formatXp(remaining)} to {level.level + 1}
-      </p>
-    </section>
   )
 }
 

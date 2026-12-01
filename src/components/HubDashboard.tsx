@@ -188,7 +188,6 @@ export function HubDashboard() {
   const [loading, setLoading] = useState(true)
   const [injectionIntervalDays, setInjectionIntervalDays] = useState(7)
   const [hubExpanded, setHubExpanded] = useState<HubExpandedPanel | null>(null)
-  const [progressOpen, setProgressOpen] = useState(false)
 
   useEffect(() => {
     if (!user?.id) return
@@ -232,16 +231,15 @@ export function HubDashboard() {
   useEffect(() => {
     function onResetOverview() {
       setHubExpanded(null)
-      setProgressOpen(false)
     }
     window.addEventListener(HUB_RESET_OVERVIEW_EVENT, onResetOverview)
     return () => window.removeEventListener(HUB_RESET_OVERVIEW_EVENT, onResetOverview)
   }, [])
 
   useEffect(() => {
-    setHubPanelOpen(hubExpanded != null || progressOpen)
+    setHubPanelOpen(hubExpanded != null)
     return () => setHubPanelOpen(false)
-  }, [hubExpanded, progressOpen])
+  }, [hubExpanded])
 
   useEffect(() => {
     if (!user?.id) return
@@ -337,7 +335,6 @@ export function HubDashboard() {
         <HubExpandFromQuery
           onExpand={(panel) => {
             if (panel !== "peptides" || protocolEnabled) {
-              setProgressOpen(false)
               setHubExpanded(panel)
             }
           }}
@@ -349,12 +346,7 @@ export function HubDashboard() {
           loading={loading}
           vacationBlocksCalories={vacationBlocksCalLog}
           expanded={hubExpanded}
-          onExpandedChange={(panel) => {
-            setHubExpanded(panel)
-            if (panel != null) setProgressOpen(false)
-          }}
-          progressOpen={progressOpen}
-          onProgressOpenChange={setProgressOpen}
+          onExpandedChange={setHubExpanded}
           fillViewport
           protocolEnabled={protocolEnabled}
           peptideSummary={{
