@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
@@ -22,9 +23,9 @@ import type {
   CommunityMember,
   CommunityMonth,
   CommunityRecord,
-  PeriodStanding,
+  CommunityStandings,
 } from "@/lib/community"
-import { COMMUNITY_START, mondayOnOrBefore, type DailyTier } from "@/lib/grid-progress"
+import { COMMUNITY_START, type DailyTier } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 
@@ -134,40 +135,72 @@ function DayLog({
   )
 }
 
-function Standings({
-  title,
-  results,
+function AllTimeLeaderboard({
+  standings,
   members,
+  userId,
 }: {
-  title: string
-  results: Record<string, PeriodStanding>
+  standings: CommunityStandings
   members: CommunityMember[]
+  userId: string
 }) {
-  const ranked = members
-    .filter((member) => results[member.id])
-    .sort((a, b) => results[a.id].rank - results[b.id].rank)
+  const ranked = [...members].sort(
+    (a, b) =>
+      (standings.accountRanks[a.id] ?? Infinity) - (standings.accountRanks[b.id] ?? Infinity),
+  )
   return (
-    <section className="glass-panel p-4 sm:p-6">
-      <h3 className="mb-2 text-lg font-semibold">{title}</h3>
-      {ranked.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No ranked activity yet.</p>
-      ) : (
-        <ol className="divide-y divide-white/10">
-          {ranked.map((member) => {
-            const result = results[member.id]
-            return (
-              <li key={member.id} className="flex items-center gap-3 py-2 text-sm">
-                <span className="w-8 shrink-0 font-semibold text-primary">#{result.rank}</span>
-                <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-                <span className="min-w-0 flex-1 break-words">{member.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {result.days} {result.days === 1 ? "day" : "days"} ranked
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-      )}
+    <section className="glass-panel overflow-hidden">
+      <header className="flex items-center gap-3 border-b border-primary/15 bg-gradient-to-br from-primary/10 to-transparent p-4 sm:p-6">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
+          <Trophy className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h3 className="font-kelly-slab text-xl sm:text-2xl">All-time leaderboard</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Ranked by XP earned since {format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}
+          </p>
+        </div>
+      </header>
+      <ol className="space-y-2 p-3 sm:p-5">
+        {ranked.map((member) => {
+          const rank = standings.accountRanks[member.id]
+          const isYou = member.id === userId
+          return (
+            <li
+              key={member.id}
+              className={cn(
+                "flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-3 text-sm sm:gap-3 sm:px-4",
+                rank === 1 && "border-primary/25 bg-primary/[0.06]",
+              )}
+            >
+              <span
+                className={cn(
+                  "w-8 shrink-0 text-center font-kelly-slab text-base tabular-nums text-muted-foreground",
+                  rank === 1 && "text-primary",
+                )}
+              >
+                {rank == null ? <span aria-label="Unranked">—</span> : `#${rank}`}
+              </span>
+              <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-semibold">
+                  {member.name}
+                  {isYou && (
+                    <span className="ml-1.5 text-[10px] font-medium text-primary">You</span>
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Level {standings.levels[member.id] ?? 0}
+                </p>
+              </div>
+              <p className="shrink-0 text-right font-semibold tabular-nums text-foreground">
+                {(standings.accountXp[member.id] ?? 0).toLocaleString()}{" "}
+                <span className="text-[10px] font-medium text-muted-foreground">XP</span>
+              </p>
+            </li>
+          )
+        })}
+      </ol>
     </section>
   )
 }
@@ -284,11 +317,17 @@ function recordText(mark: CommunityRecord, set: CommunityRecord["best"]) {
 
 function CommunityBoard({
   month,
+  userId,
+  view,
+  setView,
   memberId,
   setMemberId,
   checkInRef,
 }: {
   month: string
+  userId: string
+  view: "calendar" | "leaderboard"
+  setView: (view: "calendar" | "leaderboard") => void
   memberId: string
   setMemberId: (id: string) => void
   checkInRef: (heading: HTMLHeadingElement | null) => void
@@ -341,7 +380,6 @@ function CommunityBoard({
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
   const today = stepsDayKey()
   const results = data?.standings?.daily[activeDate]
-  const week = mondayOnOrBefore(activeDate)
   const dayMembers = (
     activeDate === today
       ? [...members]
@@ -354,7 +392,31 @@ function CommunityBoard({
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-kelly-slab text-2xl">Community</h2>
-        {data && (
+        <div
+          role="group"
+          aria-label="Community view"
+          className="flex gap-1 rounded-xl border border-white/10 bg-background/70 p-1"
+        >
+          <Button
+            size="sm"
+            variant={view === "calendar" ? "glass" : "ghost"}
+            aria-pressed={view === "calendar"}
+            onClick={() => setView("calendar")}
+          >
+            <CalendarDays aria-hidden /> Calendar
+          </Button>
+          <Button
+            size="sm"
+            variant={view === "leaderboard" ? "glass" : "ghost"}
+            aria-pressed={view === "leaderboard"}
+            onClick={() => setView("leaderboard")}
+          >
+            <Trophy aria-hidden /> Leaderboard
+          </Button>
+        </div>
+      </div>
+      {view === "calendar" && data && (
+        <div className="flex justify-end">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             Member
             <select
@@ -371,196 +433,206 @@ function CommunityBoard({
               ))}
             </select>
           </label>
-        )}
-      </div>
+        </div>
+      )}
       {error && (
         <div
           role="alert"
           className="glass flex items-center justify-between gap-3 rounded-xl p-3 text-sm"
         >
-          Could not refresh community activity.
+          Could not refresh Community.
           <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>
             Retry
           </Button>
         </div>
       )}
-      <section className="glass-panel overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(15rem,1fr)]">
-        <div className="p-4 sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xs font-medium text-muted-foreground">Activity calendar</h2>
-              <p className="font-kelly-slab text-xl sm:text-2xl">
-                <time dateTime={month}>{format(first, "MMMM yyyy")}</time>
-              </p>
-            </div>
-            <div className="flex items-center gap-0.5">
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Previous month"
-                onClick={() => changeMonth(-1)}
-              >
-                <ChevronLeft />
-              </Button>
-              <Button size="sm" variant="ghost" onClick={goToday}>
-                Today
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Next month"
-                onClick={() => changeMonth(1)}
-              >
-                <ChevronRight />
-              </Button>
-            </div>
-          </div>
-          <div className="grid grid-cols-7 gap-1">
-            {weekdays.map((day) => (
-              <span
-                key={day}
-                className="pb-1 text-center text-[10px] uppercase text-muted-foreground"
-              >
-                {day}
-              </span>
-            ))}
-            {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
-              <span key={"blank" + i} />
-            ))}
-            {dates.map((date) => {
-              const day = formatDate(date)
-              const entries = data?.days[day] ?? {}
-              const flags = calendarMarkers(
-                memberId ? (entries[memberId] ? [entries[memberId]] : []) : Object.values(entries),
-              )
-              const types = markers.filter((_, i) => flags[i])
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  aria-pressed={day === activeDate}
-                  aria-current={day === today ? "date" : undefined}
-                  aria-label={[format(date, "MMMM d, yyyy"), ...types.map((t) => t.label)].join(
-                    ", ",
-                  )}
-                  onClick={() => setActiveDate(day)}
-                  className={cn(
-                    "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
-                    day === activeDate
-                      ? "border-primary/60 bg-primary/15 text-primary"
-                      : "border-transparent bg-white/[0.035] hover:bg-white/10",
-                    day === today && "font-bold underline decoration-primary/65 underline-offset-2",
-                  )}
-                >
-                  {date.getDate()}
-                  <span className="flex h-1 items-center gap-0.5" aria-hidden>
-                    {types.map((t) => (
-                      <span key={t.label} className={cn("size-1 rounded-full", t.color)} />
-                    ))}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            {markers.map((m) => (
-              <span key={m.label} className="flex items-center gap-1.5">
-                <i className={cn("size-1.5 rounded-full", m.color)} />
-                {m.label}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
-          <h3 ref={checkInRef} tabIndex={-1} className="mb-3 scroll-mt-2 text-lg font-semibold">
-            Daily check-in{" "}
-            <span className="block text-sm font-normal text-muted-foreground">
-              {format(selected, "EEEE, MMM d")}
-            </span>
-          </h3>
-          <p className="mb-2 text-xs text-muted-foreground">
-            {activeDate < COMMUNITY_START
-              ? "Rankings start Nov 30, 2026."
-              : "Ranked by daily performance"}
-          </p>
+      {view === "leaderboard" ? (
+        <div key="leaderboard" className="motion-safe:animate-fade-up">
           {data ? (
-            dayMembers.length ? (
-              <ul className="max-h-96 overflow-y-auto">
-                {dayMembers.map((m) => (
-                  <DayLog
-                    key={m.id}
-                    member={m}
-                    entry={data.days[activeDate]?.[m.id]}
-                    today={activeDate === today}
-                    result={results?.[m.id]}
-                    level={data.standings?.levels[m.id] ?? 0}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No activity logged on this day.</p>
-            )
+            <AllTimeLeaderboard standings={data.standings} members={data.members} userId={userId} />
           ) : (
-            <p role="status" className="text-sm text-muted-foreground">
-              {error ? "Activity unavailable." : "Loading activity…"}
+            <p role="status" className="p-4 text-sm text-muted-foreground">
+              {error ? "Leaderboard unavailable." : "Loading standings…"}
             </p>
           )}
         </div>
-      </section>
-      {data && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Standings
-              title={`Week of ${format(parseLocalDate(week), "MMM d")}`}
-              results={data.standings?.weeks[week] ?? {}}
-              members={members}
-            />
-            <Standings
-              title={`${format(first, "MMMM")} leaderboard`}
-              results={data.standings?.month ?? {}}
-              members={members}
-            />
-          </div>
-          <TrainingWeek days={data.days} members={members} selected={activeDate} />
-          <section className="glass-panel p-4 sm:p-6">
-            <div className="mb-3 flex items-center gap-2">
-              <Trophy className="size-5 text-amber-300" />
-              <h2 className="text-lg font-semibold">Personal records</h2>
-            </div>
-            <p className="mb-3 text-xs text-muted-foreground">
-              First marks and new best sets in {format(first, "MMMM yyyy")}.
-            </p>
-            {marks.length ? (
-              <ul className="max-h-[32rem] divide-y divide-white/10 overflow-y-auto">
-                {marks.map((r, i) => (
-                  <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <div className="min-w-0">
-                      <p className="break-words text-sm font-semibold">
-                        {r.exercise}
-                        {r.machine && " · " + r.machine}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {names.get(r.userId)} · {format(parseLocalDate(r.day), "MMM d")}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold tabular-nums text-amber-200">
-                        {recordText(r, r.best)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {r.previous ? "Previous " + recordText(r, r.previous) : "First mark"}
-                      </p>
-                    </div>
-                  </li>
+      ) : (
+        <div key="calendar" className="space-y-4 motion-safe:animate-fade-up">
+          <section className="glass-panel overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(15rem,1fr)]">
+            <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-medium text-muted-foreground">Activity calendar</h2>
+                  <p className="mt-1 font-kelly-slab text-2xl sm:text-3xl">
+                    <time dateTime={month}>{format(first, "MMMM yyyy")}</time>
+                  </p>
+                </div>
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Previous month"
+                    onClick={() => changeMonth(-1)}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={goToday}>
+                    Today
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Next month"
+                    onClick={() => changeMonth(1)}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              </div>
+              <div className="grid grid-cols-7 gap-1 rounded-xl border border-white/10 bg-background/45 p-1.5 sm:gap-1.5 sm:p-2">
+                {weekdays.map((day) => (
+                  <span
+                    key={day}
+                    className="pb-1 text-center text-[10px] uppercase text-muted-foreground"
+                  >
+                    {day}
+                  </span>
                 ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No personal records logged this month.
+                {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
+                  <span key={"blank" + i} />
+                ))}
+                {dates.map((date) => {
+                  const day = formatDate(date)
+                  const entries = data?.days[day] ?? {}
+                  const flags = calendarMarkers(
+                    memberId
+                      ? entries[memberId]
+                        ? [entries[memberId]]
+                        : []
+                      : Object.values(entries),
+                  )
+                  const types = markers.filter((_, i) => flags[i])
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      aria-pressed={day === activeDate}
+                      aria-current={day === today ? "date" : undefined}
+                      aria-label={[format(date, "MMMM d, yyyy"), ...types.map((t) => t.label)].join(
+                        ", ",
+                      )}
+                      onClick={() => setActiveDate(day)}
+                      className={cn(
+                        "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                        day === activeDate
+                          ? "border-primary/60 bg-primary/15 text-primary"
+                          : "border-transparent bg-white/[0.035] hover:bg-white/10",
+                        day === today &&
+                          "font-bold underline decoration-primary/65 underline-offset-2",
+                      )}
+                    >
+                      {date.getDate()}
+                      <span className="flex h-1 items-center gap-0.5" aria-hidden>
+                        {types.map((t) => (
+                          <span key={t.label} className={cn("size-1 rounded-full", t.color)} />
+                        ))}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                {markers.map((m) => (
+                  <span key={m.label} className="flex items-center gap-1.5">
+                    <i className={cn("size-1.5 rounded-full", m.color)} />
+                    {m.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="min-w-0 border-t border-white/10 bg-white/[0.02] p-4 sm:p-6 lg:border-l lg:border-t-0">
+              <h3 ref={checkInRef} tabIndex={-1} className="mb-3 scroll-mt-2 text-lg font-semibold">
+                Daily check-in{" "}
+                <span className="block text-sm font-normal text-muted-foreground">
+                  {format(selected, "EEEE, MMM d")}
+                </span>
+              </h3>
+              <p className="mb-2 text-xs text-muted-foreground">
+                {activeDate < COMMUNITY_START
+                  ? "Rankings start Nov 30, 2026."
+                  : "Ranked by daily performance"}
               </p>
-            )}
+              {data ? (
+                dayMembers.length ? (
+                  <ul className="max-h-96 overflow-y-auto">
+                    {dayMembers.map((m) => (
+                      <DayLog
+                        key={m.id}
+                        member={m}
+                        entry={data.days[activeDate]?.[m.id]}
+                        today={activeDate === today}
+                        result={results?.[m.id]}
+                        level={data.standings?.levels[m.id] ?? 0}
+                      />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No activity logged on this day.</p>
+                )
+              ) : (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {error ? "Activity unavailable." : "Loading activity…"}
+                </p>
+              )}
+            </div>
           </section>
-        </>
+          {data && (
+            <>
+              <TrainingWeek days={data.days} members={members} selected={activeDate} />
+              <section className="glass-panel p-4 sm:p-6">
+                <div className="mb-3 flex items-center gap-2">
+                  <Trophy className="size-5 text-amber-300" />
+                  <h2 className="text-lg font-semibold">Personal records</h2>
+                </div>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  First marks and new best sets in {format(first, "MMMM yyyy")}.
+                </p>
+                {marks.length ? (
+                  <ul className="max-h-[32rem] divide-y divide-white/10 overflow-y-auto">
+                    {marks.map((r, i) => (
+                      <li
+                        key={i}
+                        className="flex flex-wrap items-center justify-between gap-2 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold">
+                            {r.exercise}
+                            {r.machine && " · " + r.machine}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {names.get(r.userId)} · {format(parseLocalDate(r.day), "MMM d")}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-semibold tabular-nums text-amber-200">
+                            {recordText(r, r.best)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {r.previous ? "Previous " + recordText(r, r.previous) : "First mark"}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No personal records logged this month.
+                  </p>
+                )}
+              </section>
+            </>
+          )}
+        </div>
       )}
     </>
   )
@@ -570,6 +642,7 @@ export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolea
   const { user } = useUser()
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
+  const [view, setView] = useState<"calendar" | "leaderboard">("calendar")
   const focusedCheckIn = useRef(false)
   const checkInRef = useCallback(
     (heading: HTMLHeadingElement | null) => {
@@ -587,6 +660,9 @@ export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolea
         <CommunityBoard
           key={user.id + month}
           month={month}
+          userId={user.id}
+          view={view}
+          setView={setView}
           memberId={memberId}
           setMemberId={setMemberId}
           checkInRef={checkInRef}
