@@ -522,33 +522,43 @@ function CommunityBoard({
     if (scrollBody.current) scrollBody.current.scrollTop = 0
     setView(next)
   }
+  const viewButton =
+    "inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
   return (
     <>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/10 pb-3">
-        <h2 className="font-kelly-slab text-xl sm:text-2xl">Community</h2>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
+        <h2 className="min-w-0 truncate font-kelly-slab text-xl sm:text-2xl">Community</h2>
         <div
           role="group"
           aria-label="Community view"
-          className="flex gap-1 rounded-xl border border-white/10 bg-background/70 p-1"
+          className="ml-auto flex shrink-0 items-center gap-0.5"
         >
-          <Button
-            size="sm"
-            variant={view === "calendar" ? "glass" : "ghost"}
+          <button
+            type="button"
             aria-pressed={view === "calendar"}
             onClick={() => changeView("calendar")}
-            className="max-[360px]:gap-1 max-[360px]:px-2"
+            className={cn(
+              viewButton,
+              view === "calendar"
+                ? "bg-teal-300/10 text-teal-200"
+                : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
+            )}
           >
-            <CalendarDays aria-hidden /> Calendar
-          </Button>
-          <Button
-            size="sm"
-            variant={view === "leaderboard" ? "glass" : "ghost"}
+            <CalendarDays className="hidden size-3.5 min-[360px]:block" aria-hidden /> Calendar
+          </button>
+          <button
+            type="button"
             aria-pressed={view === "leaderboard"}
             onClick={() => changeView("leaderboard")}
-            className="max-[360px]:gap-1 max-[360px]:px-2"
+            className={cn(
+              viewButton,
+              view === "leaderboard"
+                ? "bg-amber-300/10 text-amber-200"
+                : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
+            )}
           >
-            <Trophy aria-hidden /> Leaderboard
-          </Button>
+            <Trophy className="hidden size-3.5 min-[360px]:block" aria-hidden /> Leaderboard
+          </button>
         </div>
       </div>
       <div
