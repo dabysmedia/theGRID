@@ -10,9 +10,10 @@ import {
 } from "@/lib/grid-progress"
 import { loadProgression } from "@/lib/progression-data"
 import type { CommunityStandings } from "@/lib/community"
+import { localCalendarDayKey } from "@/lib/steps-day"
 
 export async function loadCommunityStandings(
-  profiles: { id: string; timeZone: string | null }[],
+  profiles: { id: string; timeZone: string | null; createdAt: Date }[],
   firstDay: string,
   lastDay: string,
   today: string,
@@ -24,6 +25,7 @@ export async function loadCommunityStandings(
     levels: {},
     accountRanks: {},
     accountXp: {},
+    accountAverages: {},
   }
   if (today < COMMUNITY_START) return standings
 
@@ -38,6 +40,12 @@ export async function loadCommunityStandings(
   const weeks = new Map<string, Map<string, { score: number; days: number }>>()
   const month = new Map<string, { score: number; days: number }>()
   const accounts = new Map<string, { score: number }>()
+  const startByProfile = new Map(
+    profiles.map((profile) => [
+      profile.id,
+      localCalendarDayKey(profile.createdAt, profile.timeZone),
+    ]),
+  )
 
   function addPeriod(
     table: Map<string, { score: number; days: number }>,
@@ -64,9 +72,28 @@ export async function loadCommunityStandings(
 
   for (const [id, log] of logs) {
     let xp = 0
+    let steps = 0
+    let workouts = 0
+    let cardioMinutes = 0
+    let calories = 0
+    let calorieDays = 0
+    let calorieTargetDays = 0
+    const joined = startByProfile.get(id) ?? COMMUNITY_START
+    const averagesStart = joined > COMMUNITY_START ? joined : COMMUNITY_START
     for (const [day, record] of log.days) {
       const score = scoreDay(day, record, log.goalsOn(day), log.enabledTracks)
       xp += score.xp
+      if (day >= averagesStart) {
+        steps += record.steps
+        workouts += record.workouts
+        cardioMinutes += record.cardioMinutes
+        if (record.calories > 0) {
+          calories += record.calories
+          calorieDays++
+          if (score.tracks.some((track) => track.key === "calories" && track.goalHit))
+            calorieTargetDays++
+        }
+      }
       if (score.performance <= 0 || day < firstWeek || day > throughWeeks) continue
       const points = Math.round(score.performance * 100)
       const week = mondayOnOrBefore(day)
@@ -81,6 +108,19 @@ export async function loadCommunityStandings(
     }
     standings.levels[id] = levelFromXp(xp).level
     standings.accountXp[id] = xp
+    const elapsedDays = Math.max(
+      1,
+      (Date.parse(today) - Date.parse(averagesStart)) / 86_400_000 + 1,
+    )
+    const elapsedWeeks = Math.max(1, elapsedDays / 7)
+    standings.accountAverages[id] = {
+      dailySteps: steps / elapsedDays,
+      weeklyWorkouts: workouts / elapsedWeeks,
+      weeklyCardioMinutes: cardioMinutes / elapsedWeeks,
+      dailyCalories: calorieDays ? calories / calorieDays : null,
+      calorieDays,
+      calorieTargetDays,
+    }
     if (xp > 0) accounts.set(id, { score: xp })
   }
   standings.accountRanks = Object.fromEntries(ranks(accounts).map(({ id, rank }) => [id, rank]))
@@ -90,7 +130,10 @@ export async function loadCommunityStandings(
     lastDay < today ? lastDay : today,
   )) {
     standings.daily[day] = Object.fromEntries(
-      ranks(daily.get(day) ?? new Map()).map(({ id, row, rank }) => [id, { rank, grade: row.grade }]),
+      ranks(daily.get(day) ?? new Map()).map(({ id, row, rank }) => [
+        id,
+        { rank, grade: row.grade },
+      ]),
     )
   }
   for (const [week, rows] of weeks) {

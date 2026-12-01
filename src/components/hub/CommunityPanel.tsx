@@ -26,6 +26,7 @@ import type {
   CommunityMonth,
   CommunityRecord,
   CommunityStandings,
+  LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
@@ -182,6 +183,11 @@ function AllTimeLeaderboard({
   )
   const rankColumns =
     "grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[3rem_minmax(0,1fr)_7rem] sm:gap-4"
+  const yourXp = standings.accountXp[userId] ?? 0
+  const nextMember = ranked
+    .filter((member) => (standings.accountXp[member.id] ?? 0) > yourXp)
+    .at(-1)
+  const xpToPass = nextMember ? standings.accountXp[nextMember.id] - yourXp + 1 : null
   return (
     <section aria-labelledby="community-leaderboard-title">
       <header className="mb-3">
@@ -191,6 +197,19 @@ function AllTimeLeaderboard({
         <p className="mt-1 text-xs text-muted-foreground">
           XP earned since {format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}
         </p>
+        {nextMember && xpToPass != null && (
+          <p className="mt-2 break-words text-sm font-medium text-primary">
+            {xpToPass.toLocaleString()} XP to pass {nextMember.name}
+          </p>
+        )}
+        <details className="mt-2 text-xs leading-relaxed text-muted-foreground">
+          <summary className="cursor-pointer">How averages are calculated</summary>
+          <p className="mt-1">
+            Steps, workouts and cardio are averaged over calendar days since Community launched or
+            the member joined, whichever came later. Weekly averages use at least one week. Calories
+            only include days with food logged.
+          </p>
+        </details>
       </header>
       <div
         className={cn(
@@ -242,11 +261,54 @@ function AllTimeLeaderboard({
                 {(standings.accountXp[member.id] ?? 0).toLocaleString()}{" "}
                 <span className="text-[10px] font-medium text-muted-foreground">XP</span>
               </p>
+              <LeaderboardAverages averages={standings.accountAverages?.[member.id]} />
             </li>
           )
         })}
       </ol>
     </section>
+  )
+}
+
+function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
+  if (!averages) return null
+  const average = (value: number, digits = 0) =>
+    value.toLocaleString(undefined, { maximumFractionDigits: digits })
+  const stats = [
+    { label: "Steps / day", value: average(averages.dailySteps), color: "text-sky-200" },
+    {
+      label: "Workouts / week",
+      value: average(averages.weeklyWorkouts, 1),
+      color: "text-amber-200",
+    },
+    {
+      label: "Cardio min / week",
+      value: average(averages.weeklyCardioMinutes, 1),
+      color: "text-teal-200",
+    },
+    {
+      label: "Calories / logged day",
+      value: averages.dailyCalories == null ? "—" : average(averages.dailyCalories),
+      color: "text-rose-200",
+    },
+  ]
+  return (
+    <div className="col-start-2 col-span-2 min-w-0 pb-1">
+      <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-4">
+        {stats.map(({ label, value, color }) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
+            <dd className={cn("font-medium tabular-nums", color)}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {averages.calorieDays > 0 && (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Calories within target on {averages.calorieTargetDays} of {averages.calorieDays} logged{" "}
+          {averages.calorieDays === 1 ? "day" : "days"}
+        </p>
+      )}
+    </div>
   )
 }
 

@@ -38,6 +38,7 @@ export async function GET(req: NextRequest) {
           avatarColor: true,
           avatarUrl: true,
           timeZone: true,
+          createdAt: true,
           garminConnection: { select: { lastSyncAt: true, lastError: true } },
           googleHealthConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           longGoals: {

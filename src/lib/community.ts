@@ -56,6 +56,15 @@ export interface CommunityMonth {
 
 export type PeriodStanding = { rank: number; days: number }
 
+export interface LeaderboardAverages {
+  dailySteps: number
+  weeklyWorkouts: number
+  weeklyCardioMinutes: number
+  dailyCalories: number | null
+  calorieDays: number
+  calorieTargetDays: number
+}
+
 export interface CommunityStandings {
   daily: Record<string, Record<string, { rank: number; grade: DailyGrade }>>
   weeks: Record<string, Record<string, PeriodStanding>>
@@ -63,6 +72,7 @@ export interface CommunityStandings {
   levels: Record<string, number>
   accountRanks: Record<string, number>
   accountXp: Record<string, number>
+  accountAverages: Record<string, LeaderboardAverages>
 }
 
 interface RecordSession {
