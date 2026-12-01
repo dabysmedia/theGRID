@@ -753,14 +753,15 @@ export function WeeklyHero({
         className={cn(
           "relative z-10 [view-transition-name:hub-content]",
           fillViewport && "min-h-0 flex-1",
-          fillViewport && expanded != null &&
+          expanded === "community" && "flex flex-col",
+          fillViewport && expanded != null && expanded !== "community" &&
             "overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
-          fillViewport && expanded == null && "overflow-hidden",
+          fillViewport && (expanded == null || expanded === "community") && "overflow-hidden",
           fillViewport && expanded != null && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
         {isHubSection(expanded) && (
-          <HubPresence key={expanded} open durationMs={HUB_SECTION_MOTION_MS} className="pb-4 motion-safe:animate-fade-up">
+          <HubPresence key={expanded} open durationMs={HUB_SECTION_MOTION_MS} className={expanded === "community" ? "flex min-h-0 flex-1 flex-col" : "pb-4 motion-safe:animate-fade-up"}>
             {expanded === "community" && <CommunityPanel focusCheckIn={communityCheckIn} />}
             {expanded === "profile" && <ProfilePanel snapshot={progressSnapshot} loading={progressLoading} openSettings={() => switchSection("settings")} />}
             {expanded === "settings" && <SettingsPanel />}
