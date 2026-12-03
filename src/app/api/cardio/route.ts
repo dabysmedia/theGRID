@@ -11,8 +11,11 @@ import {
   profileCardioHeartRateZones,
   resolveCardioAgeYears,
 } from "@/lib/cardio-heart-rate"
+import { cardioSessionZones, summarizeCardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
+import { GOOGLE_HEALTH_SOURCE } from "@/lib/google-health/config"
 import {
   DEFAULT_STEPS_TIMEZONE,
+  localCalendarDayKey,
   resolveStepsTimezone,
   stepsRefDayKey,
 } from "@/lib/steps-day"
@@ -38,9 +41,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Valid date required" }, { status: 400 })
     }
 
-    const dayKey = await resolveCardioDayKey(userId, date)
+    const profile = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { birthDate: true, timeZone: true },
+    })
+    const timeZone = resolveStepsTimezone(profile?.timeZone ?? DEFAULT_STEPS_TIMEZONE)
+    const dayKey = stepsRefDayKey(date, new Date(), timeZone)
 
-    const [sessions, cardioGoal, profile, weightGoal, vitals] = await Promise.all([
+    const [sessions, cardioGoal, weightGoal, vitals] = await Promise.all([
       prisma.cardioEntry.findMany({
         where: { userId, date: utcRangeWhereForCalendarDay(dayKey), deletedAt: null },
         orderBy: { startTime: "desc" },
@@ -62,10 +70,6 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         select: { target: true },
       }),
-      prisma.user.findUnique({
-        where: { id: userId },
-        select: { birthDate: true },
-      }),
       prisma.longGoal.findFirst({
         where: { userId, category: "bodyweight" },
         select: { id: true },
@@ -84,7 +88,7 @@ export async function GET(req: NextRequest) {
         })
       : null
 
-    let samples: Array<{ time: Date; bpm: number }> = []
+    let samples: Array<{ time: Date; bpm: number; source: string | null }> = []
     if (sessions.length > 0) {
       const windowStart = new Date(
         Math.min(...sessions.map((session) => session.startTime.getTime())),
@@ -99,10 +103,39 @@ export async function GET(req: NextRequest) {
             time: { gte: windowStart, lt: windowEnd },
           },
           orderBy: { time: "asc" },
-          select: { time: true, bpm: true },
+          select: { time: true, bpm: true, source: true },
         })
       }
     }
+
+    const datedSessions = sessions.map((session) => ({
+      session,
+      date: localCalendarDayKey(session.startTime, timeZone),
+    }))
+    const sourceDays = [...new Set(datedSessions.filter(({ session }) => session.source)
+      .map(({ date }) => date))]
+    const googleVitals = sourceDays.length > 0
+      ? await prisma.vitalDailyEntry.findMany({
+          where: {
+            userId,
+            source: GOOGLE_HEALTH_SOURCE,
+            OR: sourceDays.map((date) => ({ date: utcRangeWhereForCalendarDay(date) })),
+          },
+          select: { date: true, restingHeartRate: true, thresholdsJson: true },
+        })
+      : []
+    const googleVitalsByDate = new Map(googleVitals.map((row) => [row.date.toISOString().slice(0, 10), row]))
+    const sessionsWithHeartRate = datedSessions.map(({ session, date }) => {
+      const daily = googleVitalsByDate.get(date)
+      const thresholds = cardioSessionZones({
+        date,
+        birthDate: profile?.birthDate,
+        thresholdsJson: daily?.thresholdsJson,
+        restingHeartRate: daily?.restingHeartRate,
+      })
+      const heartRate = summarizeCardioSessionHeartRate(session, samples, thresholds)
+      return heartRate ? { ...session, heartRate } : session
+    })
 
     const ageYears = resolveCardioAgeYears(profile?.birthDate, dayKey)
     const zones = profileCardioHeartRateZones({
@@ -119,7 +152,7 @@ export async function GET(req: NextRequest) {
         : TRACKING_TARGET_DEFAULTS.cardio
 
     return NextResponse.json({
-      sessions,
+      sessions: sessionsWithHeartRate,
       totalMinutes,
       goalMinutes,
       heartRate: {

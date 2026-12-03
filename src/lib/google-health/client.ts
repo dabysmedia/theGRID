@@ -567,6 +567,11 @@ export async function fetchDailyHeartRateZones(
       dataPoints?: Array<{
         dailyHeartRateZones?: {
           date?: CivilDate
+          heartRateZones?: Array<{
+            heartRateZoneType?: string
+            minBeatsPerMinute?: string | number
+            maxBeatsPerMinute?: string | number
+          }>
           zones?: Array<{
             name?: string
             zoneName?: string
@@ -587,10 +592,14 @@ export async function fetchDailyHeartRateZones(
       const row = dp.dailyHeartRateZones
       const date = civilDateToYmd(row?.date)
       if (!date) continue
-      const thresholds: HeartRateZoneThreshold[] = (row?.zones ?? []).map((z) => ({
-        zone: z.name ?? z.zoneName ?? "ZONE",
-        minBpm: firstNumber(z.minBpm, z.lowerBoundBpm),
-        maxBpm: firstNumber(z.maxBpm, z.upperBoundBpm),
+      const thresholds: HeartRateZoneThreshold[] = row?.heartRateZones?.map((zone) => ({
+        zone: zone.heartRateZoneType ?? "ZONE",
+        minBpm: firstNumber(zone.minBeatsPerMinute),
+        maxBpm: firstNumber(zone.maxBeatsPerMinute),
+      })) ?? (row?.zones ?? []).map((zone) => ({
+        zone: zone.name ?? zone.zoneName ?? "ZONE",
+        minBpm: firstNumber(zone.minBpm, zone.lowerBoundBpm),
+        maxBpm: firstNumber(zone.maxBpm, zone.upperBoundBpm),
       }))
       if (thresholds.length > 0) out.push({ date, thresholds })
     }

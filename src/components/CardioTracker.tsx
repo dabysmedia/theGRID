@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Check, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
+import { ArrowLeft, Check, ChevronRight, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
 import { CardioHeartRateChart } from "@/components/cardio/CardioHeartRateChart"
 import {
   Dialog,
@@ -24,12 +24,7 @@ import {
   cardioActivityLabel,
   type CardioActivity,
 } from "@/lib/cardio"
-import {
-  pickPrimaryCardioSession,
-  samplesInWindow,
-  type CardioHeartRateThreshold,
-  type CardioHrSample,
-} from "@/lib/cardio-heart-rate"
+import type { CardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
 
@@ -48,25 +43,13 @@ interface CardioSession {
   startTime: string
   endTime: string
   source: string | null
-}
-
-interface CardioHeartRatePayload {
-  samples: CardioHrSample[]
-  restingHeartRate: number | null
-  thresholds: CardioHeartRateThreshold[]
-  profile: {
-    ageYears: number
-    weightLb: number | null
-    maxHr: number
-    method: string
-  }
+  heartRate?: CardioSessionHeartRate
 }
 
 interface CardioResponse {
   sessions: CardioSession[]
   totalMinutes: number
   goalMinutes: number
-  heartRate?: CardioHeartRatePayload
 }
 
 function formatMinutes(value: number): string {
@@ -135,8 +118,8 @@ export function CardioTracker() {
   const [customMinutes, setCustomMinutes] = useState("")
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [heartRate, setHeartRate] = useState<CardioHeartRatePayload | null>(null)
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+  const sessionTriggerRef = useRef<HTMLButtonElement>(null)
   const [loggingMore, setLoggingMore] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [motionOrigin, setMotionOrigin] = useState<DialogMotionOrigin>()
@@ -145,7 +128,6 @@ export function CardioTracker() {
     if (!user?.id) {
       setSessions([])
       setTotalMinutes(0)
-      setHeartRate(null)
       setSelectedSessionId(null)
       setLoading(false)
       return
@@ -164,10 +146,8 @@ export function CardioTracker() {
       const nextGoal = Number.isFinite(data.goalMinutes) ? data.goalMinutes : DEFAULT_GOAL_MIN
       setGoalMinutes(nextGoal)
       setGoalInput(formatMinutes(nextGoal))
-      setHeartRate(data.heartRate ?? null)
       setSelectedSessionId((current) => {
-        if (current && nextSessions.some((session) => session.id === current)) return current
-        return pickPrimaryCardioSession(nextSessions, data.heartRate?.samples ?? [])?.id ?? null
+        return nextSessions.some((session) => session.id === current) ? current : null
       })
       if (nextSessions.length === 0) setLoggingMore(false)
     } finally {
@@ -204,16 +184,7 @@ export function CardioTracker() {
     return [...byActivity.entries()].sort((a, b) => b[1] - a[1])[0][0]
   }, [sessions])
   const hasLoggedCardio = !loading && sessions.length > 0
-  const selectedSession =
-    sessions.find((session) => session.id === selectedSessionId) ?? sessions[0] ?? null
-  const selectedSamples = useMemo(() => {
-    const all = heartRate?.samples ?? []
-    if (!selectedSession) return all
-    return samplesInWindow(all, selectedSession.startTime, selectedSession.endTime)
-  }, [heartRate?.samples, selectedSession])
-  const sessionLabel = selectedSession
-    ? `${selectedSession.displayName || cardioActivityLabel(selectedSession.activityType)} · ${formatSessionTime(selectedSession.startTime)}`
-    : "Today's cardio"
+  const selectedSession = sessions.find((session) => session.id === selectedSessionId)
   const validCustom = useMemo(() => {
     const amount = Number(customMinutes)
     return Number.isFinite(amount) && amount > 0 && amount <= 600
@@ -286,6 +257,7 @@ export function CardioTracker() {
     if (nextOpen) setMotionOrigin(getDialogMotionOrigin(triggerRef.current))
     setOpen(nextOpen)
     if (!nextOpen) {
+      setSelectedSessionId(null)
       setEditingGoal(false)
       setLoggingMore(false)
       setGoalInput(formatMinutes(goalMinutes))
@@ -362,7 +334,7 @@ export function CardioTracker() {
         showCloseButton={false}
         motionOrigin={motionOrigin}
         className={cn(
-          "cardio-tracker-dialog min-h-0 overflow-hidden p-0",
+          "cardio-tracker-dialog min-h-0 p-0",
           hasLoggedCardio ? "sm:max-w-[34rem]" : "sm:max-w-[31rem]",
         )}
       >
@@ -379,26 +351,65 @@ export function CardioTracker() {
         >
           <X className="h-4 w-4" />
         </DialogClose>
-        <DialogHeader
-          data-dialog-motion-part="header"
-          className="relative z-10 px-5 pt-5 text-left"
-        >
-          <div className="flex items-center gap-2 text-amber-200/80">
-            <Zap className="h-4 w-4" aria-hidden />
-            <span className="type-hud-label text-amber-100/70">Conditioning</span>
+        {selectedSession ? (
+          <div className="space-y-5 px-5 pt-4 pb-5">
+            <button
+              autoFocus
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-md py-1 text-sm text-amber-100/80 hover:text-amber-50"
+              onClick={() => {
+                setSelectedSessionId(null)
+                requestAnimationFrame(() => sessionTriggerRef.current?.focus())
+              }}
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+              All sessions
+            </button>
+            <DialogHeader className="text-left">
+              <DialogTitle className="pr-5 font-heading text-2xl font-semibold tracking-tight">
+                {selectedSession.displayName || cardioActivityLabel(selectedSession.activityType)}
+              </DialogTitle>
+              <DialogDescription>
+                {formatDisplayDate(selectedSession.source
+                  ? new Date(selectedSession.startTime)
+                  : parseLocalDate(activeDate))} · {formatSessionTime(selectedSession.startTime)} ·{" "}
+                {formatMinutes(selectedSession.minutes)} min
+              </DialogDescription>
+            </DialogHeader>
+            {selectedSession.heartRate ? (
+              <CardioHeartRateChart
+                key={selectedSession.id}
+                heartRate={selectedSession.heartRate}
+                startTime={selectedSession.startTime}
+                endTime={selectedSession.endTime}
+              />
+            ) : null}
           </div>
-          <DialogTitle className="font-heading text-2xl font-semibold tracking-tight">
-            Cardio tracker
-          </DialogTitle>
-          <DialogDescription>
-            {formatDisplayDate(parseLocalDate(activeDate))} ·{" "}
-            {syncedCount > 0
-              ? `${syncedCount} session${syncedCount === 1 ? "" : "s"} auto-synced`
-              : "Auto-syncs from Google Health"}
-          </DialogDescription>
-        </DialogHeader>
+        ) : (
+          <DialogHeader
+            data-dialog-motion-part="header"
+            className="relative z-10 px-5 pt-5 text-left"
+          >
+            <div className="flex items-center gap-2 text-amber-200/80">
+              <Zap className="h-4 w-4" aria-hidden />
+              <span className="type-hud-label text-amber-100/70">Conditioning</span>
+            </div>
+            <DialogTitle className="font-heading text-2xl font-semibold tracking-tight">
+              Cardio tracker
+            </DialogTitle>
+            <DialogDescription>
+              {formatDisplayDate(parseLocalDate(activeDate))} ·{" "}
+              {syncedCount > 0
+                ? `${syncedCount} session${syncedCount === 1 ? "" : "s"} auto-synced`
+                : "Auto-syncs from Google Health"}
+            </DialogDescription>
+          </DialogHeader>
+        )}
 
-        <div className="relative z-10 grid gap-5 px-5 pb-5 sm:grid-cols-[0.9fr_1.1fr] sm:items-center">
+        <div className={cn(
+          "relative z-10 grid gap-5 px-5 pb-5 sm:grid-cols-[0.9fr_1.1fr] sm:items-center",
+          selectedSession && "hidden",
+        )}>
           <div
             data-dialog-motion-part="primary"
             className="relative flex min-h-[17rem] items-center justify-center overflow-hidden rounded-[1.75rem] border border-amber-200/[0.10] bg-amber-950/20"
@@ -567,7 +578,7 @@ export function CardioTracker() {
                     onClick={() => setLoggingMore(false)}
                     className="w-full text-center text-[11px] text-amber-100/55 hover:text-amber-100/80"
                   >
-                    Back to heart rate
+                    Done logging
                   </button>
                 ) : null}
               </>
@@ -575,38 +586,8 @@ export function CardioTracker() {
           </div>
         </div>
 
-        {hasLoggedCardio && !loggingMore ? (
-          <div className="relative z-10 space-y-2 px-5 pb-4">
-            {sessions.length > 1 ? (
-              <div className="flex gap-1.5 overflow-x-auto">
-                {sessions.map((session) => (
-                  <button
-                    key={session.id}
-                    type="button"
-                    onClick={() => setSelectedSessionId(session.id)}
-                    className={cn(
-                      "shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-medium transition-colors",
-                      session.id === selectedSession?.id
-                        ? "border-amber-300/35 bg-amber-400/[0.12] text-amber-50"
-                        : "border-white/[0.07] bg-white/[0.02] text-muted-foreground hover:bg-amber-400/[0.06]",
-                    )}
-                  >
-                    {session.displayName || cardioActivityLabel(session.activityType)}{" "}
-                    {formatSessionTime(session.startTime)}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <CardioHeartRateChart
-              samples={selectedSamples}
-              thresholds={heartRate?.thresholds ?? []}
-              restingHeartRate={heartRate?.restingHeartRate ?? null}
-              maxHr={heartRate?.profile.maxHr ?? null}
-              ageYears={heartRate?.profile.ageYears ?? null}
-              weightLb={heartRate?.profile.weightLb ?? null}
-              sessionLabel={sessionLabel}
-              status={loading ? "loading" : heartRate ? "ready" : "error"}
-            />
+        {hasLoggedCardio && !loggingMore && !selectedSession ? (
+          <div className="relative z-10 px-5 pb-4">
             <button
               type="button"
               onClick={() => setLoggingMore(true)}
@@ -617,7 +598,10 @@ export function CardioTracker() {
           </div>
         ) : null}
 
-        <div className="relative z-10 max-h-40 overflow-y-auto border-t border-white/[0.06] px-5 py-3">
+        <div className={cn(
+          "relative z-10 max-h-40 overflow-y-auto border-t border-white/[0.06] px-5 py-3",
+          selectedSession && "hidden",
+        )}>
           {sessions.length === 0 ? (
             <p className="text-center text-xs text-muted-foreground/55">
               No cardio yet — rides and runs land here automatically once Google Health syncs.
@@ -629,19 +613,29 @@ export function CardioTracker() {
                   key={session.id}
                   className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5"
                 >
-                  <Zap className="h-3.5 w-3.5 shrink-0 text-amber-300/60" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-xs text-foreground/85">
-                    {session.displayName || cardioActivityLabel(session.activityType)}
-                  </span>
-                  <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/55">
-                    {formatSessionTime(session.startTime)}
-                  </span>
-                  <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-100/85">
-                    {formatMinutes(session.minutes)}m
-                  </span>
-                  {session.source ? (
-                    <span className="type-hud-micro shrink-0 text-amber-200/40">Synced</span>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      sessionTriggerRef.current = event.currentTarget
+                      setSelectedSessionId(session.id)
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded py-1 text-left hover:text-amber-100"
+                  >
+                    <Zap className="size-3.5 shrink-0 text-amber-300/60" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-xs">
+                      {session.displayName || cardioActivityLabel(session.activityType)}
+                    </span>
+                    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">
+                      {formatSessionTime(session.startTime)}
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-100/85">
+                      {formatMinutes(session.minutes)}m
+                    </span>
+                    {session.source ? (
+                      <span className="type-hud-micro shrink-0 text-amber-200/50">Synced</span>
+                    ) : null}
+                    <ChevronRight className="size-3.5 shrink-0 text-amber-200/60" aria-hidden />
+                  </button>
                   <button
                     type="button"
                     disabled={busy}
