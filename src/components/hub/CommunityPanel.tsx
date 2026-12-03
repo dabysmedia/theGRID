@@ -327,6 +327,22 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
   )
 }
 
+function trainingDayStyle(workouts: number, cardioMinutes: number) {
+  if (workouts > 0 && cardioMinutes > 0) {
+    return {
+      label: "Workout and cardio completed",
+      className: "bg-linear-to-br from-amber-300/20 from-50% to-teal-300/20 to-50% font-bold",
+    }
+  }
+  if (workouts > 0) {
+    return { label: "Workout completed", className: "bg-amber-300/20 font-bold text-amber-200" }
+  }
+  if (cardioMinutes > 0) {
+    return { label: "Cardio only", className: "bg-teal-300/20 font-bold text-teal-200" }
+  }
+  return { label: "No training logged", className: "bg-white/5 text-muted-foreground" }
+}
+
 function MemberWeek({
   member,
   days,
@@ -371,23 +387,12 @@ function MemberWeek({
         <ul aria-label="Training over the last seven days" className="mt-1.5 flex gap-1">
           {week.map((day, index) => {
             const { workouts, cardioMinutes } = training[index]
-            const label = workouts
-              ? "Workout completed"
-              : cardioMinutes > 0
-                ? "Cardio only"
-                : "No training logged"
+            const { label, className } = trainingDayStyle(workouts, cardioMinutes)
             return (
               <li
                 key={day}
                 title={format(parseLocalDate(day), "MMM d") + " · " + label}
-                className={cn(
-                  "grid size-6 place-items-center rounded-md text-[10px]",
-                  workouts
-                    ? "bg-amber-300/20 font-bold text-amber-200"
-                    : cardioMinutes > 0
-                      ? "bg-teal-300/20 font-bold text-teal-200"
-                      : "bg-white/5 text-muted-foreground",
-                )}
+                className={cn("grid size-6 place-items-center rounded-md text-[10px]", className)}
               >
                 <span className="sr-only">
                   {format(parseLocalDate(day), "EEEE, MMM d")}: {label}
