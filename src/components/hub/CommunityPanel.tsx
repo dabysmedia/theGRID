@@ -751,23 +751,31 @@ function CommunityBoard({
               {results && <DailyGradeHelp />}
             </section>
             {data && (
-              <>
-                <section className="glass-panel p-4 sm:p-6">
-                  <div className="mb-3 flex items-center gap-2">
-                    <Trophy className="size-5 text-amber-300" />
-                    <h2 className="text-lg font-semibold">Personal records</h2>
-                  </div>
-                  <p className="mb-3 text-xs text-muted-foreground">
+              <details className="glass-panel group overflow-hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6 [&::-webkit-details-marker]:hidden">
+                  <h2 className="flex items-center gap-3 text-lg font-semibold">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-300/10">
+                      <Trophy className="size-4 text-amber-300" aria-hidden />
+                    </span>
+                    Personal records
+                  </h2>
+                  <ChevronDown
+                    className="size-5 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
+                <div className="space-y-3 border-t border-white/10 p-4 sm:px-6">
+                  <p className="text-xs text-muted-foreground">
                     First marks and new best sets in {format(first, "MMMM yyyy")}.
                   </p>
                   {marks.length ? (
-                    <ul className="divide-y divide-white/10">
+                    <ul className="grid gap-3 lg:grid-cols-2">
                       {marks.map((r, i) => (
                         <li
                           key={i}
-                          className="flex flex-wrap items-center justify-between gap-2 py-3"
+                          className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-white/[0.025] p-3"
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1 basis-32 space-y-1">
                             <p className="break-words text-sm font-semibold">
                               {r.exercise}
                               {r.machine && " · " + r.machine}
@@ -776,7 +784,7 @@ function CommunityBoard({
                               {names.get(r.userId)} · {format(parseLocalDate(r.day), "MMM d")}
                             </p>
                           </div>
-                          <div className="text-right">
+                          <div className="ml-auto space-y-1 text-right">
                             <p className="text-sm font-semibold tabular-nums text-amber-200">
                               {recordText(r, r.best)}
                             </p>
@@ -792,8 +800,8 @@ function CommunityBoard({
                       No personal records logged this month.
                     </p>
                   )}
-                </section>
-              </>
+                </div>
+              </details>
             )}
           </div>
         )}
