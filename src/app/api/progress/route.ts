@@ -16,10 +16,18 @@ const headers = { "Cache-Control": "private, no-store" }
 export async function GET(req: NextRequest) {
   try {
     const id = await resolveUserId(req)
-    const { timeZone } = await prisma.user.findUniqueOrThrow({
+    const user = await prisma.user.findUniqueOrThrow({
       where: { id },
-      select: { timeZone: true },
+      select: {
+        timeZone: true,
+        workCycleEnabled: true,
+        workCycleAnchorDate: true,
+        workCycleLength: true,
+        workCyclePatternJson: true,
+        workoutGoalPerCycle: true,
+      },
     })
+    const { timeZone } = user
     const currentDay = stepsDayKey()
     const requested = req.nextUrl.searchParams.get("d") ?? currentDay
     const parsed = new Date(requested + "T12:00:00Z")
@@ -41,6 +49,13 @@ export async function GET(req: NextRequest) {
       days: log?.days ?? new Map(),
       goals: log?.goalsOn ?? DEFAULT_PROGRESS_GOALS,
       enabledTracks: log?.enabledTracks ?? TRACK_ORDER,
+      workCycle: {
+        enabled: user.workCycleEnabled,
+        anchorDate: user.workCycleAnchorDate,
+        length: user.workCycleLength,
+        patternJson: user.workCyclePatternJson,
+        goal: user.workoutGoalPerCycle,
+      },
     })
 
     return NextResponse.json(snapshot, { headers })

@@ -227,3 +227,68 @@ describe("heatmap + snapshot", () => {
     expect(snap.streak.current).toBe(0)
   })
 })
+
+describe("summarizeTracks goal-based consistency", () => {
+  // 2026-11-30 is a Monday; 10 scored days through Wed 2026-12-09.
+  const start = "2026-11-30"
+  const asOf = "2026-12-09"
+
+  function snapshotFor(values: (i: number) => Partial<DayValues>, workCycle?: { goal: number }) {
+    const days = new Map<string, DayValues>()
+    for (let i = 0; i < 10; i++) days.set(addDaysYmdSafe(start, i), day(values(i)))
+    return assembleProgressSnapshot({
+      asOf,
+      isCurrent: true,
+      rangeStart: start,
+      days,
+      goals: { ...goals, cardio: { target: 30, direction: "up" } },
+      enabledTracks: allTracks,
+      workCycle,
+    })
+  }
+  const rate = (snap: ReturnType<typeof snapshotFor>, key: TrackKey) =>
+    snap.tracks.find((t) => t.key === key)?.rate30
+
+  it("rates calories by landing within 5% of target, not by logging", () => {
+    // Logged every day; on target (±5%) on 4 of 10 days.
+    const snap = snapshotFor((i) => ({ calories: i < 4 ? 2080 : 2500 }))
+    expect(rate(snap, "calories")).toBe(40)
+  })
+
+  it("rates steps, sleep, water and cardio by hitting their targets", () => {
+    const snap = snapshotFor((i) => ({
+      steps: i < 3 ? 10000 : 6000,
+      sleepHrs: i < 5 ? 8 : 6.5,
+      waterOz: i < 7 ? 40 : 10,
+      cardioMinutes: i < 2 ? 30 : 15,
+    }))
+    expect(rate(snap, "steps")).toBe(30)
+    expect(rate(snap, "sleep")).toBe(50)
+    expect(rate(snap, "water")).toBe(70)
+    expect(rate(snap, "cardio")).toBe(20)
+  })
+
+  it("rates habits by completing every active habit", () => {
+    const snap = snapshotFor((i) => ({ habitsTotal: 2, habitsDone: i < 6 ? 2 : 1 }))
+    expect(rate(snap, "habits")).toBe(60)
+  })
+
+  it("keeps weight and journal tracking-based (no stored goal)", () => {
+    const snap = snapshotFor((i) => ({ weight: i < 8 ? 180 : null, journal: i < 1 }))
+    expect(rate(snap, "weight")).toBe(80)
+    expect(rate(snap, "journal")).toBe(10)
+  })
+
+  it("rates training by weeks that met the workout goal per cycle", () => {
+    // Week 1 (Nov 30–Dec 6): 2 workouts, goal 3 → miss. Week 2 in progress: 3 already → hit.
+    const workoutDays = new Set([0, 2, 7, 8, 9])
+    const snap = snapshotFor((i) => ({ workouts: workoutDays.has(i) ? 1 : 0 }), { goal: 3 })
+    expect(rate(snap, "training")).toBe(50)
+  })
+
+  it("does not count an unfinished, not-yet-met training week as a miss", () => {
+    const workoutDays = new Set([0, 1, 2, 7])
+    const snap = snapshotFor((i) => ({ workouts: workoutDays.has(i) ? 1 : 0 }), { goal: 3 })
+    expect(rate(snap, "training")).toBe(100)
+  })
+})

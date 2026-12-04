@@ -1,4 +1,5 @@
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { getTrackingPeriod, type WorkCycleConfig } from "@/lib/work-cycle"
 
 /**
  * GRID progression — derived (not stored) score from daily tracking + goal hits.
@@ -518,10 +519,61 @@ function rate30(scores: DayScore[], asOf: string, predicate: (row: DayScore) => 
   return Math.round((hits / window.length) * 100)
 }
 
+/**
+ * Tracks with no per-user goal stored in the app. Their consistency stays
+ * tracking-based (share of days logged) rather than goal-based.
+ * - weight: only a long-term bodyweight target exists, not a per-day goal.
+ * - journal: no journaling goal exists.
+ */
+export const TRACKING_BASED_CONSISTENCY: ReadonlySet<TrackKey> = new Set(["weight", "journal"])
+
+/**
+ * Training goal attainment over the window: share of workout tracking periods
+ * (calendar weeks, or work-rotation cycles when enabled) in which the user hit
+ * their stored `workoutGoalPerCycle`.
+ * - A period counts as a hit as soon as the goal is met, even mid-period.
+ * - An unmet period counts as a miss only once it has ended.
+ * - Unmet periods that started before the first scored day are skipped,
+ *   since earlier workouts are not visible here.
+ */
+export function trainingGoalRate(
+  scores: DayScore[],
+  asOf: string,
+  from: string,
+  workCycle: WorkCycleConfig = {},
+): { periods: number; hits: number; rate: number } {
+  const scored = scores.filter((s) => s.date <= asOf)
+  if (scored.length === 0) return { periods: 0, hits: 0, rate: 0 }
+  const earliest = scored.reduce((min, s) => (s.date < min ? s.date : min), scored[0].date)
+  const workoutsOn = new Map(
+    scored.map((s) => [s.date, s.tracks.find((t) => t.key === "training")?.value ?? 0]),
+  )
+
+  let periods = 0
+  let hits = 0
+  let cursor = from > earliest ? from : earliest
+  while (cursor <= asOf) {
+    const period = getTrackingPeriod(cursor, workCycle)
+    const done = period.dates.reduce(
+      (sum, date) => sum + (date <= asOf ? (workoutsOn.get(date) ?? 0) : 0),
+      0,
+    )
+    if (done >= period.goal) {
+      periods++
+      hits++
+    } else if (period.endDate <= asOf && period.startDate >= earliest) {
+      periods++
+    }
+    cursor = period.nextStartDate
+  }
+  return { periods, hits, rate: periods ? Math.round((hits / periods) * 100) : 0 }
+}
+
 export function summarizeTracks(
   scores: DayScore[],
   asOf: string,
   enabled: TrackKey[],
+  workCycle?: WorkCycleConfig,
 ): TrackSummary[] {
   const from = addDaysYmdSafe(asOf, -29)
   const window = scores.filter((s) => s.date >= from && s.date <= asOf)
@@ -529,6 +581,11 @@ export function summarizeTracks(
     const meta = TRACK_META[key]
     const loggedDays = window.filter((s) => s.tracks.find((t) => t.key === key)?.logged).length
     const goalDays = window.filter((s) => s.tracks.find((t) => t.key === key)?.goalHit).length
+    const rateOf = (days: number) => (window.length ? Math.round((days / window.length) * 100) : 0)
+    let rate30: number
+    if (TRACKING_BASED_CONSISTENCY.has(key)) rate30 = rateOf(loggedDays)
+    else if (key === "training") rate30 = trainingGoalRate(scores, asOf, from, workCycle).rate
+    else rate30 = rateOf(goalDays)
     return {
       key,
       label: meta.label,
@@ -536,7 +593,7 @@ export function summarizeTracks(
       loggedDays,
       goalDays,
       streak: trackStreak(scores, key, asOf),
-      rate30: window.length ? Math.round((loggedDays / window.length) * 100) : 0,
+      rate30,
       enabled: true,
     }
   })
@@ -646,6 +703,8 @@ export function assembleProgressSnapshot(input: {
   days: Map<string, DayValues>
   goals: ProgressGoals | ((date: string) => ProgressGoals)
   enabledTracks: TrackKey[]
+  /** Workout goal per week/rotation; drives training goal consistency. */
+  workCycle?: WorkCycleConfig
 }): ProgressSnapshot {
   const through = input.through ?? input.asOf
   const currentDay = input.currentDay ?? through
@@ -670,7 +729,7 @@ export function assembleProgressSnapshot(input: {
   const level = levelFromXp(totalXp)
   const streak = computeStreaks(scores, input.asOf, input.isCurrent)
   const consistency30 = rate30(scores, input.asOf, (row) => row.checkIn)
-  const tracks = summarizeTracks(scores, input.asOf, input.enabledTracks)
+  const tracks = summarizeTracks(scores, input.asOf, input.enabledTracks, input.workCycle)
   const heatmap = buildHeatmap(scores, input.asOf)
   const milestones = evaluateMilestones(scores, input.asOf, level, streak, consistency30)
 
