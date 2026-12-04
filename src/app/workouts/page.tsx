@@ -83,7 +83,9 @@ import { machineLabel } from "@/lib/workouts/machine-brands"
 import {
   aggregateExerciseFrequency,
   defaultFreeFormSets,
+  freeFormWorkoutName,
   isCompoundMovement,
+  previousFocusWorkoutExercises,
   recommendFreeFormWorkout,
   suggestedCompoundExercises,
   topFrequentExercises,
@@ -2119,7 +2121,40 @@ function ActiveWorkout({
     setFreeFormBusy(true)
     setFreeFormError(null)
     setFreeFormSplit(focus)
+    const focusDefinition = trainingSplitFocuses(trainingSplit).find((option) => option.id === focus)
+    const workoutName = freeFormWorkoutName(focusDefinition?.label ?? "Free-form")
+    const toSessionExercise = (r: {
+      name: string
+      primaryMuscles: SessionExercise["primaryMuscles"]
+      secondaryMuscles: SessionExercise["secondaryMuscles"]
+      category: string
+    }): SessionExercise => ({
+      id: uid(),
+      name: r.name,
+      notes: "",
+      primaryMuscles: r.primaryMuscles,
+      secondaryMuscles: r.secondaryMuscles,
+      category: r.category,
+      ...machineSelectionFromPick(
+        getRememberedMachine(r.name) ?? { machineId: null, machineName: null },
+      ),
+      sets: defaultFreeFormSets(
+        TRAINING_STYLE_DEFINITIONS[trainingStyle].workingSetTarget ?? 3,
+      ).map((s) => ({ ...s, id: uid() })),
+    })
     try {
+      /* Repeat the exact exercise list (same movements, same order) from the
+         most recent completed workout for this focus. Only when there is none
+         do we fall back to the recommender below. */
+      const repeat = focusDefinition
+        ? previousFocusWorkoutExercises(previousSessions, focusDefinition.label, {
+            excludeSessionId: session.id,
+          })
+        : null
+      if (repeat) {
+        onUpdate(repeat.map(toSessionExercise), workoutName)
+        return
+      }
       let library = exerciseListCache
       if (!library || library.length === 0) {
         const res = await apiFetch("/api/exercise-library", { cache: "no-store" })
@@ -2144,22 +2179,7 @@ function ActiveWorkout({
         setFreeFormError("Couldn’t build a session from your library — add exercises manually.")
         return
       }
-      const next: SessionExercise[] = recs.map((r) => ({
-        id: uid(),
-        name: r.name,
-        notes: "",
-        primaryMuscles: r.primaryMuscles,
-        secondaryMuscles: r.secondaryMuscles,
-        category: r.category,
-        ...machineSelectionFromPick(
-          getRememberedMachine(r.name) ?? { machineId: null, machineName: null },
-        ),
-        sets: defaultFreeFormSets(
-          TRAINING_STYLE_DEFINITIONS[trainingStyle].workingSetTarget ?? 3,
-        ).map((s) => ({ ...s, id: uid() })),
-      }))
-      const focusDefinition = trainingSplitFocuses(trainingSplit).find((option) => option.id === focus)
-      onUpdate(next, `${focusDefinition?.label ?? "Free-form"} workout`)
+      onUpdate(recs.map(toSessionExercise), workoutName)
     } catch {
       setFreeFormError("Something went wrong building this workout. Try again.")
     } finally {

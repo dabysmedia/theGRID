@@ -651,3 +651,96 @@ export function defaultFreeFormSets(count = 3): Array<{
     completed: false as const,
   }))
 }
+
+/** Name given to a free-form session started from a split focus (e.g. "Chest workout"). */
+export function freeFormWorkoutName(focusLabel: string): string {
+  return `${focusLabel} workout`
+}
+
+export interface PreviousFocusSessionLike {
+  id?: string
+  name?: string | null
+  status?: string | null
+  date?: string | null
+  startedAt?: string | null
+  finishedAt?: string | null
+  exercises: unknown
+}
+
+export interface PreviousFocusExercise {
+  name: string
+  primaryMuscles: Array<{ name: string; color: string; code: string }>
+  secondaryMuscles: Array<{ name: string; color: string; code: string }>
+  category: string
+}
+
+function sessionTime(s: PreviousFocusSessionLike): number {
+  for (const v of [s.finishedAt, s.startedAt, s.date]) {
+    if (!v) continue
+    const t = new Date(v).getTime()
+    if (Number.isFinite(t)) return t
+  }
+  return 0
+}
+
+function muscleList(value: unknown): Array<{ name: string; color: string; code: string }> {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((m): m is Record<string, unknown> => m != null && typeof m === "object")
+    .filter((m) => typeof m.name === "string" && m.name.trim() !== "")
+    .map((m) => ({
+      name: String(m.name),
+      color: typeof m.color === "string" ? m.color : "",
+      code: typeof m.code === "string" ? m.code : "",
+    }))
+}
+
+/**
+ * Exercises (in logged order) from the user's most recent completed workout
+ * for the same split focus, identified by the session name the free-form
+ * builder assigns ("<Focus label> workout"). Returns null when there is no
+ * such workout so callers can fall back to the recommender.
+ */
+export function previousFocusWorkoutExercises(
+  sessions: PreviousFocusSessionLike[],
+  focusLabel: string,
+  opts?: { excludeSessionId?: string },
+): PreviousFocusExercise[] | null {
+  const target = freeFormWorkoutName(focusLabel).trim().toLowerCase()
+  const matches = sessions
+    .filter(
+      (s) =>
+        String(s.status ?? "").trim().toLowerCase() === "completed" &&
+        s.id !== opts?.excludeSessionId &&
+        String(s.name ?? "").trim().toLowerCase() === target,
+    )
+    .sort((a, b) => sessionTime(b) - sessionTime(a))
+
+  for (const s of matches) {
+    let raw: unknown = s.exercises
+    if (typeof raw === "string") {
+      try {
+        raw = JSON.parse(raw)
+      } catch {
+        raw = []
+      }
+    }
+    if (!Array.isArray(raw)) continue
+    const exercises: PreviousFocusExercise[] = []
+    for (const item of raw) {
+      if (item == null || typeof item !== "object") continue
+      const ex = item as Record<string, unknown>
+      const name = typeof ex.name === "string" ? ex.name.trim() : ""
+      if (!name) continue
+      exercises.push({
+        name,
+        primaryMuscles: muscleList(ex.primaryMuscles),
+        secondaryMuscles: muscleList(ex.secondaryMuscles),
+        category: typeof ex.category === "string" ? ex.category : "",
+      })
+    }
+    // A completed session with no exercises has nothing to repeat — look further back.
+    if (exercises.length > 0) return exercises
+  }
+  return null
+}
