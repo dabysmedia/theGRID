@@ -4,12 +4,13 @@ import {
   addDaysYmdSafe,
   COMMUNITY_START,
   enumerateDaysInclusive,
+  type DailyGrade,
   levelFromXp,
   mondayOnOrBefore,
   scoreDay,
 } from "@/lib/grid-progress"
 import { loadProgression } from "@/lib/progression-data"
-import type { CommunityStandings } from "@/lib/community"
+import { summarizeGrades, type CommunityStandings } from "@/lib/community"
 import { localCalendarDayKey } from "@/lib/steps-day"
 
 export async function loadCommunityStandings(
@@ -80,9 +81,12 @@ export async function loadCommunityStandings(
     let calorieTargetDays = 0
     const joined = startByProfile.get(id) ?? COMMUNITY_START
     const averagesStart = joined > COMMUNITY_START ? joined : COMMUNITY_START
+    const graded: { day: string; grade: DailyGrade }[] = []
     for (const [day, record] of log.days) {
       const score = scoreDay(day, record, log.goalsOn(day), log.enabledTracks)
       xp += score.xp
+      // Same "graded day" rule as the daily standings below: a zero score gets no grade.
+      if (score.performance > 0) graded.push({ day, grade: score.grade })
       if (day >= averagesStart) {
         steps += record.steps
         workouts += record.workouts
@@ -120,6 +124,7 @@ export async function loadCommunityStandings(
       dailyCalories: calorieDays ? calories / calorieDays : null,
       calorieDays,
       calorieTargetDays,
+      grades: summarizeGrades(graded, today.slice(0, 7)),
     }
     if (xp > 0) accounts.set(id, { score: xp })
   }

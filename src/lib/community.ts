@@ -64,6 +64,47 @@ export interface LeaderboardAverages {
   dailyCalories: number | null
   calorieDays: number
   calorieTargetDays: number
+  grades: GradeSummary
+}
+
+export interface GradeSummary {
+  /** Days with a nonzero day score — the same days Community ranks and grades. */
+  gradedDays: number
+  /** Mean of graded days on a 0 (F) – 5 (A) scale; null when there are no graded days. */
+  averagePoints: number | null
+  /** Graded days in the current calendar month. */
+  monthGradedDays: number
+  monthAGrades: number
+}
+
+const GRADE_POINTS: Record<DailyGrade, number> = { A: 5, B: 4, C: 3, D: 2, E: 1, F: 0 }
+const GRADES_BY_POINTS: DailyGrade[] = ["F", "E", "D", "C", "B", "A"]
+
+/** Summarize already-computed day grades. `month` is a "yyyy-MM" key. */
+export function summarizeGrades(
+  days: { day: string; grade: DailyGrade }[],
+  month: string,
+): GradeSummary {
+  let points = 0
+  let monthGradedDays = 0
+  let monthAGrades = 0
+  for (const { day, grade } of days) {
+    points += GRADE_POINTS[grade]
+    if (day.slice(0, 7) !== month) continue
+    monthGradedDays++
+    if (grade === "A") monthAGrades++
+  }
+  return {
+    gradedDays: days.length,
+    averagePoints: days.length ? points / days.length : null,
+    monthGradedDays,
+    monthAGrades,
+  }
+}
+
+/** Nearest letter for an average on the 0–5 grade-point scale. */
+export function gradeFromPoints(points: number): DailyGrade {
+  return GRADES_BY_POINTS[Math.min(5, Math.max(0, Math.round(points)))]
 }
 
 export interface CommunityStandings {

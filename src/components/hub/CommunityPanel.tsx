@@ -33,6 +33,7 @@ import type {
   CommunityWeight,
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
+import { gradeFromPoints } from "@/lib/community"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
@@ -287,6 +288,7 @@ function AllTimeLeaderboard({
 
 function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
   if (!averages) return null
+  const grades = averages.grades as MemberAverages["grades"] | undefined
   const average = (value: number, digits = 0) =>
     value.toLocaleString(undefined, { maximumFractionDigits: digits })
   const stats = [
@@ -306,10 +308,24 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
       value: averages.dailyCalories == null ? "—" : average(averages.dailyCalories),
       color: "text-rose-200",
     },
+    {
+      label: "Avg day grade",
+      value:
+        grades?.averagePoints == null
+          ? "—"
+          : `${gradeFromPoints(grades.averagePoints)} · ${average(grades.averagePoints, 1)}`,
+      color: "text-violet-200",
+    },
+    {
+      label: "A grades this month",
+      // No graded days this month → "—" rather than a 0 that reads as "graded, never an A".
+      value: grades && grades.monthGradedDays > 0 ? average(grades.monthAGrades) : "—",
+      color: "text-emerald-200",
+    },
   ]
   return (
     <div className="col-start-2 col-span-2 min-w-0 pb-1">
-      <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-3">
         {stats.map(({ label, value, color }) => (
           <div key={label} className="min-w-0">
             <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
@@ -323,6 +339,11 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
           {averages.calorieDays === 1 ? "day" : "days"}
         </p>
       )}
+      <p className="mt-0.5 text-[10px] text-muted-foreground">
+        {grades && grades.gradedDays > 0
+          ? `Grade average of ${grades.gradedDays} graded ${grades.gradedDays === 1 ? "day" : "days"} (A = 5, F = 0)`
+          : "No graded days yet"}
+      </p>
     </div>
   )
 }

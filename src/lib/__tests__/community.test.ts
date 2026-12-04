@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { communityRecords } from "@/lib/community"
+import { communityRecords, gradeFromPoints, summarizeGrades } from "@/lib/community"
 
 function session(
   userId: string,
@@ -70,5 +70,39 @@ describe("community personal records", () => {
       ["bodyweight", 0, 10],
       ["assisted", 30, 5],
     ])
+  })
+})
+
+describe("summarizeGrades", () => {
+  it("averages graded days and counts A grades in the given month only", () => {
+    const summary = summarizeGrades(
+      [
+        { day: "2026-11-30", grade: "A" },
+        { day: "2026-12-01", grade: "A" },
+        { day: "2026-12-02", grade: "C" },
+        { day: "2026-12-03", grade: "B" },
+      ],
+      "2026-12",
+    )
+    expect(summary).toEqual({
+      gradedDays: 4,
+      averagePoints: 4.25,
+      monthGradedDays: 3,
+      monthAGrades: 1,
+    })
+    expect(gradeFromPoints(summary.averagePoints!)).toBe("B")
+  })
+
+  it("returns a null average and zero counts when there are no graded days", () => {
+    expect(summarizeGrades([], "2026-12")).toEqual({
+      gradedDays: 0,
+      averagePoints: null,
+      monthGradedDays: 0,
+      monthAGrades: 0,
+    })
+  })
+
+  it("maps averages to the nearest letter", () => {
+    expect([5, 4.5, 4.49, 2.5, 0.4, 0].map(gradeFromPoints)).toEqual(["A", "A", "B", "C", "F", "F"])
   })
 })
