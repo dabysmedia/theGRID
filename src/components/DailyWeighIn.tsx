@@ -1,6 +1,7 @@
-"use client"
+﻿"use client"
 
-import { forwardRef, useEffect, useState, useRef, useCallback, useMemo } from "react"
+import { useEffect, useState, useRef, useCallback, useMemo } from "react"
+import { flushSync } from "react-dom"
 import Link from "next/link"
 import { ArrowDown, ArrowUp, ChevronRight, Minus, Users, TrendingDown, TrendingUp } from "lucide-react"
 import { apiFetch } from "@/lib/api-fetch"
@@ -68,7 +69,7 @@ function applyPayload(
 interface WeightTrendSummary {
   baselineTrend: "losing" | "maintaining" | "gaining"
   vsBaselineLb: number
-  /** Oldest→newest trailing averages (up to 7 points). */
+  /** Oldestâ†’newest trailing averages (up to 7 points). */
   last7?: (number | null)[]
   recordLow?: number | null
   recordLowIsLatest?: boolean
@@ -162,45 +163,26 @@ function CommunityCheckInButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-const AnimatedWeightInput = forwardRef<
-  HTMLInputElement,
-  {
-    value: string
-    animate: boolean
-    placeholder: string
-    readOnly: boolean
-    required: boolean
-    className: string
-    onChange: React.ChangeEventHandler<HTMLInputElement>
-  }
->(function AnimatedWeightInput(
-  { value, animate, placeholder, readOnly, required, className, onChange },
-  ref,
-) {
+/** Read-only weight readout (count-up animated). Never focusable as a text field, so it can't open the keyboard. */
+function AnimatedWeightValue({
+  value,
+  placeholder,
+  className,
+}: {
+  value: string
+  placeholder: string
+  className: string
+}) {
   const numericValue = value.trim() === "" ? null : Number(value)
   const animated = useCountUp(
     numericValue != null && Number.isFinite(numericValue) ? numericValue : null,
-    { durationMs: 1000, enabled: animate },
+    { durationMs: 1000, enabled: true },
   )
   const displayed =
-    animate && animated != null
-      ? animated.toFixed(value.includes(".") ? 1 : 0)
-      : value
+    animated != null ? animated.toFixed(value.includes(".") ? 1 : 0) : value
 
-  return (
-    <Input
-      ref={ref}
-      type="number"
-      step="0.1"
-      placeholder={placeholder}
-      value={displayed}
-      onChange={onChange}
-      readOnly={readOnly}
-      className={className}
-      required={required}
-    />
-  )
-})
+  return <span className={className}>{displayed.trim() === "" ? placeholder : displayed}</span>
+}
 
 export function DailyWeighIn({
   embedded = false,
@@ -219,7 +201,10 @@ export function DailyWeighIn({
   const [recentValues, setRecentValues] = useState<number[]>([])
   const [unit, setUnit] = useState(DEFAULT_WEIGHT_UNIT)
   const [submitting, setSubmitting] = useState(false)
-  const [weightEditing, setWeightEditing] = useState(false)
+  /** Tapped the readout: reveal the Edit button (keyboard still closed). */
+  const [editRevealed, setEditRevealed] = useState(false)
+  /** Explicit edit mode: the number input is mounted and focused. Only entered via the Edit button. */
+  const [editing, setEditing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const formMotionRef = useHubMeasuredMorph<HTMLFormElement>(
     graphFocused ? "focused" : "overview",
@@ -238,7 +223,8 @@ export function DailyWeighIn({
 
   const load = useCallback(async (showLoading = true) => {
     if (showLoading) setStatus("loading")
-    setWeightEditing(false)
+    setEditing(false)
+    setEditRevealed(false)
     const res = await apiFetch(`/api/weigh-in?d=${activeDate}`)
     const data = await res.json()
     if (!res.ok) {
@@ -278,21 +264,41 @@ export function DailyWeighIn({
     return () => window.removeEventListener("grid:log-saved", refresh)
   }, [load, vacationBlocksLog])
 
-  useEffect(() => {
-    if (status === "ready" && dayWeight == null) {
-      setTimeout(() => inputRef.current?.focus(), 300)
-    }
-  }, [status, dayWeight])
-
   const logged = dayWeight != null
   const greyedHint =
     !logged &&
     latestWeight != null &&
     sameNumber(value, latestWeight)
+
+  function startEditing() {
+    // flushSync mounts the input synchronously so focus() runs inside the tap gesture â€”
+    // required for iOS Safari to actually raise the keyboard.
+    flushSync(() => {
+      setEditing(true)
+      setEditRevealed(false)
+    })
+    const input = inputRef.current
+    if (input) {
+      input.focus({ preventScroll: true })
+      input.select()
+    }
+  }
+
+  function cancelEditing() {
+    setValue(dayWeight != null ? String(dayWeight) : latestWeight != null ? String(latestWeight) : "")
+    setEditing(false)
+    setEditRevealed(false)
+    inputRef.current?.blur()
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (logged) return
+    if (!editing) return
     if (vacationBlocksLog || !value.trim() || submitting) return
+    if (logged && sameNumber(value, dayWeight)) {
+      cancelEditing()
+      return
+    }
     setSubmitting(true)
 
     try {
@@ -315,6 +321,9 @@ export function DailyWeighIn({
             setRecentValues,
           })
         }
+        inputRef.current?.blur()
+        setEditing(false)
+        setEditRevealed(false)
         window.dispatchEvent(new CustomEvent("grid:log-saved"))
       }
     } finally {
@@ -548,26 +557,50 @@ export function DailyWeighIn({
               embedded ? "border-b border-white/[0.06]" : "border-b border-white/10",
             )}
           >
-            <AnimatedWeightInput
-              ref={inputRef}
-              placeholder={latestWeight != null ? `${latestWeight}` : "—"}
-              value={value}
-              animate={!weightEditing && !submitting}
-              onChange={(e) => {
-                setWeightEditing(true)
-                setValue(e.target.value)
-              }}
-              readOnly={logged}
-              className={cn(
-                "h-auto min-h-0 min-w-0 w-[min(100%,12rem)] flex-1 border-0 rounded-none bg-transparent px-0 py-0 font-extralight tracking-tight tabular-nums shadow-none backdrop-blur-none",
-                embedded ? "text-3xl sm:text-4xl" : "text-4xl sm:text-5xl",
-                "placeholder:text-muted-foreground/35 focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:bg-transparent",
-                "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                greyedHint && "text-muted-foreground/90 placeholder:text-muted-foreground/40",
-                logged && "cursor-default text-foreground/90",
-              )}
-              required={!logged}
-            />
+            {editing ? (
+              <Input
+                ref={inputRef}
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                placeholder={latestWeight != null ? `${latestWeight}` : "â€”"}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") cancelEditing()
+                }}
+                aria-label={`Weight in ${unit}`}
+                className={cn(
+                  "h-auto min-h-0 min-w-0 w-[min(100%,12rem)] flex-1 border-0 rounded-none bg-transparent px-0 py-0 font-extralight tracking-tight tabular-nums shadow-none backdrop-blur-none",
+                  embedded ? "text-3xl sm:text-4xl" : "text-4xl sm:text-5xl",
+                  "placeholder:text-muted-foreground/35 focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:bg-transparent",
+                  "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                )}
+                required
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditRevealed((v) => !v)}
+                aria-label={logged ? `Logged weight ${dayWeight} ${unit}` : "Weigh-in"}
+                aria-expanded={editRevealed}
+                className="min-w-0 flex-1 touch-manipulation text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25"
+              >
+                <AnimatedWeightValue
+                  value={value}
+                  placeholder="â€”"
+                  className={cn(
+                    "block font-extralight leading-none tracking-tight tabular-nums",
+                    embedded ? "text-3xl sm:text-4xl" : "text-4xl sm:text-5xl",
+                    logged
+                      ? "text-foreground/90"
+                      : greyedHint || value.trim() === ""
+                        ? "text-muted-foreground/60"
+                        : "text-foreground/90",
+                  )}
+                />
+              </button>
+            )}
             <span
               className={cn(
                 "shrink-0 pb-1.5 tracking-wide",
@@ -576,6 +609,17 @@ export function DailyWeighIn({
             >
               {unit}
             </span>
+            {!editing && editRevealed && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={startEditing}
+                className="h-7 min-h-7 shrink-0 self-center border border-white/10 bg-white/[0.03] px-2.5 type-hud-micro text-muted-foreground/85 hover:border-teal-400/25 hover:bg-teal-400/[0.06] hover:text-teal-100/90 animate-in fade-in duration-200"
+              >
+                Edit weight
+              </Button>
+            )}
           </div>
 
           <div className={cn("flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-4", embedded ? "gap-1" : "gap-2")}>
@@ -591,22 +635,39 @@ export function DailyWeighIn({
             ) : (
               <span className="hidden sm:block" />
             )}
-            {logged ? null : (
-              <Button
-                type="submit"
-                variant={embedded ? "ghost" : "glass"}
-                disabled={!value.trim() || submitting}
-                size="sm"
-                className={cn(
-                  "w-full",
-                  embedded
-                    ? "h-7 min-h-7 border border-white/10 bg-white/[0.03] px-2 type-hud-micro text-muted-foreground/85 hover:border-teal-400/25 hover:bg-teal-400/[0.06] hover:text-teal-100/90"
-                    : "bg-muted/20 hover:bg-muted/30",
-                )}
-              >
-                {embedded ? "Log weight" : "Log"}
-              </Button>
-            )}
+            {editing ? (
+              <div className="flex w-full gap-2 sm:w-auto">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={cancelEditing}
+                  disabled={submitting}
+                  className={cn(
+                    "flex-1",
+                    embedded
+                      ? "h-7 min-h-7 px-2 type-hud-micro text-muted-foreground/70"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant={embedded ? "ghost" : "glass"}
+                  disabled={!value.trim() || submitting}
+                  size="sm"
+                  className={cn(
+                    "flex-1",
+                    embedded
+                      ? "h-7 min-h-7 border border-white/10 bg-white/[0.03] px-2 type-hud-micro text-muted-foreground/85 hover:border-teal-400/25 hover:bg-teal-400/[0.06] hover:text-teal-100/90"
+                      : "bg-muted/20 hover:bg-muted/30",
+                  )}
+                >
+                  {logged ? "Save" : embedded ? "Log weight" : "Log"}
+                </Button>
+              </div>
+            ) : null}
           </div>
         </div>
 
