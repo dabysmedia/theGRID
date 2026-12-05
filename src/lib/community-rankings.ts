@@ -12,11 +12,35 @@ import {
 import { loadProgression } from "@/lib/progression-data"
 import {
   rankByXp,
+  rankCrewDay,
   summarizeGrades,
   xpTotals,
   type CommunityStandings,
+  type CrewDayGrade,
 } from "@/lib/community"
 import { localCalendarDayKey } from "@/lib/steps-day"
+
+/**
+ * Lightweight single-day version of the daily standings: each member's grade and rank for `day`,
+ * scored exactly like `loadCommunityStandings`. Used by the hub's Crew Board teaser so it doesn't
+ * have to fetch the full monthly community payload.
+ */
+export async function loadCrewDayGrades(
+  profiles: { id: string; name: string; timeZone: string | null }[],
+  day: string,
+): Promise<CrewDayGrade[]> {
+  if (day < COMMUNITY_START || profiles.length === 0) return []
+  const logs = await loadProgression(profiles, day, day)
+  const scores = new Map<string, { score: number; grade: DailyGrade }>()
+  for (const [id, log] of logs) {
+    const record = log.days.get(day)
+    if (!record) continue
+    const score = scoreDay(day, record, log.goalsOn(day), log.enabledTracks)
+    if (score.performance > 0)
+      scores.set(id, { score: Math.round(score.performance * 100), grade: score.grade })
+  }
+  return rankCrewDay(profiles, scores)
+}
 
 export async function loadCommunityStandings(
   profiles: { id: string; timeZone: string | null; createdAt: Date }[],

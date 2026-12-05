@@ -147,6 +147,38 @@ export function rankByXp(xp: Record<string, number>): Record<string, number> {
   return ranks
 }
 
+/** One member's graded day, as previewed on the hub's Crew Board tile. */
+export interface CrewDayGrade {
+  id: string
+  name: string
+  grade: DailyGrade
+  rank: number
+}
+
+/**
+ * Ranks one day's scored members (highest score first, ties share a rank — the same rule as
+ * Community's daily standings). Members with no score (zero-performance days) are omitted, so an
+ * empty result means no community activity yet that day.
+ */
+export function rankCrewDay(
+  members: { id: string; name: string }[],
+  scores: Map<string, { score: number; grade: DailyGrade }>,
+): CrewDayGrade[] {
+  const rows = members
+    .flatMap((member) => {
+      const scored = scores.get(member.id)
+      return scored && scored.score > 0 ? [{ ...member, ...scored }] : []
+    })
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+  let previous: number | undefined
+  let rank = 0
+  return rows.map(({ id, name, grade, score }, index) => {
+    if (score !== previous) rank = index + 1
+    previous = score
+    return { id, name, grade, rank }
+  })
+}
+
 /** Letter for an average on the 0 (F) – 4 (S) grade-point scale. */
 export function gradeFromPoints(points: number): DailyGrade {
   if (points >= S_AVERAGE_MIN) return "S"

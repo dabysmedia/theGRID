@@ -16,6 +16,8 @@ import { format } from "date-fns"
 import { parseLocalDate } from "@/lib/utils"
 import { useCountUp } from "@/components/useCountUp"
 import { useHubMeasuredMorph } from "@/components/hub/HubMotion"
+import { GradeLetterBadge } from "@/components/progress/DailyGradeBadge"
+import type { CrewDayGrade } from "@/lib/community"
 
 type Status = "loading" | "ready"
 
@@ -126,13 +128,52 @@ interface DailyWeighInProps {
   onCommunityCheckIn?: () => void
 }
 
+const CREW_TEASER_MAX = 5
+
+/** Today's crew grades for the tile teaser; empty until someone has graded activity today. */
+function useCrewDayGrades(): CrewDayGrade[] {
+  const { user } = useUser()
+  const userId = user?.id
+  const [grades, setGrades] = useState<CrewDayGrade[]>([])
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    apiFetch("/api/community/today", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { grades?: CrewDayGrade[] } | null) => {
+        if (!cancelled) setGrades(Array.isArray(data?.grades) ? data.grades : [])
+      })
+      // The teaser is decorative: on failure just keep the row hidden.
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+  return grades
+}
+
 function CommunityCheckInButton({ onClick }: { onClick: () => void }) {
+  const grades = useCrewDayGrades()
+  const shown = grades.slice(0, CREW_TEASER_MAX)
+  const extra = grades.length - shown.length
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Community check-in"
-      className="group relative flex min-h-[clamp(4.25rem,10svh,5rem)] min-w-0 touch-manipulation items-start overflow-hidden border-l border-white/[0.07] px-3 py-2 text-left transition-[background-color,border-color] duration-500 hover:border-teal-300/25 hover:bg-teal-300/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-300/30 active:bg-teal-300/[0.055]"
+      aria-label={
+        "Crew Board: grades, activity and the leaderboard" +
+        (grades.length
+          ? `. Today: ${grades.map((g) => `${g.name} ${g.grade}`).join(", ")}`
+          : "")
+      }
+      className={cn(
+        "group relative flex min-h-[clamp(5.25rem,12.5svh,6.25rem)] min-w-0 touch-manipulation items-start overflow-hidden rounded-xl border border-transparent px-3 py-2.5 text-left",
+        // Gradient fill (padding-box) + teal→cyan→indigo gradient border (border-box).
+        "[background:linear-gradient(140deg,oklch(0.78_0.11_185/0.1),oklch(0.2_0.02_220/0.2)_55%,oklch(0.68_0.14_275/0.08))_padding-box,linear-gradient(135deg,oklch(0.82_0.12_180/0.55),oklch(0.7_0.1_210/0.18)_45%,oklch(0.68_0.14_275/0.5))_border-box]",
+        "shadow-[0_0_18px_-6px_oklch(0.78_0.11_185/0.55),inset_0_1px_0_oklch(1_0_0/0.06)]",
+        "transition-[box-shadow,transform,filter] duration-500 hover:shadow-[0_0_26px_-6px_oklch(0.78_0.11_185/0.75),inset_0_1px_0_oklch(1_0_0/0.08)] hover:brightness-110 active:scale-[0.985]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300/50 focus-visible:ring-offset-0",
+      )}
     >
       <div
         className="pointer-events-none absolute -right-2 -top-2 size-20 rounded-full bg-teal-300/[0.035] blur-xl transition-[background-color,transform] duration-700 group-hover:-translate-x-1 group-hover:translate-y-1 group-hover:bg-teal-300/[0.07]"
@@ -150,10 +191,25 @@ function CommunityCheckInButton({ onClick }: { onClick: () => void }) {
 
       <span className="relative min-w-0 flex-1">
         <span className="type-hud-micro block text-teal-100/65">Community</span>
-        <span className="mt-0.5 block truncate text-[13px] font-medium tracking-[-0.01em] text-foreground/90">
-          Check in
+        <span className="mt-0.5 block truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
+          Crew Board
         </span>
-        <span className="type-hud-caption mt-0.5 block truncate">Daily activity</span>
+        <span className="type-hud-caption mt-0.5 block truncate">Grades, activity &amp; the leaderboard</span>
+        {shown.length > 0 && (
+          <span
+            className="mt-1.5 flex min-w-0 items-center gap-1 animate-in fade-in duration-500"
+            aria-hidden
+          >
+            {shown.map((g) => (
+              <GradeLetterBadge key={g.id} grade={g.grade} label={`${g.name}: grade ${g.grade}`} />
+            ))}
+            {extra > 0 && (
+              <span className="text-[10px] font-medium tabular-nums text-muted-foreground">
+                +{extra}
+              </span>
+            )}
+          </span>
+        )}
       </span>
       <ChevronRight
         className="relative ml-1 mt-0.5 size-3.5 shrink-0 text-muted-foreground/45 transition-[color,transform] duration-300 group-hover:translate-x-0.5 group-hover:text-teal-100/80"

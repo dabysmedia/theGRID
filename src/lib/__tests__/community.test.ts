@@ -3,6 +3,7 @@ import {
   communityRecords,
   gradeFromPoints,
   rankByXp,
+  rankCrewDay,
   summarizeGrades,
   xpTotals,
   trainingTotals,
@@ -194,5 +195,32 @@ describe("trainingTotals", () => {
       workouts: 0,
       cardioMinutes: 0,
     })
+  })
+})
+
+describe("rankCrewDay", () => {
+  const members = [
+    { id: "a", name: "Ana" },
+    { id: "b", name: "Ben" },
+    { id: "c", name: "Cy" },
+    { id: "d", name: "Dee" },
+  ]
+
+  it("is empty when nobody has scored activity", () => {
+    expect(rankCrewDay(members, new Map())).toEqual([])
+    expect(rankCrewDay(members, new Map([["a", { score: 0, grade: "F" as const }]]))).toEqual([])
+  })
+
+  it("orders by score, shares ranks on ties, and skips unscored members", () => {
+    const scores = new Map([
+      ["a", { score: 40, grade: "C" as const }],
+      ["b", { score: 95, grade: "S" as const }],
+      ["d", { score: 40, grade: "C" as const }],
+    ])
+    expect(rankCrewDay(members, scores)).toEqual([
+      { id: "b", name: "Ben", grade: "S", rank: 1 },
+      { id: "a", name: "Ana", grade: "C", rank: 2 },
+      { id: "d", name: "Dee", grade: "C", rank: 2 },
+    ])
   })
 })

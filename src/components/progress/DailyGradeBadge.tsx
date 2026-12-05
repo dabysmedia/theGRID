@@ -32,6 +32,40 @@ export function DailyGradeBadge({ grade, className }: { grade: DailyGrade; class
   )
 }
 
+/** Compact letter-only grade chip (e.g. the hub Crew Board tile's "today" teaser). */
+export function GradeLetterBadge({
+  grade,
+  label,
+  className,
+}: {
+  grade: DailyGrade
+  /** Accessible / hover description, e.g. "Carlos: grade A". */
+  label?: string
+  className?: string
+}) {
+  return (
+    <span
+      title={label}
+      className={cn(
+        "inline-flex size-5 shrink-0 items-center justify-center rounded-md border",
+        colors[grade],
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "font-kelly-slab text-[11px] leading-none",
+          grade === "S" && "grade-badge-s__letter",
+        )}
+      >
+        {grade}
+      </span>
+      <span className="sr-only">{label ?? `Grade ${grade}`}</span>
+    </span>
+  )
+}
+
 /** Grade-styled chip showing how many days a member earned `grade` (e.g. leaderboard A/S counts). */
 export function GradeCountBadge({
   grade,
