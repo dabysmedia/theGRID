@@ -20,6 +20,7 @@ import {
   mergeWhoopVitals,
   normalizeWhoopSport,
   WHOOP_SOURCE,
+  whoopRecoveryWakeTime,
   whoopWeightExternalId,
   whoopWeightValue,
   type MappedWhoopSleep,
@@ -204,9 +205,18 @@ export async function syncWhoopForUser(
     if (!s.nap && s.cycle_id != null) wakeByCycleId.set(String(s.cycle_id), mapped.data.wakeTime)
     if (inWindow(mapped.dateYmd)) sleepRows.set(mapped.externalId, mapped)
   }
+  // A recovery's cycle lands on the recovery's day. Its scored sleep is the best
+  // anchor; with that sleep missing, the recovery's own timestamp still anchors
+  // the cycle unless a main sleep already did.
   for (const r of recoveries) {
-    const wake = r.sleep_id ? sleepEndById.get(r.sleep_id) : undefined
-    if (wake && r.cycle_id != null) wakeByCycleId.set(String(r.cycle_id), wake)
+    if (r.cycle_id == null) continue
+    const cycleId = String(r.cycle_id)
+    const sleepWake = r.sleep_id ? sleepEndById.get(r.sleep_id) : undefined
+    if (sleepWake) wakeByCycleId.set(cycleId, sleepWake)
+    else if (!wakeByCycleId.has(cycleId)) {
+      const wake = whoopRecoveryWakeTime(r, sleepEndById)
+      if (wake) wakeByCycleId.set(cycleId, wake)
+    }
   }
 
   const vitalRows = new Map<string, MappedWhoopVitals>()

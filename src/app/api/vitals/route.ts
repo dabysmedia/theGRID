@@ -15,6 +15,7 @@ import {
   remapGoogleZoneMinutes,
   standardHeartRateThresholds,
 } from "@/lib/heart-rate-zones"
+import { mergeVitalRowsByDay, mergedVitalsForDay } from "@/lib/vitals-merge"
 
 type ZoneMinutes = { zone: string; minutes: number }
 
@@ -51,8 +52,10 @@ export async function GET(req: NextRequest) {
     const stepsTz = resolveStepsTimezone(user?.timeZone)
     const hrRange = getStepsDayRange(dateYmd, stepsTz)
 
-    const [today, trendEntries, samples, connection] = await Promise.all([
-      prisma.vitalDailyEntry.findFirst({
+    const [todayRows, trendEntries, samples, connection] = await Promise.all([
+      // Every row for the day, not findFirst: a day can hold rows from more than one
+      // source (e.g. an older Google Health row beside the Whoop one) and they merge.
+      prisma.vitalDailyEntry.findMany({
         where: { userId, date: utcRangeWhereForCalendarDay(dateYmd) },
       }),
       prisma.vitalDailyEntry.findMany({
@@ -83,7 +86,7 @@ export async function GET(req: NextRequest) {
       hrMax: number | null
     }> = []
     const byDay = new Map<string, (typeof trendEntries)[number]>()
-    for (const e of trendEntries) byDay.set(utcCalendarDayKeyFromIso(e.date), e)
+    for (const e of mergeVitalRowsByDay(trendEntries)) byDay.set(utcCalendarDayKeyFromIso(e.date), e)
     for (let i = 0; i < 14; i++) {
       const dayKey = formatDate(subDays(refDate, 13 - i))
       const row = byDay.get(dayKey)
@@ -96,6 +99,8 @@ export async function GET(req: NextRequest) {
         hrMax: row?.hrMax ?? null,
       })
     }
+
+    const today = mergedVitalsForDay(todayRows, dateYmd)
 
     const ageYears = resolveCardioAgeYears(user?.birthDate, dateYmd)
     const thresholds = standardHeartRateThresholds({

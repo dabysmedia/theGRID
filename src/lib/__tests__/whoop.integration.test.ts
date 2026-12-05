@@ -25,6 +25,8 @@ it.skipIf(!enabled)(
     const { DELETE: disconnect } = await import("@/app/api/whoop/disconnect/route")
     const { POST: garminPost } = await import("@/app/api/garmin/route")
     const { GET: getCommunity } = await import("@/app/api/community/route")
+    const { GET: getVitals } = await import("@/app/api/vitals/route")
+    const { GET: getCardio } = await import("@/app/api/cardio/route")
     const { createUserSession, USER_SESSION_COOKIE } = await import("@/lib/user-session")
 
     const a = await prisma.user.create({ data: { name: "Whoop fixture", timeZone: "UTC" } })
@@ -98,11 +100,20 @@ it.skipIf(!enabled)(
         score_state: "SCORED",
         score: { recovery_score: 70, resting_heart_rate: 51, hrv_rmssd_milli: 64.5 },
       },
+      {
+        // Its sleep never comes back from Whoop: the recovery must still land.
+        cycle_id: 0,
+        sleep_id: "sleep-not-fetched",
+        created_at: iso(prev, "07:10"),
+        score_state: "SCORED",
+        score: { recovery_score: 40, resting_heart_rate: 56, hrv_rmssd_milli: 38.2 },
+      },
     ]
     let workoutPages: Array<Array<Record<string, unknown>>> = [
       [
         { id: "wk-run", sport_name: "running", start: iso(day, "12:00"), end: iso(day, "12:40"), score_state: "SCORED", score: { kilojoule: 1674, average_heart_rate: 150, distance_meter: 7000 } },
-        { id: "wk-walk", sport_name: "walking", start: iso(day, "15:00"), end: iso(day, "16:00") },
+        { id: "wk-walk", sport_name: "walking", start: iso(day, "15:00"), end: iso(day, "16:00"), score_state: "SCORED", score: { kilojoule: 1046, average_heart_rate: 98 } },
+        { id: "wk-sauna", sport_name: "Sauna", start: iso(day, "20:00"), end: iso(day, "20:30") },
       ],
       [
         // Overlapping page repeats a record: must not double count.
@@ -186,11 +197,17 @@ it.skipIf(!enabled)(
     for (let i = 0; i < 2; i++) {
       const res = await sync(req("/api/whoop/sync", ca, { method: "POST", body: { days: 7 } }))
       expect(res.status).toBe(200)
-      expect(await res.json()).toMatchObject({ genericSports: { walking: 1 }, skippedShort: {} })
+      expect(await res.json()).toMatchObject({ genericSports: { sauna: 1 }, skippedShort: {} })
     }
     const where = { userId: a.id, source: "whoop" }
     const storedDay = new Date(`${day}T12:00:00.000Z`)
-    expect(await prisma.vitalDailyEntry.findMany({ where })).toEqual([
+    expect(await prisma.vitalDailyEntry.findMany({ where, orderBy: { date: "asc" } })).toEqual([
+      expect.objectContaining({
+        date: new Date(`${prev}T12:00:00.000Z`),
+        restingHeartRate: 56,
+        hrvMs: 38.2,
+        externalId: `whoop:vitals:${prev}`,
+      }),
       expect.objectContaining({
         date: storedDay,
         restingHeartRate: 51,
@@ -203,14 +220,45 @@ it.skipIf(!enabled)(
     expect(await prisma.sleepEntry.findMany({ where })).toEqual([
       expect.objectContaining({ date: storedDay, minutesAsleep: 450, deepMinutes: 90, externalId: "whoop:sleep:sleep-night" }),
     ])
-    expect(await prisma.cardioEntry.findMany({ where })).toEqual([
+    expect(await prisma.cardioEntry.findMany({ where, orderBy: { startTime: "asc" } })).toEqual([
       expect.objectContaining({ date: storedDay, activityType: "running", minutes: 40, calories: 400 }),
+      // Walks are cardio sessions, keeping duration and calories.
+      expect.objectContaining({
+        date: storedDay,
+        activityType: "cardio",
+        displayName: "Walking",
+        minutes: 60,
+        calories: 250,
+        avgHeartRate: 98,
+      }),
     ])
     const synced = await prisma.workoutEntry.findMany({ where, orderBy: { name: "asc" } })
     expect(synced).toEqual([
-      expect.objectContaining({ date: storedDay, type: "workout", name: "Walking", duration: 60 }),
+      expect.objectContaining({ date: storedDay, type: "workout", name: "Sauna", duration: 30 }),
       expect.objectContaining({ date: storedDay, type: "strength", name: "Weightlifting", duration: 60 }),
     ])
+
+    // --- Vitals screens read Whoop's resting HR even beside an older Google Health
+    // row for the same day that has no resting HR (kept from a previous link).
+    await prisma.vitalDailyEntry.create({
+      data: {
+        userId: a.id,
+        date: storedDay,
+        hrAvg: 72,
+        hrMin: 47,
+        thresholdsJson: JSON.stringify([{ zone: "FAT_BURN", minBpm: 110, maxBpm: 130 }]),
+        source: "google-health",
+        externalId: `google-health:vitals:${day}`,
+        updatedAt: new Date(Date.now() - 86_400_000),
+      },
+    })
+    const vitals = await (await getVitals(req(`/api/vitals?date=${day}`, ca))).json()
+    expect(vitals).toMatchObject({ restingHeartRate: 51, hrvMs: 64.5, hrAvg: 67, hrMin: 47, hrMax: 168 })
+    expect(vitals.trend14.find((d: { date: string }) => d.date === day)).toMatchObject({ restingHeartRate: 51, hrvMs: 64.5 })
+    expect(vitals.trend14.find((d: { date: string }) => d.date === prev)).toMatchObject({ restingHeartRate: 56, hrvMs: 38.2 })
+    const cardioDay = await (await getCardio(req(`/api/cardio?date=${day}`, ca))).json()
+    expect(cardioDay.heartRate.restingHeartRate).toBe(51)
+    await prisma.vitalDailyEntry.deleteMany({ where: { userId: a.id, source: "google-health" } })
     // Whoop's profile weight lands once (80 kg → lbs), not once per sync.
     expect(
       await prisma.longGoalEntry.findMany({ where: { source: "whoop", goal: { userId: a.id, category: "bodyweight" } } }),
@@ -222,7 +270,13 @@ it.skipIf(!enabled)(
     )
     expect(community.status).toBe(200)
     const snapshot = await community.json()
-    expect(snapshot.days[day][a.id]).toMatchObject({ sleepHours: 7.5, cardio: [{ name: "Running", minutes: 40 }] })
+    expect(snapshot.days[day][a.id]).toMatchObject({ sleepHours: 7.5 })
+    expect(snapshot.days[day][a.id].cardio).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Running", minutes: 40 }),
+        expect.objectContaining({ minutes: 60 }),
+      ]),
+    )
     expect(snapshot.members.find((m: { id: string }) => m.id === a.id).wearable).toMatchObject({
       provider: "Whoop",
       needsAttention: false,
@@ -231,8 +285,8 @@ it.skipIf(!enabled)(
     // --- A workout deleted on Whoop disappears from the synced window.
     workoutPages = [workoutPages[0].filter((w) => w.id !== "wk-run")]
     expect((await sync(req("/api/whoop/sync", ca, { method: "POST", body: { days: 7 } }))).status).toBe(200)
-    expect(await prisma.cardioEntry.count({ where })).toBe(0)
-    expect(await prisma.workoutEntry.findMany({ where, select: { name: true } })).toEqual([{ name: "Walking" }])
+    expect(await prisma.cardioEntry.findMany({ where, select: { displayName: true } })).toEqual([{ displayName: "Walking" }])
+    expect(await prisma.workoutEntry.findMany({ where, select: { name: true } })).toEqual([{ name: "Sauna" }])
     expect(await prisma.sleepEntry.count({ where })).toBe(1)
 
     // --- One wearable per profile, both directions.

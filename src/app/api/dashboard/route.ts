@@ -34,6 +34,7 @@ import {
   type WeightRecordLow,
 } from "@/lib/weight-trend"
 import { ensureBodyweightRecordLow } from "@/lib/weight-record-low"
+import { mergeVitalRowsByDay } from "@/lib/vitals-merge"
 
 interface GoalRow {
   category: string
@@ -293,11 +294,13 @@ export async function GET(req: NextRequest) {
         prisma.vitalDailyEntry.findMany({ where: { date: dateInRange, userId } }),
         prisma.vitalDailyEntry.findMany({
           where: { date: vitalsBaselineRange, userId },
-          select: { date: true, hrvMs: true, restingHeartRate: true },
+          select: { date: true, hrvMs: true, restingHeartRate: true, updatedAt: true },
         }),
       ])
-      vitalEntries = weekVitals
-      vitalBaselineEntries = baselineVitals
+      // One merged row per day, so a day with rows from two sources neither averages
+      // a stale source in nor counts twice toward the baseline.
+      vitalEntries = mergeVitalRowsByDay(weekVitals)
+      vitalBaselineEntries = mergeVitalRowsByDay(baselineVitals)
     } catch (err) {
       console.warn(
         "[dashboard] vitalDailyEntry query failed, continuing without vitals/readiness:",

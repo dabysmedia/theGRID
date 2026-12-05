@@ -199,7 +199,14 @@ export function HubSleepFocus({
             .flatMap((payload) => payload.samples ?? [])
             .filter((sample, index, list) => list.findIndex((item) => item.time === sample.time) === index)
           setHeartSamples(samples)
-          setRestingHeartRate(payloads.find((payload) => payload.restingHeartRate != null)?.restingHeartRate ?? null)
+          // Daily resting HR is filed on the wake-up day (Google, Garmin and Whoop alike),
+          // so prefer the active day's value over the bedtime day's.
+          const wakeDayPayload = payloads[vitalDays.indexOf(activeDate)]
+          setRestingHeartRate(
+            wakeDayPayload?.restingHeartRate ??
+              payloads.find((payload) => payload.restingHeartRate != null)?.restingHeartRate ??
+              null,
+          )
         } else {
           setHeartSamples([])
           setRestingHeartRate(null)
@@ -431,7 +438,7 @@ export function HubSleepFocus({
           <MetricCard label="Efficiency" value={efficiency != null ? Math.round(efficiency).toString() : "—"} unit={efficiency != null ? "%" : undefined} detail={efficiencyRange ? `Your typical ${formatRange(efficiencyRange, "%")}` : "Time asleep ÷ time in bed"} icon={<Gauge className="h-4 w-4" />} delay={920} accent="#a5b4fc" />
           <MetricCard label="Wake events" value={stages.length > 0 ? wakeEventsPerHour.toFixed(1) : "—"} unit={stages.length > 0 ? "/ hr" : undefined} detail={stages.length > 0 ? `${wakeEvents} transitions awake` : "Needs stage timeline"} icon={<Sparkles className="h-4 w-4" />} delay={1000} accent="#e2e8f0" />
           <MetricCard label="Sleep HR" value={averageSleepHeartRate?.toString() ?? "—"} unit={averageSleepHeartRate != null ? "bpm" : undefined} detail={sleepHeartSamples.length > 0 ? `${Math.min(...sleepHeartSamples.map((sample) => sample.bpm))}–${Math.max(...sleepHeartSamples.map((sample) => sample.bpm))} bpm overnight` : "No samples in window"} icon={<Activity className="h-4 w-4" />} delay={1080} accent="#7dd3fc" />
-          <MetricCard label="Resting HR" value={restingHeartRate?.toString() ?? "—"} unit={restingHeartRate != null ? "bpm" : undefined} detail="Google daily resting value" icon={<Activity className="h-4 w-4" />} delay={1160} accent="#67e8f9" />
+          <MetricCard label="Resting HR" value={restingHeartRate?.toString() ?? "—"} unit={restingHeartRate != null ? "bpm" : undefined} detail="Daily resting value" icon={<Activity className="h-4 w-4" />} delay={1160} accent="#67e8f9" />
         </div>
       </section>
 

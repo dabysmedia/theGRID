@@ -12,7 +12,7 @@ import {
   resolveCardioAgeYears,
 } from "@/lib/cardio-heart-rate"
 import { cardioSessionZones, summarizeCardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
-import { GOOGLE_HEALTH_SOURCE } from "@/lib/google-health/config"
+import { mergeVitalRowsByDay, mergedVitalsForDay, vitalRowDayKey } from "@/lib/vitals-merge"
 import {
   DEFAULT_STEPS_TIMEZONE,
   localCalendarDayKey,
@@ -74,10 +74,12 @@ export async function GET(req: NextRequest) {
         where: { userId, category: "bodyweight" },
         select: { id: true },
       }),
-      prisma.vitalDailyEntry.findFirst({
-        where: { userId, date: utcRangeWhereForCalendarDay(dayKey) },
-        select: { restingHeartRate: true },
-      }),
+      prisma.vitalDailyEntry
+        .findMany({
+          where: { userId, date: utcRangeWhereForCalendarDay(dayKey) },
+          select: { date: true, restingHeartRate: true, updatedAt: true },
+        })
+        .then((rows) => mergedVitalsForDay(rows, dayKey)),
     ])
 
     const latestWeight = weightGoal
@@ -114,19 +116,22 @@ export async function GET(req: NextRequest) {
     }))
     const sourceDays = [...new Set(datedSessions.filter(({ session }) => session.source)
       .map(({ date }) => date))]
-    const googleVitals = sourceDays.length > 0
-      ? await prisma.vitalDailyEntry.findMany({
-          where: {
-            userId,
-            source: GOOGLE_HEALTH_SOURCE,
-            OR: sourceDays.map((date) => ({ date: utcRangeWhereForCalendarDay(date) })),
-          },
-          select: { date: true, restingHeartRate: true, thresholdsJson: true },
-        })
+    // Every wearable's vitals (Google Health, Garmin, Whoop), merged per day — not
+    // just Google Health's — so a synced session's zones use that day's resting HR.
+    const dailyVitals = sourceDays.length > 0
+      ? mergeVitalRowsByDay(
+          await prisma.vitalDailyEntry.findMany({
+            where: {
+              userId,
+              OR: sourceDays.map((date) => ({ date: utcRangeWhereForCalendarDay(date) })),
+            },
+            select: { date: true, restingHeartRate: true, thresholdsJson: true, updatedAt: true },
+          }),
+        )
       : []
-    const googleVitalsByDate = new Map(googleVitals.map((row) => [row.date.toISOString().slice(0, 10), row]))
+    const dailyVitalsByDate = new Map(dailyVitals.map((row) => [vitalRowDayKey(row), row]))
     const sessionsWithHeartRate = datedSessions.map(({ session, date }) => {
-      const daily = googleVitalsByDate.get(date)
+      const daily = dailyVitalsByDate.get(date)
       const thresholds = cardioSessionZones({
         date,
         birthDate: profile?.birthDate,

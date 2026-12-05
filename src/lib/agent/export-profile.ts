@@ -12,6 +12,7 @@ import {
 import { shouldIncludeHeartRateSamples, type AgentRange } from "@/lib/agent/ranges"
 import { resolveAgentTimezone } from "@/lib/agent/timezone"
 import { toAgentJson } from "@/lib/agent/serialize"
+import { mergeVitalRowsByDay } from "@/lib/vitals-merge"
 
 export interface AgentProfileExport {
   exportedAt: string
@@ -167,7 +168,11 @@ async function loadAgentProfileData(userId: string, hrSampleWindow: HrSampleWind
       where: { userId, deletedAt: null },
       orderBy: { date: "desc" },
     }),
-    prisma.vitalDailyEntry.findMany({ where: { userId }, orderBy: { date: "desc" } }),
+    // One merged row per day: a day can hold rows from more than one wearable
+    // (see vitals-merge), and the agent views list vitals day by day.
+    prisma.vitalDailyEntry
+      .findMany({ where: { userId }, orderBy: { date: "desc" } })
+      .then(mergeVitalRowsByDay),
     // ~288 rows/day — bounded so "all time" exports stay a sane size. Daily
     // min/avg/max for older days still comes through VitalDailyEntry.
     hrSampleWindow

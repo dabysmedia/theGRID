@@ -4,6 +4,8 @@ import {
   mapWhoopCycles,
   mapWhoopRecoveries,
   mergeWhoopVitals,
+  whoopRecoveryWakeTime,
+  whoopVitalsDayKey,
   whoopWeightValue,
   mapWhoopSleep,
   mapWhoopWorkout,
@@ -89,16 +91,51 @@ describe("mapWhoopWorkout", () => {
     ).toMatchObject({ kind: "workout", data: { type: "yoga" } })
   })
 
-  it("lands unrecognised sports (walks, recovery activities, unknown) as generic workouts", () => {
+  it("files walks and hikes as cardio sessions with duration and calories", () => {
+    const base = {
+      id: "x",
+      start: "2026-11-10T14:00:00Z",
+      end: "2026-11-10T14:45:00Z",
+      score_state: "SCORED",
+      score: { kilojoule: 836.8, average_heart_rate: 104.6, distance_meter: 4000 },
+    }
+    expect(mapWhoopWorkout({ ...base, sport_name: "Walking" }, NY)).toEqual({
+      kind: "cardio",
+      externalId: "whoop:workout:x",
+      dateYmd: "2026-11-10",
+      data: {
+        startTime: new Date("2026-11-10T14:00:00Z"),
+        endTime: new Date("2026-11-10T14:45:00Z"),
+        activityType: "cardio",
+        displayName: "Walking",
+        minutes: 45,
+        calories: 200,
+        distanceMeters: 4000,
+        avgHeartRate: 105,
+      },
+    })
+    for (const sport of ["Hiking", "Hiking/Rucking", "Rucking", "walking"]) {
+      expect(mapWhoopWorkout({ ...base, sport_name: sport }, NY)).toMatchObject({
+        kind: "cardio",
+        data: { activityType: "cardio", displayName: sport.charAt(0).toUpperCase() + sport.slice(1), minutes: 45, calories: 200 },
+      })
+    }
+    // Same 3-minute floor as other cardio.
+    expect(
+      mapWhoopWorkout({ ...base, sport_name: "Walking", end: "2026-11-10T14:02:00Z" }, NY),
+    ).toMatchObject({ kind: "skip", reason: "short", sport: "walking" })
+  })
+
+  it("lands other unrecognised sports (recovery activities, unknown) as generic workouts", () => {
     const base = { id: "x", start: "2026-11-10T14:00:00Z", end: "2026-11-10T14:30:00Z" }
-    expect(mapWhoopWorkout({ ...base, sport_name: "walking" }, NY)).toMatchObject({
+    expect(mapWhoopWorkout({ ...base, sport_name: "sauna" }, NY)).toMatchObject({
       kind: "workout",
       externalId: "whoop:workout:x",
       dateYmd: "2026-11-10",
       generic: true,
-      data: { type: "workout", name: "Walking", duration: 30 },
+      data: { type: "workout", name: "Sauna", duration: 30 },
     })
-    for (const sport of ["Hiking/Rucking", "sauna", "meditation", "Some New Sport", null]) {
+    for (const sport of ["sauna", "meditation", "Ice Bath", "Some New Sport", null]) {
       expect(mapWhoopWorkout({ ...base, sport_name: sport }, NY)).toMatchObject({
         kind: "workout",
         generic: true,
@@ -236,6 +273,61 @@ describe("mapWhoopRecoveries", () => {
     )
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ dateYmd: "2026-11-10", data: { restingHeartRate: 55, hrvMs: 70 } })
+  })
+
+  it("files a pre-5am wake-up on that morning's calendar day, like Google Health's daily resting HR", () => {
+    // Shift worker: wakes 04:30 NY on the 11th after waking 07:00 on the 10th.
+    const ends = new Map([
+      ["s-10", new Date("2026-11-10T12:00:00Z")],
+      ["s-11", new Date("2026-11-11T09:30:00Z")],
+    ])
+    const rows = mapWhoopRecoveries(
+      [
+        { cycle_id: 1, sleep_id: "s-10", score_state: "SCORED", score: { resting_heart_rate: 50, hrv_rmssd_milli: 80 } },
+        { cycle_id: 2, sleep_id: "s-11", score_state: "SCORED", score: { resting_heart_rate: 58, hrv_rmssd_milli: 40 } },
+      ],
+      ends,
+      NY,
+    )
+    // Before the fix both landed on the 10th's tracking day, the later one overwrote
+    // the 10th and the 11th had no resting HR at all.
+    expect(rows.map((r) => [r.dateYmd, r.data.restingHeartRate]).sort()).toEqual([
+      ["2026-11-10", 50],
+      ["2026-11-11", 58],
+    ])
+    expect(whoopVitalsDayKey(new Date("2026-11-11T09:30:00Z"), NY)).toBe("2026-11-11")
+  })
+
+  it("always lands a scored recovery whose linked sleep is missing", () => {
+    const recovery = {
+      cycle_id: 9,
+      sleep_id: "not-fetched",
+      created_at: "2026-11-12T12:15:00Z",
+      updated_at: "2026-11-12T12:20:00Z",
+      score_state: "SCORED",
+      score: { resting_heart_rate: 49.6, hrv_rmssd_milli: 90 },
+    }
+    expect(mapWhoopRecoveries([recovery], new Map(), NY)).toEqual([
+      expect.objectContaining({
+        externalId: whoopVitalsExternalId("2026-11-12"),
+        dateYmd: "2026-11-12",
+        data: { restingHeartRate: 50, hrvMs: 90, hrAvg: null, hrMax: null },
+      }),
+    ])
+    // No created_at either: updated_at still anchors it.
+    expect(
+      mapWhoopRecoveries([{ ...recovery, created_at: null }], new Map(), NY),
+    ).toMatchObject([{ dateYmd: "2026-11-12", data: { restingHeartRate: 50 } }])
+    expect(whoopRecoveryWakeTime({ ...recovery, created_at: null }, new Map())).toEqual(
+      new Date("2026-11-12T12:20:00Z"),
+    )
+    // Merged with its cycle, the row keeps resting HR / HRV and gains the day's HR.
+    const merged = mergeWhoopVitals(mapWhoopRecoveries([recovery], new Map(), NY), [
+      { dateYmd: "2026-11-12", start: new Date("2026-11-12T04:00:00Z"), hrAvg: 64, hrMax: 150 },
+    ])
+    expect(merged).toMatchObject([
+      { dateYmd: "2026-11-12", data: { restingHeartRate: 50, hrvMs: 90, hrAvg: 64, hrMax: 150 } },
+    ])
   })
 })
 

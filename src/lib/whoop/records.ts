@@ -2,13 +2,16 @@
  * Pure mapping from Whoop v2 records to theGRID day records. No I/O here so it
  * can be unit-tested; `sync.ts` does the fetching and writing.
  *
- * Every row is filed on the 5am→5am tracking day in the member's time zone (the
- * same key steps, Strava and Google Health cardio use) and keyed by a stable
+ * Sleep, cardio and workouts are filed on the 5am→5am tracking day in the
+ * member's time zone (the same key steps, Strava and Google Health cardio use).
+ * Daily vitals (recovery, cycle heart rate) are filed on the local calendar day
+ * of the wake-up, the same day Google Health and Garmin date their daily resting
+ * HR / HRV summaries. Every row is keyed by a stable
  * `whoop:*` external id, so re-syncs update in place and never double count.
  */
 import { MIN_CARDIO_SESSION_MINUTES, type CardioActivity } from "@/lib/cardio"
 import { computeSleepEfficiency, deriveSleepScore } from "@/lib/sleep-score"
-import { stepsDayKey } from "@/lib/steps-day"
+import { localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
 
 export const WHOOP_SOURCE = "whoop"
 
@@ -24,6 +27,7 @@ export type WhoopRecovery = {
   /** UUID of the sleep this recovery was scored from. */
   sleep_id?: string | null
   created_at?: string | null
+  updated_at?: string | null
   score_state?: ScoreState | null
   score?: {
     recovery_score?: number | null
@@ -139,11 +143,35 @@ export type MappedWhoopVitals = {
 }
 
 /**
- * Maps scored recoveries to one vitals row per tracking day. A recovery is filed
- * on the day of the wake-up it was scored from (its sleep's end), which is the
- * same day the matching sleep row lands on. `sleepEndById` joins recovery →
- * sleep; a recovery whose sleep wasn't fetched falls back to its created_at.
+ * The day a Whoop daily vital is filed on: the local calendar day of the wake-up.
+ * Google Health and Garmin date their daily resting HR / HRV by calendar day, so
+ * a 4:30am wake-up must land on that morning's day — not the previous 5am→5am
+ * tracking day, where it would collide with (and overwrite) the night before's
+ * recovery and leave its own day with no resting HR.
  */
+export function whoopVitalsDayKey(wakeTime: Date, timeZone: string | null | undefined): string {
+  return localCalendarDayKey(wakeTime, timeZone)
+}
+
+/**
+ * Maps scored recoveries to one vitals row per day (see whoopVitalsDayKey). A
+ * recovery is filed on the day of the wake-up it was scored from (its sleep's
+ * end). `sleepEndById` joins recovery → sleep; a recovery whose sleep is missing
+ * (not fetched, outside the fetch window, deleted or malformed) still lands,
+ * using its created_at — Whoop scores recovery right after the wake-up — or
+ * updated_at, so a scored recovery is never dropped for want of its sleep.
+ */
+export function whoopRecoveryWakeTime(
+  r: WhoopRecovery,
+  sleepEndById: Map<string, Date>,
+): Date | null {
+  return (
+    (r.sleep_id ? sleepEndById.get(r.sleep_id) : undefined) ??
+    instant(r.created_at) ??
+    instant(r.updated_at)
+  )
+}
+
 export function mapWhoopRecoveries(
   recoveries: WhoopRecovery[],
   sleepEndById: Map<string, Date>,
@@ -161,9 +189,9 @@ export function mapWhoopRecoveries(
       hrMax: null,
     }
     if (data.restingHeartRate == null && data.hrvMs == null) continue
-    const wakeTime = (r.sleep_id ? sleepEndById.get(r.sleep_id) : undefined) ?? instant(r.created_at)
+    const wakeTime = whoopRecoveryWakeTime(r, sleepEndById)
     if (!wakeTime) continue
-    const dateYmd = stepsDayKey(wakeTime, timeZone)
+    const dateYmd = whoopVitalsDayKey(wakeTime, timeZone)
     const prev = byDay.get(dateYmd)
     if (prev && prev.wakeTime >= wakeTime) continue
     byDay.set(dateYmd, { externalId: whoopVitalsExternalId(dateYmd), dateYmd, wakeTime, data })
@@ -184,10 +212,10 @@ export type MappedWhoopCycle = {
 }
 
 /**
- * Maps scored cycles to one day-level heart-rate rollup per tracking day. A cycle
- * starts at sleep onset, so it is filed on the tracking day of that sleep's
- * wake-up — the same day its recovery and sleep land on. `wakeByCycleId` carries
- * that join (built from recoveries and main sleeps). A cycle with no join falls
+ * Maps scored cycles to one day-level heart-rate rollup per day. A cycle starts
+ * at sleep onset, so it is filed on the day of that sleep's wake-up
+ * (whoopVitalsDayKey) — the same day its recovery lands on. `wakeByCycleId`
+ * carries that join (built from recoveries and main sleeps). A cycle with no join falls
  * back to the midpoint of its start and end; an unjoined in-progress cycle waits
  * for the next sync. Strain and kilojoule are not mapped: no theGRID column holds them.
  */
@@ -210,7 +238,7 @@ export function mapWhoopCycles(
     const anchor =
       wakeByCycleId.get(String(c.id)) ?? (end && end > start ? new Date((+start + +end) / 2) : null)
     if (!anchor) continue
-    const dateYmd = stepsDayKey(anchor, timeZone)
+    const dateYmd = whoopVitalsDayKey(anchor, timeZone)
     const prev = byDay.get(dateYmd)
     if (prev && prev.start >= start) continue
     byDay.set(dateYmd, { dateYmd, start, hrAvg, hrMax })
@@ -358,10 +386,11 @@ export function mapWhoopSleep(
 
 /**
  * Whoop sport_name → cardio activity. Strength and mobility go to the workouts
- * tracker (WHOOP_WORKOUT_SPORTS). Anything in neither list — walks, hikes, Whoop's
- * recovery activities (sauna, ice bath, meditation…) and sports Whoop adds later —
- * still lands as a generic "workout" entry so no session silently vanishes. Whoop
- * has no step count, so unlike Strava/Google Health a walk isn't covered by steps.
+ * tracker (WHOOP_WORKOUT_SPORTS). Walks and hikes are cardio sessions here, with
+ * their duration and calories: Whoop records no steps, so this is the only place
+ * a Whoop walk shows up. Anything in neither list — Whoop's recovery activities
+ * (sauna, ice bath, meditation…) and sports Whoop adds later — still lands as a
+ * generic "workout" entry so no session silently vanishes.
  */
 const WHOOP_CARDIO_SPORTS: Record<string, CardioActivity> = {
   cycling: "cycling",
@@ -430,6 +459,13 @@ const WHOOP_CARDIO_SPORTS: Record<string, CardioActivity> = {
   triathlon: "cardio",
   duathlon: "cardio",
   wheelchair_pushing: "cardio",
+
+  walking: "cardio",
+  walk: "cardio",
+  hiking: "cardio",
+  hike: "cardio",
+  hiking_rucking: "cardio",
+  rucking: "cardio",
 }
 
 /** Whoop sports that land as a workout (training) entry, like Strava's strength sessions. */
