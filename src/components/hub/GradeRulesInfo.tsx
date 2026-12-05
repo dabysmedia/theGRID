@@ -166,21 +166,32 @@ const stepGoal = <Token icon={Footprints} tone="text-sky-300" value="goal" label
  * the floor minutes, `cardioEffortMultiplier`, `SYNCED_ONLY_XP_FACTOR`) or
  * `src/lib/community.ts` (`GRADE_POINTS`); the recipes mirror `rubricFloor`,
  * `rubricCeiling`, `isInactiveDay` and `isFullComboDay` — keep them in step.
+ *
+ * Also used by the Progress screen (`ProgressScreen` → TodayBoard) with a text `label`
+ * trigger, so both surfaces show this one explainer and can never disagree.
  */
-export function GradeRulesInfo() {
+export function GradeRulesInfo({ label }: { label?: string } = {}) {
   return (
     <Dialog>
       <DialogTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="How grades and ranking work"
-            className="-mr-1.5 shrink-0 text-muted-foreground/70 hover:text-foreground"
-          />
+          label ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            />
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="How grades and ranking work"
+              className="-mr-1.5 shrink-0 text-muted-foreground/70 hover:text-foreground"
+            />
+          )
         }
       >
-        <Info className="size-4" aria-hidden />
+        <Info className={label ? "size-3.5" : "size-4"} aria-hidden />
+        {label}
       </DialogTrigger>
       <DialogContent className="glass-frost max-h-[min(88dvh,calc(100dvh-1rem))] min-h-0 w-[min(100%,calc(100vw-1rem))] max-w-md overflow-y-auto">
         <DialogHeader>

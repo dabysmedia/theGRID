@@ -18,6 +18,7 @@ import {
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DailyGradeBadge } from "@/components/progress/DailyGradeBadge"
+import { GradeRulesInfo } from "@/components/hub/GradeRulesInfo"
 import {
   TRACK_META,
   type HeatmapCell,
@@ -174,10 +175,9 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
           style={{ width: `${Math.min(100, Math.round(pct * 100))}%` }}
         />
       </div>
-      <details className="mb-3 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">How daily grades work</summary>
-        <p className="mt-2">Grades are S, A, B, C or F. A completed workout is at least a B, and a workout plus 30+ minutes of cardio is an A. S is the full combo: a workout, 30+ minutes of cardio, your step goal, and meals logged on your calorie goal (at or under on a cut, at or over on a bulk, within 5% on maintenance). Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP.</p>
-      </details>
+      <div className="mb-3">
+        <GradeRulesInfo label="How daily grades work" />
+      </div>
       <div className="grid grid-cols-4 gap-1.5">
         {snapshot.today.tracks.map((track, i) => {
           const Icon = TRACK_ICONS[track.key]
