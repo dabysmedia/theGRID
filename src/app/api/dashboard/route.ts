@@ -24,6 +24,7 @@ import {
 import { resolveWorkoutPlanDayKey } from "@/lib/workouts/planned-workout-match"
 import { getTrackingPeriod } from "@/lib/work-cycle"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { loadCalorieGoalMode } from "@/lib/calorie-goal-mode-server"
 import {
   buildWeightTrendSeries,
   resolveRecordLow,
@@ -256,6 +257,7 @@ export async function GET(req: NextRequest) {
       recoveryEntries,
       goals,
       bodyWeightGoal,
+      calorieMode,
     ] = await Promise.all([
       prisma.calorieEntry.findMany({ where: { date: dateInRange, userId } }),
       prisma.stepEntry.findMany({ where: { date: dateInRange, userId } }),
@@ -273,6 +275,7 @@ export async function GET(req: NextRequest) {
         where: { category: "bodyweight", userId },
         select: { id: true, recordLow: true, recordLowDate: true },
       }),
+      loadCalorieGoalMode(userId),
     ])
 
     let vitalEntries: Array<{
@@ -529,6 +532,8 @@ export async function GET(req: NextRequest) {
         todayValue: calorieLast7[6],
         goal: calGoal ?? TRACKING_TARGET_DEFAULTS.calories,
         direction: calG?.direction ?? "down",
+        /** Which side of the target counts as success (cut / bulk / maintain). */
+        mode: calorieMode,
         unit: "cal",
         last7: calorieLast7,
       },

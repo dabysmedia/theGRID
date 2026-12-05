@@ -6,6 +6,8 @@ import { localCalendarDayKey } from "@/lib/steps-day"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { runKmToStepsFromRun } from "@/lib/units"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { loadCalorieGoalModes } from "@/lib/calorie-goal-mode-server"
+import { resolveCalorieGoalMode } from "@/lib/calorie-goal-mode"
 import {
   addDaysYmdSafe,
   emptyDayValues,
@@ -35,6 +37,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
     weight,
     habits,
     goals,
+    calorieModes,
   ] = await Promise.all([
     prisma.calorieEntry.groupBy({ by: ["userId", "date"], where, _sum: { calories: true } }),
     prisma.stepEntry.groupBy({ by: ["userId", "date", "source"], where, _sum: { count: true } }),
@@ -94,6 +97,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
       select: { userId: true, category: true, createdAt: true, target: true, goalType: true },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     }),
+    loadCalorieGoalModes(profiles.map((profile) => profile.id)),
   ])
 
   const byUser = new Map(
@@ -185,6 +189,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
         ...goal,
         effectiveDate: localCalendarDayKey(goal.createdAt, log.timeZone),
       }))
+      const calorieMode = calorieModes.get(id) ?? resolveCalorieGoalMode(null)
       const activeHabits = log.habits.filter((habit) => !habit.archived)
       if (log.habits.length) log.enabledTracks.push("habits")
       for (const [key, record] of log.days) {
@@ -203,7 +208,10 @@ export async function loadProgression(profiles: Profile[], from: string, through
             const target = goal
               ? goal.target / (goal.goalType === "weekly" ? 7 : 1)
               : TRACKING_TARGET_DEFAULTS[category]
-            return [category, { target, direction: category === "calories" ? "down" : "up" }]
+            return [
+              category,
+              category === "calories" ? { target, mode: calorieMode } : { target, direction: "up" },
+            ]
           }),
         ) as ProgressGoals
       }

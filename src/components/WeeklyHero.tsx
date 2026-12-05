@@ -46,6 +46,7 @@ import type { NextInjectionInfo } from "@/lib/hub-tile-prefs"
 import { PEPTIDE_COLOR } from "@/lib/peptides"
 import { cn, glassPanelClass, parseLocalDate } from "@/lib/utils"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { FALLBACK_CALORIE_GOAL_MODE, type CalorieGoalMode } from "@/lib/calorie-goal-mode"
 import { isHubSection, type HubSection } from "@/lib/hub-expand-deep-link"
 
 /** Single-letter weekday labels indexed by `Date#getDay()` (Sun–Sat). */
@@ -74,7 +75,7 @@ interface CategorySummary {
 }
 
 interface DashboardData {
-  calories: CategorySummary
+  calories: CategorySummary & { mode?: CalorieGoalMode }
   steps: CategorySummary
   running: CategorySummary
   workouts: CategorySummary
@@ -1001,6 +1002,7 @@ export function WeeklyHero({
             <HubCaloriesExpand
               consumed={data.calories.todayValue}
               target={calGoal}
+              mode={data.calories.mode ?? FALLBACK_CALORIE_GOAL_MODE}
               vacationBlocked={vacationBlocksCalories}
             />
           ) : null}

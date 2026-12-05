@@ -33,6 +33,10 @@ model User {
   trainingStyle        String   @default("science_based")
   /// Per-profile free-form workout rotation.
   trainingSplit        String   @default("upper_lower")
+  /// Calorie goal mode: "cut", "bulk" or "maintain" — which side of the calorie target
+  /// counts as success. Null until the user picks one; readers fall back to
+  /// `resolveCalorieGoalMode` in src/lib/calorie-goal-mode.ts.
+  calorieGoalMode      String?
   /// Hides peptide / performance-protocol tools for this profile without deleting history.
   protocolEnabled      Boolean  @default(false)
   /// yyyy-MM-dd — used for age-based cardio heart-rate zones.

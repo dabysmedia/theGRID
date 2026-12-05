@@ -3,11 +3,16 @@
 import dynamic from "next/dynamic"
 import { useMemo } from "react"
 import { cn } from "@/lib/utils"
+import {
+  calorieDayState,
+  FALLBACK_CALORIE_GOAL_MODE,
+  type CalorieGoalMode,
+} from "@/lib/calorie-goal-mode"
 
 /** Must match CaloriePipScene tank (20×10). */
 const THREE_PIP_COUNT = 200
 
-/** Over budget (red) only at ≥101% of target */
+/** On a cut, over budget (red) only at ≥101% of target */
 const OVER_TARGET_RATIO = 1.01
 
 const CaloriePipScene = dynamic(
@@ -33,11 +38,23 @@ const COMPACT = {
   gapPx: 5,
 } as const
 
-export function caloriePipAccentHex(consumed: number, target: number): string {
+export function caloriePipAccentHex(
+  consumed: number,
+  target: number,
+  mode: CalorieGoalMode = FALLBACK_CALORIE_GOAL_MODE,
+): string {
   if (target <= 0) return "#38bdf8"
-  const r = consumed / target
-  if (r >= OVER_TARGET_RATIO) return "#f87171"
-  if (r >= 0.95) return "#34d399"
+  if (mode === "cut") {
+    const r = consumed / target
+    if (r >= OVER_TARGET_RATIO) return "#f87171"
+    if (r >= 0.95) return "#34d399"
+    return "#38bdf8"
+  }
+  // Red only on the mode's failure side: past the tolerance band on maintenance. Going
+  // over on a bulk is a hit, and under is still in progress while the day is open.
+  const state = calorieDayState(consumed, target, mode)
+  if (state === "fail") return "#f87171"
+  if (state === "hit") return "#34d399"
   return "#38bdf8"
 }
 
@@ -55,6 +72,8 @@ function shade(hex: string, amount: number): string {
 export type CaloriePipTrackerProps = {
   consumed: number
   target: number
+  /** Calorie goal mode; decides which side of the target turns the pips red. */
+  mode?: CalorieGoalMode
   size?: "default" | "compact"
   /** Override grid columns (compact CSS only) */
   columns?: number
@@ -135,11 +154,13 @@ function CompactIsoPip({
 function CompactPipGrid({
   consumed,
   target,
+  mode,
   columns,
   className,
 }: {
   consumed: number
   target: number
+  mode?: CalorieGoalMode
   columns?: number
   className?: string
 }) {
@@ -147,7 +168,7 @@ function CompactPipGrid({
   const gridColumns = columns ?? COMPACT.columns
   const rowCount = Math.ceil(pipCount / gridColumns)
   const gapPx = COMPACT.gapPx
-  const accent = caloriePipAccentHex(consumed, target)
+  const accent = caloriePipAccentHex(consumed, target, mode)
   const filledAmount =
     target > 0 ? Math.min(pipCount, (consumed / target) * pipCount) : 0
   const fullPips = Math.floor(filledAmount + 1e-9)
@@ -213,13 +234,14 @@ function CompactPipGrid({
 export function CaloriePipTracker({
   consumed,
   target,
+  mode,
   size = "default",
   columns,
   fillHeight = false,
   hideMeta = false,
   className,
 }: CaloriePipTrackerProps) {
-  const accent = caloriePipAccentHex(consumed, target)
+  const accent = caloriePipAccentHex(consumed, target, mode)
   const pipCount = size === "compact" ? COMPACT.pipCount : THREE_PIP_COUNT
   const remaining = target > 0 ? Math.max(0, target - consumed) : 0
   const calPerPip = target > 0 ? target / pipCount : 0
@@ -241,6 +263,7 @@ export function CaloriePipTracker({
         <CompactPipGrid
           consumed={consumed}
           target={target}
+          mode={mode}
           columns={columns}
           className="h-full"
         />

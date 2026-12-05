@@ -5,6 +5,7 @@ import type { CalorieEntry } from "@/lib/calories/log-food"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import type { MealSlot } from "@/lib/calories/meal-slots"
 import { cn } from "@/lib/utils"
+import { calorieDayStatusLine, type CalorieGoalMode } from "@/lib/calorie-goal-mode"
 
 /**
  * Everything below the calories ring.
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils"
 export function CaloriesFocusPanel({
   consumed,
   target,
+  mode,
   entries,
   dayTotals,
   status,
@@ -29,6 +31,8 @@ export function CaloriesFocusPanel({
 }: {
   consumed: number
   target: number
+  /** Calorie goal mode: decides whether going over or under reads as a miss. */
+  mode: CalorieGoalMode
   entries: CalorieEntry[]
   dayTotals: SlotTotals
   status: "loading" | "ready" | "error"
@@ -40,8 +44,6 @@ export function CaloriesFocusPanel({
   onQuickAdd: (slot: MealSlot, food: FrequentFoodSuggestion) => void
   onRetry: () => void
 }) {
-  const remaining = Math.max(0, target - consumed)
-  const overTarget = Math.max(0, consumed - target)
 
   return (
     <div className="pointer-events-auto mt-3 motion-safe:animate-fade-up motion-reduce:animate-none">
@@ -59,9 +61,7 @@ export function CaloriesFocusPanel({
 
         {status === "ready" && entries.length > 0 ? (
           <p className="px-0.5 pt-2 type-hud-caption normal-case tracking-normal tabular-nums sm:px-1">
-            {overTarget > 0
-              ? `${overTarget.toLocaleString()} cal over target`
-              : `${remaining.toLocaleString()} cal left today`}
+            {calorieDayStatusLine(consumed, target, mode)}
           </p>
         ) : null}
 

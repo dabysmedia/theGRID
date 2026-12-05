@@ -1,6 +1,8 @@
 import "server-only"
 
 import { prisma } from "@/lib/prisma"
+import { loadCalorieGoalMode } from "@/lib/calorie-goal-mode-server"
+import { CALORIE_GOAL_MODE_LABELS } from "@/lib/calorie-goal-mode"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
 import { dailySleepDurationHours, pickPrimarySleepEntry } from "@/lib/sleepDuration"
 import {
@@ -73,6 +75,7 @@ export async function buildUserContext(
     habitCompletions,
     treatmentLogs,
     fasting,
+    calorieGoalMode,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: opts.userId },
@@ -222,6 +225,7 @@ export async function buildUserContext(
         eatWindowStartMinutes: true,
       },
     }),
+    loadCalorieGoalMode(opts.userId),
   ])
 
   // Bodyweight history (gated on the goal existing — most users have one).
@@ -340,6 +344,9 @@ export async function buildUserContext(
   } else {
     lines.push("Active goals: (none set)")
   }
+  lines.push(
+    `Calorie goal mode: ${CALORIE_GOAL_MODE_LABELS[calorieGoalMode].label} — ${CALORIE_GOAL_MODE_LABELS[calorieGoalMode].description}`,
+  )
 
   if (longGoals.length > 0) {
     lines.push("Long-term goals:")

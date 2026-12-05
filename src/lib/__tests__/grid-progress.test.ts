@@ -17,9 +17,11 @@ import {
   type ProgressGoals,
   type TrackKey,
 } from "@/lib/grid-progress"
+import type { CalorieGoalMode } from "@/lib/calorie-goal-mode"
 
+// Carlos's setup: a cut.
 const goals: ProgressGoals = {
-  calories: { target: 2000, direction: "down" },
+  calories: { target: 2000, mode: "cut" },
   steps: { target: 10000, direction: "up" },
   sleep: { target: 8, direction: "up" },
   water: { target: 32, direction: "up" },
@@ -220,22 +222,55 @@ describe("scoreDay", () => {
       expect(food(2100)).toBeGreaterThan(food(2300))
     })
 
-    it("mirrors the rule for an up-direction (bulk) goal", () => {
-      const bulk: ProgressGoals = { ...goals, calories: { target: 3000, direction: "up" } }
+    it("mirrors the rule for a bulk goal mode", () => {
+      const bulk: ProgressGoals = { ...goals, calories: { target: 3000, mode: "bulk" } }
       expect(food(3400, bulk)).toBe(15)
       expect(food(2700, bulk)).toBeCloseTo(11, 5) // 10% under
       expect(food(2000, bulk)).toBe(5)
     })
 
-    it("does not change what counts as a calorie goal hit (still within 5%)", () => {
-      const hit = (calories: number) =>
-        scoreDay("2026-09-17", day({ calories }), goals, allTracks).tracks.find(
-          (t) => t.key === "calories",
-        )!.goalHit
+    const hitFor = (mode: CalorieGoalMode, target = 2000) => (calories: number) =>
+      scoreDay(
+        "2026-09-17",
+        day({ calories }),
+        { ...goals, calories: { target, mode } },
+        allTracks,
+      ).tracks.find((t) => t.key === "calories")!.goalHit
+
+    it("keeps the 5% band as the calorie goal hit on maintenance", () => {
+      const hit = hitFor("maintain")
       expect(hit(1950)).toBe(true)
       expect(hit(2080)).toBe(true)
       expect(hit(1500)).toBe(false)
       expect(hit(2200)).toBe(false)
+    })
+
+    it("counts at or under target as the calorie goal hit on a cut", () => {
+      const hit = hitFor("cut")
+      expect(hit(0)).toBe(false)
+      expect(hit(900)).toBe(true)
+      expect(hit(1500)).toBe(true)
+      expect(hit(2000)).toBe(true)
+      expect(hit(2001)).toBe(false)
+      expect(hit(2080)).toBe(false)
+    })
+
+    it("counts at or over target as the calorie goal hit on a bulk", () => {
+      const hit = hitFor("bulk", 3000)
+      expect(hit(2999)).toBe(false)
+      expect(hit(2850)).toBe(false)
+      expect(hit(3000)).toBe(true)
+      expect(hit(4000)).toBe(true)
+    })
+
+    it("on maintenance gives full food credit inside the band and decays on either side", () => {
+      const maintain: ProgressGoals = { ...goals, calories: { target: 2000, mode: "maintain" } }
+      expect(food(1950, maintain)).toBe(15)
+      expect(food(2100, maintain)).toBe(15)
+      expect(food(2300, maintain)).toBeCloseTo(11, 5) // 15% over = 10% past the band
+      expect(food(1700, maintain)).toBeCloseTo(11, 5) // 15% under = 10% past the band
+      expect(food(900, maintain)).toBe(5)
+      expect(food(3500, maintain)).toBe(5)
     })
   })
 
@@ -414,7 +449,11 @@ describe("summarizeTracks goal-based consistency", () => {
   const start = "2026-11-30"
   const asOf = "2026-12-09"
 
-  function snapshotFor(values: (i: number) => Partial<DayValues>, workCycle?: { goal: number }) {
+  function snapshotFor(
+    values: (i: number) => Partial<DayValues>,
+    workCycle?: { goal: number },
+    calorieMode: CalorieGoalMode = "cut",
+  ) {
     const days = new Map<string, DayValues>()
     for (let i = 0; i < 10; i++) days.set(addDaysYmdSafe(start, i), day(values(i)))
     return assembleProgressSnapshot({
@@ -422,7 +461,11 @@ describe("summarizeTracks goal-based consistency", () => {
       isCurrent: true,
       rangeStart: start,
       days,
-      goals: { ...goals, cardio: { target: 30, direction: "up" } },
+      goals: {
+        ...goals,
+        calories: { ...goals.calories, mode: calorieMode },
+        cardio: { target: 30, direction: "up" },
+      },
       enabledTracks: allTracks,
       workCycle,
     })
@@ -430,10 +473,21 @@ describe("summarizeTracks goal-based consistency", () => {
   const rate = (snap: ReturnType<typeof snapshotFor>, key: TrackKey) =>
     snap.tracks.find((t) => t.key === key)?.rate30
 
-  it("rates calories by landing within 5% of target, not by logging", () => {
+  it("rates calories on maintenance by landing within 5% of target, not by logging", () => {
     // Logged every day; on target (±5%) on 4 of 10 days.
-    const snap = snapshotFor((i) => ({ calories: i < 4 ? 2080 : 2500 }))
+    const snap = snapshotFor((i) => ({ calories: i < 4 ? 2080 : 2500 }), undefined, "maintain")
     expect(rate(snap, "calories")).toBe(40)
+  })
+
+  it("rates calories on a cut by days at or under target", () => {
+    // 1500 and 2000 are hits on a cut; 2080 (4% over) and 2500 are misses.
+    const snap = snapshotFor((i) => ({ calories: [1500, 2000, 1800, 2080, 2500][i % 5] }))
+    expect(rate(snap, "calories")).toBe(60)
+  })
+
+  it("rates calories on a bulk by days at or over target", () => {
+    const snap = snapshotFor((i) => ({ calories: i < 7 ? 2100 : 1950 }), undefined, "bulk")
+    expect(rate(snap, "calories")).toBe(70)
   })
 
   it("rates steps, sleep, water and cardio by hitting their targets", () => {

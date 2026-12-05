@@ -9,6 +9,7 @@ import { useActiveDate } from "@/context/DateContext"
 import { apiFetch } from "@/lib/api-fetch"
 import type { CalorieEntry, DraftMealItem } from "@/lib/calories/log-food"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
+import type { CalorieGoalMode } from "@/lib/calorie-goal-mode"
 import {
   MEAL_SLOTS,
   currentMealSlot,
@@ -29,10 +30,12 @@ type SuggestionMap = Partial<Record<MealSlot, FrequentFoodSuggestion[]>>
 export function CaloriesExpandShell({
   consumed,
   target,
+  mode,
   vacationBlocked,
 }: {
   consumed: number
   target: number
+  mode: CalorieGoalMode
   vacationBlocked?: boolean
 }) {
   const { activeDate } = useActiveDate()
@@ -191,6 +194,7 @@ export function CaloriesExpandShell({
       <CaloriesFocusPanel
         consumed={consumed}
         target={target}
+        mode={mode}
         entries={entries}
         dayTotals={dayTotals}
         status={entriesStatus}

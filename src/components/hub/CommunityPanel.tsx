@@ -161,7 +161,8 @@ function DailyGradeHelp() {
         </p>
         <p>
           With default targets, 12,000 steps, a completed workout, 30 minutes of cardio, and
-          calories within 5% of budget can earn an A.
+          calories on goal for your mode (at or under on a cut, at or over on a bulk, within 5%
+          on maintenance) can earn an A.
         </p>
         <p>
           Rank compares the underlying scores for the selected day, so two members can earn the same
@@ -323,7 +324,7 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
       </dl>
       {averages.calorieDays > 0 && (
         <p className="mt-1 text-[10px] text-muted-foreground">
-          Calories within target on {averages.calorieTargetDays} of {averages.calorieDays} logged{" "}
+          Calories on goal on {averages.calorieTargetDays} of {averages.calorieDays} logged{" "}
           {averages.calorieDays === 1 ? "day" : "days"}
         </p>
       )}

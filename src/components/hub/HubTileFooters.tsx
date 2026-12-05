@@ -7,6 +7,7 @@ import { SleepAlarmClockGraphic } from "@/components/sleep/SleepAlarmClockGraphi
 import { CaloriePipTracker, caloriePipAccentHex } from "@/components/calories/CaloriePipTracker"
 import { MeshHeartSvg } from "@/components/hub/MeshHeartSvg"
 import { cn } from "@/lib/utils"
+import type { CalorieGoalMode } from "@/lib/calorie-goal-mode"
 import type { NextInjectionInfo } from "@/lib/hub-tile-prefs"
 import { computeTargetBedtimeParts } from "@/lib/hub-tile-prefs"
 import {
@@ -18,13 +19,15 @@ import {
 export function HubCalorieFooter({
   consumed,
   target,
+  mode,
   color = "#ef4444",
 }: {
   consumed: number
   target: number
+  mode?: CalorieGoalMode
   color?: string
 }) {
-  const accent = caloriePipAccentHex(consumed, target)
+  const accent = caloriePipAccentHex(consumed, target, mode)
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
@@ -32,6 +35,7 @@ export function HubCalorieFooter({
         <CaloriePipTracker
           consumed={consumed}
           target={target}
+          mode={mode}
           size="compact"
           className="h-full max-h-full"
         />

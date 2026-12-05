@@ -193,6 +193,7 @@ describe("CaloriesFocusPanel", () => {
       <CaloriesFocusPanel
         consumed={345}
         target={2000}
+        mode="cut"
         entries={entries}
         dayTotals={totalsForEntries(entries)}
         status="ready"
@@ -219,6 +220,13 @@ describe("CaloriesFocusPanel", () => {
     expect(renderPanel({ consumed: 2400, target: 2000 })).toContain("400 cal over target")
   })
 
+  it("reads going over as the target hit on a bulk", () => {
+    const html = renderPanel({ consumed: 2400, target: 2000, mode: "bulk" })
+    expect(html).toContain("Target hit · 400 cal over")
+    expect(html).not.toContain("over target")
+    expect(renderPanel({ mode: "bulk" })).toContain("1,655 cal to go")
+  })
+
   it("hides the macro line until something is logged", () => {
     const html = renderPanel({ entries: [] })
     expect(html).not.toContain(">P<")
@@ -241,6 +249,7 @@ describe("CaloriesFocusPanel scrolling", () => {
       <CaloriesFocusPanel
         consumed={345}
         target={2000}
+        mode="cut"
         entries={entries}
         dayTotals={totalsForEntries(entries)}
         status="ready"

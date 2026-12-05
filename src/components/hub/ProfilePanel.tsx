@@ -213,7 +213,8 @@ function ProfileContent({
           <div className="glass-panel p-4 text-sm text-muted-foreground">
             <h3 className="font-semibold text-foreground">Keep your goal streak</h3>
             <p className="mt-1">
-              Hit your steps and sleep targets, finish within 5% of your calorie target, and
+              Hit your steps and sleep targets, land on your calorie goal for your mode (at or
+              under on a cut, at or over on a bulk, within 5% on maintenance), and
               complete any workouts scheduled for the day.
             </p>
             <p className="mt-1 text-xs">

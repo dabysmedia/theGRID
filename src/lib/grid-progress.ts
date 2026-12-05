@@ -1,5 +1,12 @@
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { getTrackingPeriod, type WorkCycleConfig } from "@/lib/work-cycle"
+import {
+  calorieGoalRule,
+  calorieMissFraction,
+  FALLBACK_CALORIE_GOAL_MODE,
+  isCalorieGoalHit,
+  type CalorieGoalMode,
+} from "@/lib/calorie-goal-mode"
 
 /**
  * GRID progression — derived (not stored) score from daily tracking + goal hits.
@@ -28,8 +35,14 @@ export type TrackGoal = {
   direction: GoalDirection
 }
 
+/** Calories are judged by the profile's stored goal mode (cut / bulk / maintain), not a direction. */
+export type CalorieProgressGoal = {
+  target: number
+  mode: CalorieGoalMode
+}
+
 export type ProgressGoals = {
-  calories: TrackGoal
+  calories: CalorieProgressGoal
   steps: TrackGoal
   sleep: TrackGoal
   water: TrackGoal
@@ -37,7 +50,7 @@ export type ProgressGoals = {
 }
 
 export const DEFAULT_PROGRESS_GOALS: ProgressGoals = {
-  calories: { target: TRACKING_TARGET_DEFAULTS.calories, direction: "down" },
+  calories: { target: TRACKING_TARGET_DEFAULTS.calories, mode: FALLBACK_CALORIE_GOAL_MODE },
   steps: { target: TRACKING_TARGET_DEFAULTS.steps, direction: "up" },
   sleep: { target: TRACKING_TARGET_DEFAULTS.sleep, direction: "up" },
   water: { target: TRACKING_TARGET_DEFAULTS.water, direction: "up" },
@@ -209,7 +222,10 @@ const W = {
   habits: 3,
   journal: 2,
 } as const
-/** How far past the calorie goal (fraction of target) before on-goal food credit reaches 0. */
+/**
+ * How far onto the failure side of the calorie goal (fraction of target, see
+ * `calorieMissFraction`) before on-goal food credit reaches 0.
+ */
 const CALORIE_OVERSHOOT_ZERO = 0.25
 const INACTIVE_STEPS_MAX = 3000
 
@@ -314,18 +330,16 @@ export function scoreDay(
   const stepsTarget = goals.steps.target || TRACKING_TARGET_DEFAULTS.steps
   const calLogged = day.calories > 0
   const calorieTarget = goals.calories.target || 2000
-  const calorieMiss = Math.abs(day.calories / calorieTarget - 1)
-  // Grade points only: landing on the goal's side of the target is full credit (at or
-  // under for a "down" goal, at or over for "up"); the wrong side decays linearly to 0 at
-  // 25% past target. `goalHit` (within 5%) is unchanged — consistency stats use it.
-  const calorieOvershoot =
-    goals.calories.direction === "up"
-      ? Math.max(0, 1 - day.calories / calorieTarget)
-      : Math.max(0, day.calories / calorieTarget - 1)
+  const calorieMode = goals.calories.mode
+  // The stored goal mode decides which side of the target is success: at or under on a
+  // cut, at or over on a bulk, within the 5% band on maintenance. Grade points: full credit
+  // on the success side, decaying linearly to 0 at 25% onto the failure side. `goalHit`
+  // uses the same mode, so consistency and community stats agree with the grade.
+  const calorieOvershoot = calorieMissFraction(day.calories, calorieTarget, calorieMode)
   push(
     "calories",
     calLogged,
-    calLogged && calorieMiss <= 0.05 + 1e-9,
+    isCalorieGoalHit(day.calories, calorieTarget, calorieMode),
     day.calories,
     calLogged
       ? W.caloriesLogged + W.caloriesOnGoal * (1 - ratio(calorieOvershoot, CALORIE_OVERSHOOT_ZERO))
@@ -648,7 +662,12 @@ export function summarizeTracks(
   })
 }
 
-export function todayCue(today: DayScore, streak: StreakSummary, isCurrent: boolean): string {
+export function todayCue(
+  today: DayScore,
+  streak: StreakSummary,
+  isCurrent: boolean,
+  calorieMode: CalorieGoalMode = FALLBACK_CALORIE_GOAL_MODE,
+): string {
   if (!isCurrent) {
     if (today.perfect) return "Perfect day on the archive."
     if (today.checkIn) return "Checked in. Grid held."
@@ -663,7 +682,7 @@ export function todayCue(today: DayScore, streak: StreakSummary, isCurrent: bool
     return "Hit your step goal for a Perfect Day."
   }
   if (!today.tracks.find((t) => t.key === "calories")?.goalHit) {
-    return "Log meals and finish within 5% of your calorie target."
+    return `Log meals and ${calorieGoalRule(calorieMode)}.`
   }
   return "Checked in. Training and cardio can raise your tier."
 }
@@ -797,7 +816,7 @@ export function assembleProgressSnapshot(input: {
       perfect: today.perfect,
       fullLog: today.fullLog,
       tracks: today.tracks,
-      cue: todayCue(today, streak, input.isCurrent),
+      cue: todayCue(today, streak, input.isCurrent, goalsOn(input.asOf).calories.mode),
     },
     heatmap,
     tracks,
