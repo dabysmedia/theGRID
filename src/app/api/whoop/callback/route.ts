@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { isWhoopConfigured, missingWhoopScopes, whoopPublicOrigin } from "@/lib/whoop/config"
 import { parseWhoopOAuthState } from "@/lib/whoop/oauth-state"
 import { exchangeWhoopCode, fetchWhoopProfile, revokeWhoopAccess } from "@/lib/whoop/tokens"
-import { recordWhoopSyncError, syncWhoopForUser } from "@/lib/whoop/sync"
+import { recordWhoopSyncError, syncWhoopForUser, WHOOP_BACKFILL_DAYS } from "@/lib/whoop/sync"
 import { resolveSessionUserId } from "@/lib/user-session"
 
 class ConnectError extends Error {}
@@ -105,7 +105,8 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-      await syncWhoopForUser(userId, { days: 30 })
+      // Backfill a year so members see their history, not just the last month.
+      await syncWhoopForUser(userId, { days: WHOOP_BACKFILL_DAYS })
     } catch (syncErr) {
       const message = await recordWhoopSyncError(userId, syncErr)
       return redirectToSettings({ whoop: "connected", sync: "partial", message })

@@ -14,7 +14,11 @@ export const WHOOP_SOURCE = "whoop"
 
 type ScoreState = "SCORED" | "PENDING_SCORE" | "UNSCORABLE" | string
 
-/** Subset of Whoop's v2 Recovery record that the sync reads. */
+/**
+ * Subset of Whoop's v2 Recovery record. `spo2_percentage` and `skin_temp_celsius`
+ * are typed for completeness but not stored: VitalDailyEntry has no column for
+ * them (and the Google Health sync doesn't store either).
+ */
 export type WhoopRecovery = {
   cycle_id: number | string
   /** UUID of the sleep this recovery was scored from. */
@@ -25,12 +29,41 @@ export type WhoopRecovery = {
     recovery_score?: number | null
     resting_heart_rate?: number | null
     hrv_rmssd_milli?: number | null
+    spo2_percentage?: number | null
+    skin_temp_celsius?: number | null
   } | null
+}
+
+/**
+ * Subset of Whoop's v2 Cycle record (one physiological day, sleep onset → next
+ * sleep onset; `end` is null while in progress). Only the heart-rate rollups have
+ * a home (VitalDailyEntry.hrAvg / hrMax); strain and kilojoule have no column.
+ */
+export type WhoopCycle = {
+  id: number | string
+  start: string
+  end?: string | null
+  score_state?: ScoreState | null
+  score?: {
+    strain?: number | null
+    kilojoule?: number | null
+    average_heart_rate?: number | null
+    max_heart_rate?: number | null
+  } | null
+}
+
+/** Whoop's v2 body measurement (GET /user/measurement/body): the member's current profile values. */
+export type WhoopBodyMeasurement = {
+  height_meter?: number | null
+  weight_kilogram?: number | null
+  max_heart_rate?: number | null
 }
 
 /** Subset of Whoop's v2 Sleep record that the sync reads. */
 export type WhoopSleep = {
   id: string
+  /** Cycle this sleep belongs to (a main sleep starts its cycle). */
+  cycle_id?: number | string | null
   start: string
   end: string
   nap?: boolean | null
@@ -45,6 +78,10 @@ export type WhoopSleep = {
       disturbance_count?: number | null
     } | null
     sleep_efficiency_percentage?: number | null
+    /** Whoop's own sleep performance. Not stored: `score` is derived like every other source so grades compare. */
+    sleep_performance_percentage?: number | null
+    /** No SleepEntry column — not stored. */
+    respiratory_rate?: number | null
   } | null
 }
 
@@ -57,6 +94,8 @@ export type WhoopWorkout = {
   score_state?: ScoreState | null
   score?: {
     average_heart_rate?: number | null
+    /** No CardioEntry / WorkoutEntry column — not stored. */
+    max_heart_rate?: number | null
     kilojoule?: number | null
     distance_meter?: number | null
   } | null
@@ -90,7 +129,13 @@ export type MappedWhoopVitals = {
   dateYmd: string
   /** Wake time the day was derived from; used to keep the latest recovery when two land on one day. */
   wakeTime: Date
-  data: { restingHeartRate: number | null; hrvMs: number | null }
+  data: {
+    restingHeartRate: number | null
+    hrvMs: number | null
+    /** Day-level heart-rate rollup from the Whoop cycle (see mapWhoopCycles). */
+    hrAvg: number | null
+    hrMax: number | null
+  }
 }
 
 /**
@@ -112,6 +157,8 @@ export function mapWhoopRecoveries(
     const data = {
       restingHeartRate: rhr != null && rhr > 0 ? Math.round(rhr) : null,
       hrvMs: hrv != null && hrv > 0 ? Math.round(hrv * 10) / 10 : null,
+      hrAvg: null,
+      hrMax: null,
     }
     if (data.restingHeartRate == null && data.hrvMs == null) continue
     const wakeTime = (r.sleep_id ? sleepEndById.get(r.sleep_id) : undefined) ?? instant(r.created_at)
@@ -122,6 +169,102 @@ export function mapWhoopRecoveries(
     byDay.set(dateYmd, { externalId: whoopVitalsExternalId(dateYmd), dateYmd, wakeTime, data })
   }
   return [...byDay.values()]
+}
+
+// ---------------------------------------------------------------------------
+// Cycle → VitalDailyEntry (hrAvg / hrMax)
+// ---------------------------------------------------------------------------
+
+export type MappedWhoopCycle = {
+  dateYmd: string
+  /** Cycle start; the later cycle wins when two land on one day. */
+  start: Date
+  hrAvg: number | null
+  hrMax: number | null
+}
+
+/**
+ * Maps scored cycles to one day-level heart-rate rollup per tracking day. A cycle
+ * starts at sleep onset, so it is filed on the tracking day of that sleep's
+ * wake-up — the same day its recovery and sleep land on. `wakeByCycleId` carries
+ * that join (built from recoveries and main sleeps). A cycle with no join falls
+ * back to the midpoint of its start and end; an unjoined in-progress cycle waits
+ * for the next sync. Strain and kilojoule are not mapped: no theGRID column holds them.
+ */
+export function mapWhoopCycles(
+  cycles: WhoopCycle[],
+  wakeByCycleId: Map<string, Date>,
+  timeZone: string | null | undefined,
+): MappedWhoopCycle[] {
+  const byDay = new Map<string, MappedWhoopCycle>()
+  for (const c of cycles) {
+    if (c.score_state !== "SCORED" || !c.score) continue
+    const start = instant(c.start)
+    if (!start) continue
+    const avg = finite(c.score.average_heart_rate)
+    const max = finite(c.score.max_heart_rate)
+    const hrAvg = avg != null && avg > 0 ? Math.round(avg) : null
+    const hrMax = max != null && max > 0 ? Math.round(max) : null
+    if (hrAvg == null && hrMax == null) continue
+    const end = instant(c.end)
+    const anchor =
+      wakeByCycleId.get(String(c.id)) ?? (end && end > start ? new Date((+start + +end) / 2) : null)
+    if (!anchor) continue
+    const dateYmd = stepsDayKey(anchor, timeZone)
+    const prev = byDay.get(dateYmd)
+    if (prev && prev.start >= start) continue
+    byDay.set(dateYmd, { dateYmd, start, hrAvg, hrMax })
+  }
+  return [...byDay.values()]
+}
+
+/**
+ * One vitals row per tracking day: recovery (RHR, HRV) merged with the cycle's
+ * heart-rate rollup. A day with only one of the two still lands.
+ */
+export function mergeWhoopVitals(
+  recoveries: MappedWhoopVitals[],
+  cycles: MappedWhoopCycle[],
+): MappedWhoopVitals[] {
+  const byDay = new Map<string, MappedWhoopVitals>()
+  for (const r of recoveries) byDay.set(r.dateYmd, { ...r, data: { ...r.data } })
+  for (const c of cycles) {
+    const row = byDay.get(c.dateYmd)
+    if (row) {
+      row.data.hrAvg = c.hrAvg
+      row.data.hrMax = c.hrMax
+    } else {
+      byDay.set(c.dateYmd, {
+        externalId: whoopVitalsExternalId(c.dateYmd),
+        dateYmd: c.dateYmd,
+        wakeTime: c.start,
+        data: { restingHeartRate: null, hrvMs: null, hrAvg: c.hrAvg, hrMax: c.hrMax },
+      })
+    }
+  }
+  return [...byDay.values()]
+}
+
+// ---------------------------------------------------------------------------
+// Body measurement → bodyweight LongGoalEntry
+// ---------------------------------------------------------------------------
+
+const LB_PER_KG = 2.20462262
+
+export const whoopWeightExternalId = (dateYmd: string) => `${WHOOP_SOURCE}:weight:${dateYmd}`
+
+/**
+ * Whoop's weight in the bodyweight goal's unit (one decimal), or null when Whoop
+ * has none. It is the member's Whoop profile setting, not a scale reading.
+ */
+export function whoopWeightValue(
+  body: WhoopBodyMeasurement | null | undefined,
+  unit: string | null | undefined,
+): number | null {
+  const kg = finite(body?.weight_kilogram)
+  if (kg == null || kg <= 0) return null
+  const value = (unit ?? "").trim().toLowerCase().startsWith("kg") ? kg : kg * LB_PER_KG
+  return Math.round(value * 10) / 10
 }
 
 // ---------------------------------------------------------------------------
@@ -214,11 +357,11 @@ export function mapWhoopSleep(
 // ---------------------------------------------------------------------------
 
 /**
- * Whoop sport_name → cardio activity. Mirrors the Strava and Google Health
- * allow-lists: walking/hiking stay out (step-driven movement), strength and
- * mobility go to the workouts tracker, and Whoop's recovery activities (sauna,
- * ice bath, meditation…) — which arrive on the workouts endpoint — are skipped
- * along with anything else unlisted.
+ * Whoop sport_name → cardio activity. Strength and mobility go to the workouts
+ * tracker (WHOOP_WORKOUT_SPORTS). Anything in neither list — walks, hikes, Whoop's
+ * recovery activities (sauna, ice bath, meditation…) and sports Whoop adds later —
+ * still lands as a generic "workout" entry so no session silently vanishes. Whoop
+ * has no step count, so unlike Strava/Google Health a walk isn't covered by steps.
  */
 const WHOOP_CARDIO_SPORTS: Record<string, CardioActivity> = {
   cycling: "cycling",
@@ -339,8 +482,10 @@ export type MappedWhoopWorkout =
       externalId: string
       dateYmd: string
       data: { type: string; name: string; duration: number }
+      /** True when the sport wasn't recognised and landed as a generic workout. */
+      generic: boolean
     }
-  | { kind: "skip"; reason: "type" | "short" | "invalid"; sport: string }
+  | { kind: "skip"; reason: "short" | "invalid"; sport: string }
 
 /** kJ of energy expended → kcal. (Whoop's kilojoule is metabolic, not mechanical work like Strava's.) */
 const KJ_PER_KCAL = 4.184
@@ -387,14 +532,15 @@ export function mapWhoopWorkout(
   }
 
   const workoutType = WHOOP_WORKOUT_SPORTS[sport]
-  if (workoutType) {
-    return {
-      kind: "workout",
-      externalId,
-      dateYmd,
-      data: { type: workoutType, name: name ?? "Workout", duration: Math.round(seconds / 60) },
-    }
+  return {
+    kind: "workout",
+    externalId,
+    dateYmd,
+    data: {
+      type: workoutType ?? "workout",
+      name: name ?? "Workout",
+      duration: Math.max(1, Math.round(seconds / 60)),
+    },
+    generic: !workoutType,
   }
-
-  return { kind: "skip", reason: "type", sport: sport || "unknown" }
 }

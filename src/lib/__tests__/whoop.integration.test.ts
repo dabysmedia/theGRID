@@ -81,6 +81,15 @@ it.skipIf(!enabled)(
         },
       },
     ]
+    const cycles = [
+      {
+        id: 1,
+        start: iso(prev, "23:00"),
+        end: null,
+        score_state: "SCORED",
+        score: { strain: 11.4, kilojoule: 8800, average_heart_rate: 67, max_heart_rate: 168 },
+      },
+    ]
     const recoveries = [
       {
         cycle_id: 1,
@@ -129,9 +138,13 @@ it.skipIf(!enabled)(
       }
       if (url.pathname === "/developer/v2/user/profile/basic")
         return Response.json({ user_id: 10129, first_name: "Fix", last_name: "Ture" })
-      expect(Number(url.searchParams.get("limit"))).toBeLessThanOrEqual(25)
+      if (url.pathname !== "/developer/v2/user/measurement/body")
+        expect(Number(url.searchParams.get("limit"))).toBeLessThanOrEqual(25)
       if (url.pathname === "/developer/v2/activity/sleep") return Response.json({ records: sleeps, next_token: null })
       if (url.pathname === "/developer/v2/recovery") return Response.json({ records: recoveries, next_token: "" })
+      if (url.pathname === "/developer/v2/cycle") return Response.json({ records: cycles, next_token: null })
+      if (url.pathname === "/developer/v2/user/measurement/body")
+        return Response.json({ height_meter: 1.8, weight_kilogram: 80, max_heart_rate: 190 })
       if (url.pathname === "/developer/v2/activity/workout") {
         const page = url.searchParams.get("nextToken") === "p2" ? 1 : 0
         return Response.json({
@@ -173,12 +186,19 @@ it.skipIf(!enabled)(
     for (let i = 0; i < 2; i++) {
       const res = await sync(req("/api/whoop/sync", ca, { method: "POST", body: { days: 7 } }))
       expect(res.status).toBe(200)
-      expect(await res.json()).toMatchObject({ skippedTypes: { walking: 1 } })
+      expect(await res.json()).toMatchObject({ genericSports: { walking: 1 }, skippedShort: {} })
     }
     const where = { userId: a.id, source: "whoop" }
     const storedDay = new Date(`${day}T12:00:00.000Z`)
     expect(await prisma.vitalDailyEntry.findMany({ where })).toEqual([
-      expect.objectContaining({ date: storedDay, restingHeartRate: 51, hrvMs: 64.5, externalId: `whoop:vitals:${day}` }),
+      expect.objectContaining({
+        date: storedDay,
+        restingHeartRate: 51,
+        hrvMs: 64.5,
+        hrAvg: 67,
+        hrMax: 168,
+        externalId: `whoop:vitals:${day}`,
+      }),
     ])
     expect(await prisma.sleepEntry.findMany({ where })).toEqual([
       expect.objectContaining({ date: storedDay, minutesAsleep: 450, deepMinutes: 90, externalId: "whoop:sleep:sleep-night" }),
@@ -186,9 +206,15 @@ it.skipIf(!enabled)(
     expect(await prisma.cardioEntry.findMany({ where })).toEqual([
       expect.objectContaining({ date: storedDay, activityType: "running", minutes: 40, calories: 400 }),
     ])
-    expect(await prisma.workoutEntry.findMany({ where })).toEqual([
+    const synced = await prisma.workoutEntry.findMany({ where, orderBy: { name: "asc" } })
+    expect(synced).toEqual([
+      expect.objectContaining({ date: storedDay, type: "workout", name: "Walking", duration: 60 }),
       expect.objectContaining({ date: storedDay, type: "strength", name: "Weightlifting", duration: 60 }),
     ])
+    // Whoop's profile weight lands once (80 kg → lbs), not once per sync.
+    expect(
+      await prisma.longGoalEntry.findMany({ where: { source: "whoop", goal: { userId: a.id, category: "bodyweight" } } }),
+    ).toEqual([expect.objectContaining({ value: 176.4, externalId: expect.stringMatching(/^whoop:weight:/) })])
 
     // Grading reads the same day buckets.
     const community = await getCommunity(
@@ -206,7 +232,7 @@ it.skipIf(!enabled)(
     workoutPages = [workoutPages[0].filter((w) => w.id !== "wk-run")]
     expect((await sync(req("/api/whoop/sync", ca, { method: "POST", body: { days: 7 } }))).status).toBe(200)
     expect(await prisma.cardioEntry.count({ where })).toBe(0)
-    expect(await prisma.workoutEntry.count({ where })).toBe(0)
+    expect(await prisma.workoutEntry.findMany({ where, select: { name: true } })).toEqual([{ name: "Walking" }])
     expect(await prisma.sleepEntry.count({ where })).toBe(1)
 
     // --- One wearable per profile, both directions.

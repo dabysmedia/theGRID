@@ -9,7 +9,7 @@ import { assertNotVacationBlocked } from "@/lib/vacation-block-server"
 import { WATER_LOG_MAX_OZ } from "@/lib/water"
 import { isCardioActivity } from "@/lib/cardio"
 import { qualityToScore, scoreToLegacyQuality } from "@/lib/sleep-score"
-import { sleepDurationHours } from "@/lib/sleepDuration"
+import { pickPrimarySleepEntry, sleepDurationHours } from "@/lib/sleepDuration"
 import { INJECTION_SITE_IDS, normalizeSideEffects } from "@/lib/peptides"
 import { JOURNAL_CONTENT_MAX } from "@/lib/journal"
 import {
@@ -73,7 +73,7 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
     water,
     weight,
     steps,
-    sleep,
+    sleepRows,
     runs,
     cardio,
     alcohol,
@@ -105,7 +105,9 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
       where: { userId, date: range },
       select: { id: true, count: true, source: true },
     }),
-    prisma.sleepEntry.findFirst({
+    // Every row for the day: the primary is the longest, so a nap synced after the
+    // night can't stand in for it.
+    prisma.sleepEntry.findMany({
       where: { userId, date: range },
       orderBy: { createdAt: "desc" },
       select: { id: true, bedtime: true, wakeTime: true, score: true },
@@ -155,6 +157,7 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
       select: { id: true, compound: true, doseMg: true, injectionSite: true },
     }),
   ])
+  const sleep = pickPrimarySleepEntry(sleepRows)
 
   const done = new Set(habitDone.map((row) => row.habitId))
   const manualSteps = steps.filter((row) => row.source == null).reduce((sum, row) => sum + row.count, 0)

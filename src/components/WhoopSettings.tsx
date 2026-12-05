@@ -52,7 +52,7 @@ function WhoopPanel() {
       setMessage({
         kind: ok ? "ok" : "err",
         text: ok
-          ? "Whoop connected. Last 30 days of recovery, sleep and workouts synced."
+          ? "Whoop connected. The last year of recovery, sleep and workouts synced."
           : msg
             ? `Connected, but sync had an issue: ${msg}`
             : "Connected. Try Sync now.",
@@ -96,18 +96,20 @@ function WhoopPanel() {
         sleepUpserted?: number
         cardioUpserted?: number
         workoutsUpserted?: number
-        skippedTypes?: Record<string, number>
+        weightUpserted?: number
+        genericSports?: Record<string, number>
       }
       if (!res.ok) {
         setMessage({ kind: "err", text: data.error || "Sync failed." })
       } else {
-        const skipped = Object.entries(data.skippedTypes ?? {})
-        const note = skipped.length
-          ? ` Not counted: ${skipped.map(([t, n]) => `${t} ×${n}`).join(", ")}.`
+        const generic = Object.entries(data.genericSports ?? {})
+        const note = generic.length
+          ? ` Logged as general workouts: ${generic.map(([t, n]) => `${t} ×${n}`).join(", ")}.`
           : ""
+        const weight = data.weightUpserted ? " Weight updated." : ""
         setMessage({
           kind: "ok",
-          text: `Synced ${data.vitalsUpserted ?? 0} recovery days, ${data.sleepUpserted ?? 0} sleeps, ${data.cardioUpserted ?? 0} cardio sessions and ${data.workoutsUpserted ?? 0} workouts.${note}`,
+          text: `Synced ${data.vitalsUpserted ?? 0} recovery days, ${data.sleepUpserted ?? 0} sleeps, ${data.cardioUpserted ?? 0} cardio sessions and ${data.workoutsUpserted ?? 0} workouts.${weight}${note}`,
         })
         window.dispatchEvent(new CustomEvent("grid:log-saved"))
       }

@@ -49,6 +49,7 @@ import {
   JOURNAL_MAX_IMAGES,
   type AttachedStats,
 } from "@/lib/journal"
+import { pickPrimarySleepEntry } from "@/lib/sleepDuration"
 import {
   Dialog,
   DialogContent,
@@ -495,7 +496,8 @@ function StatsPicker({
       }
 
       if (sleepRes.status === "fulfilled" && Array.isArray(sleepRes.value) && sleepRes.value.length > 0) {
-        const sl = sleepRes.value[0]
+        // Longest sleep is the day's record, so a later-synced nap can't replace the night.
+        const sl = pickPrimarySleepEntry(sleepRes.value as Array<{ bedtime: string; wakeTime: string; quality: number }>)!
         const bedtime = new Date(sl.bedtime)
         const wake = new Date(sl.wakeTime)
         const durationMins = Math.round((wake.getTime() - bedtime.getTime()) / 60000)

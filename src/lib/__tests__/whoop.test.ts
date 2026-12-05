@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { pickPrimarySleepEntry } from "@/lib/sleepDuration"
 import {
+  mapWhoopCycles,
   mapWhoopRecoveries,
+  mergeWhoopVitals,
+  whoopWeightValue,
   mapWhoopSleep,
   mapWhoopWorkout,
   normalizeWhoopSport,
@@ -85,19 +89,30 @@ describe("mapWhoopWorkout", () => {
     ).toMatchObject({ kind: "workout", data: { type: "yoga" } })
   })
 
-  it("skips walks, recovery activities, unknown, short and malformed records", () => {
+  it("lands unrecognised sports (walks, recovery activities, unknown) as generic workouts", () => {
     const base = { id: "x", start: "2026-11-10T14:00:00Z", end: "2026-11-10T14:30:00Z" }
     expect(mapWhoopWorkout({ ...base, sport_name: "walking" }, NY)).toMatchObject({
-      kind: "skip",
-      reason: "type",
-      sport: "walking",
+      kind: "workout",
+      externalId: "whoop:workout:x",
+      dateYmd: "2026-11-10",
+      generic: true,
+      data: { type: "workout", name: "Walking", duration: 30 },
     })
-    expect(mapWhoopWorkout({ ...base, sport_name: "Hiking/Rucking" }, NY)).toMatchObject({
-      reason: "type",
-      sport: "hiking_rucking",
-    })
-    expect(mapWhoopWorkout({ ...base, sport_name: "sauna" }, NY)).toMatchObject({ reason: "type" })
-    expect(mapWhoopWorkout({ ...base, sport_name: "meditation" }, NY)).toMatchObject({ reason: "type" })
+    for (const sport of ["Hiking/Rucking", "sauna", "meditation", "Some New Sport", null]) {
+      expect(mapWhoopWorkout({ ...base, sport_name: sport }, NY)).toMatchObject({
+        kind: "workout",
+        generic: true,
+        data: { type: "workout" },
+      })
+    }
+    expect(mapWhoopWorkout({ ...base, sport_name: null }, NY)).toMatchObject({ data: { name: "Workout" } })
+    expect(
+      mapWhoopWorkout({ ...base, sport_name: "Weightlifting" }, NY),
+    ).toMatchObject({ kind: "workout", generic: false })
+  })
+
+  it("skips only sub-3-minute cardio and malformed records", () => {
+    const base = { id: "x", start: "2026-11-10T14:00:00Z", end: "2026-11-10T14:30:00Z" }
     expect(
       mapWhoopWorkout({ ...base, sport_name: "running", end: "2026-11-10T14:01:00Z" }, NY),
     ).toMatchObject({ kind: "skip", reason: "short" })
@@ -203,7 +218,7 @@ describe("mapWhoopRecoveries", () => {
       expect.objectContaining({
         externalId: whoopVitalsExternalId("2026-11-10"),
         dateYmd: "2026-11-10",
-        data: { restingHeartRate: 52, hrvMs: 61.2 },
+        data: { restingHeartRate: 52, hrvMs: 61.2, hrAvg: null, hrMax: null },
       }),
     ])
   })
@@ -221,6 +236,86 @@ describe("mapWhoopRecoveries", () => {
     )
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ dateYmd: "2026-11-10", data: { restingHeartRate: 55, hrvMs: 70 } })
+  })
+})
+
+describe("mapWhoopCycles / mergeWhoopVitals", () => {
+  const cycle = {
+    id: 7,
+    start: "2026-11-10T03:30:00Z", // 22:30 local on the 9th: sleep onset
+    end: "2026-11-11T03:45:00Z",
+    score_state: "SCORED",
+    score: { strain: 14.2, kilojoule: 9000, average_heart_rate: 68.4, max_heart_rate: 171.6 },
+  }
+
+  it("files a cycle's day heart rate on the wake-up day of the sleep that started it", () => {
+    const wake = new Map([["7", new Date("2026-11-10T11:30:00Z")]])
+    expect(mapWhoopCycles([cycle], wake, NY)).toEqual([
+      expect.objectContaining({ dateYmd: "2026-11-10", hrAvg: 68, hrMax: 172 }),
+    ])
+  })
+
+  it("falls back to the cycle midpoint, waits on unjoined in-progress cycles, and skips unscored", () => {
+    expect(mapWhoopCycles([cycle], new Map(), NY)).toMatchObject([{ dateYmd: "2026-11-10" }])
+    expect(mapWhoopCycles([{ ...cycle, end: null }], new Map(), NY)).toEqual([])
+    expect(mapWhoopCycles([{ ...cycle, score_state: "PENDING_SCORE" }], new Map(), NY)).toEqual([])
+    expect(mapWhoopCycles([{ ...cycle, score: { strain: 3 } }], new Map(), NY)).toEqual([])
+  })
+
+  it("merges recovery and cycle into one vitals row per day; either alone still lands", () => {
+    const recovery = mapWhoopRecoveries(
+      [{ cycle_id: 7, sleep_id: "s", score_state: "SCORED", score: { resting_heart_rate: 50, hrv_rmssd_milli: 80 } }],
+      new Map([["s", new Date("2026-11-10T11:30:00Z")]]),
+      NY,
+    )
+    const merged = mergeWhoopVitals(recovery, [
+      { dateYmd: "2026-11-10", start: new Date("2026-11-10T03:30:00Z"), hrAvg: 66, hrMax: 160 },
+      { dateYmd: "2026-11-11", start: new Date("2026-11-11T03:45:00Z"), hrAvg: 70, hrMax: 150 },
+    ])
+    expect(merged).toHaveLength(2)
+    expect(merged.find((r) => r.dateYmd === "2026-11-10")).toMatchObject({
+      externalId: whoopVitalsExternalId("2026-11-10"),
+      data: { restingHeartRate: 50, hrvMs: 80, hrAvg: 66, hrMax: 160 },
+    })
+    expect(merged.find((r) => r.dateYmd === "2026-11-11")).toMatchObject({
+      externalId: whoopVitalsExternalId("2026-11-11"),
+      data: { restingHeartRate: null, hrvMs: null, hrAvg: 70, hrMax: 150 },
+    })
+  })
+})
+
+describe("whoopWeightValue", () => {
+  it("converts Whoop's kilograms to the bodyweight goal's unit", () => {
+    expect(whoopWeightValue({ weight_kilogram: 80 }, "lbs")).toBe(176.4)
+    expect(whoopWeightValue({ weight_kilogram: 80 }, null)).toBe(176.4)
+    expect(whoopWeightValue({ weight_kilogram: 80.04 }, "kg")).toBe(80)
+    expect(whoopWeightValue({ weight_kilogram: 0 }, "lbs")).toBeNull()
+    expect(whoopWeightValue({ height_meter: 1.8 }, "lbs")).toBeNull()
+    expect(whoopWeightValue(null, "lbs")).toBeNull()
+  })
+})
+
+describe("Whoop naps", () => {
+  it("keep their own row, and the night (the longest sleep) stays the day's record", () => {
+    const night = mapWhoopSleep(
+      { id: "night", start: "2026-11-10T03:30:00Z", end: "2026-11-10T11:30:00Z", nap: false },
+      NY,
+    )!
+    const nap = mapWhoopSleep(
+      {
+        id: "nap",
+        start: "2026-11-10T19:00:00Z", // 14:00 local, synced later
+        end: "2026-11-10T20:00:00Z",
+        nap: true,
+        score_state: "SCORED",
+        score: { stage_summary: { total_light_sleep_time_milli: 40 * MIN, total_rem_sleep_time_milli: 10 * MIN } },
+      },
+      NY,
+    )!
+    expect(nap.dateYmd).toBe(night.dateYmd)
+    expect(nap.externalId).not.toBe(night.externalId)
+    const rows = [{ ...nap.data, id: "nap" }, { ...night.data, id: "night" }]
+    expect(pickPrimarySleepEntry(rows)?.id).toBe("night")
   })
 })
 

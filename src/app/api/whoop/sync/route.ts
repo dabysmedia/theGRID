@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { isWhoopConfigured } from "@/lib/whoop/config"
-import { recordWhoopSyncError, syncWhoopForUser } from "@/lib/whoop/sync"
+import { recordWhoopSyncError, syncWhoopForUser, WHOOP_DEFAULT_SYNC_DAYS } from "@/lib/whoop/sync"
 
 export async function POST(req: NextRequest) {
   let userId: string
@@ -21,9 +21,9 @@ export async function POST(req: NextRequest) {
   if (!conn) return NextResponse.json({ error: "Connect Whoop first." }, { status: 400 })
 
   const body = (await req.json().catch(() => ({}))) as { days?: unknown }
-  const days = Number(body?.days ?? 30)
+  const days = Number(body?.days ?? WHOOP_DEFAULT_SYNC_DAYS)
   try {
-    const result = await syncWhoopForUser(userId, { days: Number.isFinite(days) ? days : 30 })
+    const result = await syncWhoopForUser(userId, { days: Number.isFinite(days) ? days : WHOOP_DEFAULT_SYNC_DAYS })
     return NextResponse.json({ ok: true, ...result })
   } catch (e) {
     const message = await recordWhoopSyncError(userId, e)
