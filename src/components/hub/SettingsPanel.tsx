@@ -1,7 +1,8 @@
 "use client"
 
 import { Suspense } from "react"
-import { BellRing, CalendarRange, KeyRound, PlugZap, Settings, SlidersHorizontal } from "lucide-react"
+import { BellRing, CalendarRange, KeyRound, PlugZap, SlidersHorizontal } from "lucide-react"
+import { SectionHeading } from "@/components/hub/SectionHeading"
 import { AgentAccessSettings } from "@/components/AgentAccessSettings"
 import { TrackingTargetSettings } from "@/components/TrackingTargetSettings"
 import { TrainingStyleSettings } from "@/components/TrainingStyleSettings"
@@ -14,28 +15,6 @@ import { GarminSettings } from "@/components/GarminSettings"
 import { PushNotificationManager } from "@/components/PushNotificationManager"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser } from "@/context/UserContext"
-
-function SectionHeading({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: typeof Settings
-  title: string
-  description: string
-}) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/[0.07]">
-        <Icon className="h-4 w-4 text-primary/80" />
-      </div>
-      <div className="min-w-0">
-        <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-foreground">{title}</h2>
-        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/75">{description}</p>
-      </div>
-    </div>
-  )
-}
 
 export function SettingsPanel() {
   const { user } = useUser()

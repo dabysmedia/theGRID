@@ -1,16 +1,18 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Camera, Trash2 } from "lucide-react"
+import { Camera, ImageUp, Trash2 } from "lucide-react"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
 import { AvatarCropDialog } from "@/components/AvatarCropDialog"
-import { cn } from "@/lib/utils"
+import { SectionHeading } from "@/components/hub/SectionHeading"
+import { Button } from "@/components/ui/button"
+import { cn, glassPanelClass } from "@/lib/utils"
 
 const MAX_FILE_BEFORE_CROP = 12 * 1024 * 1024
 
-export function ProfilePhotoSettings() {
+export function ProfilePhotoSettings({ className }: { className?: string } = {}) {
   const { user, switchUser, refreshUsers } = useUser()
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -121,8 +123,14 @@ export function ProfilePhotoSettings() {
 
   if (!user) return null
 
+  const hasPhoto = Boolean(user.avatarUrl)
+
   return (
-    <div className="space-y-3">
+    <section
+      id="profile-photo"
+      aria-label="Profile photo"
+      className={cn(glassPanelClass, "scroll-mt-4 space-y-5 p-4 sm:p-5 lg:p-6", className)}
+    >
       <AvatarCropDialog
         open={cropOpen}
         imageSrc={cropSrc}
@@ -131,15 +139,15 @@ export function ProfilePhotoSettings() {
         }}
         onCropped={uploadAvatarBlob}
       />
-      <div className="flex items-center gap-3 mb-1">
-        <Camera className="h-4 w-4 text-muted-foreground/60" />
-        <h2 className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground/80">
-          Profile photo
-        </h2>
-      </div>
-      <div className="flex flex-wrap items-center gap-4">
-        <UserProfileAvatar user={user} size="lg" />
-        <div className="flex flex-wrap gap-2">
+      <SectionHeading
+        icon={Camera}
+        title="Profile photo"
+        description="Shown on your profile, the Crew Board and the leaderboard."
+      />
+      <div className="hud-divider" />
+      <div className="flex items-center gap-4">
+        <UserProfileAvatar user={user} size="xl" noPhotoStyle="color" />
+        <div className="min-w-0 flex-1 space-y-2.5">
           <input
             ref={inputRef}
             type="file"
@@ -147,34 +155,28 @@ export function ProfilePhotoSettings() {
             className="hidden"
             onChange={onFile}
           />
-          <button
-            type="button"
-            onClick={onPick}
-            disabled={busy}
-            className={cn(
-              "glass rounded-lg px-4 py-2 text-sm font-medium transition-colors",
-              busy ? "opacity-50" : "hover:bg-glass-highlight/40"
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="glass" onClick={onPick} disabled={busy}>
+              <ImageUp aria-hidden />
+              {busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
+            </Button>
+            {hasPhoto && (
+              <Button type="button" size="sm" variant="outline" onClick={onRemove} disabled={busy}>
+                <Trash2 aria-hidden />
+                Remove
+              </Button>
             )}
-          >
-            {busy ? "…" : "Change photo"}
-          </button>
-          {user.avatarUrl && (
-            <button
-              type="button"
-              onClick={onRemove}
-              disabled={busy}
-              className="glass-subtle flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Remove
-            </button>
-          )}
+          </div>
+          <p className="type-hud-caption normal-case tracking-normal">
+            JPEG, PNG or WebP, up to 12 MB. You can crop it to a square before saving.
+          </p>
         </div>
       </div>
-      <p className="text-[10px] text-muted-foreground/70 tracking-wide">
-        JPEG, PNG, or WebP (up to 12 MB to crop). Saved avatar is a 512×512 square, under 5 MB.
-      </p>
-      {message && <p className="text-xs text-red-400">{message}</p>}
-    </div>
+      {message && (
+        <p role="alert" className="text-xs text-red-400">
+          {message}
+        </p>
+      )}
+    </section>
   )
 }

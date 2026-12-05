@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import {
   Activity,
   CalendarDays,
+  Camera,
   ChartNoAxesColumnIncreasing,
   ChevronDown,
   Dumbbell,
@@ -11,6 +12,7 @@ import {
   Target,
   Trophy,
   UserRound,
+  type LucideIcon,
 } from "lucide-react"
 import { UserProfileAvatar, ProfileSwitcher } from "@/components/ProfileSwitcher"
 import { ProfilePhotoSettings } from "@/components/ProfilePhotoSettings"
@@ -24,6 +26,8 @@ import { normalizeTrainingSplit, TRAINING_SPLIT_DEFINITIONS } from "@/lib/workou
 import { normalizeTrainingStyle, TRAINING_STYLE_DEFINITIONS } from "@/lib/workouts/training-style"
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
 import { Button } from "@/components/ui/button"
+import { SectionHeading } from "@/components/hub/SectionHeading"
+import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser, type UserProfile } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
 import type { ProgressSnapshot } from "@/lib/grid-progress"
@@ -114,6 +118,12 @@ function ProfileContent({
   const split = TRAINING_SPLIT_DEFINITIONS[normalizeTrainingSplit(user.trainingSplit)]
   const style = TRAINING_STYLE_DEFINITIONS[normalizeTrainingStyle(user.trainingStyle)]
   const accent = /^#[0-9a-f]{6}$/i.test(user.avatarColor) ? user.avatarColor : "#c4d632"
+  const openPhotoSettings = () => {
+    setView("program")
+    requestAnimationFrame(() =>
+      document.getElementById("profile-photo")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    )
+  }
   const views = [
     { id: "progress", label: "Progress", icon: ChartNoAxesColumnIncreasing },
     { id: "program", label: "Program", icon: Dumbbell },
@@ -130,7 +140,21 @@ function ProfileContent({
         }}
       >
         <div className="flex items-start gap-3.5">
-          <UserProfileAvatar user={user} size="lg" noPhotoStyle="color" />
+          <button
+            type="button"
+            onClick={openPhotoSettings}
+            aria-label={user.avatarUrl ? "Change profile photo" : "Add a profile photo"}
+            title={user.avatarUrl ? "Change profile photo" : "Add a profile photo"}
+            className="group/avatar relative shrink-0 rounded-full press-scale focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <UserProfileAvatar user={user} size="lg" noPhotoStyle="color" />
+            <span
+              aria-hidden
+              className="absolute -bottom-0.5 -right-0.5 grid size-5 place-items-center rounded-full border border-white/15 bg-background text-muted-foreground transition-colors group-hover/avatar:text-primary"
+            >
+              <Camera className="size-3" />
+            </span>
+          </button>
           <div className="min-w-0 flex-1">
             <h2 className="break-words font-kelly-slab text-2xl leading-tight sm:text-3xl">
               {user.name}
@@ -210,24 +234,15 @@ function ProfileContent({
 
       {view === "progress" && (
         <div className="space-y-4 motion-safe:animate-fade-up">
-          <div className="glass-panel p-4 text-sm text-muted-foreground">
-            <h3 className="font-semibold text-foreground">Keep your goal streak</h3>
-            <p className="mt-1">
-              Hit your steps and sleep targets, land on your calorie goal for your mode (at or
-              under on a cut, at or over on a bulk, within 5% on maintenance), and
-              complete any workouts scheduled for the day.
-            </p>
-            <p className="mt-1 text-xs">
-              Best goal streak · {snapshot?.goalStreak?.best ?? 0} days
-            </p>
-          </div>
           <ProgressScreen snapshot={snapshot} loading={loading} />
         </div>
       )}
 
       {view === "program" && (
-        <div className="space-y-3 motion-safe:animate-fade-up">
+        <div className="space-y-4">
+          <ProfilePhotoSettings className="animate-fade-up stagger-1" />
           <Customize
+            index={2}
             label="Training plan"
             description={`${split.label} · ${style.label}`}
             icon={Dumbbell}
@@ -237,6 +252,7 @@ function ProfileContent({
             <TrainingStyleSettings />
           </Customize>
           <Customize
+            index={3}
             label="Goals & targets"
             description="Steps, nutrition, sleep, cardio and more"
             icon={Target}
@@ -244,6 +260,7 @@ function ProfileContent({
             <TrackingTargetSettings />
           </Customize>
           <Customize
+            index={4}
             label="Schedule & tracking"
             description="Work rotation, vacation and peptide tracking"
             icon={CalendarDays}
@@ -255,20 +272,21 @@ function ProfileContent({
             <ProtocolSettings />
           </Customize>
           <Customize
-            label="Photo & account"
-            description="Change your photo or switch profiles"
+            index={5}
+            label="Account"
+            description="Switch profiles or add someone new"
             icon={UserRound}
           >
-            <ProfilePhotoSettings />
             <ProfileSwitcher />
           </Customize>
         </div>
       )}
 
       {view === "stats" && (
-        <div className="space-y-4 motion-safe:animate-fade-up">
+        <div className="space-y-4">
           {snapshot && (
             <Stats
+              index={1}
               title={snapshot.isCurrent ? "Today’s stats" : "Selected day"}
               icon={Activity}
               values={[
@@ -301,11 +319,14 @@ function ProfileContent({
             />
           )}
           {error && (
-            <p role="alert" className="text-sm text-muted-foreground">
+            <p
+              role="alert"
+              className="type-hud-caption animate-fade-up px-1 normal-case tracking-normal text-muted-foreground"
+            >
               Could not load profile stats.{" "}
               <button
                 type="button"
-                className="text-primary underline"
+                className="font-medium text-primary underline-offset-4 hover:underline"
                 onClick={() => setReload((n) => n + 1)}
               >
                 Retry
@@ -313,12 +334,15 @@ function ProfileContent({
             </p>
           )}
           {!overview && !error && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading profile stats…
-            </p>
+            <div role="status" aria-label="Loading profile stats" className="space-y-4" aria-busy>
+              {[0, 1].map((i) => (
+                <div key={i} className="h-36 rounded-2xl bg-white/[0.04] motion-safe:animate-pulse" />
+              ))}
+            </div>
           )}
           {ranks && (
             <Stats
+              index={2}
               title="Community standings"
               icon={Trophy}
               values={[
@@ -332,6 +356,7 @@ function ProfileContent({
           {stats && (
             <>
               <Stats
+                index={3}
                 title="All-time training"
                 icon={Dumbbell}
                 values={[
@@ -342,6 +367,7 @@ function ProfileContent({
                 ]}
               />
               <Stats
+                index={4}
                 title="Recovery & check-ins"
                 icon={Activity}
                 values={[
@@ -365,57 +391,78 @@ function ProfileContent({
   )
 }
 
+/** Hub `.stagger-1`…`.stagger-7` entrance delay for the nth section (1-based, capped). */
+const stagger = (n: number) => `stagger-${Math.min(Math.max(n, 1), 7)}`
+
+/** Collapsible settings section, styled like the Settings panel's section cards. */
 function Customize({
+  index,
   label,
   description,
   icon: Icon,
   children,
 }: {
+  index: number
   label: string
   description: string
-  icon: typeof Settings
+  icon: LucideIcon
   children: React.ReactNode
 }) {
   return (
-    <details className="group glass-panel">
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl p-3 focus-visible:outline-2 focus-visible:outline-primary sm:p-4 [&::-webkit-details-marker]:hidden">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
-          <Icon className="size-4" aria-hidden />
+    <details className={cn("group", glassPanelClass, "animate-fade-up", stagger(index))}>
+      <summary className="flex cursor-pointer list-none items-start gap-3 rounded-2xl p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:p-5 lg:p-6 [&::-webkit-details-marker]:hidden">
+        <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/[0.07]">
+          <Icon className="h-4 w-4 text-primary/80" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{label}</span>
-          <span className="block text-xs text-muted-foreground">{description}</span>
+          <span className="block text-sm font-bold uppercase tracking-[0.14em] text-foreground">
+            {label}
+          </span>
+          <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground/75">
+            {description}
+          </span>
         </span>
         <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180"
+          className="mt-3 size-4 shrink-0 text-muted-foreground/70 motion-safe:transition-transform group-open:rotate-180"
           aria-hidden
         />
       </summary>
-      <div className="space-y-4 border-t border-white/10 p-3 sm:p-4">{children}</div>
+      <div className="space-y-5 px-4 pb-4 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6">
+        <div className="hud-divider" />
+        {children}
+      </div>
     </details>
   )
 }
 
+/** Read-only stat group: hub section heading over the Progress screen's stat tiles. */
 function Stats({
+  index,
   title,
-  icon: Icon,
+  icon,
   values,
 }: {
+  index: number
   title: string
-  icon: typeof Settings
+  icon: LucideIcon
   values: [string, string][]
 }) {
   return (
-    <section className="glass-panel space-y-3 p-4 sm:p-6">
-      <h3 className="flex items-center gap-2 text-lg font-semibold">
-        <Icon className="size-4 text-primary" aria-hidden />
-        {title}
-      </h3>
-      <dl className="grid grid-cols-2 gap-x-4 sm:grid-cols-4">
+    <section
+      className={cn(glassPanelClass, "animate-fade-up space-y-5 p-4 sm:p-5 lg:p-6", stagger(index))}
+    >
+      <SectionHeading icon={icon} title={title} />
+      <div className="hud-divider" />
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {values.map(([label, value]) => (
-          <div key={label} className="min-w-0 border-t border-white/10 py-2.5">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-1 break-words font-kelly-slab text-lg tabular-nums">{value}</dd>
+          <div
+            key={label}
+            className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5"
+          >
+            <dt className="type-hud-micro">{label}</dt>
+            <dd className="mt-1.5 break-words text-xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>

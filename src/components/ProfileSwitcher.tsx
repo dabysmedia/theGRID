@@ -13,14 +13,22 @@ export function UserProfileAvatar({
   /** `color`: initial on `avatarColor` (e.g. journal). `glass`: yellow glass (profiles). */
   noPhotoStyle = "glass",
 }: {
-  user: UserProfile
-  size?: "sm" | "md" | "lg"
+  user: Pick<UserProfile, "name" | "avatarColor" | "avatarUrl">
+  size?: "sm" | "md" | "lg" | "xl"
   noPhotoStyle?: "glass" | "color"
 }) {
   const sizeClass =
-    size === "lg" ? "w-14 h-14 text-xl" : size === "md" ? "w-10 h-10 text-base" : "w-8 h-8 text-sm"
+    size === "xl"
+      ? "w-20 h-20 text-3xl"
+      : size === "lg"
+        ? "w-14 h-14 text-xl"
+        : size === "md"
+          ? "w-10 h-10 text-base"
+          : "w-8 h-8 text-sm"
 
-  const hasPhoto = Boolean(user.avatarUrl)
+  // A missing or broken stored file falls back to the initial instead of an empty circle.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const hasPhoto = Boolean(user.avatarUrl) && failedUrl !== user.avatarUrl
   const colorLetter = !hasPhoto && noPhotoStyle === "color"
 
   return (
@@ -37,6 +45,7 @@ export function UserProfileAvatar({
           src={user.avatarUrl!}
           alt=""
           className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setFailedUrl(user.avatarUrl ?? null)}
         />
       ) : (
         <span aria-hidden className="relative z-[1] font-semibold tracking-tight">
