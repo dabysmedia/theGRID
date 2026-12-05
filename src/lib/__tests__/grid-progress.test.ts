@@ -7,6 +7,7 @@ import {
   heatmapIntensity,
   gradeFromPerformance,
   isGoalHit,
+  isInactiveDay,
   levelFromXp,
   mondayOnOrBefore,
   rankName,
@@ -72,8 +73,9 @@ describe("isGoalHit", () => {
 })
 
 describe("scoreDay", () => {
-  it("maps the score bands to grades A, B, C and F (no D or E)", () => {
-    expect([100, 95, 85, 84, 72, 71, 58, 57, 40, 39, 20, 19, 0].map(gradeFromPerformance)).toEqual([
+  it("keeps the A and B bands and grades every other active day C (no D or E)", () => {
+    const scores = [100, 95, 85, 84, 72, 71, 58, 57, 40, 20, 1]
+    expect(scores.map((s) => gradeFromPerformance(s, false))).toEqual([
       "A",
       "A",
       "A",
@@ -81,13 +83,54 @@ describe("scoreDay", () => {
       "B",
       "C",
       "C",
-      "F",
-      "F",
-      "F",
+      "C",
+      "C",
+      "C",
+      "C",
+    ])
+  })
+
+  it("only grades an inactive day below the B band as F", () => {
+    expect([85, 72, 71, 57, 1].map((s) => gradeFromPerformance(s, true))).toEqual([
+      "A",
+      "B",
       "F",
       "F",
       "F",
     ])
+  })
+
+  it("defines an inactive day as under 3000 steps, no cardio and no completed workout", () => {
+    expect(isInactiveDay(day({ steps: 2999 }))).toBe(true)
+    expect(isInactiveDay(day({ steps: 2999, plannedWorkouts: 1 }))).toBe(true)
+    expect(isInactiveDay(day({ steps: 3000 }))).toBe(false)
+    expect(isInactiveDay(day({ steps: 500, cardioMinutes: 10 }))).toBe(false)
+    expect(isInactiveDay(day({ steps: 500, workouts: 1 }))).toBe(false)
+  })
+
+  it("grades an active low-scoring day C", () => {
+    const scored = scoreDay("2026-09-17", day({ steps: 4000, manualCheckIn: true }), goals, allTracks)
+    expect(scored.performance).toBeGreaterThan(0)
+    expect(scored.performance).toBeLessThan(58)
+    expect(scored.grade).toBe("C")
+  })
+
+  it("grades a sub-3000-step day with no cardio and no lifting F", () => {
+    const scored = scoreDay(
+      "2026-09-17",
+      day({ calories: 1900, steps: 2500, sleepHrs: 8, plannedWorkouts: 1 }),
+      goals,
+      allTracks,
+    )
+    expect(scored.performance).toBeGreaterThan(0)
+    expect(scored.grade).toBe("F")
+  })
+
+  it("grades a single completed workout or cardio session at least C despite low steps", () => {
+    const lifted = scoreDay("2026-09-17", day({ steps: 1200, workouts: 1 }), goals, allTracks)
+    const ran = scoreDay("2026-09-17", day({ steps: 1200, cardioMinutes: 20 }), goals, allTracks)
+    expect(lifted.grade).toBe("C")
+    expect(ran.grade).toBe("C")
   })
 
   it("awards full XP and a check-in when a meal is logged", () => {
@@ -113,7 +156,8 @@ describe("scoreDay", () => {
     const synced = scoreDay("2026-09-17", day(values), goals, allTracks)
     const manual = scoreDay("2026-09-17", day({ ...values, manualCheckIn: true }), goals, allTracks)
     expect(synced.checkIn).toBe(false)
-    expect(synced.grade).toBe("F")
+    // Capped below the B band, but trained and walked — active, so C, not F.
+    expect(synced.grade).toBe("C")
     expect(manual.checkIn).toBe(true)
     expect(manual.xp).toBeGreaterThan(synced.xp)
   })

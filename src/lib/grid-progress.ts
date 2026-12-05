@@ -179,15 +179,26 @@ export const TRACK_ORDER: TrackKey[] = [
 
 const FULL_LOG_MIN = 5
 export const DAILY_MAX_XP = 100
-/** F means the day fell below the C band — there is no D or E. */
+/**
+ * F is reserved for a dead day (see `isInactiveDay`) — there is no D or E.
+ * Any day with real activity is at least a C.
+ */
 export type DailyGrade = "A" | "B" | "C" | "F"
 const PERFECT_DAY_THRESHOLD = 95
+const INACTIVE_STEPS_MAX = 3000
 
-export function gradeFromPerformance(score: number): DailyGrade {
+/**
+ * A dead day: under 3000 steps, no cardio minutes, and no completed workout.
+ * Planned-but-not-done workouts (`plannedWorkouts`) don't count as activity.
+ */
+export function isInactiveDay(day: Pick<DayValues, "steps" | "cardioMinutes" | "workouts">): boolean {
+  return day.steps < INACTIVE_STEPS_MAX && day.cardioMinutes <= 0 && day.workouts <= 0
+}
+
+export function gradeFromPerformance(score: number, inactive: boolean): DailyGrade {
   if (score >= 85) return "A"
   if (score >= 72) return "B"
-  if (score >= 58) return "C"
-  return "F"
+  return inactive ? "F" : "C"
 }
 
 const RANK_NAMES = [
@@ -354,7 +365,7 @@ export function scoreDay(
   )
   const points = tracks.reduce((sum, t) => sum + t.points, 0)
   const performance = Math.round((checkIn ? points + 5 : Math.min(57, points)) * 100) / 100
-  const grade = gradeFromPerformance(performance)
+  const grade = gradeFromPerformance(performance, isInactiveDay(day))
   const perfect = performance >= PERFECT_DAY_THRESHOLD
   const fullLog = loggedCount >= FULL_LOG_MIN
 
