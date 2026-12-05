@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
 import {
@@ -28,13 +27,6 @@ import {
 } from "@/components/sleep/SleepStageViews"
 import { WeightTrendPanel } from "@/components/stats/WeightTrendPanel"
 import { WeightTrajectoryPanel } from "@/components/weight/WeightTrajectoryPanel"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { GlassChip } from "@/components/GlassChip"
 import { LogPeptideDailyDialog } from "@/components/quick-log/LogPeptideDailyDialog"
 import { LogPeptideInjectionDialog } from "@/components/quick-log/LogPeptideInjectionDialog"
@@ -73,10 +65,16 @@ import {
   normalizeTrainingStyle,
   TRAINING_STYLE_DEFINITIONS,
 } from "@/lib/workouts/training-style"
+import { findTemplateForPlannedWorkout } from "@/lib/workouts/planned-workout-match"
 import {
-  findTemplateForPlannedWorkout,
-  plannedWorkoutMatchesTemplate,
-} from "@/lib/workouts/planned-workout-match"
+  parseRoutineExercises,
+  routinePreview,
+  routineSetCount,
+} from "@/lib/workouts/routine-browse"
+import {
+  HubRoutinesSection,
+  type HubRoutineTemplate,
+} from "@/components/hub/HubRoutinesSection"
 import { HeartRateDayChart } from "@/components/vitals/HeartRateDayChart"
 import { HrvTrendScrubChart } from "@/components/vitals/HrvTrendScrubChart"
 import { zoneStyle, type HeartRateZoneThreshold } from "@/lib/heart-rate-zones"
@@ -1428,73 +1426,6 @@ export function HubPeptidesExpand({
 
 /* ─── Workouts ───────────────────────────────────────────── */
 
-interface HubRoutineTemplate {
-  id: string
-  name: string
-  exercises: string | HubRoutineExercise[]
-  tags?: string | null
-  coverImageUrl?: string | null
-  sortOrder?: number
-}
-
-interface HubRoutineExercise {
-  id?: string
-  name: string
-  notes?: string
-  setRows?: Array<{ id?: string; weight?: string; reps?: string }>
-  targetSets?: number
-  targetReps?: string
-  primaryMuscles?: Array<{ name: string; color?: string; code?: string }>
-}
-
-function parseHubRoutineExercises(raw: string | HubRoutineExercise[]): HubRoutineExercise[] {
-  if (Array.isArray(raw)) return raw
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(parsed) ? (parsed as HubRoutineExercise[]) : []
-  } catch {
-    return []
-  }
-}
-
-function parseHubRoutineTags(raw: string | string[] | null | undefined): string[] {
-  if (Array.isArray(raw)) {
-    return [...new Set(raw.map((t) => String(t).trim()).filter(Boolean))].slice(0, 12)
-  }
-  if (raw == null || raw === "") return []
-  try {
-    const a = JSON.parse(raw) as unknown
-    if (Array.isArray(a)) return parseHubRoutineTags(a as string[])
-  } catch {
-    /* fall through */
-  }
-  if (raw.includes(",")) {
-    return [
-      ...new Set(
-        raw
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      ),
-    ].slice(0, 12)
-  }
-  return []
-}
-
-function hubRoutinePreview(exs: HubRoutineExercise[]): string {
-  if (exs.length === 0) return "No exercises"
-  if (exs.length <= 2) return exs.map((e) => e.name).join(" · ")
-  return `${exs[0].name} · ${exs[1].name} +${exs.length - 2}`
-}
-
-function hubRoutineSetCount(ex: HubRoutineExercise): number {
-  if (Array.isArray(ex.setRows) && ex.setRows.length > 0) return ex.setRows.length
-  if (typeof ex.targetSets === "number" && Number.isFinite(ex.targetSets)) {
-    return Math.max(1, ex.targetSets)
-  }
-  return 3
-}
-
 export function HubWorkoutsExpand({
   periodCount,
   periodGoal,
@@ -1524,7 +1455,7 @@ export function HubWorkoutsExpand({
   const [templatesStatus, setTemplatesStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   )
-  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [templatesReloadKey, setTemplatesReloadKey] = useState(0)
   const [startingId, setStartingId] = useState<string | null>(null)
   const [plannedStartError, setPlannedStartError] = useState<string | null>(null)
   const primaryPlan = plannedToday[0] ?? null
@@ -1550,7 +1481,7 @@ export function HubWorkoutsExpand({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [templatesReloadKey])
 
   const met = periodCount >= periodGoal
   const valuesThroughToday = periodValues.slice(0, Math.min(periodValues.length, periodDayIndex + 1))
@@ -1563,14 +1494,6 @@ export function HubWorkoutsExpand({
   if (daysSinceLast === 0) lastCue = "Trained today"
   else if (daysSinceLast === 1) lastCue = "Last session yesterday"
   else if (daysSinceLast != null) lastCue = `Last session ${daysSinceLast}d ago`
-
-  const previewTmpl = previewId
-    ? templates.find((t) => t.id === previewId) ?? null
-    : null
-  const previewExs = previewTmpl
-    ? parseHubRoutineExercises(previewTmpl.exercises)
-    : []
-  const previewTags = previewTmpl ? parseHubRoutineTags(previewTmpl.tags) : []
 
   function goStartRoutine(id: string) {
     setStartingId(id)
@@ -1620,22 +1543,19 @@ export function HubWorkoutsExpand({
   }
 
   const primaryPlanExercises = primaryPlan
-    ? parseHubRoutineExercises(primaryPlan.exercises)
+    ? parseRoutineExercises(primaryPlan.exercises)
     : []
-  const primaryPlanPreview = hubRoutinePreview(primaryPlanExercises)
+  const primaryPlanPreview = routinePreview(primaryPlanExercises)
   const primaryPlanSetCount =
     trainingStyleDefinition.workingSetTarget != null
       ? primaryPlanExercises.length * trainingStyleDefinition.workingSetTarget
       : primaryPlanExercises.reduce(
-          (sum, exercise) => sum + hubRoutineSetCount(exercise),
+          (sum, exercise) => sum + routineSetCount(exercise),
           0,
         )
   const primaryPlanTemplate = primaryPlan
     ? findTemplateForPlannedWorkout(primaryPlan, templates)
     : null
-  const visibleTemplates = primaryPlanTemplate
-    ? templates.filter((template) => template.id !== primaryPlanTemplate.id)
-    : templates
 
   const workoutStats = (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -1801,9 +1721,26 @@ export function HubWorkoutsExpand({
         <div className="workout-focus-section order-1 pb-4">{workoutStats}</div>
       )}
 
-      <div
-        className="workout-focus-section order-2 space-y-3 border-y border-[#c4d632]/10 py-4"
+      <HubRoutinesSection
+        className="workout-focus-section order-2 border-t border-[#c4d632]/10 pb-5 pt-4"
         style={{ animationDelay: "150ms" }}
+        templates={templates}
+        status={templatesStatus}
+        onRetry={() => setTemplatesReloadKey((key) => key + 1)}
+        plannedToday={plannedToday}
+        primaryPlanId={primaryPlan?.id ?? null}
+        primaryPlanTemplateId={primaryPlanTemplate?.id ?? null}
+        startingId={startingId}
+        onStartRoutine={goStartRoutine}
+        onStartPlanned={(id) => void goStartPlannedSession(id)}
+        modeLabel={trainingStyleDefinition.label}
+        workingSetTarget={trainingStyleDefinition.workingSetTarget ?? null}
+        isToday={isToday}
+      />
+
+      <div
+        className="workout-focus-section order-3 space-y-3 border-y border-[#c4d632]/10 py-4"
+        style={{ animationDelay: "280ms" }}
       >
         <div className="flex items-end justify-between gap-3">
           <div>
@@ -1833,7 +1770,7 @@ export function HubWorkoutsExpand({
                   className="workout-week-bar w-[62%] max-w-[28px] rounded-md"
                   style={{
                     height: h,
-                    animationDelay: `${220 + i * 65}ms`,
+                    animationDelay: `${350 + i * 65}ms`,
                     background: isToday
                       ? "linear-gradient(180deg, #e8f07a, #a3b01a)"
                       : "linear-gradient(180deg, #c4d632aa, #65701688)",
@@ -1856,285 +1793,8 @@ export function HubWorkoutsExpand({
 
       <ProgressionSummaryHero
         variant="hud"
-        className="workout-focus-section order-3 border-b border-[#c4d632]/10 py-4"
+        className="workout-focus-section order-4 border-b border-[#c4d632]/10 py-4"
       />
-
-      <div
-        className="workout-focus-section order-4 space-y-2.5 pt-4"
-        style={{ animationDelay: "280ms" }}
-      >
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <p className="type-hud-caption">Routines</p>
-            <p className="truncate text-[9px] font-medium text-muted-foreground/45">
-              {trainingStyleDefinition.label} mode
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {templatesStatus === "ready" && visibleTemplates.length > 0 ? (
-              <span className="type-hud-micro tabular-nums text-muted-foreground/50">
-                {visibleTemplates.length}
-              </span>
-            ) : null}
-            <Link
-              href="/workouts?newRoutine=1"
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 type-hud-micro text-muted-foreground/80 transition-colors hover:border-[#c4d632]/35 hover:text-[#e8f07a]"
-            >
-              <Plus className="size-3" aria-hidden />
-              New
-            </Link>
-          </div>
-        </div>
-
-        {templatesStatus === "loading" ? (
-          <p className="type-hud-caption normal-case tracking-normal text-muted-foreground/55">
-            Loading routines…
-          </p>
-        ) : null}
-        {templatesStatus === "error" ? (
-          <p className="type-hud-caption normal-case tracking-normal text-muted-foreground/55">
-            Couldn&apos;t load routines.{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setTemplatesStatus("loading")
-                void apiFetch(`/api/workout-templates?_=${Date.now()}`, { cache: "no-store" })
-                  .then((r) => (r.ok ? r.json() : Promise.reject(new Error("failed"))))
-                  .then((rows: unknown) => {
-                    const list = Array.isArray(rows) ? (rows as HubRoutineTemplate[]) : []
-                    setTemplates(list)
-                    setTemplatesStatus("ready")
-                  })
-                  .catch(() => {
-                    setTemplates([])
-                    setTemplatesStatus("error")
-                  })
-              }}
-              className="text-foreground/75 underline-offset-2 hover:underline hover:text-[#e8f07a]"
-            >
-              Retry
-            </button>
-          </p>
-        ) : null}
-        {templatesStatus === "ready" && visibleTemplates.length === 0 && templates.length === 0 ? (
-          <p className="type-hud-caption normal-case tracking-normal text-muted-foreground/55">
-            No routines yet — create one above, or use Start training.
-          </p>
-        ) : null}
-
-        {visibleTemplates.length > 0 ? (
-          <div className="grid grid-cols-1 items-stretch border-y border-white/[0.065] sm:grid-cols-2 sm:divide-x sm:divide-white/[0.065]">
-            {visibleTemplates.map((tmpl) => {
-              const exs = parseHubRoutineExercises(tmpl.exercises)
-              const tags = parseHubRoutineTags(tmpl.tags)
-              const cover = tmpl.coverImageUrl?.trim()
-              const preview = hubRoutinePreview(exs)
-              const setCount = trainingStyleDefinition.workingSetTarget != null
-                ? exs.length * trainingStyleDefinition.workingSetTarget
-                : exs.reduce((sum, exercise) => sum + hubRoutineSetCount(exercise), 0)
-              const busy = startingId === tmpl.id
-              const isPlanned = plannedToday.some((plan) =>
-                plannedWorkoutMatchesTemplate(plan, tmpl, templates),
-              )
-              return (
-                <div
-                  key={tmpl.id}
-                  data-routine-tile={tmpl.id}
-                  className={cn(
-                    "group flex min-h-[8.25rem] overflow-hidden border-b border-white/[0.065] bg-transparent transition-colors last:border-b-0 hover:bg-[#c4d632]/[0.025] sm:border-b-0",
-                    isPlanned && "bg-[#c4d632]/[0.035] shadow-[inset_3px_0_0_rgba(220,233,92,0.55)]",
-                  )}
-                >
-                  <div className="relative m-3 mr-0 w-[5.75rem] shrink-0 overflow-hidden rounded-xl bg-white/[0.035] sm:w-[6.25rem]">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewId(tmpl.id)}
-                      className="absolute inset-0 text-left touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#c4d632]/30"
-                      aria-label={`Preview ${tmpl.name}`}
-                    >
-                      {cover ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={cover}
-                          alt=""
-                          className="absolute inset-0 size-full object-cover pointer-events-none transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="flex size-full items-center justify-center bg-gradient-to-br from-white/[0.06] via-transparent to-[#c4d632]/[0.06] pointer-events-none">
-                          <Dumbbell
-                            className="size-9 text-muted-foreground/20"
-                            aria-hidden
-                          />
-                        </div>
-                      )}
-                    </button>
-                    <div className="absolute left-1.5 top-1.5 z-20">
-                      <Link
-                        href={`/workouts?editRoutine=${encodeURIComponent(tmpl.id)}`}
-                        className="inline-flex rounded-lg border border-white/15 bg-background/55 p-1.5 text-muted-foreground/80 shadow-sm backdrop-blur-md transition-colors hover:border-[#c4d632]/35 hover:bg-background/75 hover:text-[#e8f07a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4d632]/30 touch-manipulation"
-                        aria-label={`Edit ${tmpl.name}`}
-                      >
-                        <Pencil className="size-3.5" aria-hidden />
-                      </Link>
-                    </div>
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col p-3.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewId(tmpl.id)}
-                      className="line-clamp-1 min-w-0 text-left text-[15px] font-semibold leading-snug text-foreground/95 touch-manipulation hover:text-[#e8f07a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4d632]/30"
-                    >
-                      {tmpl.name}
-                    </button>
-                    {isPlanned || tags.length > 0 ? (
-                      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1">
-                        {isPlanned ? (
-                          <span className="inline-flex max-w-[7rem] truncate rounded-md border border-[#dce95c]/30 bg-[#c4d632]/[0.13] px-1.5 py-0.5 text-[9px] font-semibold text-[#e8f07a]">
-                            Planned {isToday ? "today" : "this day"}
-                          </span>
-                        ) : null}
-                        {tags.slice(0, 2).map((tag, index) => (
-                          <span
-                            key={`${tag}-${index}`}
-                            className="inline-flex max-w-[6.5rem] truncate rounded-md border border-[#c4d632]/20 bg-[#c4d632]/[0.08] px-1.5 py-0.5 text-[9px] font-semibold text-[#dce95c]/85"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className="mt-2 min-w-0 flex-1">
-                      <p
-                        className="line-clamp-1 text-[11px] leading-relaxed text-muted-foreground/60"
-                        title={exs.map((e) => e.name).join(", ")}
-                      >
-                        {preview}
-                      </p>
-                      <p className="mt-0.5 text-[10px] tabular-nums text-muted-foreground/40">
-                        {exs.length} movement{exs.length === 1 ? "" : "s"} · {setCount} working sets
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={startingId != null}
-                      onClick={() => goStartRoutine(tmpl.id)}
-                      className={cn(
-                        "mt-2 inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4d632]/30 disabled:opacity-50 touch-manipulation",
-                        isPlanned
-                          ? "border-[#dce95c]/30 bg-[#c4d632]/[0.12] text-[#e8f07a] hover:bg-[#c4d632]/[0.18]"
-                          : "border-white/10 bg-white/[0.035] text-muted-foreground/85 hover:border-[#c4d632]/35 hover:bg-[#c4d632]/[0.06] hover:text-[#e8f07a]",
-                      )}
-                    >
-                      <Play className="size-3 shrink-0" aria-hidden />
-                      {busy ? "…" : isPlanned ? "Start planned" : "Start"}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : null}
-      </div>
-
-      <Dialog open={previewTmpl != null} onOpenChange={(open) => !open && setPreviewId(null)}>
-        <DialogContent
-          showCloseButton
-          className={cn(
-            "glass-frost max-w-md gap-0 p-0",
-            "[&_[data-slot=dialog-close]]:top-3 [&_[data-slot=dialog-close]]:right-3",
-          )}
-        >
-          {previewTmpl ? (
-            <div className="max-h-[82dvh] overflow-y-auto overscroll-contain">
-              {previewTmpl.coverImageUrl?.trim() ? (
-                <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-white/[0.06] bg-muted/20">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={previewTmpl.coverImageUrl.trim()}
-                    alt=""
-                    className="absolute inset-0 size-full object-cover"
-                  />
-                  <div
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-background/80 to-transparent"
-                    aria-hidden
-                  />
-                </div>
-              ) : null}
-              <div className="space-y-1 px-4 pb-2 pt-4 pr-12">
-                <DialogHeader className="space-y-1 text-left">
-                  <DialogTitle className="type-hud-title normal-case tracking-[0.08em]">
-                    {previewTmpl.name}
-                  </DialogTitle>
-                  <DialogDescription className="type-hud-caption normal-case tracking-normal text-muted-foreground/65">
-                    {previewExs.length} exercise{previewExs.length === 1 ? "" : "s"}
-                    {previewTags.length > 0 ? ` · ${previewTags.join(" · ")}` : ""}
-                  </DialogDescription>
-                </DialogHeader>
-              </div>
-              <div className="px-4 pb-4">
-                {previewExs.length === 0 ? (
-                  <p className="type-hud-caption normal-case tracking-normal text-muted-foreground/60">
-                    No exercises in this routine.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-white/[0.05] border-y border-white/[0.05]">
-                    {previewExs.map((ex, i) => {
-                      const sets = hubRoutineSetCount(ex)
-                      const reps =
-                        Array.isArray(ex.setRows) && ex.setRows[0]?.reps
-                          ? String(ex.setRows[0].reps)
-                          : ex.targetReps
-                            ? String(ex.targetReps)
-                            : null
-                      const muscles = (ex.primaryMuscles ?? [])
-                        .map((m) => m.name)
-                        .filter(Boolean)
-                        .slice(0, 3)
-                      return (
-                        <div key={ex.id ?? `${ex.name}-${i}`} className="py-2.5">
-                          <p className="text-[13px] font-semibold text-foreground/90">{ex.name}</p>
-                          <p className="mt-0.5 type-hud-caption normal-case tracking-normal tabular-nums text-muted-foreground/60">
-                            {sets} set{sets === 1 ? "" : "s"}
-                            {reps ? ` · ${reps} reps` : ""}
-                            {muscles.length > 0 ? ` · ${muscles.join(", ")}` : ""}
-                          </p>
-                          {ex.notes?.trim() ? (
-                            <p className="mt-1 type-hud-micro normal-case tracking-normal text-muted-foreground/50">
-                              {ex.notes}
-                            </p>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <button
-                    type="button"
-                    disabled={startingId != null}
-                    onClick={() => {
-                      setPreviewId(null)
-                      goStartRoutine(previewTmpl.id)
-                    }}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] type-hud-micro text-muted-foreground/90 transition-colors hover:border-[#c4d632]/35 hover:bg-[#c4d632]/[0.06] hover:text-[#e8f07a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4d632]/30 disabled:opacity-50 touch-manipulation"
-                  >
-                    <Play className="size-3.5" aria-hidden />
-                    Start this routine
-                  </button>
-                  <Link
-                    href={`/workouts?editRoutine=${encodeURIComponent(previewTmpl.id)}`}
-                    onClick={() => setPreviewId(null)}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] type-hud-micro text-muted-foreground/90 transition-colors hover:border-[#c4d632]/30 hover:text-[#e8f07a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4d632]/30"
-                  >
-                    <Pencil className="size-3.5" aria-hidden />
-                    Edit routine
-                  </Link>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

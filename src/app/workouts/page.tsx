@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, useRef, Suspense } from "react"
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeftRight,
+  ArrowUp,
   Calculator,
   Check,
   ChevronDown,
@@ -1111,6 +1113,26 @@ function ExercisePicker({
    Routine Editor Dialog
    â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
+const ROUTINE_NAME_IDEAS = [
+  "Push Day",
+  "Pull Day",
+  "Leg Day",
+  "Upper Body",
+  "Lower Body",
+  "Full Body",
+] as const
+
+/** "3 sets · 8-12 reps · 135 lb" — collapsed summary of a routine exercise. */
+function templateSetSummary(ex: TemplateExercise): string {
+  const n = ex.setRows.length
+  const reps = [...new Set(ex.setRows.map((r) => r.reps.trim()).filter(Boolean))]
+  const weights = ex.setRows.map((r) => r.weight.trim())
+  const parts = [`${n} set${n === 1 ? "" : "s"}`]
+  if (reps.length > 0) parts.push(`${reps.join(" / ")} reps`)
+  if (weights[0] && weights.every((w) => w === weights[0])) parts.push(`${weights[0]} lb`)
+  return parts.join(" · ")
+}
+
 function RoutineEditor({
   open,
   onClose,
@@ -1118,13 +1140,15 @@ function RoutineEditor({
   hydrationKey,
   importAsNew = false,
   onSave,
+  onDelete,
+  existingRoutines = [],
 }: {
   open: boolean
   onClose: () => void
   initial?: WorkoutTemplate | null
-  /** Changes when opening a different template or journal import â€” drives form reset. */
+  /** Changes when opening a different template or journal import; drives form reset. */
   hydrationKey?: string
-  /** Pre-fill from `initial` but POST a new template (journal â†’ routine). */
+  /** Pre-fill from `initial` but POST a new template (journal to routine). */
   importAsNew?: boolean
   onSave: (
     name: string,
@@ -1133,6 +1157,10 @@ function RoutineEditor({
     coverImageUrl?: string | null,
     tags?: string[],
   ) => Promise<boolean>
+  /** Edit mode only: permanently remove the routine. */
+  onDelete?: (id: string) => Promise<boolean>
+  /** Saved routines, offered as a starting point when building a new one. */
+  existingRoutines?: WorkoutTemplate[]
 }) {
   const [name, setName] = useState("")
   const [exercises, setExercises] = useState<TemplateExercise[]>([])
@@ -1143,9 +1171,15 @@ function RoutineEditor({
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
   const [coverUploading, setCoverUploading] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** One exercise shows its set editor at a time; the rest stay as one-line summaries. */
+  const [expandedExId, setExpandedExId] = useState<string | null>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const coverInputRef = useRef<HTMLInputElement>(null)
-  /** Only re-hydrate from `initial` when the dialog opens or the template id changes â€” not when `initial` is a new object reference for the same row (that was wiping tag edits). */
+  /** Only re-hydrate from `initial` when the dialog opens or the template id changes, not when `initial` is a new object reference for the same row (that was wiping tag edits). */
   const hydratedTemplateIdRef = useRef<string | null>(null)
   const isEdit = Boolean(initial?.id && !importAsNew)
 
@@ -1159,22 +1193,25 @@ function RoutineEditor({
     if (hydratedTemplateIdRef.current === templateId) return
     hydratedTemplateIdRef.current = templateId
 
+    const initialTags = parseTemplateTags(initial?.tags)
+    const initialCover = initial?.coverImageUrl?.trim() ? initial.coverImageUrl.trim() : null
     setName(initial?.name ?? "")
     setExercises(
       initial
         ? parseExercises<TemplateExercise>(initial.exercises).map(migrateTemplateExercise)
         : [],
     )
-    setTags(parseTemplateTags(initial?.tags))
+    setTags(initialTags)
     setTagInput("")
-    setCoverImageUrl(initial?.coverImageUrl?.trim() ? initial.coverImageUrl.trim() : null)
+    setCoverImageUrl(initialCover)
+    setExpandedExId(null)
+    setDetailsOpen(initialTags.length > 0 || initialCover != null)
+    setConfirmDelete(false)
+    setSaving(false)
+    setDeleting(false)
+    /* A new routine starts with its name; editing never pops the keyboard unasked. */
+    if (!initial) setTimeout(() => nameInputRef.current?.focus(), 100)
   }, [open, initial, hydrationKey])
-
-  useEffect(() => {
-    if (!open || showPicker) return
-    const t = setTimeout(() => nameInputRef.current?.focus(), 100)
-    return () => clearTimeout(t)
-  }, [open, showPicker])
 
   /** Keep page from scrolling behind the routine flow (dialog + exercise picker swap). */
   useEffect(() => {
@@ -1197,10 +1234,11 @@ function RoutineEditor({
   }, [open])
 
   function addExercise(picked: PickedExercise) {
+    const id = uid()
     setExercises((prev) => [
       ...prev,
       {
-        id: uid(),
+        id,
         name: picked.name,
         notes: "",
         primaryMuscles: picked.primaryMuscles,
@@ -1214,6 +1252,7 @@ function RoutineEditor({
         ],
       },
     ])
+    setExpandedExId(id)
   }
 
   function setTemplateMachine(exId: string, selection: MachineSelection) {
@@ -1234,6 +1273,37 @@ function RoutineEditor({
 
   function removeExercise(id: string) {
     setExercises((prev) => prev.filter((e) => e.id !== id))
+    setExpandedExId((prev) => (prev === id ? null : prev))
+  }
+
+  function moveExercise(id: string, delta: -1 | 1) {
+    setExercises((prev) => {
+      const from = prev.findIndex((e) => e.id === id)
+      const to = from + delta
+      if (from < 0 || to < 0 || to >= prev.length) return prev
+      const next = [...prev]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      return next
+    })
+  }
+
+  /** Start a new routine from a copy of a saved one (fresh ids, no cover, no swap history). */
+  function copyFromRoutine(source: WorkoutTemplate) {
+    const copied = parseExercises<TemplateExercise>(source.exercises)
+      .map(migrateTemplateExercise)
+      .map((ex) => ({
+        ...ex,
+        id: uid(),
+        preferredSubstituteName: undefined,
+        recentSubstitutes: [],
+        setRows: ex.setRows.map((row) => ({ ...row, id: uid() })),
+      }))
+    if (copied.length === 0) return
+    setExercises(copied)
+    setExpandedExId(null)
+    setName((prev) => (prev.trim() ? prev : `${source.name} copy`))
+    setTags((prev) => (prev.length > 0 ? prev : parseTemplateTags(source.tags)))
   }
 
   function updateTemplateSetRow(
@@ -1339,6 +1409,56 @@ function RoutineEditor({
     }
   }
 
+  async function handleSave() {
+    if (saving || deleting) return
+    setSaveError(null)
+    setSaving(true)
+    const ok = await onSave(
+      name.trim(),
+      exercises.map(templateExerciseToPersist),
+      isEdit ? initial?.id : undefined,
+      coverImageUrl,
+      [...tags],
+    )
+    setSaving(false)
+    if (ok) onClose()
+    else
+      setSaveError(
+        "Could not save this routine. If it keeps failing, check the browser network tab for the /api/workout-templates response.",
+      )
+  }
+
+  async function handleDelete() {
+    if (!isEdit || !initial?.id || !onDelete || saving || deleting) return
+    setSaveError(null)
+    setDeleting(true)
+    const ok = await onDelete(initial.id)
+    setDeleting(false)
+    if (ok) onClose()
+    else setSaveError("Could not delete this routine. Check your connection and try again.")
+  }
+
+  const totalSets = exercises.reduce((sum, ex) => sum + ex.setRows.length, 0)
+  const copySources =
+    !isEdit && !importAsNew && exercises.length === 0
+      ? existingRoutines.filter(
+          (t) => parseExercises<TemplateExercise>(t.exercises).length > 0,
+        )
+      : []
+  const detailsSummary = [
+    tags.length > 0 ? `${tags.length} tag${tags.length === 1 ? "" : "s"}` : null,
+    coverImageUrl ? "Cover added" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const missingHint = !name.trim()
+    ? exercises.length === 0
+      ? "Name it and add at least one exercise"
+      : "Give the routine a name to save it"
+    : exercises.length === 0
+      ? "Add at least one exercise to save it"
+      : null
+
   return (
     <>
       <Dialog open={open && !showPicker} onOpenChange={(o) => !o && onClose()}>
@@ -1351,351 +1471,516 @@ function RoutineEditor({
           )}
         >
           <div className="shrink-0 border-b border-border/15 px-4 pb-3 pt-4 pr-12">
-            <DialogHeader className="space-y-0">
+            <DialogHeader className="space-y-1">
               <DialogTitle>{isEdit ? "Edit Routine" : "New Routine"}</DialogTitle>
-              <DialogDescription className="sr-only">
+              <DialogDescription className="text-[11px] leading-snug text-muted-foreground/65">
                 {importAsNew
                   ? "Review exercises from your workout and save as a reusable routine"
-                  : "Name your routine and add exercises from the library"}
+                  : isEdit
+                    ? "Change the name, exercises or target sets"
+                    : "Name it, add exercises, save. Then start it in one tap."}
               </DialogDescription>
             </DialogHeader>
           </div>
 
-          <div className="shrink-0 px-4 pb-3 pt-3">
-            <Input
-              ref={nameInputRef}
-              placeholder="Routine name (e.g. Push Day)"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-11 border-primary/15 bg-background/40 text-base sm:text-sm"
-            />
-          </div>
-
-          <div className="shrink-0 space-y-2 border-b border-border/10 px-4 pb-3">
-            <p className="text-[10px] font-medium text-muted-foreground/75">
-              Tags
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {ROUTINE_TAG_PRESETS.map((preset) => {
-                const on = tags.some((t) => tagKey(t) === tagKey(preset))
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => togglePresetTag(preset)}
-                    className={cn(
-                      "rounded-lg px-2 py-2 text-[10px] font-medium leading-snug tracking-normal transition-colors touch-manipulation sm:py-1.5 sm:text-[11px]",
-                      on
-                        ? "bg-cyan-500/25 text-cyan-950 ring-1 ring-cyan-600/45 dark:bg-cyan-400/22 dark:text-cyan-50 dark:ring-cyan-300/45"
-                        : "bg-muted/25 text-muted-foreground hover:bg-muted/40 hover:text-foreground/90 active:bg-muted/50",
-                    )}
-                  >
-                    {preset}
-                  </button>
-                )
-              })}
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Add tag…"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault()
-                    addTagFromInput()
-                  }
-                }}
-                className="h-9 flex-1 border-primary/15 bg-background/40 text-sm"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 shrink-0 touch-manipulation"
-                onClick={() => addTagFromInput()}
-              >
-                Add
-              </Button>
-            </div>
-            {tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {tags.map((t) => (
-                  <span
-                    key={t + tagKey(t)}
-                    className="inline-flex items-center gap-0.5 rounded-md border border-cyan-600/30 bg-cyan-500/15 py-0.5 pl-2 pr-0.5 text-[10px] font-medium leading-snug text-cyan-950 dark:border-cyan-300/35 dark:bg-cyan-400/15 dark:text-cyan-50 sm:text-[11px]"
-                  >
-                    {t}
-                    <button
-                      type="button"
-                      onClick={() => removeTag(t)}
-                      className="rounded p-0.5 text-cyan-800/70 hover:bg-cyan-500/20 hover:text-cyan-950 dark:text-cyan-100/70 dark:hover:bg-cyan-400/25 dark:hover:text-cyan-50 touch-manipulation"
-                      aria-label={`Remove ${t}`}
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="shrink-0 space-y-2 px-4 pb-3 pt-3">
-            <input
-              ref={coverInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => void handleCoverFile(e.target.files?.[0] ?? null)}
-            />
-            <div className="relative aspect-[16/9] max-h-[132px] overflow-hidden rounded-xl border border-border/15 bg-muted/15">
-              {coverImageUrl ? (
-                <>
-                  <img
-                    src={coverImageUrl}
-                    alt=""
-                    className="absolute inset-0 size-full object-cover"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1.5 bg-gradient-to-t from-black/55 to-transparent p-2 pt-8">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="h-8 touch-manipulation border-0 bg-white/90 text-foreground hover:bg-white"
-                      disabled={coverUploading}
-                      onClick={() => coverInputRef.current?.click()}
-                    >
-                      Change
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="h-8 touch-manipulation border-0 bg-white/15 text-white hover:bg-white/25"
-                      disabled={coverUploading}
-                      onClick={() => setCoverImageUrl(null)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  disabled={coverUploading}
-                  onClick={() => coverInputRef.current?.click()}
-                  className="flex size-full min-h-[104px] w-full flex-col items-center justify-center gap-1.5 px-4 text-muted-foreground/70 transition-colors hover:bg-muted/25 hover:text-muted-foreground disabled:opacity-50 touch-manipulation"
-                >
-                  {coverUploading ? (
-                    <span className="text-xs">Uploading…</span>
-                  ) : (
-                    <>
-                      <ImagePlus className="size-7 opacity-60" />
-                      <span className="text-xs font-medium">Add cover image</span>
-                      <span className="text-[10px] text-muted-foreground/50">JPEG, PNG, or WebP · up to 8 MB</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
+          <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => void handleCoverFile(e.target.files?.[0] ?? null)}
+          />
 
           <div
             className={cn(
-              "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2",
+              "min-h-0 flex-1 overflow-y-auto overscroll-contain",
               "scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
             )}
           >
-            {exercises.length === 0 && (
-              <p className="px-4 pt-1 pb-2 text-center text-sm text-muted-foreground/70">
-                Add exercises to build this routine
-              </p>
-            )}
-
-            {exercises.map((ex, i) => {
-              const swatch = muscleSwatchStyles(ex.primaryMuscles?.[0]?.color)
-              return (
-                <div
-                  key={ex.id}
-                  className="flex gap-3 border-b border-border/10 px-4 py-3 transition-colors last:border-b-0 hover:bg-muted/25 sm:py-2.5"
-                >
-                  <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
-                    <div
-                      className="flex size-9 items-center justify-center rounded-lg sm:size-8"
-                      style={{ backgroundColor: swatch.soft }}
+            {/* 1. Name */}
+            <div className="px-4 pb-4 pt-3">
+              <label
+                htmlFor="routine-name"
+                className="text-[10px] font-medium text-muted-foreground/75"
+              >
+                Name
+              </label>
+              <Input
+                id="routine-name"
+                ref={nameInputRef}
+                placeholder="Routine name (e.g. Push Day)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="mt-1.5 h-11 border-primary/15 bg-background/40 text-base sm:text-sm"
+              />
+              {!isEdit && !name.trim() ? (
+                <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Name ideas">
+                  {ROUTINE_NAME_IDEAS.map((idea) => (
+                    <button
+                      key={idea}
+                      type="button"
+                      onClick={() => setName(idea)}
+                      className="rounded-lg bg-muted/25 px-2 py-2 text-[10px] font-medium leading-snug text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground/90 active:bg-muted/50 touch-manipulation sm:py-1.5 sm:text-[11px]"
                     >
-                      <div
-                        className="size-2 rounded-full"
-                        style={{ backgroundColor: swatch.dot }}
+                      {idea}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {/* 2. Exercises */}
+            <div className="border-t border-border/10 pb-3">
+              <div className="flex items-baseline justify-between gap-3 px-4 pb-1 pt-3">
+                <p className="text-[10px] font-medium text-muted-foreground/75">Exercises</p>
+                {exercises.length > 0 ? (
+                  <p className="text-[10px] tabular-nums text-muted-foreground/50">
+                    {exercises.length} movement{exercises.length === 1 ? "" : "s"} · {totalSets}{" "}
+                    set{totalSets === 1 ? "" : "s"}
+                  </p>
+                ) : null}
+              </div>
+
+              {exercises.length === 0 ? (
+                <p className="px-4 pb-2 pt-1 text-sm text-muted-foreground/70">
+                  No exercises yet. Add the movements in the order you&apos;ll do them.
+                </p>
+              ) : null}
+
+              {exercises.map((ex, i) => {
+                const swatch = muscleSwatchStyles(ex.primaryMuscles?.[0]?.color)
+                const expanded = expandedExId === ex.id
+                const machine = ex.machineId ? machineLabel(ex.machineId, ex.machineName) : null
+                return (
+                  <div key={ex.id} className="border-b border-border/10">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedExId(expanded ? null : ex.id)}
+                      className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/25 touch-manipulation"
+                    >
+                      <span
+                        className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tabular-nums"
+                        style={{ backgroundColor: swatch.soft, color: swatch.dot }}
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium leading-snug">
+                          {ex.name}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] tabular-nums text-muted-foreground/60">
+                          {templateSetSummary(ex)}
+                          {machine ? ` · ${machine}` : ""}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={cn(
+                          "size-4 shrink-0 text-muted-foreground/45 transition-transform",
+                          expanded && "rotate-180",
+                        )}
+                        aria-hidden
                       />
-                    </div>
-                    <span className="text-[9px] font-bold tabular-nums text-muted-foreground/45">
-                      {i + 1}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium leading-snug">{ex.name}</p>
-                    {ex.primaryMuscles && ex.primaryMuscles.length > 0 && (
-                      <div className="mt-0.5 flex flex-wrap gap-1">
-                        {ex.primaryMuscles.map((m) => (
-                          <span
-                            key={m.code}
-                            className="rounded px-1.5 py-0.5 text-[9px] font-medium"
-                            style={{ backgroundColor: `${m.color}22`, color: m.color }}
+                    </button>
+
+                    {expanded ? (
+                      <div className="space-y-2 pb-3 pl-16 pr-4">
+                        {ex.primaryMuscles && ex.primaryMuscles.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {ex.primaryMuscles.map((m) => (
+                              <span
+                                key={m.code}
+                                className="rounded px-1.5 py-0.5 text-[9px] font-medium"
+                                style={{ backgroundColor: `${m.color}22`, color: m.color }}
+                              >
+                                {m.name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {supportsMachineSelection(ex) ? (
+                          <button
+                            type="button"
+                            onClick={() => setMachinePickerExId(ex.id)}
+                            className={cn(
+                              "inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[9px] font-bold uppercase tracking-wide transition-colors touch-manipulation active:scale-[0.98]",
+                              ex.machineId
+                                ? "border-primary/20 bg-primary/[0.07] text-foreground/85 hover:bg-primary/[0.12]"
+                                : "border-dashed border-border/35 pl-2 text-muted-foreground/55 hover:border-primary/30 hover:text-primary/85",
+                            )}
+                            aria-label={
+                              ex.machineId
+                                ? `Change machine, currently ${machine ?? "selected"}`
+                                : `Choose a machine for ${ex.name}`
+                            }
                           >
-                            {m.name}
+                            {ex.machineId ? (
+                              <>
+                                <MachineBrandMark
+                                  machineId={ex.machineId}
+                                  machineName={ex.machineName}
+                                  size="xs"
+                                  variant="plate"
+                                />
+                                <span className="truncate">{machine}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="size-2.5" aria-hidden />
+                                <span>Machine</span>
+                              </>
+                            )}
+                          </button>
+                        ) : null}
+                        <div className="space-y-1">
+                          <div className="grid grid-cols-[1.75rem_1fr_1fr_1.75rem] items-center gap-1 px-0.5">
+                            <span className="text-center text-[8px] font-medium uppercase tracking-wide text-muted-foreground/45">
+                              #
+                            </span>
+                            <span className="text-center text-[8px] font-medium uppercase tracking-wide text-muted-foreground/45">
+                              lb
+                            </span>
+                            <span className="text-center text-[8px] font-medium uppercase tracking-wide text-muted-foreground/45">
+                              Reps
+                            </span>
+                            <span className="sr-only">Remove</span>
+                          </div>
+                          {ex.setRows.map((row, si) => (
+                            <div
+                              key={row.id}
+                              className="grid grid-cols-[1.75rem_1fr_1fr_1.75rem] items-center gap-1"
+                            >
+                              <span className="text-center text-[10px] font-bold tabular-nums text-muted-foreground/50">
+                                {si + 1}
+                              </span>
+                              <Input
+                                className="h-8 border-primary/15 bg-background/40 px-1.5 text-center text-xs tabular-nums"
+                                inputMode="decimal"
+                                placeholder="-"
+                                aria-label={`${ex.name} set ${si + 1} weight in pounds`}
+                                value={row.weight}
+                                onChange={(e) =>
+                                  updateTemplateSetRow(ex.id, row.id, "weight", e.target.value)
+                                }
+                              />
+                              <Input
+                                className="h-8 border-primary/15 bg-background/40 px-1.5 text-center text-xs"
+                                placeholder="10"
+                                aria-label={`${ex.name} set ${si + 1} reps`}
+                                value={row.reps}
+                                onChange={(e) =>
+                                  updateTemplateSetRow(ex.id, row.id, "reps", e.target.value)
+                                }
+                              />
+                              <button
+                                type="button"
+                                disabled={ex.setRows.length <= 1}
+                                onClick={() => removeTemplateSetRow(ex.id, row.id)}
+                                className="flex size-8 items-center justify-center rounded-lg text-muted-foreground/35 transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:pointer-events-none disabled:opacity-25 touch-manipulation"
+                                aria-label={`Remove set ${si + 1}`}
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => addTemplateSetRow(ex.id)}
+                            className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-border/25 py-1.5 text-[10px] font-medium text-muted-foreground/60 transition-colors hover:bg-muted/20 hover:text-muted-foreground touch-manipulation"
+                          >
+                            <Plus className="size-3" />
+                            Add set
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={i === 0}
+                            onClick={() => moveExercise(ex.id, -1)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-muted-foreground/70 transition-colors hover:bg-muted/25 hover:text-foreground disabled:pointer-events-none disabled:opacity-30 touch-manipulation"
+                            aria-label={`Move ${ex.name} up`}
+                          >
+                            <ArrowUp className="size-3" aria-hidden />
+                            Up
+                          </button>
+                          <button
+                            type="button"
+                            disabled={i === exercises.length - 1}
+                            onClick={() => moveExercise(ex.id, 1)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-muted-foreground/70 transition-colors hover:bg-muted/25 hover:text-foreground disabled:pointer-events-none disabled:opacity-30 touch-manipulation"
+                            aria-label={`Move ${ex.name} down`}
+                          >
+                            <ArrowDown className="size-3" aria-hidden />
+                            Down
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeExercise(ex.id)}
+                            className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-muted-foreground/70 transition-colors hover:bg-red-500/10 hover:text-red-400 touch-manipulation"
+                            aria-label={`Remove ${ex.name}`}
+                          >
+                            <X className="size-3" aria-hidden />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+
+              <div className="px-4 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPicker(true)}
+                  className={cn(
+                    "flex w-full items-center justify-center gap-1.5 py-3 text-sm touch-manipulation",
+                    exercises.length === 0
+                      ? cn(glassCtaButtonClass, "font-medium")
+                      : "rounded-xl border border-dashed border-border/30 text-muted-foreground/60 transition-colors hover:bg-muted/15 hover:text-muted-foreground",
+                  )}
+                >
+                  <Plus className="size-4" />
+                  {exercises.length === 0 ? "Add exercise" : "Add another exercise"}
+                </button>
+              </div>
+
+              {copySources.length > 0 ? (
+                <div className="px-4 pt-3">
+                  <p className="text-[10px] font-medium text-muted-foreground/60">
+                    Or start from a copy of
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {copySources.map((source) => (
+                      <button
+                        key={source.id}
+                        type="button"
+                        onClick={() => copyFromRoutine(source)}
+                        className="inline-flex max-w-full items-center gap-1 rounded-lg bg-muted/25 px-2 py-2 text-[10px] font-medium leading-snug text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground/90 active:bg-muted/50 touch-manipulation sm:py-1.5 sm:text-[11px]"
+                      >
+                        <Copy className="size-3 shrink-0" aria-hidden />
+                        <span className="truncate">{source.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* 3. Optional details */}
+            <div className="border-t border-border/10">
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/20 touch-manipulation"
+              >
+                <span className="min-w-0">
+                  <span className="text-[10px] font-medium text-muted-foreground/75">
+                    Tags &amp; cover image
+                  </span>
+                  <span className="ml-2 text-[10px] text-muted-foreground/50">
+                    {detailsSummary || "Optional"}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "size-4 shrink-0 text-muted-foreground/45 transition-transform",
+                    detailsOpen && "rotate-180",
+                  )}
+                  aria-hidden
+                />
+              </button>
+
+              {detailsOpen ? (
+                <div className="space-y-3 px-4 pb-4">
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-medium text-muted-foreground/75">Tags</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ROUTINE_TAG_PRESETS.map((preset) => {
+                        const on = tags.some((t) => tagKey(t) === tagKey(preset))
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => togglePresetTag(preset)}
+                            className={cn(
+                              "rounded-lg px-2 py-2 text-[10px] font-medium leading-snug tracking-normal transition-colors touch-manipulation sm:py-1.5 sm:text-[11px]",
+                              on
+                                ? "bg-cyan-500/25 text-cyan-950 ring-1 ring-cyan-600/45 dark:bg-cyan-400/22 dark:text-cyan-50 dark:ring-cyan-300/45"
+                                : "bg-muted/25 text-muted-foreground hover:bg-muted/40 hover:text-foreground/90 active:bg-muted/50",
+                            )}
+                          >
+                            {preset}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Add tag…"
+                        aria-label="Custom tag"
+                        value={tagInput}
+                        onChange={(e) => setTagInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault()
+                            addTagFromInput()
+                          }
+                        }}
+                        className="h-9 flex-1 border-primary/15 bg-background/40 text-base sm:text-sm"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 shrink-0 touch-manipulation"
+                        onClick={() => addTagFromInput()}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                    {tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {tags.map((t) => (
+                          <span
+                            key={t + tagKey(t)}
+                            className="inline-flex items-center gap-0.5 rounded-md border border-cyan-600/30 bg-cyan-500/15 py-0.5 pl-2 pr-0.5 text-[10px] font-medium leading-snug text-cyan-950 dark:border-cyan-300/35 dark:bg-cyan-400/15 dark:text-cyan-50 sm:text-[11px]"
+                          >
+                            {t}
+                            <button
+                              type="button"
+                              onClick={() => removeTag(t)}
+                              className="rounded p-0.5 text-cyan-800/70 hover:bg-cyan-500/20 hover:text-cyan-950 dark:text-cyan-100/70 dark:hover:bg-cyan-400/25 dark:hover:text-cyan-50 touch-manipulation"
+                              aria-label={`Remove ${t}`}
+                            >
+                              <X className="size-3" />
+                            </button>
                           </span>
                         ))}
                       </div>
                     )}
-                    {supportsMachineSelection(ex) ? (
+                  </div>
+
+                  <div className="relative aspect-[16/9] max-h-[132px] w-full overflow-hidden rounded-xl border border-border/15 bg-muted/15">
+                    {coverImageUrl ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={coverImageUrl}
+                          alt=""
+                          className="absolute inset-0 size-full object-cover"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1.5 bg-gradient-to-t from-black/55 to-transparent p-2 pt-8">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 touch-manipulation border-0 bg-white/90 text-foreground hover:bg-white"
+                            disabled={coverUploading}
+                            onClick={() => coverInputRef.current?.click()}
+                          >
+                            Change
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="h-8 touch-manipulation border-0 bg-white/15 text-white hover:bg-white/25"
+                            disabled={coverUploading}
+                            onClick={() => setCoverImageUrl(null)}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => setMachinePickerExId(ex.id)}
-                        className={cn(
-                          "mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[9px] font-bold uppercase tracking-wide transition-colors touch-manipulation active:scale-[0.98]",
-                          ex.machineId
-                            ? "border-primary/20 bg-primary/[0.07] text-foreground/85 hover:bg-primary/[0.12]"
-                            : "border-dashed border-border/35 text-muted-foreground/55 hover:border-primary/30 hover:text-primary/85",
-                        )}
-                        aria-label={
-                          ex.machineId
-                            ? `Change machine — currently ${machineLabel(ex.machineId, ex.machineName) ?? "selected"}`
-                            : `Choose a machine for ${ex.name}`
-                        }
+                        disabled={coverUploading}
+                        onClick={() => coverInputRef.current?.click()}
+                        className="flex size-full min-h-[104px] w-full flex-col items-center justify-center gap-1.5 px-4 text-muted-foreground/70 transition-colors hover:bg-muted/25 hover:text-muted-foreground disabled:opacity-50 touch-manipulation"
                       >
-                        {ex.machineId ? (
-                          <>
-                            <MachineBrandMark
-                              machineId={ex.machineId}
-                              machineName={ex.machineName}
-                              size="xs"
-                              variant="plate"
-                            />
-                            <span className="truncate">
-                              {machineLabel(ex.machineId, ex.machineName)}
-                            </span>
-                          </>
+                        {coverUploading ? (
+                          <span className="text-xs">Uploading…</span>
                         ) : (
                           <>
-                            <Plus className="size-2.5" aria-hidden />
-                            <span>Machine</span>
+                            <ImagePlus className="size-7 opacity-60" />
+                            <span className="text-xs font-medium">Add cover image</span>
+                            <span className="text-[10px] text-muted-foreground/50">JPEG, PNG, or WebP · up to 8 MB</span>
                           </>
                         )}
                       </button>
-                    ) : null}
-                    <div className="mt-2 space-y-1">
-                      <div className="grid grid-cols-[1.75rem_1fr_1fr_1.75rem] items-center gap-1 px-0.5">
-                        <span className="text-[8px] font-medium uppercase tracking-wide text-muted-foreground/45 text-center">
-                          #
-                        </span>
-                        <span className="text-[8px] font-medium uppercase tracking-wide text-muted-foreground/45 text-center">
-                          lb
-                        </span>
-                        <span className="text-[8px] font-medium uppercase tracking-wide text-muted-foreground/45 text-center">
-                          Reps
-                        </span>
-                        <span className="sr-only">Remove</span>
-                      </div>
-                      {ex.setRows.map((row, si) => (
-                        <div
-                          key={row.id}
-                          className="grid grid-cols-[1.75rem_1fr_1fr_1.75rem] items-center gap-1"
-                        >
-                          <span className="text-center text-[10px] font-bold tabular-nums text-muted-foreground/50">
-                            {si + 1}
-                          </span>
-                          <Input
-                            className="h-8 border-primary/15 bg-background/40 px-1.5 text-center text-xs tabular-nums"
-                            inputMode="decimal"
-                            placeholder="—"
-                            value={row.weight}
-                            onChange={(e) =>
-                              updateTemplateSetRow(ex.id, row.id, "weight", e.target.value)
-                            }
-                          />
-                          <Input
-                            className="h-8 border-primary/15 bg-background/40 px-1.5 text-center text-xs"
-                            placeholder="10"
-                            value={row.reps}
-                            onChange={(e) =>
-                              updateTemplateSetRow(ex.id, row.id, "reps", e.target.value)
-                            }
-                          />
-                          <button
-                            type="button"
-                            disabled={ex.setRows.length <= 1}
-                            onClick={() => removeTemplateSetRow(ex.id, row.id)}
-                            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground/35 transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:pointer-events-none disabled:opacity-25 touch-manipulation"
-                            aria-label={`Remove set ${si + 1}`}
-                          >
-                            <X className="size-3" />
-                          </button>
-                        </div>
-                      ))}
-                      <button
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {isEdit && onDelete ? (
+              <div className="border-t border-border/10 px-4 py-3">
+                {confirmDelete ? (
+                  <div className="space-y-2" role="alert">
+                    <p className="text-xs text-foreground/85">
+                      Delete &ldquo;{initial?.name}&rdquo;? Past workouts stay in your history.
+                      This can&apos;t be undone.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
                         type="button"
-                        onClick={() => addTemplateSetRow(ex.id)}
-                        className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-border/25 py-1.5 text-[10px] font-medium text-muted-foreground/60 transition-colors hover:bg-muted/20 hover:text-muted-foreground touch-manipulation"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 flex-1 touch-manipulation"
+                        disabled={deleting}
+                        onClick={() => setConfirmDelete(false)}
                       >
-                        <Plus className="size-3" />
-                        Add set
-                      </button>
+                        Keep routine
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="h-9 flex-1 touch-manipulation"
+                        disabled={deleting || saving}
+                        onClick={() => void handleDelete()}
+                      >
+                        {deleting ? "Deleting…" : "Delete"}
+                      </Button>
                     </div>
                   </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => removeExercise(ex.id)}
-                    className="h-9 shrink-0 self-start rounded-lg p-2 text-muted-foreground/40 transition-colors hover:bg-red-500/10 hover:text-red-400 touch-manipulation"
-                    aria-label={`Remove ${ex.name}`}
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg text-[11px] font-medium text-muted-foreground/60 transition-colors hover:text-red-400 touch-manipulation"
                   >
-                    <X className="size-3.5" />
+                    <Trash2 className="size-3.5" aria-hidden />
+                    Delete routine
                   </button>
-                </div>
-              )
-            })}
-
-            <div className="px-4 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowPicker(true)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/30 py-3 text-sm text-muted-foreground/60 transition-colors hover:bg-muted/15 hover:text-muted-foreground touch-manipulation"
-              >
-                <Plus className="size-4" />
-                Add exercise
-              </button>
-            </div>
+                )}
+              </div>
+            ) : null}
           </div>
 
           <div className="shrink-0 border-t border-border/15 px-4 py-3 pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]">
-            {saveError && (
+            {saveError ? (
               <p className="mb-2 text-center text-xs text-destructive" role="alert">
                 {saveError}
               </p>
-            )}
+            ) : missingHint ? (
+              <p className="mb-2 text-center text-[11px] text-muted-foreground/60">
+                {missingHint}
+              </p>
+            ) : null}
             <Button
               variant="glass"
               className="w-full press-scale"
               size="lg"
-              disabled={!name.trim() || exercises.length === 0}
-              onClick={async () => {
-                setSaveError(null)
-                const tagPayload = [...tags]
-                const ok = await onSave(
-                  name.trim(),
-                  exercises.map(templateExerciseToPersist),
-                  isEdit ? initial?.id : undefined,
-                  coverImageUrl,
-                  tagPayload,
-                )
-                if (ok) onClose()
-                else
-                  setSaveError(
-                    "Could not save this routine. If it keeps failing, check the browser network tab for the /api/workout-templates response.",
-                  )
-              }}
+              disabled={!name.trim() || exercises.length === 0 || saving || deleting}
+              onClick={() => void handleSave()}
             >
-              {isEdit ? "Save Changes" : "Create Routine"}
+              {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Routine"}
             </Button>
           </div>
         </DialogContent>
@@ -4311,11 +4596,13 @@ function WorkoutsPageInner() {
     return sessions.filter((s) => norm(s) === "completed")
   }, [sessions])
 
+  const pendingRoutineEditor =
+    Boolean(searchParams.get("newRoutine")) ||
+    Boolean(searchParams.get("editRoutine")?.trim())
   const pendingStart =
     Boolean(searchParams.get("start")?.trim()) ||
     Boolean(readHubStartIntent()) ||
-    Boolean(searchParams.get("newRoutine")) ||
-    Boolean(searchParams.get("editRoutine")?.trim())
+    pendingRoutineEditor
 
   // Idle visits (no session, no editor, no hub deep-link) return to hub.
   useEffect(() => {
@@ -4719,6 +5006,23 @@ function WorkoutsPageInner() {
     }
   }
 
+  async function deleteTemplate(id: string): Promise<boolean> {
+    try {
+      const res = await apiFetch(`/api/workout-templates?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      })
+      if (!res.ok) {
+        console.error("[deleteTemplate]", res.status)
+        return false
+      }
+      setTemplates((prev) => prev.filter((t) => t.id !== id))
+      return true
+    } catch (e) {
+      console.error("[deleteTemplate]", e)
+      return false
+    }
+  }
+
   function openNewRoutineEditor() {
     setRoutineEditorKey("new")
     setRoutineImportAsNew(false)
@@ -4783,7 +5087,9 @@ function WorkoutsPageInner() {
         </div>
       ) : startingWorkout || (!templatesLoaded && pendingStart) ? (
         <div className="flex min-h-[40vh] items-center justify-center px-4">
-          <p className="text-sm text-muted-foreground">Starting workout…</p>
+          <p className="text-sm text-muted-foreground">
+            {pendingRoutineEditor && !startingWorkout ? "Opening routine…" : "Starting workout…"}
+          </p>
         </div>
       ) : null}
 
@@ -4826,6 +5132,8 @@ function WorkoutsPageInner() {
         hydrationKey={routineEditorKey}
         importAsNew={routineImportAsNew}
         onSave={saveTemplate}
+        onDelete={deleteTemplate}
+        existingRoutines={templates}
       />
     </>
   )
