@@ -39,6 +39,7 @@ import type {
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { gradeFromPoints, trainingTotals } from "@/lib/community"
+import type { CommunityPrsResponse } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
@@ -217,12 +218,135 @@ function DailyGradeHelp() {
   )
 }
 
-type LeaderboardRange = "month" | "allTime"
+type LeaderboardRange = "month" | "allTime" | "prs"
 
 const leaderboardRanges: { value: LeaderboardRange; label: string }[] = [
   { value: "month", label: "This Month" },
   { value: "allTime", label: "All Time" },
+  { value: "prs", label: "PRs" },
 ]
+
+/** Group PR podiums (top three per curated lift), loaded when the PRs segment opens. */
+function CommunityPrBoard({ members, userId }: { members: CommunityMember[]; userId: string }) {
+  const [data, setData] = useState<CommunityPrsResponse | null>(null)
+  const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const request = new AbortController()
+    apiFetch("/api/community/prs", { cache: "no-store", signal: request.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error("Request failed")
+        return res.json() as Promise<CommunityPrsResponse>
+      })
+      .then((result) => {
+        if (request.signal.aborted) return
+        setData(result)
+        setError(false)
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setError(true)
+      })
+    return () => request.abort()
+  }, [retry])
+
+  if (!data) {
+    return error ? (
+      <div role="alert" className="flex items-center justify-between gap-3 p-4 text-sm">
+        Could not load PRs.
+        <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>
+          Retry
+        </Button>
+      </div>
+    ) : (
+      <p role="status" className="p-4 text-sm text-muted-foreground">
+        Loading PRs…
+      </p>
+    )
+  }
+  const byId = new Map(members.map((member) => [member.id, member]))
+  return (
+    <div className="space-y-3">
+      {data.lifts.map((lift, liftIndex) => {
+        const podium = lift.podium.filter((entry) => byId.has(entry.userId))
+        return (
+          <section
+            key={lift.id}
+            aria-labelledby={"community-pr-" + lift.id}
+            className={cn(
+              "animate-fade-up rounded-xl border border-white/10 bg-white/[0.025] p-3",
+              stagger(liftIndex + 2),
+            )}
+          >
+            <h4
+              id={"community-pr-" + lift.id}
+              className="flex items-center gap-2 text-sm font-semibold"
+            >
+              <Dumbbell className="size-4 shrink-0 text-amber-300" aria-hidden />
+              {lift.label}
+            </h4>
+            {podium.length ? (
+              <ol className="mt-2 divide-y divide-white/10">
+                {podium.map((entry) => {
+                  const member = byId.get(entry.userId)!
+                  return (
+                    <li
+                      key={entry.userId}
+                      className="grid min-h-12 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm"
+                    >
+                      <span
+                        className={cn(
+                          "text-center font-kelly-slab text-base tabular-nums text-muted-foreground",
+                          entry.rank === 1 && "text-primary",
+                        )}
+                      >
+                        #{entry.rank}
+                      </span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+                        <div className="min-w-0">
+                          <p className="break-words font-semibold">
+                            {member.name}
+                            {member.id === userId && (
+                              <span className="ml-1.5 text-[10px] font-medium text-primary">
+                                You
+                              </span>
+                            )}
+                          </p>
+                          {entry.machine && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {entry.machine}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-semibold tabular-nums text-amber-200">
+                          {entry.weight.toLocaleString()}{" "}
+                          <span className="text-[10px] font-medium text-muted-foreground">
+                            lb × {entry.reps}
+                          </span>
+                        </p>
+                        {entry.day && (
+                          <p className="text-[11px] tabular-nums text-muted-foreground">
+                            <time dateTime={entry.day}>
+                              {format(parseLocalDate(entry.day), "MMM d, yyyy")}
+                            </time>
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            ) : (
+              <p className="mt-2 text-xs text-muted-foreground">No PRs logged yet.</p>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
 
 function CommunityLeaderboard({
   standings,
@@ -234,6 +358,7 @@ function CommunityLeaderboard({
   userId: string
 }) {
   const [range, setRange] = useState<LeaderboardRange>("month")
+  const showPrs = range === "prs"
   // The toggle only swaps ranking and the XP figure; per-member stats below stay all-time.
   const ranks = (range === "month" ? standings.monthRanks : standings.accountRanks) ?? {}
   const xpById = (range === "month" ? standings.monthXp : standings.accountXp) ?? {}
@@ -255,7 +380,7 @@ function CommunityLeaderboard({
           </h3>
           <div
             role="group"
-            aria-label="Leaderboard XP window"
+            aria-label="Leaderboard view"
             className="inline-flex shrink-0 rounded-lg border border-white/15 bg-white/[0.03] p-0.5"
           >
             {leaderboardRanges.map(({ value, label }) => (
@@ -277,91 +402,101 @@ function CommunityLeaderboard({
           </div>
         </div>
         <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
-          {range === "month"
-            ? `XP earned in ${format(parseLocalDate(xpMonth + "-01"), "MMMM yyyy")}`
-            : `XP earned since ${format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}`}
+          {showPrs
+            ? "Top three heaviest sets on the big lifts, all time"
+            : range === "month"
+              ? `XP earned in ${format(parseLocalDate(xpMonth + "-01"), "MMMM yyyy")}`
+              : `XP earned since ${format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}`}
         </p>
-        {nextMember && xpToPass != null && (
+        {!showPrs && nextMember && xpToPass != null && (
           <p className="mt-2 break-words text-sm font-medium text-primary">
             {xpToPass.toLocaleString()} XP to pass {nextMember.name}
           </p>
         )}
-        <details className="mt-2 text-xs leading-relaxed text-muted-foreground">
-          <summary className="cursor-pointer">How averages are calculated</summary>
-          <p className="mt-1">
-            The This Month / All Time toggle only changes the ranking and the Total XP number: This
-            Month counts XP earned in the current calendar month, All Time counts XP earned since{" "}
-            {format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}.
-          </p>
-          <p className="mt-1">
-            The stats under each name and the A and S badge counts are always all-time, whichever
-            way the toggle is set. Steps, workouts and cardio are averaged over calendar days since
-            Community launched or the member joined, whichever came later. Weekly averages use at
-            least one week. Calories only include days with food logged.
-          </p>
-          <p className="mt-1">
-            Average day grade scores every graded day (S 4, A 3, B 2, C 1, F 0) and averages them.
-            It rounds to the nearest letter, and only reads as S at 3.9 or higher. Days with a
-            zero day score aren&apos;t graded.
-          </p>
-        </details>
-      </header>
-      <div
-        className={cn(
-          rankColumns,
-          "animate-fade-up stagger-2 border-b border-white/15 px-1 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground",
+        {!showPrs && (
+          <details className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            <summary className="cursor-pointer">How averages are calculated</summary>
+            <p className="mt-1">
+              The This Month / All Time toggle only changes the ranking and the Total XP number:
+              This Month counts XP earned in the current calendar month, All Time counts XP earned
+              since {format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}.
+            </p>
+            <p className="mt-1">
+              The stats under each name and the A and S badge counts are always all-time, whichever
+              way the toggle is set. Steps, workouts and cardio are averaged over calendar days
+              since Community launched or the member joined, whichever came later. Weekly averages
+              use at least one week. Calories only include days with food logged.
+            </p>
+            <p className="mt-1">
+              Average day grade scores every graded day (S 4, A 3, B 2, C 1, F 0) and averages them.
+              It rounds to the nearest letter, and only reads as S at 3.9 or higher. Days with a
+              zero day score aren&apos;t graded.
+            </p>
+          </details>
         )}
-        aria-hidden
-      >
-        <span className="text-center">Rank</span>
-        <span>Member</span>
-        <span className="text-right">Total XP</span>
-      </div>
-      <ol className="divide-y divide-white/10">
-        {ranked.map((member, index) => {
-          const rank = ranks[member.id]
-          const isYou = member.id === userId
-          return (
-            <li
-              key={member.id}
-              className={cn(
-                rankColumns,
-                "animate-fade-up min-h-14 px-1 py-2.5 text-sm",
-                stagger(index + 3),
-                rank === 1 && "bg-linear-to-r from-primary/[0.08] to-transparent",
-              )}
-            >
-              <span
-                className={cn(
-                  "text-center font-kelly-slab text-base tabular-nums text-muted-foreground",
-                  rank === 1 && "text-primary",
-                )}
-              >
-                {rank == null ? <span aria-label="Unranked">—</span> : `#${rank}`}
-              </span>
-              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-                <div className="min-w-0">
-                  <p className="break-words font-semibold">
-                    {member.name}
-                    {isYou && (
-                      <span className="ml-1.5 text-[10px] font-medium text-primary">You</span>
+      </header>
+      {showPrs ? (
+        <CommunityPrBoard members={members} userId={userId} />
+      ) : (
+        <>
+          <div
+            className={cn(
+              rankColumns,
+              "animate-fade-up stagger-2 border-b border-white/15 px-1 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground",
+            )}
+            aria-hidden
+          >
+            <span className="text-center">Rank</span>
+            <span>Member</span>
+            <span className="text-right">Total XP</span>
+          </div>
+          <ol className="divide-y divide-white/10">
+            {ranked.map((member, index) => {
+              const rank = ranks[member.id]
+              const isYou = member.id === userId
+              return (
+                <li
+                  key={member.id}
+                  className={cn(
+                    rankColumns,
+                    "animate-fade-up min-h-14 px-1 py-2.5 text-sm",
+                    stagger(index + 3),
+                    rank === 1 && "bg-linear-to-r from-primary/[0.08] to-transparent",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "text-center font-kelly-slab text-base tabular-nums text-muted-foreground",
+                      rank === 1 && "text-primary",
                     )}
+                  >
+                    {rank == null ? <span aria-label="Unranked">—</span> : `#${rank}`}
+                  </span>
+                  <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                    <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+                    <div className="min-w-0">
+                      <p className="break-words font-semibold">
+                        {member.name}
+                        {isYou && (
+                          <span className="ml-1.5 text-[10px] font-medium text-primary">You</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Level {standings.levels[member.id] ?? 0}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="shrink-0 text-right font-semibold tabular-nums text-foreground">
+                    {(xpById[member.id] ?? 0).toLocaleString()}{" "}
+                    <span className="text-[10px] font-medium text-muted-foreground">XP</span>
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    Level {standings.levels[member.id] ?? 0}
-                  </p>
-                </div>
-              </div>
-              <p className="shrink-0 text-right font-semibold tabular-nums text-foreground">
-                {(xpById[member.id] ?? 0).toLocaleString()}{" "}
-                <span className="text-[10px] font-medium text-muted-foreground">XP</span>
-              </p>
-              <LeaderboardAverages averages={standings.accountAverages?.[member.id]} />
-            </li>
-          )
-        })}
-      </ol>
+                  <LeaderboardAverages averages={standings.accountAverages?.[member.id]} />
+                </li>
+              )
+            })}
+          </ol>
+        </>
+      )}
     </section>
   )
 }
