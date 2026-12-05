@@ -89,6 +89,9 @@ export async function GET(req: NextRequest) {
       if (await tx.stravaConnection.findUnique({ where: { userId }, select: { userId: true } })) {
         throw new Error("Disconnect Strava on this profile before connecting Google Health.")
       }
+      if (await tx.whoopConnection.findUnique({ where: { userId }, select: { userId: true } })) {
+        throw new Error("Disconnect Whoop on this profile before connecting Google Health.")
+      }
       await tx.googleHealthConnection.upsert({
         where: { userId },
         create: {

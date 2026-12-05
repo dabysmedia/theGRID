@@ -13,6 +13,7 @@ import { WorkCycleSettings } from "@/components/WorkCycleSettings"
 import { GoogleHealthSettings } from "@/components/GoogleHealthSettings"
 import { GarminSettings } from "@/components/GarminSettings"
 import { StravaSettings } from "@/components/StravaSettings"
+import { WhoopSettings } from "@/components/WhoopSettings"
 import { PushNotificationManager } from "@/components/PushNotificationManager"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser } from "@/context/UserContext"
@@ -80,6 +81,9 @@ function SettingsContent() {
             <GarminSettings />
             <Suspense fallback={null}>
               <StravaSettings />
+            </Suspense>
+            <Suspense fallback={null}>
+              <WhoopSettings />
             </Suspense>
           </div>
           <div className="space-y-4">

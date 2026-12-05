@@ -18,7 +18,7 @@ export interface CommunityMember {
   avatarUrl: string | null
   previousWeights: CommunityWeight[]
   wearable: {
-    provider: "Garmin" | "Google Health" | "Strava"
+    provider: "Garmin" | "Google Health" | "Strava" | "Whoop"
     lastSyncAt: string | null
     needsAttention: boolean
   } | null

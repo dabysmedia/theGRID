@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
             id: true,
             garminConnection: { select: { userId: true } },
             googleHealthConnection: { select: { userId: true } },
+            whoopConnection: { select: { userId: true } },
           },
         })
         if (!user) throw new ConnectError("User not found for OAuth state.")
@@ -70,6 +71,9 @@ export async function GET(req: NextRequest) {
         }
         if (user.googleHealthConnection) {
           throw new ConnectError("Disconnect Google Health on this profile before connecting Strava.")
+        }
+        if (user.whoopConnection) {
+          throw new ConnectError("Disconnect Whoop on this profile before connecting Strava.")
         }
         const owner = await tx.stravaConnection.findUnique({
           where: { athleteId: tokens.athleteId },

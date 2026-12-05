@@ -79,6 +79,7 @@ model User {
   googleHealthConnection  GoogleHealthConnection?
   garminConnection        GarminConnection?
   stravaConnection        StravaConnection?
+  whoopConnection         WhoopConnection?
   vitalDailyEntries       VitalDailyEntry[]
   heartRateSamples        HeartRateSample[]
 }
@@ -485,6 +486,27 @@ model StravaConnection {
   /// Strava athlete id; unique prevents one Strava account feeding multiple profiles.
   athleteId     String    @unique
   athleteName   String?
+  lastSyncAt    DateTime?
+  lastSyncError String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+/**
+ * Per-user Whoop OAuth tokens. Whoop rotates refresh tokens, so every refresh
+ * must persist the newly returned refreshToken.
+ */
+model WhoopConnection {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken   String
+  refreshToken  String
+  expiresAt     DateTime
+  scope         String?
+  /// Whoop member id; unique prevents one Whoop account feeding multiple profiles.
+  whoopUserId   String    @unique
+  memberName    String?
   lastSyncAt    DateTime?
   lastSyncError String?
   createdAt     DateTime  @default(now())

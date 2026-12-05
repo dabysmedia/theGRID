@@ -9,4 +9,6 @@ export async function register() {
   startGarminScheduler()
   const { startStravaScheduler } = await import("@/lib/strava/scheduler")
   startStravaScheduler()
+  const { startWhoopScheduler } = await import("@/lib/whoop/scheduler")
+  startWhoopScheduler()
 }

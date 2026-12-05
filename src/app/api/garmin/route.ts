@@ -50,6 +50,8 @@ export function POST(req: NextRequest) {
         )
       if (await tx.stravaConnection.findUnique({ where: { userId } }))
         throw new UserError("Disconnect Strava on this profile before connecting Garmin.", 409)
+      if (await tx.whoopConnection.findUnique({ where: { userId } }))
+        throw new UserError("Disconnect Whoop on this profile before connecting Garmin.", 409)
       const owner = await tx.garminConnection.findUnique({
         where: { keyHash },
         select: { userId: true },
