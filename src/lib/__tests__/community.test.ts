@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 import {
   communityRecords,
   gradeFromPoints,
+  rankByXp,
   summarizeGrades,
+  xpTotals,
   trainingTotals,
   type CommunityActivity,
 } from "@/lib/community"
@@ -80,47 +82,28 @@ describe("community personal records", () => {
 })
 
 describe("summarizeGrades", () => {
-  it("averages graded days and counts A grades in the given month only", () => {
-    const summary = summarizeGrades(
-      [
-        { day: "2026-11-30", grade: "A" },
-        { day: "2026-12-01", grade: "A" },
-        { day: "2026-12-02", grade: "C" },
-        { day: "2026-12-03", grade: "B" },
-      ],
-      "2026-12",
-    )
-    expect(summary).toEqual({
-      gradedDays: 4,
-      averagePoints: 2.25,
-      monthGradedDays: 3,
-      monthAGrades: 1,
-    })
+  it("averages graded days on the S 4 / A 3 / B 2 / C 1 / F 0 scale", () => {
+    const summary = summarizeGrades(["A", "A", "C", "B"])
+    expect(summary).toEqual({ gradedDays: 4, averagePoints: 2.25, aDays: 2, sDays: 0 })
     expect(gradeFromPoints(summary.averagePoints!)).toBe("B")
+    expect(summarizeGrades(["S", "A", "B", "C", "F"]).averagePoints).toBe(2)
   })
 
   it("returns a null average and zero counts when there are no graded days", () => {
-    expect(summarizeGrades([], "2026-12")).toEqual({
+    expect(summarizeGrades([])).toEqual({
       gradedDays: 0,
       averagePoints: null,
-      monthGradedDays: 0,
-      monthAGrades: 0,
+      aDays: 0,
+      sDays: 0,
     })
   })
 
-  it("scores S above A and counts S days toward the monthly A count", () => {
-    const summary = summarizeGrades(
-      [
-        { day: "2026-12-01", grade: "S" },
-        { day: "2026-12-02", grade: "A" },
-        { day: "2026-12-03", grade: "B" },
-        { day: "2026-12-04", grade: "S" },
-      ],
-      "2026-12",
-    )
-    expect(summary.averagePoints).toBe(3.25)
-    expect(summary.monthAGrades).toBe(3)
-    expect(gradeFromPoints(summary.averagePoints!)).toBe("A")
+  it("counts A and S days separately across all time", () => {
+    // Days from different months all count: the badges are all-time.
+    const summary = summarizeGrades(["S", "A", "B", "S", "A", "A", "F"])
+    expect(summary.aDays).toBe(3)
+    expect(summary.sDays).toBe(2)
+    expect(summary.averagePoints).toBeCloseTo(19 / 7)
   })
 
   it("only rounds an average up to S when it is nearly all S days", () => {
@@ -137,6 +120,35 @@ describe("summarizeGrades", () => {
       "F",
       "F",
     ])
+  })
+})
+
+describe("leaderboard XP windows", () => {
+  const days = [
+    { day: "2026-11-30", xp: 120 },
+    { day: "2026-12-01", xp: 80 },
+    { day: "2026-12-04", xp: 50 },
+  ]
+
+  it("splits XP into the current calendar month and all-time since XP tracking began", () => {
+    expect(xpTotals(days, "2026-12")).toEqual({ allTime: 250, month: 130 })
+    expect(xpTotals(days, "2026-11")).toEqual({ allTime: 250, month: 120 })
+    expect(xpTotals(days, "2027-01")).toEqual({ allTime: 250, month: 0 })
+    expect(xpTotals([], "2026-12")).toEqual({ allTime: 0, month: 0 })
+  })
+
+  it("ranks the month and all-time windows independently", () => {
+    // a banked a big November; b has out-earned a so far in December.
+    const a = xpTotals([{ day: "2026-11-30", xp: 500 }, { day: "2026-12-02", xp: 40 }], "2026-12")
+    const b = xpTotals([{ day: "2026-12-01", xp: 90 }, { day: "2026-12-03", xp: 60 }], "2026-12")
+    const c = xpTotals([{ day: "2026-11-30", xp: 30 }], "2026-12")
+    expect(rankByXp({ a: a.allTime, b: b.allTime, c: c.allTime })).toEqual({ a: 1, b: 2, c: 3 })
+    // c earned nothing this month, so it is unranked in the month view.
+    expect(rankByXp({ a: a.month, b: b.month, c: c.month })).toEqual({ b: 1, a: 2 })
+  })
+
+  it("shares a rank on tied XP and skips the next place", () => {
+    expect(rankByXp({ a: 100, b: 100, c: 40, d: 0 })).toEqual({ a: 1, b: 1, c: 3 })
   })
 })
 

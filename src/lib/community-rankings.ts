@@ -10,7 +10,12 @@ import {
   scoreDay,
 } from "@/lib/grid-progress"
 import { loadProgression } from "@/lib/progression-data"
-import { summarizeGrades, type CommunityStandings } from "@/lib/community"
+import {
+  rankByXp,
+  summarizeGrades,
+  xpTotals,
+  type CommunityStandings,
+} from "@/lib/community"
 import { localCalendarDayKey } from "@/lib/steps-day"
 
 export async function loadCommunityStandings(
@@ -26,6 +31,9 @@ export async function loadCommunityStandings(
     levels: {},
     accountRanks: {},
     accountXp: {},
+    monthRanks: {},
+    monthXp: {},
+    xpMonth: today.slice(0, 7),
     accountAverages: {},
   }
   if (today < COMMUNITY_START) return standings
@@ -40,7 +48,6 @@ export async function loadCommunityStandings(
   >()
   const weeks = new Map<string, Map<string, { score: number; days: number }>>()
   const month = new Map<string, { score: number; days: number }>()
-  const accounts = new Map<string, { score: number }>()
   const startByProfile = new Map(
     profiles.map((profile) => [
       profile.id,
@@ -71,8 +78,9 @@ export async function loadCommunityStandings(
       })
   }
 
+  const currentMonth = standings.xpMonth
   for (const [id, log] of logs) {
-    let xp = 0
+    const xpDays: { day: string; xp: number }[] = []
     let steps = 0
     let workouts = 0
     let cardioMinutes = 0
@@ -81,12 +89,12 @@ export async function loadCommunityStandings(
     let calorieTargetDays = 0
     const joined = startByProfile.get(id) ?? COMMUNITY_START
     const averagesStart = joined > COMMUNITY_START ? joined : COMMUNITY_START
-    const graded: { day: string; grade: DailyGrade }[] = []
+    const graded: DailyGrade[] = []
     for (const [day, record] of log.days) {
       const score = scoreDay(day, record, log.goalsOn(day), log.enabledTracks)
-      xp += score.xp
+      xpDays.push({ day, xp: score.xp })
       // Same "graded day" rule as the daily standings below: a zero score gets no grade.
-      if (score.performance > 0) graded.push({ day, grade: score.grade })
+      if (score.performance > 0) graded.push(score.grade)
       if (day >= averagesStart) {
         steps += record.steps
         workouts += record.workouts
@@ -110,8 +118,10 @@ export async function loadCommunityStandings(
       daily.set(day, members)
       addPeriod(month, id, points)
     }
-    standings.levels[id] = levelFromXp(xp).level
-    standings.accountXp[id] = xp
+    const xp = xpTotals(xpDays, currentMonth)
+    standings.levels[id] = levelFromXp(xp.allTime).level
+    standings.accountXp[id] = xp.allTime
+    standings.monthXp[id] = xp.month
     const elapsedDays = Math.max(
       1,
       (Date.parse(today) - Date.parse(averagesStart)) / 86_400_000 + 1,
@@ -124,11 +134,11 @@ export async function loadCommunityStandings(
       dailyCalories: calorieDays ? calories / calorieDays : null,
       calorieDays,
       calorieTargetDays,
-      grades: summarizeGrades(graded, today.slice(0, 7)),
+      grades: summarizeGrades(graded),
     }
-    if (xp > 0) accounts.set(id, { score: xp })
   }
-  standings.accountRanks = Object.fromEntries(ranks(accounts).map(({ id, rank }) => [id, rank]))
+  standings.accountRanks = rankByXp(standings.accountXp)
+  standings.monthRanks = rankByXp(standings.monthXp)
 
   for (const day of enumerateDaysInclusive(
     firstDay > COMMUNITY_START ? firstDay : COMMUNITY_START,

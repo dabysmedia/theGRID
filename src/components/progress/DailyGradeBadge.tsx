@@ -31,3 +31,42 @@ export function DailyGradeBadge({ grade, className }: { grade: DailyGrade; class
     </span>
   )
 }
+
+/** Grade-styled chip showing how many days a member earned `grade` (e.g. leaderboard A/S counts). */
+export function GradeCountBadge({
+  grade,
+  count,
+  className,
+}: {
+  grade: DailyGrade
+  count: number
+  className?: string
+}) {
+  const days = count === 1 ? "day" : "days"
+  return (
+    <span
+      title={`${count} ${grade} ${days} all-time`}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5",
+        colors[grade],
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "font-kelly-slab text-sm leading-none",
+          grade === "S" && "grade-badge-s__letter",
+        )}
+      >
+        {grade}
+      </span>
+      <span aria-hidden className="text-xs font-semibold tabular-nums leading-none">
+        {count.toLocaleString()}
+      </span>
+      <span className="sr-only">
+        {count} {grade} {days} all-time
+      </span>
+    </span>
+  )
+}

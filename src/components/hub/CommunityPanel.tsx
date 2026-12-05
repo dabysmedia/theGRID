@@ -19,7 +19,7 @@ import {
   Minus,
 } from "lucide-react"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
-import { DailyGradeBadge } from "@/components/progress/DailyGradeBadge"
+import { DailyGradeBadge, GradeCountBadge } from "@/components/progress/DailyGradeBadge"
 import { Button } from "@/components/ui/button"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -178,7 +178,14 @@ function DailyGradeHelp() {
   )
 }
 
-function AllTimeLeaderboard({
+type LeaderboardRange = "month" | "allTime"
+
+const leaderboardRanges: { value: LeaderboardRange; label: string }[] = [
+  { value: "month", label: "This Month" },
+  { value: "allTime", label: "All Time" },
+]
+
+function CommunityLeaderboard({
   standings,
   members,
   userId,
@@ -187,25 +194,53 @@ function AllTimeLeaderboard({
   members: CommunityMember[]
   userId: string
 }) {
+  const [range, setRange] = useState<LeaderboardRange>("month")
+  // The toggle only swaps ranking and the XP figure; per-member stats below stay all-time.
+  const ranks = (range === "month" ? standings.monthRanks : standings.accountRanks) ?? {}
+  const xpById = (range === "month" ? standings.monthXp : standings.accountXp) ?? {}
+  const xpMonth = standings.xpMonth ?? stepsDayKey().slice(0, 7)
   const ranked = [...members].sort(
-    (a, b) =>
-      (standings.accountRanks[a.id] ?? Infinity) - (standings.accountRanks[b.id] ?? Infinity),
+    (a, b) => (ranks[a.id] ?? Infinity) - (ranks[b.id] ?? Infinity),
   )
   const rankColumns =
     "grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[3rem_minmax(0,1fr)_7rem] sm:gap-4"
-  const yourXp = standings.accountXp[userId] ?? 0
-  const nextMember = ranked
-    .filter((member) => (standings.accountXp[member.id] ?? 0) > yourXp)
-    .at(-1)
-  const xpToPass = nextMember ? standings.accountXp[nextMember.id] - yourXp + 1 : null
+  const yourXp = xpById[userId] ?? 0
+  const nextMember = ranked.filter((member) => (xpById[member.id] ?? 0) > yourXp).at(-1)
+  const xpToPass = nextMember ? xpById[nextMember.id] - yourXp + 1 : null
   return (
     <section aria-labelledby="community-leaderboard-title">
       <header className="mb-3">
-        <h3 id="community-leaderboard-title" className="font-kelly-slab text-2xl">
-          All-time leaderboard
-        </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          XP earned since {format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="community-leaderboard-title" className="font-kelly-slab text-2xl">
+            Leaderboard
+          </h3>
+          <div
+            role="group"
+            aria-label="Leaderboard XP window"
+            className="inline-flex shrink-0 rounded-lg border border-white/15 bg-white/[0.03] p-0.5"
+          >
+            {leaderboardRanges.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={range === value}
+                onClick={() => setRange(value)}
+                className={cn(
+                  "min-h-7 rounded-md px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-300",
+                  range === value
+                    ? "bg-amber-300/15 text-amber-200"
+                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+          {range === "month"
+            ? `XP earned in ${format(parseLocalDate(xpMonth + "-01"), "MMMM yyyy")}`
+            : `XP earned since ${format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}`}
         </p>
         {nextMember && xpToPass != null && (
           <p className="mt-2 break-words text-sm font-medium text-primary">
@@ -215,9 +250,20 @@ function AllTimeLeaderboard({
         <details className="mt-2 text-xs leading-relaxed text-muted-foreground">
           <summary className="cursor-pointer">How averages are calculated</summary>
           <p className="mt-1">
-            Steps, workouts and cardio are averaged over calendar days since Community launched or
-            the member joined, whichever came later. Weekly averages use at least one week. Calories
-            only include days with food logged.
+            The This Month / All Time toggle only changes the ranking and the Total XP number: This
+            Month counts XP earned in the current calendar month, All Time counts XP earned since{" "}
+            {format(parseLocalDate(COMMUNITY_START), "MMM d, yyyy")}.
+          </p>
+          <p className="mt-1">
+            The stats under each name and the A and S badge counts are always all-time, whichever
+            way the toggle is set. Steps, workouts and cardio are averaged over calendar days since
+            Community launched or the member joined, whichever came later. Weekly averages use at
+            least one week. Calories only include days with food logged.
+          </p>
+          <p className="mt-1">
+            Average day grade scores every graded day (S 4, A 3, B 2, C 1, F 0) and averages them.
+            It rounds to the nearest letter, and only reads as S at 3.9 or higher. Days with a
+            zero day score aren&apos;t graded.
           </p>
         </details>
       </header>
@@ -234,7 +280,7 @@ function AllTimeLeaderboard({
       </div>
       <ol className="divide-y divide-white/10">
         {ranked.map((member) => {
-          const rank = standings.accountRanks[member.id]
+          const rank = ranks[member.id]
           const isYou = member.id === userId
           return (
             <li
@@ -268,7 +314,7 @@ function AllTimeLeaderboard({
                 </div>
               </div>
               <p className="shrink-0 text-right font-semibold tabular-nums text-foreground">
-                {(standings.accountXp[member.id] ?? 0).toLocaleString()}{" "}
+                {(xpById[member.id] ?? 0).toLocaleString()}{" "}
                 <span className="text-[10px] font-medium text-muted-foreground">XP</span>
               </p>
               <LeaderboardAverages averages={standings.accountAverages?.[member.id]} />
@@ -310,15 +356,19 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
           : `${gradeFromPoints(grades.averagePoints)} · ${average(grades.averagePoints, 1)}`,
       color: "text-violet-200",
     },
-    {
-      label: "A grades this month",
-      // No graded days this month → "—" rather than a 0 that reads as "graded, never an A".
-      value: grades && grades.monthGradedDays > 0 ? average(grades.monthAGrades) : "—",
-      color: "text-emerald-200",
-    },
   ]
   return (
     <div className="col-start-2 col-span-2 min-w-0 pb-1">
+      {grades && (
+        <div
+          role="group"
+          aria-label="All-time grades"
+          className="mb-1.5 flex flex-wrap items-center gap-1.5"
+        >
+          <GradeCountBadge grade="A" count={grades.aDays ?? 0} />
+          <GradeCountBadge grade="S" count={grades.sDays ?? 0} />
+        </div>
+      )}
       <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-3">
         {stats.map(({ label, value, color }) => (
           <div key={label} className="min-w-0">
@@ -620,7 +670,7 @@ function CommunityBoard({
         {view === "leaderboard" ? (
           <div key="leaderboard" className="motion-safe:animate-fade-up">
             {data ? (
-              <AllTimeLeaderboard
+              <CommunityLeaderboard
                 standings={data.standings}
                 members={data.members}
                 userId={userId}

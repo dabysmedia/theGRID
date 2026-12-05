@@ -88,10 +88,10 @@ export interface GradeSummary {
   gradedDays: number
   /** Mean of graded days on a 0 (F) – 4 (S) scale; null when there are no graded days. */
   averagePoints: number | null
-  /** Graded days in the current calendar month. */
-  monthGradedDays: number
-  /** A-tier days this month (S counts as A). */
-  monthAGrades: number
+  /** All-time A days (S days are counted separately in `sDays`). */
+  aDays: number
+  /** All-time S (full-combo) days. */
+  sDays: number
 }
 
 const GRADE_POINTS: Record<DailyGrade, number> = { S: 4, A: 3, B: 2, C: 1, F: 0 }
@@ -102,27 +102,49 @@ const GRADES_BY_POINTS: DailyGrade[] = ["F", "C", "B", "A"]
  */
 export const S_AVERAGE_MIN = 3.9
 
-/** Summarize already-computed day grades. `month` is a "yyyy-MM" key. */
-export function summarizeGrades(
-  days: { day: string; grade: DailyGrade }[],
-  month: string,
-): GradeSummary {
+/** Summarize already-computed day grades. Every count is all-time. */
+export function summarizeGrades(grades: DailyGrade[]): GradeSummary {
   let points = 0
-  let monthGradedDays = 0
-  let monthAGrades = 0
-  for (const { day, grade } of days) {
+  let aDays = 0
+  let sDays = 0
+  for (const grade of grades) {
     points += GRADE_POINTS[grade]
-    if (day.slice(0, 7) !== month) continue
-    monthGradedDays++
-    // S days are A-tier days for the monthly A count.
-    if (grade === "A" || grade === "S") monthAGrades++
+    if (grade === "A") aDays++
+    else if (grade === "S") sDays++
   }
   return {
-    gradedDays: days.length,
-    averagePoints: days.length ? points / days.length : null,
-    monthGradedDays,
-    monthAGrades,
+    gradedDays: grades.length,
+    averagePoints: grades.length ? points / grades.length : null,
+    aDays,
+    sDays,
   }
+}
+
+/** XP a member earned all-time and within one calendar month (`month` is "yyyy-MM"). */
+export function xpTotals(days: { day: string; xp: number }[], month: string) {
+  let allTime = 0
+  let monthXp = 0
+  for (const { day, xp } of days) {
+    allTime += xp
+    if (day.slice(0, 7) === month) monthXp += xp
+  }
+  return { allTime, month: monthXp }
+}
+
+/** Competition ranks ("1, 1, 3") by descending XP. Members with no XP stay unranked. */
+export function rankByXp(xp: Record<string, number>): Record<string, number> {
+  const rows = Object.entries(xp)
+    .filter(([, value]) => value > 0)
+    .sort(([, a], [, b]) => b - a)
+  const ranks: Record<string, number> = {}
+  let previous: number | undefined
+  let rank = 0
+  rows.forEach(([id, value], index) => {
+    if (value !== previous) rank = index + 1
+    previous = value
+    ranks[id] = rank
+  })
+  return ranks
 }
 
 /** Letter for an average on the 0 (F) – 4 (S) grade-point scale. */
@@ -136,8 +158,17 @@ export interface CommunityStandings {
   weeks: Record<string, Record<string, PeriodStanding>>
   month: Record<string, PeriodStanding>
   levels: Record<string, number>
+  /** All-time ranks by XP earned since COMMUNITY_START. */
   accountRanks: Record<string, number>
+  /** All-time XP since COMMUNITY_START. */
   accountXp: Record<string, number>
+  /** Ranks by XP earned in the current calendar month. */
+  monthRanks: Record<string, number>
+  /** The current calendar month ("yyyy-MM") that `monthXp` covers. */
+  xpMonth: string
+  /** XP earned in the current calendar month. */
+  monthXp: Record<string, number>
+  /** All-time per-member stats; independent of the leaderboard's month/all-time toggle. */
   accountAverages: Record<string, LeaderboardAverages>
 }
 
