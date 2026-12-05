@@ -11,6 +11,7 @@ import {
   Dumbbell,
   Flame,
   Footprints,
+  Info,
   Moon,
   Scale,
   Trophy,
@@ -26,6 +27,14 @@ import {
   GradeLetterBadge,
 } from "@/components/progress/DailyGradeBadge"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -40,7 +49,15 @@ import type {
 } from "@/lib/community"
 import { gradeFromPoints, trainingTotals } from "@/lib/community"
 import type { CommunityPrsResponse } from "@/lib/community-prs"
-import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
+import {
+  A_FLOOR_CARDIO_ONLY_MINUTES,
+  A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES,
+  BASE_MAX_POINTS,
+  COMMUNITY_START,
+  FOOD_BONUS_MAX,
+  REAL_CARDIO_MINUTES,
+  type DailyGrade,
+} from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 import { isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
@@ -177,44 +194,102 @@ function MemberActivityCard({
   )
 }
 
-function DailyGradeHelp() {
+function GradeRulesSection({ title, items }: { title: string; items: ReactNode[] }) {
   return (
-    <details className="animate-fade-up stagger-4 group mt-4 border-t border-white/10">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-        How daily grades work
-        <ChevronDown
-          className="size-4 shrink-0 motion-safe:transition-transform group-open:rotate-180"
-          aria-hidden
-        />
-      </summary>
-      <div className="space-y-2 pb-1 text-xs leading-relaxed text-muted-foreground">
-        <p>
-          Grades are S, A, B, C or F. A completed workout counts the most, then cardio; steps
-          and sleep fill in the rest, and hydration, habits and journaling add a little. That
-          alone can reach a perfect 100. Cardio points weigh effort: sessions at a higher
-          average heart rate count for more minutes, easy ones for fewer.
-        </p>
-        <p>
-          Food is a bonus: logging calories on goal adds up to 10 points on top. Skipping it
-          never costs you points.
-        </p>
-        <p>
-          A workout is at least a B, and a workout plus 15+ minutes of cardio is an A. Cardio of
-          30+ minutes on its own is a B, and 60+ minutes is an A. Without a workout or cardio
-          the day tops out at C, or B if you reach your step goal. F is a day with under 3,000
-          steps and no exercise.
-        </p>
-        <p>
-          S is the full combo: a workout, 30+ minutes of cardio, your step goal, and calories
-          logged on goal for your mode (at or under on a cut, at or over on a bulk, within 5% on
-          maintenance).
-        </p>
-        <p>
-          Rank compares the underlying scores for the selected day, so two members can earn the same
-          grade and place differently.
-        </p>
-      </div>
-    </details>
+    <section className="space-y-1.5">
+      <h3 className="text-[10px] font-semibold uppercase tracking-wide text-foreground/80">
+        {title}
+      </h3>
+      <ul className="list-disc space-y-1 pl-4 marker:text-white/25">
+        {items.map((item, i) => (
+          <li key={i}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/**
+ * The single member-facing explanation of day grades (grade v3) and leaderboard ranking,
+ * opened from the (i) beside the Community day heading. Scoring lives in
+ * `src/lib/grid-progress.ts` (`scoreDay`, `rubricFloor`, `rubricCeiling`, `isFullComboDay`);
+ * keep this copy in step with it.
+ */
+function GradeRulesInfo() {
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="How grades and ranking work"
+            className="-mr-1.5 shrink-0 text-muted-foreground/70 hover:text-foreground"
+          />
+        }
+      >
+        <Info className="size-4" aria-hidden />
+      </DialogTrigger>
+      <DialogContent className="glass-frost max-h-[min(88dvh,calc(100dvh-1rem))] min-h-0 w-[min(100%,calc(100vw-1rem))] max-w-md overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="pr-8">How grades and ranking work</DialogTitle>
+          <DialogDescription className="text-xs">
+            Every day gets a score out of {BASE_MAX_POINTS}, plus a food bonus, and a letter grade.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 text-xs leading-relaxed text-muted-foreground">
+          <GradeRulesSection
+            title="Points"
+            items={[
+              "Workout 40",
+              "Cardio up to 25: a base for any session plus minutes. With heart-rate data, harder sessions count more minutes and easy ones fewer.",
+              "Steps up to 22 · Sleep up to 8",
+              "Water 2 · Habits 2 · Journal 1",
+              <>That&apos;s {BASE_MAX_POINTS} without food.</>,
+            ]}
+          />
+          <GradeRulesSection
+            title="Food is a bonus"
+            items={[
+              `Logging food on your calorie goal adds up to +${FOOD_BONUS_MAX}: at or under on a cut, at or over on a bulk, within 5% on maintain.`,
+              "Not logging food never lowers a grade.",
+            ]}
+          />
+          <GradeRulesSection
+            title="Grades"
+            items={[
+              "A at 85+ · B at 72+",
+              "Any active day is at least a C.",
+              "F is only a dead day: under 3,000 steps with no workout and no cardio.",
+            ]}
+          />
+          <GradeRulesSection
+            title="Guaranteed minimums"
+            items={[
+              `Workout + ${A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES}+ min cardio: at least an A`,
+              `${A_FLOOR_CARDIO_ONLY_MINUTES}+ min cardio alone: at least an A`,
+              `Workout alone, ${REAL_CARDIO_MINUTES}+ min cardio alone, or step goal hit: at least a B`,
+              "No workout and no cardio: tops out at C, or B if you hit your step goal. Steps alone never make an A.",
+            ]}
+          />
+          <GradeRulesSection
+            title="S tier"
+            items={[
+              `Workout + ${REAL_CARDIO_MINUTES}+ min cardio + step goal + food on goal.`,
+            ]}
+          />
+          <GradeRulesSection
+            title="Ranking"
+            items={[
+              "Each day's score (food bonus included) earns that much XP. Log something yourself (food, water, a habit or your journal) to earn full XP; synced-only days earn a quarter.",
+              "The leaderboard ranks by XP: This Month or All Time.",
+              "The # on each card ranks that day's scores, so two members with the same grade can place differently.",
+              "Average day grade scores every graded day (S 4, A 3, B 2, C 1, F 0) and averages them.",
+            ]}
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -1016,20 +1091,23 @@ function CommunityBoard({
               </div>
             </section>
             <section className="min-w-0">
-              <h3
-                ref={dayHeading}
-                tabIndex={-1}
-                className="animate-fade-up stagger-2 mb-3 scroll-mt-2 text-lg font-semibold"
-              >
-                {planning
-                  ? "Plan your workout"
-                  : activeDate === today
-                    ? "Today’s activity"
-                    : "Member activity"}{" "}
-                <span className="block text-sm font-normal text-muted-foreground">
-                  {format(selected, "EEEE, MMM d")}
-                </span>
-              </h3>
+              <div className="animate-fade-up stagger-2 mb-3 flex items-start justify-between gap-2">
+                <h3
+                  ref={dayHeading}
+                  tabIndex={-1}
+                  className="min-w-0 scroll-mt-2 text-lg font-semibold"
+                >
+                  {planning
+                    ? "Plan your workout"
+                    : activeDate === today
+                      ? "Today’s activity"
+                      : "Member activity"}{" "}
+                  <span className="block text-sm font-normal text-muted-foreground">
+                    {format(selected, "EEEE, MMM d")}
+                  </span>
+                </h3>
+                {!planning && <GradeRulesInfo />}
+              </div>
               {planning ? (
                 <CommunityPlanDay
                   key={userId + activeDate}
@@ -1063,7 +1141,6 @@ function CommunityBoard({
                   {error ? "Activity unavailable." : "Loading activity…"}
                 </p>
               )}
-              {results && !planning && <DailyGradeHelp />}
             </section>
             {data && (
               <details className="animate-fade-up stagger-3 glass-panel group overflow-hidden">
