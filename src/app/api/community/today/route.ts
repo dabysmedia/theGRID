@@ -9,13 +9,15 @@ const headers = { "Cache-Control": "private, no-store" }
 /** Today's community grades for the hub's Crew Board tile teaser. */
 export async function GET(req: NextRequest) {
   try {
-    await resolveUserId(req)
-    // Same "today" the Community panel's daily standings use.
-    const day = stepsDayKey()
+    const userId = await resolveUserId(req)
     const profiles = await prisma.user.findMany({
       orderBy: [{ name: "asc" }, { id: "asc" }],
       select: { id: true, name: true, timeZone: true },
     })
+    // Same "today" the Community panel shows this user: the steps day in their
+    // own timezone, not the server's (UTC in production).
+    const viewerTimeZone = profiles.find((p) => p.id === userId)?.timeZone ?? null
+    const day = stepsDayKey(new Date(), viewerTimeZone)
     const grades = await loadCrewDayGrades(profiles, day)
     return NextResponse.json({ day, grades }, { headers })
   } catch (err) {
