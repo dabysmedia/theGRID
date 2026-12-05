@@ -4,6 +4,8 @@ import { normalizeRoutineCoverUrl } from "@/lib/routine-cover-url"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
 import { liveSessionDateForStatusChange } from "@/lib/workouts/session-date"
+import { findTemplateForPlannedWorkout } from "@/lib/workouts/planned-workout-match"
+import { applySlotSubstitutesToPlan } from "@/lib/workouts/slot-substitution"
 
 export async function GET(
   req: NextRequest,
@@ -64,8 +66,19 @@ export async function PUT(
       String(existing.status).trim().toLowerCase() !== "active"
     ) {
       // Planned sessions contain routine-template `setRows`. Convert them at
-      // the status boundary so every newly active workout has live `sets`.
-      data.exercises = JSON.stringify(normalizeWorkoutSessionExercises(existing.exercises))
+      // the status boundary so every newly active workout has live `sets`,
+      // starting each slot on the movement the user last swapped it for.
+      const routines = await prisma.workoutTemplate.findMany({
+        where: { userId },
+        select: { id: true, name: true, exercises: true },
+      })
+      const routine = findTemplateForPlannedWorkout(existing, routines)
+      data.exercises = JSON.stringify(
+        applySlotSubstitutesToPlan(
+          normalizeWorkoutSessionExercises(existing.exercises),
+          routine?.exercises,
+        ),
+      )
     }
     if (Object.prototype.hasOwnProperty.call(body, "bodyWeightLb")) {
       const raw = body.bodyWeightLb

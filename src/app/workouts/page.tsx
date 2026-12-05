@@ -113,6 +113,8 @@ import { buildWorkoutRecap, type WorkoutRecap } from "@/lib/workouts/workout-rec
 import { ActiveWorkoutSheet } from "@/components/workouts/ActiveWorkoutSheet"
 import { WorkoutCompleteScreen } from "@/components/workouts/WorkoutCompleteScreen"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
+import { swapSessionExercise } from "@/lib/workouts/slot-substitution"
+import { findTemplateForPlannedWorkout } from "@/lib/workouts/planned-workout-match"
 import {
   normalizeTrainingSplit,
   TRAINING_SPLIT_DEFINITIONS,
@@ -1999,31 +2001,12 @@ function ActiveWorkout({
     const current = list.find((ex) => ex.id === exId)
     const fromName = current?.originalName || current?.name || ""
     const newExId = uid()
-    const updated = list.map((ex) => {
-      if (ex.id !== exId) return ex
-      const n = Math.max(1, ex.sets.length)
-      const sets: ExerciseSet[] = Array.from({ length: n }, (_, i) => ({
-        id: uid(),
-        setNumber: i + 1,
-        weight: null,
-        reps: null,
-        type: "working",
-        completed: false,
-      }))
-      return {
-        id: newExId,
-        name: picked.name,
-        notes: "",
-        primaryMuscles: picked.primaryMuscles,
-        secondaryMuscles: picked.secondaryMuscles,
-        category: picked.category,
-        ...machineSelectionFromPick(
-          getRememberedMachine(picked.name) ?? { machineId: null, machineName: null },
-        ),
-        sets,
-        templateExerciseId: ex.templateExerciseId,
-        originalName: ex.originalName || ex.name,
-      }
+    const updated = swapSessionExercise(list, exId, picked, {
+      newId: newExId,
+      makeSetId: uid,
+      machine: machineSelectionFromPick(
+        getRememberedMachine(picked.name) ?? { machineId: null, machineName: null },
+      ),
     })
     setCollapsedExerciseIds((p) => {
       const next = new Set(p)
@@ -4118,6 +4101,16 @@ function WorkoutsPageInner() {
     return sessions.find((s) => norm(s) === "active") ?? null
   }, [sessions])
 
+  /* Routine the live session belongs to, for remembering swaps on its slots.
+     Known directly when launched from a routine on this page; otherwise (a
+     scheduled plan started from the hub, or the page reloaded mid-workout)
+     resolved the same way the plan was matched to its routine. */
+  const sessionTemplateId = useMemo(() => {
+    if (activeTemplateId) return activeTemplateId
+    if (!activeSession) return null
+    return findTemplateForPlannedWorkout(activeSession, templates)?.id ?? null
+  }, [activeTemplateId, activeSession, templates])
+
   const trainingPeriod = useMemo(
     () => getTrackingPeriod(activeDate, {
       enabled: user?.workCycleEnabled,
@@ -4475,8 +4468,8 @@ function WorkoutsPageInner() {
     fromName: string
     toName: string
   }) {
-    if (!activeTemplateId || !input.templateExerciseId) return
-    const tmpl = templatesRef.current.find((t) => t.id === activeTemplateId)
+    if (!sessionTemplateId || !input.templateExerciseId) return
+    const tmpl = templatesRef.current.find((t) => t.id === sessionTemplateId)
     if (!tmpl) return
     const exs = parseExercises<TemplateExercise>(tmpl.exercises).map((raw) => {
       const m = migrateTemplateExercise(raw)
@@ -4615,7 +4608,7 @@ function WorkoutsPageInner() {
           onDiscard={discardActiveSession}
           actionError={startError}
           previousSessions={completedSessions}
-          templateId={activeTemplateId}
+          templateId={sessionTemplateId}
           onRememberSubstitution={(input) => {
             void rememberTemplateSubstitution(input)
           }}
