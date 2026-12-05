@@ -5,6 +5,7 @@ import { parseStravaOAuthState } from "@/lib/strava/oauth-state"
 import { deauthorizeStrava, exchangeStravaCode } from "@/lib/strava/tokens"
 import { recordStravaSyncError, syncStravaForUser } from "@/lib/strava/sync"
 import { resolveSessionUserId } from "@/lib/user-session"
+import { wearableConnectBlocker } from "@/lib/wearable-sources"
 
 class ConnectError extends Error {}
 
@@ -66,15 +67,12 @@ export async function GET(req: NextRequest) {
         })
         if (!user) throw new ConnectError("User not found for OAuth state.")
         // One activity source per profile, so the same session can't count twice.
-        if (user.garminConnection) {
-          throw new ConnectError("Disconnect Garmin on this profile before connecting Strava.")
-        }
-        if (user.googleHealthConnection) {
-          throw new ConnectError("Disconnect Google Health on this profile before connecting Strava.")
-        }
-        if (user.whoopConnection) {
-          throw new ConnectError("Disconnect Whoop on this profile before connecting Strava.")
-        }
+        const blocked = wearableConnectBlocker("strava", [
+          ...(user.garminConnection ? (["garmin"] as const) : []),
+          ...(user.googleHealthConnection ? (["google-health"] as const) : []),
+          ...(user.whoopConnection ? (["whoop"] as const) : []),
+        ])
+        if (blocked) throw new ConnectError(blocked)
         const owner = await tx.stravaConnection.findUnique({
           where: { athleteId: tokens.athleteId },
           select: { userId: true },

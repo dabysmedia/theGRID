@@ -5,6 +5,7 @@ import { parseOAuthState } from "@/lib/google-health/oauth-state"
 import { exchangeAuthorizationCode, revokeGoogleToken } from "@/lib/google-health/tokens"
 import { syncGoogleHealthForUser } from "@/lib/google-health/sync"
 import { resolveSessionUserId } from "@/lib/user-session"
+import { wearableConnectBlocker } from "@/lib/wearable-sources"
 
 function redirectToMore(req: NextRequest, params: Record<string, string>) {
   // Never base redirects on req.url — on Railway it is often http://0.0.0.0:8080
@@ -83,15 +84,22 @@ export async function GET(req: NextRequest) {
     }
 
     await prisma.$transaction(async (tx) => {
-      if (await tx.garminConnection.findUnique({ where: { userId }, select: { userId: true } })) {
-        throw new Error("Disconnect Garmin on this profile before connecting Google Health.")
-      }
-      if (await tx.stravaConnection.findUnique({ where: { userId }, select: { userId: true } })) {
-        throw new Error("Disconnect Strava on this profile before connecting Google Health.")
-      }
-      if (await tx.whoopConnection.findUnique({ where: { userId }, select: { userId: true } })) {
-        throw new Error("Disconnect Whoop on this profile before connecting Google Health.")
-      }
+      // One wearable source per profile; a Whoop profile may add Google Health for steps
+      // only (the sync enforces the steps-only part).
+      const linked = await tx.user.findUnique({
+        where: { id: userId },
+        select: {
+          garminConnection: { select: { userId: true } },
+          stravaConnection: { select: { userId: true } },
+          whoopConnection: { select: { userId: true } },
+        },
+      })
+      const blocked = wearableConnectBlocker("google-health", [
+        ...(linked?.garminConnection ? (["garmin"] as const) : []),
+        ...(linked?.stravaConnection ? (["strava"] as const) : []),
+        ...(linked?.whoopConnection ? (["whoop"] as const) : []),
+      ])
+      if (blocked) throw new Error(blocked)
       await tx.googleHealthConnection.upsert({
         where: { userId },
         create: {

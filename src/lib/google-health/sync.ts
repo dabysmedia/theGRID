@@ -39,6 +39,7 @@ import {
 import { deriveSleepScore, computeSleepEfficiency } from "@/lib/sleep-score"
 import { optionalNonNegativeInt } from "@/lib/google-health/normalize"
 import { subDays } from "date-fns"
+import { effectiveGoogleHealthMetrics, googleHealthStepsOnly } from "@/lib/wearable-sources"
 
 const GRAMS_PER_LB = 453.59237
 /** How many trailing days get ~5-minute heart-rate sample buckets synced (keeps row counts sane). */
@@ -63,6 +64,8 @@ export type SyncResult = {
   cardioUpserted: number
   /** Google `exerciseType` → session count for activities the allow-list dropped. */
   cardioSkippedTypes: Record<string, number>
+  /** True while Whoop is connected on the profile: only steps were requested from Google. */
+  stepsOnly: boolean
   rangeStart: string
   rangeEnd: string
   warnings: string[]
@@ -135,17 +138,24 @@ export async function syncGoogleHealthForUser(
   opts?: { days?: number; metrics?: SyncMetrics },
 ): Promise<SyncResult> {
   const days = Math.min(Math.max(opts?.days ?? 30, 1), 90)
-  const metrics: Required<SyncMetrics> = {
-    steps: opts?.metrics?.steps ?? true,
-    sleep: opts?.metrics?.sleep ?? true,
-    weight: opts?.metrics?.weight ?? true,
-    vitals: opts?.metrics?.vitals ?? true,
-    cardio: opts?.metrics?.cardio ?? true,
-  }
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { vacationResumeDate: true, timeZone: true },
+    select: { vacationResumeDate: true, timeZone: true, whoopConnection: { select: { id: true } } },
   })
+  // Whoop owns sleep, cardio, vitals and weight on this profile; Google Health only fills
+  // in steps. Decided per sync, so connecting Whoop later narrows an existing connection
+  // from the next sync on without touching what was already imported.
+  const stepsOnly = googleHealthStepsOnly(user?.whoopConnection != null)
+  const metrics: Required<SyncMetrics> = effectiveGoogleHealthMetrics(
+    {
+      steps: opts?.metrics?.steps ?? true,
+      sleep: opts?.metrics?.sleep ?? true,
+      weight: opts?.metrics?.weight ?? true,
+      vitals: opts?.metrics?.vitals ?? true,
+      cardio: opts?.metrics?.cardio ?? true,
+    },
+    stepsOnly,
+  )
   const stepsTz = resolveStepsTimezone(user?.timeZone ?? DEFAULT_STEPS_TIMEZONE)
   const endStepsKey = stepsDayKey(new Date(), stepsTz)
   const startStepsKey = addDaysYmd(endStepsKey, -(days - 1))
@@ -425,11 +435,12 @@ export async function syncGoogleHealthForUser(
     sleepUpserted++
   }
 
-  const goal = await getOrCreateBodyweightGoal(userId)
   let weightUpserted = 0
   let weightSkippedVacation = 0
 
   for (const row of weights) {
+    // Only touch (or create) the bodyweight goal when there's a weigh-in to file.
+    const goal = await getOrCreateBodyweightGoal(userId)
     if (isVacationBlockingCalendarDay(user?.vacationResumeDate ?? null, row.date)) {
       weightSkippedVacation++
       continue
@@ -693,6 +704,7 @@ export async function syncGoogleHealthForUser(
     vitalsUpserted,
     cardioUpserted,
     cardioSkippedTypes,
+    stepsOnly,
     rangeStart: startStepsKey,
     rangeEnd: endStepsKey,
     warnings: fetchWarnings,

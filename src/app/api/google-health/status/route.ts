@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { isGoogleHealthConfigured } from "@/lib/google-health/config"
+import { googleHealthStepsOnly } from "@/lib/wearable-sources"
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,9 +19,15 @@ export async function GET(req: NextRequest) {
         updatedAt: true,
       },
     })
+    const whoop = await prisma.whoopConnection.findUnique({
+      where: { userId },
+      select: { id: true },
+    })
     return NextResponse.json({
       configured,
       connected: Boolean(conn),
+      // Whoop has no steps, so a Whoop profile gets Google Health for steps and nothing else.
+      stepsOnly: googleHealthStepsOnly(whoop != null),
       googleAccount: conn?.googleAccount ?? null,
       lastSyncAt: conn?.lastSyncAt?.toISOString() ?? null,
       lastSyncError: conn?.lastSyncError ?? null,

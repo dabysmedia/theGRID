@@ -5,6 +5,7 @@ import { parseWhoopOAuthState } from "@/lib/whoop/oauth-state"
 import { exchangeWhoopCode, fetchWhoopProfile, revokeWhoopAccess } from "@/lib/whoop/tokens"
 import { recordWhoopSyncError, syncWhoopForUser, WHOOP_BACKFILL_DAYS } from "@/lib/whoop/sync"
 import { resolveSessionUserId } from "@/lib/user-session"
+import { wearableConnectBlocker } from "@/lib/wearable-sources"
 
 class ConnectError extends Error {}
 
@@ -68,15 +69,13 @@ export async function GET(req: NextRequest) {
         })
         if (!user) throw new ConnectError("User not found for OAuth state.")
         // One wearable source per profile, so the same night or session can't count twice.
-        if (user.garminConnection) {
-          throw new ConnectError("Disconnect Garmin on this profile before connecting Whoop.")
-        }
-        if (user.googleHealthConnection) {
-          throw new ConnectError("Disconnect Google Health on this profile before connecting Whoop.")
-        }
-        if (user.stravaConnection) {
-          throw new ConnectError("Disconnect Strava on this profile before connecting Whoop.")
-        }
+        // An existing Google Health link is allowed; it narrows to steps only from now on.
+        const blocked = wearableConnectBlocker("whoop", [
+          ...(user.garminConnection ? (["garmin"] as const) : []),
+          ...(user.googleHealthConnection ? (["google-health"] as const) : []),
+          ...(user.stravaConnection ? (["strava"] as const) : []),
+        ])
+        if (blocked) throw new ConnectError(blocked)
         const owner = await tx.whoopConnection.findUnique({
           where: { whoopUserId: profile.whoopUserId },
           select: { userId: true },

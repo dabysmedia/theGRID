@@ -233,23 +233,24 @@ export async function GET(req: NextRequest) {
                   lastSyncAt: garminConnection.lastSyncAt?.toISOString() ?? null,
                   needsAttention: Boolean(garminConnection.lastError),
                 }
-              : googleHealthConnection
+              : // Whoop before Google Health: a Whoop profile's Google Health link is steps only.
+                whoopConnection
                 ? {
-                    provider: "Google Health",
-                    lastSyncAt: googleHealthConnection.lastSyncAt?.toISOString() ?? null,
-                    needsAttention: Boolean(googleHealthConnection.lastSyncError),
+                    provider: "Whoop",
+                    lastSyncAt: whoopConnection.lastSyncAt?.toISOString() ?? null,
+                    needsAttention: Boolean(whoopConnection.lastSyncError),
                   }
-                : stravaConnection
+                : googleHealthConnection
                   ? {
-                      provider: "Strava",
-                      lastSyncAt: stravaConnection.lastSyncAt?.toISOString() ?? null,
-                      needsAttention: Boolean(stravaConnection.lastSyncError),
+                      provider: "Google Health",
+                      lastSyncAt: googleHealthConnection.lastSyncAt?.toISOString() ?? null,
+                      needsAttention: Boolean(googleHealthConnection.lastSyncError),
                     }
-                  : whoopConnection
+                  : stravaConnection
                     ? {
-                        provider: "Whoop",
-                        lastSyncAt: whoopConnection.lastSyncAt?.toISOString() ?? null,
-                        needsAttention: Boolean(whoopConnection.lastSyncError),
+                        provider: "Strava",
+                        lastSyncAt: stravaConnection.lastSyncAt?.toISOString() ?? null,
+                        needsAttention: Boolean(stravaConnection.lastSyncError),
                       }
                     : null,
             previousWeights: [...previousByDay.values()],

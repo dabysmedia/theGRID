@@ -6,6 +6,7 @@ import { Watch, Link2, Link2Off, RefreshCw } from "lucide-react"
 import { format } from "date-fns"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
+import { WEARABLES_CHANGED_EVENT } from "@/lib/wearable-sources"
 import { Button } from "@/components/ui/button"
 
 type Status = {
@@ -130,6 +131,8 @@ function WhoopPanel() {
         return
       }
       setMessage({ kind: "ok", text: "Whoop disconnected. Synced history was kept." })
+      // Google Health's steps-only label depends on Whoop being connected.
+      window.dispatchEvent(new CustomEvent(WEARABLES_CHANGED_EVENT))
       await load()
     } finally {
       setBusy(null)
@@ -151,6 +154,8 @@ function WhoopPanel() {
           <p className="text-[11px] leading-relaxed text-muted-foreground/80">
             Import recovery (HRV and resting heart rate), sleep, and workouts. Cardio sports
             land as cardio, strength and yoga as workouts. Syncs automatically every 15 minutes.
+            Whoop has no step count, so you can also connect Google Health above for steps
+            only.
           </p>
         </div>
       </div>

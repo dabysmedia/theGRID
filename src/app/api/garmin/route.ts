@@ -4,6 +4,7 @@ import { resolveUserId, UserError } from "@/lib/current-user"
 import { prisma } from "@/lib/prisma"
 import { accessToken, encryptKey, GarminError } from "@/lib/garmin/client"
 import { syncGarmin } from "@/lib/garmin/sync"
+import { wearableConnectBlocker } from "@/lib/wearable-sources"
 
 const headers = { "Cache-Control": "private, no-store" }
 async function handle(req: NextRequest, action: (id: string) => Promise<unknown>) {
@@ -43,15 +44,20 @@ export function POST(req: NextRequest) {
     const encryptedKey = await encryptKey(key, userId)
     const keyHash = createHash("sha256").update(key).digest("hex")
     await prisma.$transaction(async (tx) => {
-      if (await tx.googleHealthConnection.findUnique({ where: { userId } }))
-        throw new UserError(
-          "Disconnect Google Health on this profile before connecting Garmin.",
-          409,
-        )
-      if (await tx.stravaConnection.findUnique({ where: { userId } }))
-        throw new UserError("Disconnect Strava on this profile before connecting Garmin.", 409)
-      if (await tx.whoopConnection.findUnique({ where: { userId } }))
-        throw new UserError("Disconnect Whoop on this profile before connecting Garmin.", 409)
+      const linked = await tx.user.findUnique({
+        where: { id: userId },
+        select: {
+          googleHealthConnection: { select: { userId: true } },
+          stravaConnection: { select: { userId: true } },
+          whoopConnection: { select: { userId: true } },
+        },
+      })
+      const blocked = wearableConnectBlocker("garmin", [
+        ...(linked?.googleHealthConnection ? (["google-health"] as const) : []),
+        ...(linked?.stravaConnection ? (["strava"] as const) : []),
+        ...(linked?.whoopConnection ? (["whoop"] as const) : []),
+      ])
+      if (blocked) throw new UserError(blocked, 409)
       const owner = await tx.garminConnection.findUnique({
         where: { keyHash },
         select: { userId: true },
