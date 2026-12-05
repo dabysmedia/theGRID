@@ -33,6 +33,8 @@ import {
   type PlannedWorkoutRow,
 } from "@/lib/workouts/plan-day"
 import { PlanDayOptions } from "@/components/workouts/PlanDayOptions"
+import { PlanCardioOptions } from "@/components/workouts/PlanCardioOptions"
+import { plannedCardioText, setPlannedCardio, type PlannedCardioRow } from "@/lib/cardio-plan"
 import {
   Dialog,
   DialogContent,
@@ -84,6 +86,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
   )
   const [selectedDate, setSelectedDate] = useState(activeDate)
   const [plans, setPlans] = useState<WorkoutPlan[]>([])
+  const [cardioPlans, setCardioPlans] = useState<PlannedCardioRow[]>([])
   const [completedCount, setCompletedCount] = useState(0)
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([])
   const [loading, setLoading] = useState(false)
@@ -113,18 +116,26 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError("")
     try {
-      const response = await apiFetch(
-        `/api/workout-plans?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&_=${Date.now()}`,
-        { cache: "no-store" },
-      )
+      const range = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&_=${Date.now()}`
+      const [response, cardioResponse] = await Promise.all([
+        apiFetch(`/api/workout-plans?${range}`, { cache: "no-store" }),
+        apiFetch(`/api/cardio-plans?${range}`, { cache: "no-store" }),
+      ])
       const data = (await response.json().catch(() => ({}))) as Partial<PlannerResponse> & {
         error?: string
       }
+      const cardioData = (await cardioResponse.json().catch(() => ({}))) as {
+        plans?: PlannedCardioRow[]
+        error?: string
+      }
       if (!response.ok) throw new Error(data.error ?? "Could not load workout plans.")
+      if (!cardioResponse.ok) throw new Error(cardioData.error ?? "Could not load planned cardio.")
       setPlans(Array.isArray(data.plans) ? data.plans : [])
+      setCardioPlans(Array.isArray(cardioData.plans) ? cardioData.plans : [])
       setCompletedCount(Number(data.completedCount) || 0)
     } catch (loadError) {
       setPlans([])
+      setCardioPlans([])
       setCompletedCount(0)
       setError(loadError instanceof Error ? loadError.message : "Could not load workout plans.")
     } finally {
@@ -200,7 +211,17 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
     return grouped
   }, [plans])
 
+  const cardioByDate = useMemo(() => {
+    const byDate = new Map<string, PlannedCardioRow>()
+    for (const plan of cardioPlans) {
+      const key = utcCalendarDayKeyFromIso(plan.date)
+      if (key) byDate.set(key, plan)
+    }
+    return byDate
+  }, [cardioPlans])
+
   const selectedPlans = plansByDate.get(selectedDate) ?? []
+  const selectedCardio = cardioByDate.get(selectedDate) ?? null
   const isPast = selectedDate < calendarToday
   const selectedLabel = format(parseLocalDate(selectedDate), "EEEE, MMMM d")
   const split = normalizeTrainingSplit(user?.trainingSplit)
@@ -236,6 +257,34 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
       }
     },
     [calendarToday, loadPlans, plansByDate, rotation.endDate, rotation.startDate, selectedDate, templates],
+  )
+
+  // Independent of the workout plan: never touches `plans`, and replaceDay never touches cardio.
+  const pickCardio = useCallback(
+    async (minutes: number | null) => {
+      if (selectedDate < calendarToday) return
+      setSavingKey(minutes == null ? "cardio:clear" : "cardio:" + minutes)
+      setError("")
+      try {
+        const saved = await setPlannedCardio({
+          date: selectedDate,
+          existing: cardioByDate.get(selectedDate) ?? null,
+          minutes,
+          fetcher: apiFetch,
+        })
+        setCardioPlans((current) => {
+          const without = current.filter((plan) => utcCalendarDayKeyFromIso(plan.date) !== selectedDate)
+          return saved ? [...without, saved] : without
+        })
+        window.dispatchEvent(new CustomEvent("grid:log-saved"))
+      } catch (saveError) {
+        setError(saveError instanceof Error ? saveError.message : "Could not plan cardio.")
+        void loadPlans(rotation.startDate, rotation.endDate)
+      } finally {
+        setSavingKey(null)
+      }
+    },
+    [calendarToday, cardioByDate, loadPlans, rotation.endDate, rotation.startDate, selectedDate],
   )
 
   return (
@@ -366,6 +415,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                         datePlans.map((plan) => plan.name),
                         focuses,
                       )
+                      const dateCardio = cardioByDate.get(date)
                       return (
                         <button
                           key={date}
@@ -373,7 +423,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                           type="button"
                           onClick={() => selectDate(date)}
                           aria-pressed={chosen}
-                          aria-label={`${format(dateObject, "EEEE, MMMM d")}, ${rotation.labels[index]}${dayLabel ? `, ${dayLabel}` : ", open"}`}
+                          aria-label={`${format(dateObject, "EEEE, MMMM d")}, ${rotation.labels[index]}${dayLabel ? `, ${dayLabel}` : ""}${dateCardio ? `, ${plannedCardioText(dateCardio.minutes)}` : ""}${!dayLabel && !dateCardio ? ", open" : ""}`}
                           style={{ "--rotation-day-delay": `${340 + index * 72}ms` } as CSSProperties}
                           className={cn(
                             "relative flex min-h-[5.75rem] touch-manipulation flex-col items-center rounded-xl border px-1.5 py-2 text-center transition-[background-color,border-color,color,scale] duration-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
@@ -397,6 +447,11 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                               {dayLabel}
                             </span>
                           ) : null}
+                          {dateCardio ? (
+                            <span className="mt-0.5 block w-full truncate text-[9px] font-bold uppercase tracking-[0.06em] text-teal-300">
+                              +{dateCardio.minutes}m cardio
+                            </span>
+                          ) : null}
                           {date === calendarToday && !chosen ? (
                             <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary" aria-hidden />
                           ) : null}
@@ -417,7 +472,9 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                     </h2>
                     <p className="mt-0.5 text-[11px] text-muted-foreground/65">
                       {rotation.phaseLabel}
-                      {selectedPlans[0] ? ` · ${selectedPlans[0].name}` : " · nothing scheduled"}
+                      {selectedPlans[0] ? ` · ${selectedPlans[0].name}` : ""}
+                      {selectedCardio ? ` · ${plannedCardioText(selectedCardio.minutes)}` : ""}
+                      {!selectedPlans[0] && !selectedCardio ? " · nothing scheduled" : ""}
                     </p>
                   </div>
 
@@ -428,14 +485,23 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                       This day has passed.
                     </p>
                   ) : (
-                    <PlanDayOptions
-                      focuses={focuses}
-                      splitLabel={splitLabel}
-                      plans={selectedPlans}
-                      savingKey={savingKey}
-                      onFocus={(focus) => void replaceDay(focus)}
-                      onClear={() => void replaceDay(null)}
-                    />
+                    <>
+                      <PlanDayOptions
+                        focuses={focuses}
+                        splitLabel={splitLabel}
+                        plans={selectedPlans}
+                        savingKey={savingKey}
+                        onFocus={(focus) => void replaceDay(focus)}
+                        onClear={() => void replaceDay(null)}
+                      />
+                      <PlanCardioOptions
+                        key={selectedDate}
+                        headingId="planner-cardio-heading"
+                        planned={selectedCardio}
+                        savingKey={savingKey}
+                        onPick={(minutes) => void pickCardio(minutes)}
+                      />
+                    </>
                   )}
                 </section>
 

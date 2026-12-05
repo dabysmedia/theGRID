@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
       lt: new Date(Date.UTC(year, monthNumber, 1)),
     }
     const owned = { date, userId: { not: null } }
-    const [profiles, sessions, legacy, cardio, runs, steps, weights, sleep, calories] = await Promise.all([
+    const [profiles, sessions, legacy, cardio, runs, steps, weights, sleep, calories, cardioPlans] = await Promise.all([
       prisma.user.findMany({
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: {
@@ -110,6 +110,11 @@ export async function GET(req: NextRequest) {
         },
       }),
       prisma.calorieEntry.groupBy({ by: ["userId", "date"], where: owned, _sum: { calories: true } }),
+      // Planned cardio is display-only (calendar label / member card); never cardio minutes.
+      prisma.plannedCardio.findMany({
+        where: owned,
+        select: { userId: true, date: true, minutes: true },
+      }),
     ])
 
     const days: CommunityMonth["days"] = {}
@@ -156,6 +161,9 @@ export async function GET(req: NextRequest) {
         minutes: row.minutes,
         miles: row.distanceMeters == null ? null : kmToMiles(row.distanceMeters / 1000),
       })
+    }
+    for (const row of cardioPlans) {
+      activity(row.userId!, row.date).plannedCardioMinutes = row.minutes
     }
     for (const row of runs) {
       const entry = activity(row.userId!, row.date)

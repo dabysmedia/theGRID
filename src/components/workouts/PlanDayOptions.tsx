@@ -109,7 +109,7 @@ export function PlanDayOptions({
           onClick={onClear}
           className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/55 transition-colors hover:text-foreground disabled:opacity-50"
         >
-          Clear this day
+          Clear workout
         </button>
       ) : null}
     </div>

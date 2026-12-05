@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Check, ChevronRight, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
+import { ArrowLeft, CalendarDays, Check, ChevronRight, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
 import { CardioHeartRateChart } from "@/components/cardio/CardioHeartRateChart"
 import {
   Dialog,
@@ -26,6 +26,9 @@ import {
 } from "@/lib/cardio"
 import type { CardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import type { PlannedCardioRow } from "@/lib/cardio-plan"
+import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
+import { isFuturePlanDay } from "@/lib/workouts/plan-day"
 import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
 
 const DEFAULT_GOAL_MIN: number = TRACKING_TARGET_DEFAULTS.cardio
@@ -109,6 +112,8 @@ export function CardioTracker() {
   const { user } = useUser()
   const [open, setOpen] = useState(false)
   const [sessions, setSessions] = useState<CardioSession[]>([])
+  /** Cardio planned for this day (Community calendar / planner); counts only once logged. */
+  const [planned, setPlanned] = useState<PlannedCardioRow | null>(null)
   const [totalMinutes, setTotalMinutes] = useState(0)
   const [goalMinutes, setGoalMinutes] = useState(DEFAULT_GOAL_MIN)
   const [goalInput, setGoalInput] = useState(String(DEFAULT_GOAL_MIN))
@@ -127,6 +132,7 @@ export function CardioTracker() {
   const loadCardio = useCallback(async () => {
     if (!user?.id) {
       setSessions([])
+      setPlanned(null)
       setTotalMinutes(0)
       setSelectedSessionId(null)
       setLoading(false)
@@ -135,9 +141,19 @@ export function CardioTracker() {
 
     setLoading(true)
     try {
-      const response = await apiFetch(`/api/cardio?date=${activeDate}`, {
-        cache: "no-store",
-      })
+      const [response, planResponse] = await Promise.all([
+        apiFetch(`/api/cardio?date=${activeDate}`, { cache: "no-store" }),
+        apiFetch(`/api/cardio-plans?from=${activeDate}&to=${activeDate}`, { cache: "no-store" }),
+      ])
+      const planData = (await planResponse.json().catch(() => ({}))) as {
+        plans?: PlannedCardioRow[]
+      }
+      setPlanned(
+        planResponse.ok && Array.isArray(planData.plans)
+          ? (planData.plans.find((plan) => utcCalendarDayKeyFromIso(plan.date) === activeDate) ??
+              null)
+          : null,
+      )
       if (!response.ok) return
       const data = (await response.json()) as CardioResponse
       const nextSessions = Array.isArray(data.sessions) ? data.sessions : []
@@ -205,6 +221,25 @@ export function CardioTracker() {
       })
       if (response.ok) {
         setCustomMinutes("")
+        await loadCardio()
+        window.dispatchEvent(new CustomEvent("grid:log-saved", { detail: { category: "cardio" } }))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Log the planned cardio as a real session (server creates the entry, drops the plan). */
+  async function completePlanned() {
+    if (busy || !planned) return
+    setBusy(true)
+    try {
+      const response = await apiFetch("/api/cardio-plans/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: planned.id }),
+      })
+      if (response.ok || response.status === 404) {
         await loadCardio()
         window.dispatchEvent(new CustomEvent("grid:log-saved", { detail: { category: "cardio" } }))
       }
@@ -444,6 +479,27 @@ export function CardioTracker() {
                   style={{ width: `${percent}%` }}
                 />
               </div>
+              {planned ? (
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-teal-300/[0.16] bg-teal-300/[0.05] px-3 py-2">
+                  <CalendarDays className="h-3.5 w-3.5 shrink-0 text-teal-300/80" aria-hidden />
+                  <span className="min-w-0 flex-1 text-xs">
+                    <span className="type-hud-micro mr-1.5 text-teal-200/70">Planned</span>
+                    <span className="font-semibold tabular-nums">{planned.minutes} min cardio</span>
+                  </span>
+                  {isFuturePlanDay(activeDate) ? null : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy || !user}
+                      onClick={() => void completePlanned()}
+                      className="h-8 rounded-lg bg-teal-300/90 px-2.5 text-[11px] font-semibold text-teal-950 hover:bg-teal-200"
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden />
+                      Log it
+                    </Button>
+                  )}
+                </div>
+              ) : null}
               {editingGoal ? (
                 <form
                   onSubmit={saveGoal}

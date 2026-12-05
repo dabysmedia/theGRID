@@ -61,6 +61,7 @@ import {
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 import { isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
+import { plannedCardioText } from "@/lib/cardio-plan"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -159,6 +160,12 @@ function MemberActivityCard({
             </span>
           </li>
         ))}
+        {entry?.plannedCardioMinutes != null && (
+          <li className="flex items-start gap-2">
+            <Activity className="mt-0.5 size-4 shrink-0 text-teal-300/60" />
+            <span>Cardio · Planned · {entry.plannedCardioMinutes} min</span>
+          </li>
+        )}
         {entry?.cardio.map((c, i) => (
           <li key={i} className="flex items-start gap-2">
             <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
@@ -1006,6 +1013,14 @@ function CommunityBoard({
                         .map((session) => session.name),
                       focuses,
                     )
+                    // Planned cardio (display only; never counted in the cell color above).
+                    const plannedCardio = entries[userId]?.plannedCardioMinutes
+                    const planText = [
+                      planLabel,
+                      plannedCardio != null ? plannedCardioText(plannedCardio) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" and ")
                     return (
                       <button
                         key={day}
@@ -1017,7 +1032,7 @@ function CommunityBoard({
                           ", " +
                           label +
                           (grade ? ", grade " + grade : "") +
-                          (planLabel ? ", planned " + planLabel : "") +
+                          (planText ? ", planned " + planText : "") +
                           (isFuturePlanDay(day, now, viewerTimeZone) ? ", tap to plan" : "")
                         }
                         title={
@@ -1025,7 +1040,7 @@ function CommunityBoard({
                           " · " +
                           label +
                           (grade ? " · Grade " + grade : "") +
-                          (planLabel ? " · Planned " + planLabel : "")
+                          (planText ? " · Planned " + planText : "")
                         }
                         onClick={() => openDay(day)}
                         className={cn(
@@ -1037,12 +1052,17 @@ function CommunityBoard({
                         )}
                       >
                         {date.getDate()}
-                        {planLabel && (
+                        {(planLabel || plannedCardio != null) && (
                           <span
                             aria-hidden
                             className="pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate text-center text-[7px] font-bold uppercase leading-none tracking-[0.04em] text-primary no-underline sm:bottom-1 sm:text-[9px]"
                           >
                             {planLabel}
+                            {plannedCardio != null && (
+                              // Teal = cardio, as in the calendar legend. "+C" next to a
+                              // planned lift, the full word when cardio is the only plan.
+                              <span className="text-teal-300">{planLabel ? "+C" : "Cardio"}</span>
+                            )}
                           </span>
                         )}
                         {grade && (
@@ -1098,7 +1118,7 @@ function CommunityBoard({
                   className="min-w-0 scroll-mt-2 text-lg font-semibold"
                 >
                   {planning
-                    ? "Plan your workout"
+                    ? "Plan your day"
                     : activeDate === today
                       ? "Today’s activity"
                       : "Member activity"}{" "}

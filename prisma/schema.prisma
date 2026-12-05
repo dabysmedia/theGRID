@@ -47,6 +47,7 @@ model User {
   calorieEntries          CalorieEntry[]
   waterEntries            WaterEntry[]
   cardioEntries           CardioEntry[]
+  plannedCardio           PlannedCardio[]
   stepEntries             StepEntry[]
   runEntries              RunEntry[]
   workoutEntries          WorkoutEntry[]
@@ -144,6 +145,24 @@ model CardioEntry {
   @@index([date])
   @@index([userId])
   @@index([deletedAt])
+}
+
+/// A cardio session planned for a calendar day — the cardio counterpart of a `planned`
+/// WorkoutSession, kept in its own table so no cardio total, grade, XP or leaderboard
+/// query (all of which read CardioEntry) can ever count it. Completing it creates a real
+/// CardioEntry and deletes this row. At most one per user per day.
+model PlannedCardio {
+  id        String   @id @default(cuid())
+  /// Calendar day stored UTC-noon (parseYyyyMmDdToStoredDate), same as workout plans.
+  date      DateTime
+  minutes   Int
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([date])
 }
 
 model CalorieEntry {

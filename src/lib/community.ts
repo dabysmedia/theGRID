@@ -27,6 +27,11 @@ export interface CommunityMember {
 export interface CommunityActivity {
   training: { name: string; minutes: number | null; planned: boolean }[]
   cardio: { name: string; minutes: number; miles: number | null }[]
+  /**
+   * Minutes of cardio planned for the day (PlannedCardio), if any. Display only: it is
+   * deliberately NOT part of `cardio`, so `trainingTotals`, grades and rankings ignore it.
+   */
+  plannedCardioMinutes?: number
   weights: CommunityWeight[]
   steps: number | null
   sleepHours: number | null
@@ -34,7 +39,8 @@ export interface CommunityActivity {
 }
 
 /**
- * Completed workouts (planned sessions excluded) and cardio minutes across one or more members'
+ * Completed workouts (planned sessions excluded) and logged cardio minutes (planned cardio
+ * excluded) across one or more members'
  * entries for a day. Drives the amber/teal training encoding in both the member card's
  * "Last 7 days" strip and the monthly activity calendar.
  */
