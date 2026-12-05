@@ -176,7 +176,7 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
       </div>
       <details className="mb-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer">How daily grades work</summary>
-        <p className="mt-2">Grades run from A to F. Complete training, hit your step and cardio targets, and log meals within 5% of your calorie target for the strongest grades. Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP.</p>
+        <p className="mt-2">Grades are A, B, C or F. Complete training, hit your step and cardio targets, and log meals within 5% of your calorie target for the strongest grades. Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP.</p>
       </details>
       <div className="grid grid-cols-4 gap-1.5">
         {snapshot.today.tracks.map((track, i) => {

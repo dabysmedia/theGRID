@@ -179,15 +179,14 @@ export const TRACK_ORDER: TrackKey[] = [
 
 const FULL_LOG_MIN = 5
 export const DAILY_MAX_XP = 100
-export type DailyGrade = "A" | "B" | "C" | "D" | "E" | "F"
+/** F means the day fell below the C band — there is no D or E. */
+export type DailyGrade = "A" | "B" | "C" | "F"
 const PERFECT_DAY_THRESHOLD = 95
 
 export function gradeFromPerformance(score: number): DailyGrade {
   if (score >= 85) return "A"
   if (score >= 72) return "B"
   if (score >= 58) return "C"
-  if (score >= 40) return "D"
-  if (score >= 20) return "E"
   return "F"
 }
 

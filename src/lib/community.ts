@@ -86,15 +86,15 @@ export interface LeaderboardAverages {
 export interface GradeSummary {
   /** Days with a nonzero day score — the same days Community ranks and grades. */
   gradedDays: number
-  /** Mean of graded days on a 0 (F) – 5 (A) scale; null when there are no graded days. */
+  /** Mean of graded days on a 0 (F) – 3 (A) scale; null when there are no graded days. */
   averagePoints: number | null
   /** Graded days in the current calendar month. */
   monthGradedDays: number
   monthAGrades: number
 }
 
-const GRADE_POINTS: Record<DailyGrade, number> = { A: 5, B: 4, C: 3, D: 2, E: 1, F: 0 }
-const GRADES_BY_POINTS: DailyGrade[] = ["F", "E", "D", "C", "B", "A"]
+const GRADE_POINTS: Record<DailyGrade, number> = { A: 3, B: 2, C: 1, F: 0 }
+const GRADES_BY_POINTS: DailyGrade[] = ["F", "C", "B", "A"]
 
 /** Summarize already-computed day grades. `month` is a "yyyy-MM" key. */
 export function summarizeGrades(
@@ -118,9 +118,9 @@ export function summarizeGrades(
   }
 }
 
-/** Nearest letter for an average on the 0–5 grade-point scale. */
+/** Nearest letter for an average on the 0–3 grade-point scale. */
 export function gradeFromPoints(points: number): DailyGrade {
-  return GRADES_BY_POINTS[Math.min(5, Math.max(0, Math.round(points)))]
+  return GRADES_BY_POINTS[Math.min(3, Math.max(0, Math.round(points)))]
 }
 
 export interface CommunityStandings {

@@ -155,7 +155,7 @@ function DailyGradeHelp() {
       </summary>
       <div className="space-y-2 pb-1 text-xs leading-relaxed text-muted-foreground">
         <p>
-          Grades run from A to F. Workouts, steps, cardio, and finishing close to your calorie
+          Grades are A, B, C or F. Workouts, steps, cardio, and finishing close to your calorie
           target count the most. Sleep, hydration, habits, and journaling can also improve your
           grade.
         </p>
@@ -327,11 +327,6 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
           {averages.calorieDays === 1 ? "day" : "days"}
         </p>
       )}
-      <p className="mt-0.5 text-[10px] text-muted-foreground">
-        {grades && grades.gradedDays > 0
-          ? `Grade average of ${grades.gradedDays} graded ${grades.gradedDays === 1 ? "day" : "days"} (A = 5, F = 0)`
-          : "No graded days yet"}
-      </p>
     </div>
   )
 }

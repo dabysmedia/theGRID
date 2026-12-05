@@ -92,7 +92,7 @@ describe("summarizeGrades", () => {
     )
     expect(summary).toEqual({
       gradedDays: 4,
-      averagePoints: 4.25,
+      averagePoints: 2.25,
       monthGradedDays: 3,
       monthAGrades: 1,
     })
@@ -109,7 +109,15 @@ describe("summarizeGrades", () => {
   })
 
   it("maps averages to the nearest letter", () => {
-    expect([5, 4.5, 4.49, 2.5, 0.4, 0].map(gradeFromPoints)).toEqual(["A", "A", "B", "C", "F", "F"])
+    expect([3, 2.5, 2.49, 1.49, 0.5, 0.49, 0].map(gradeFromPoints)).toEqual([
+      "A",
+      "A",
+      "B",
+      "C",
+      "C",
+      "F",
+      "F",
+    ])
   })
 })
 

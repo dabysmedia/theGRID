@@ -72,7 +72,7 @@ describe("isGoalHit", () => {
 })
 
 describe("scoreDay", () => {
-  it("maps the score bands to grades A through F", () => {
+  it("maps the score bands to grades A, B, C and F (no D or E)", () => {
     expect([100, 95, 85, 84, 72, 71, 58, 57, 40, 39, 20, 19, 0].map(gradeFromPerformance)).toEqual([
       "A",
       "A",
@@ -81,10 +81,10 @@ describe("scoreDay", () => {
       "B",
       "C",
       "C",
-      "D",
-      "D",
-      "E",
-      "E",
+      "F",
+      "F",
+      "F",
+      "F",
       "F",
       "F",
     ])
@@ -113,7 +113,7 @@ describe("scoreDay", () => {
     const synced = scoreDay("2026-09-17", day(values), goals, allTracks)
     const manual = scoreDay("2026-09-17", day({ ...values, manualCheckIn: true }), goals, allTracks)
     expect(synced.checkIn).toBe(false)
-    expect(synced.grade).toBe("D")
+    expect(synced.grade).toBe("F")
     expect(manual.checkIn).toBe(true)
     expect(manual.xp).toBeGreaterThan(synced.xp)
   })
