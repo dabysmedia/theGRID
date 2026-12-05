@@ -13,6 +13,7 @@ import {
   Footprints,
   Moon,
   Scale,
+  Sparkles,
   Trophy,
   TrendingDown,
   TrendingUp,
@@ -46,6 +47,7 @@ import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 import { isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
 import { plannedCardioText } from "@/lib/cardio-plan"
+import { gradeSuggestionLabel, type GradeSuggestion } from "@/lib/grade-suggestion"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -83,11 +85,14 @@ function MemberActivityCard({
   days,
   weightDates,
   index,
+  suggestion,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
   result?: { rank: number; grade: DailyGrade }
+  /** Private preview; only ever passed for the signed-in user's own card on their today. */
+  suggestion?: GradeSuggestion | null
   week: string[]
   days: CommunityMonth["days"]
   weightDates: string[]
@@ -179,8 +184,36 @@ function MemberActivityCard({
             {entry.calories.toLocaleString()} calories logged
           </li>
         )}
+        {suggestion && <SuggestedActivityRow suggestion={suggestion} />}
       </ul>
       <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
+    </li>
+  )
+}
+
+/**
+ * Greyed-out hypothetical row: what one more activity would grade the day at. Pure
+ * preview, visible only to the day owner; it never touches the real grade or data.
+ */
+function SuggestedActivityRow({ suggestion }: { suggestion: GradeSuggestion }) {
+  const Icon =
+    suggestion.kind === "steps" ? Footprints : suggestion.kind === "cardio" ? Activity : Dumbbell
+  const label = gradeSuggestionLabel(suggestion)
+  return (
+    <li
+      className="flex items-start gap-2 rounded-md border border-dashed border-white/15 px-1.5 py-1 text-muted-foreground opacity-70"
+      aria-label={`Suggested: ${label} would put you at ${suggestion.grade}`}
+    >
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1">
+        {label} ·{" "}
+        <span className="inline-flex items-center gap-0.5 rounded bg-white/10 px-1 text-[10px] font-semibold uppercase tracking-wide">
+          <Sparkles className="size-2.5" aria-hidden />
+          Suggested
+        </span>{" "}
+        — would put you at{" "}
+        <span className="font-semibold text-foreground/70">{suggestion.grade}</span>
+      </span>
     </li>
   )
 }
@@ -721,6 +754,24 @@ function CommunityBoard({
     }
   }, [month, retry])
 
+  // The viewer's own private suggestion for their today. Refetched whenever the community
+  // data refreshes (focus, log saves, the minute poll) so it follows newly logged activity.
+  const [suggestion, setSuggestion] = useState<{
+    day: string
+    suggestion: GradeSuggestion | null
+  } | null>(null)
+  useEffect(() => {
+    if (!data) return
+    const request = new AbortController()
+    apiFetch("/api/grade-suggestion", { cache: "no-store", signal: request.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((result) => {
+        if (!request.signal.aborted) setSuggestion(result)
+      })
+      .catch(() => {})
+    return () => request.abort()
+  }, [data])
+
   const selected = parseLocalDate(activeDate)
   const first = startOfMonth(selected)
   const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
@@ -1035,6 +1086,11 @@ function CommunityBoard({
                         week={week}
                         days={data.days}
                         weightDates={weightDates}
+                        suggestion={
+                          m.id === userId && suggestion?.day === activeDate
+                            ? suggestion.suggestion
+                            : null
+                        }
                       />
                     ))}
                   </ul>
