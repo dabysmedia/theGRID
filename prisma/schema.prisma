@@ -78,6 +78,7 @@ model User {
   fastingProfile          FastingProfile?
   googleHealthConnection  GoogleHealthConnection?
   garminConnection        GarminConnection?
+  stravaConnection        StravaConnection?
   vitalDailyEntries       VitalDailyEntry[]
   heartRateSamples        HeartRateSample[]
 }
@@ -466,6 +467,28 @@ model GarminConnection {
   keyHash      String    @unique
   lastSyncAt   DateTime?
   lastError    String?
+}
+
+/**
+ * Per-user Strava OAuth tokens. Strava rotates refresh tokens, so every refresh
+ * must persist the newly returned refreshToken.
+ */
+model StravaConnection {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken   String
+  refreshToken  String
+  expiresAt     DateTime
+  /// Scopes the athlete actually granted (Strava lets them untick boxes).
+  scope         String?
+  /// Strava athlete id; unique prevents one Strava account feeding multiple profiles.
+  athleteId     String    @unique
+  athleteName   String?
+  lastSyncAt    DateTime?
+  lastSyncError String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 /// One row per calendar day per user: heart-rate & recovery vitals synced from Google Health.

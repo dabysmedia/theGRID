@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
           createdAt: true,
           garminConnection: { select: { lastSyncAt: true, lastError: true } },
           googleHealthConnection: { select: { lastSyncAt: true, lastSyncError: true } },
+          stravaConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           longGoals: {
             where: { category: "bodyweight" },
             select: {
@@ -203,6 +204,7 @@ export async function GET(req: NextRequest) {
           longGoals,
           garminConnection,
           googleHealthConnection,
+          stravaConnection,
         }) => {
           const previous = longGoals
             .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
@@ -235,7 +237,13 @@ export async function GET(req: NextRequest) {
                     lastSyncAt: googleHealthConnection.lastSyncAt?.toISOString() ?? null,
                     needsAttention: Boolean(googleHealthConnection.lastSyncError),
                   }
-                : null,
+                : stravaConnection
+                  ? {
+                      provider: "Strava",
+                      lastSyncAt: stravaConnection.lastSyncAt?.toISOString() ?? null,
+                      needsAttention: Boolean(stravaConnection.lastSyncError),
+                    }
+                  : null,
             previousWeights: [...previousByDay.values()],
           }
         },

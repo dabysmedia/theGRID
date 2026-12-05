@@ -8,7 +8,7 @@ export default async function SettingsPage({
 }) {
   const url = new URL(hubExpandHref("settings"), "http://localhost")
   const params = await searchParams
-  for (const key of ["google_health", "sync", "message"]) {
+  for (const key of ["google_health", "strava", "sync", "message"]) {
     if (typeof params[key] === "string") url.searchParams.set(key, params[key])
   }
   redirect(url.pathname + url.search)

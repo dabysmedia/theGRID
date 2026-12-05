@@ -48,6 +48,8 @@ export function POST(req: NextRequest) {
           "Disconnect Google Health on this profile before connecting Garmin.",
           409,
         )
+      if (await tx.stravaConnection.findUnique({ where: { userId } }))
+        throw new UserError("Disconnect Strava on this profile before connecting Garmin.", 409)
       const owner = await tx.garminConnection.findUnique({
         where: { keyHash },
         select: { userId: true },

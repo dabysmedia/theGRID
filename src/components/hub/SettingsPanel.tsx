@@ -12,6 +12,7 @@ import { VacationModeSettings } from "@/components/VacationModeSettings"
 import { WorkCycleSettings } from "@/components/WorkCycleSettings"
 import { GoogleHealthSettings } from "@/components/GoogleHealthSettings"
 import { GarminSettings } from "@/components/GarminSettings"
+import { StravaSettings } from "@/components/StravaSettings"
 import { PushNotificationManager } from "@/components/PushNotificationManager"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser } from "@/context/UserContext"
@@ -77,6 +78,9 @@ function SettingsContent() {
               <GoogleHealthSettings />
             </Suspense>
             <GarminSettings />
+            <Suspense fallback={null}>
+              <StravaSettings />
+            </Suspense>
           </div>
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">
