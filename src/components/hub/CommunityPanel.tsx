@@ -673,11 +673,9 @@ function CommunityBoard({
                   {dates.map((date) => {
                     const day = formatDate(date)
                     const entries = data?.days[day] ?? {}
-                    // Same encoding as the member card's "Last 7 days" strip. With a member
-                    // selected it's that member's day; with "All members" it combines everyone.
-                    const { workouts, cardioMinutes } = trainingTotals(
-                      memberId ? [entries[memberId]] : Object.values(entries),
-                    )
+                    // Same encoding as the member card's "Last 7 days" strip. Always the
+                    // signed-in user's own day, independent of the member filter below.
+                    const { workouts, cardioMinutes } = trainingTotals([entries[userId]])
                     const { label, className } = trainingDayStyle(workouts, cardioMinutes)
                     return (
                       <button
