@@ -501,14 +501,12 @@ export function WeeklyHero({
     setExpanded(closing ? null : panel)
   }
 
-  const [communityCheckIn, setCommunityCheckIn] = useState(false)
   const [settingsFromProfile, setSettingsFromProfile] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
 
-  function switchSection(panel: HubSection | null, checkIn = false) {
+  function switchSection(panel: HubSection | null) {
     if (panel === expanded) return
     const update = () => {
-      setCommunityCheckIn(checkIn)
       setSettingsFromProfile(panel === "settings" && expanded === "profile")
       setExpanded(panel)
     }
@@ -544,10 +542,10 @@ export function WeeklyHero({
   }, [activeDate])
 
   useLayoutEffect(() => {
-    if (isHubSection(expanded) && !(expanded === "community" && communityCheckIn) && bodyRef.current) {
+    if (isHubSection(expanded) && bodyRef.current) {
       bodyRef.current.scrollTop = 0
     }
-  }, [expanded, communityCheckIn])
+  }, [expanded])
 
   const calGoal = data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories
   const stepsGoal = data.steps.goal ?? TRACKING_TARGET_DEFAULTS.steps
@@ -763,7 +761,7 @@ export function WeeklyHero({
       >
         {isHubSection(expanded) && (
           <HubPresence key={expanded} open durationMs={HUB_SECTION_MOTION_MS} className={expanded === "community" ? "flex min-h-0 flex-1 flex-col" : "pb-4 motion-safe:animate-fade-up"}>
-            {expanded === "community" && <CommunityPanel focusCheckIn={communityCheckIn} />}
+            {expanded === "community" && <CommunityPanel />}
             {expanded === "profile" && <ProfilePanel snapshot={progressSnapshot} loading={progressLoading} openSettings={() => switchSection("settings")} />}
             {expanded === "settings" && <SettingsPanel />}
             {expanded === "habits" && <HabitsPanel />}
@@ -1277,7 +1275,7 @@ export function WeeklyHero({
               embedded
               weightTrend={data.weightTrend}
               graphFocused={expanded === "weight"}
-              onCommunityCheckIn={expanded === "weight" ? undefined : () => switchSection("community", true)}
+              onCommunityCheckIn={expanded === "weight" ? undefined : () => switchSection("community")}
               onActivate={expanded === "weight" ? undefined : () => toggleExpand("weight")}
             />
             <HubPresence

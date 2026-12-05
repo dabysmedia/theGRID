@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
@@ -559,7 +559,6 @@ function CommunityBoard({
   setView,
   memberId,
   setMemberId,
-  checkInRef,
 }: {
   month: string
   userId: string
@@ -567,7 +566,6 @@ function CommunityBoard({
   setView: (view: "calendar" | "leaderboard") => void
   memberId: string
   setMemberId: (id: string) => void
-  checkInRef: (heading: HTMLHeadingElement | null) => void
 }) {
   const { activeDate, setActiveDate, goToday } = useActiveDate()
   const [data, setData] = useState<CommunityMonth | null>(null)
@@ -629,14 +627,7 @@ function CommunityBoard({
   const names = new Map(members.map((m) => [m.id, m.name]))
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
   const scrollBody = useRef<HTMLDivElement>(null)
-  const dayHeading = useRef<HTMLHeadingElement | null>(null)
-  const setDayHeading = useCallback(
-    (heading: HTMLHeadingElement | null) => {
-      dayHeading.current = heading
-      if (data || error) checkInRef(heading)
-    },
-    [data, error, checkInRef],
-  )
+  const dayHeading = useRef<HTMLHeadingElement>(null)
   /** Select a calendar date and bring that day's member activity into view. */
   function openDay(day: string) {
     setActiveDate(day)
@@ -799,7 +790,7 @@ function CommunityBoard({
                         }
                         onClick={() => openDay(day)}
                         className={cn(
-                          "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                          "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:z-10 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
                           className,
                           day === activeDate && "border-primary ring-1 ring-primary/60",
                           day === today &&
@@ -808,7 +799,10 @@ function CommunityBoard({
                       >
                         {date.getDate()}
                         {grade && (
-                          <span aria-hidden className="pointer-events-none absolute right-0.5 top-0.5 flex">
+                          <span
+                            aria-hidden
+                            className="pointer-events-none absolute right-0 top-0 z-20 flex translate-x-1/2 -translate-y-1/2 rounded-[4px] bg-background shadow-[0_1px_3px_rgba(0,0,0,0.55)]"
+                          >
                             <GradeLetterBadge
                               grade={grade}
                               className="size-3.5 rounded-[4px] sm:size-4"
@@ -851,7 +845,7 @@ function CommunityBoard({
             </section>
             <section className="min-w-0">
               <h3
-                ref={setDayHeading}
+                ref={dayHeading}
                 tabIndex={-1}
                 className="animate-fade-up stagger-2 mb-3 scroll-mt-2 text-lg font-semibold"
               >
@@ -947,27 +941,11 @@ function CommunityBoard({
   )
 }
 
-export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolean }) {
+export function CommunityPanel() {
   const { user } = useUser()
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
   const [view, setView] = useState<"calendar" | "leaderboard">("calendar")
-  const focusedCheckIn = useRef(false)
-  const checkInRef = useCallback(
-    (heading: HTMLHeadingElement | null) => {
-      if (!heading || !focusCheckIn || focusedCheckIn.current) return
-      requestAnimationFrame(() => {
-        if (!heading.isConnected || focusedCheckIn.current) return
-        const scroller = heading.closest<HTMLElement>("[data-community-scroll]")
-        if (!scroller) return
-        focusedCheckIn.current = true
-        const offset = settledOffsetTop(heading, scroller)
-        scroller.scrollTop += offset - 8
-        heading.focus({ preventScroll: true })
-      })
-    },
-    [focusCheckIn],
-  )
   const month = activeDate.slice(0, 7)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -980,7 +958,6 @@ export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolea
           setView={setView}
           memberId={memberId}
           setMemberId={setMemberId}
-          checkInRef={checkInRef}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Choose a profile to view Community.</p>
