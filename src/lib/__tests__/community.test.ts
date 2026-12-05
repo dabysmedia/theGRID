@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { communityRecords, gradeFromPoints, summarizeGrades } from "@/lib/community"
+import {
+  communityRecords,
+  gradeFromPoints,
+  summarizeGrades,
+  trainingTotals,
+  type CommunityActivity,
+} from "@/lib/community"
 
 function session(
   userId: string,
@@ -104,5 +110,50 @@ describe("summarizeGrades", () => {
 
   it("maps averages to the nearest letter", () => {
     expect([5, 4.5, 4.49, 2.5, 0.4, 0].map(gradeFromPoints)).toEqual(["A", "A", "B", "C", "F", "F"])
+  })
+})
+
+describe("trainingTotals", () => {
+  const day = (
+    training: CommunityActivity["training"],
+    cardio: CommunityActivity["cardio"],
+  ): CommunityActivity => ({
+    training,
+    cardio,
+    weights: [],
+    steps: null,
+    sleepHours: null,
+    calories: null,
+  })
+
+  it("counts completed workouts and cardio minutes, ignoring planned sessions", () => {
+    expect(
+      trainingTotals([
+        day(
+          [
+            { name: "Push", minutes: 50, planned: false },
+            { name: "Pull", minutes: null, planned: true },
+          ],
+          [{ name: "Run", minutes: 22.5, miles: 2.5 }],
+        ),
+      ]),
+    ).toEqual({ workouts: 1, cardioMinutes: 22.5 })
+  })
+
+  it("combines several members and skips missing entries", () => {
+    expect(
+      trainingTotals([
+        undefined,
+        day([{ name: "Legs", minutes: 60, planned: false }], []),
+        day([], [{ name: "Bike", minutes: 30, miles: null }]),
+      ]),
+    ).toEqual({ workouts: 1, cardioMinutes: 30 })
+  })
+
+  it("is empty for a day with only a planned workout", () => {
+    expect(trainingTotals([day([{ name: "Push", minutes: null, planned: true }], [])])).toEqual({
+      workouts: 0,
+      cardioMinutes: 0,
+    })
   })
 })

@@ -33,29 +33,17 @@ import type {
   CommunityWeight,
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
-import { gradeFromPoints } from "@/lib/community"
+import { gradeFromPoints, trainingTotals } from "@/lib/community"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 
-const markers = [
-  { label: "Training", color: "bg-amber-300" },
-  { label: "Cardio", color: "bg-teal-300" },
-  { label: "Steps", color: "bg-sky-300" },
-  { label: "Sleep", color: "bg-indigo-300" },
-  { label: "Weigh-in", color: "bg-violet-300" },
-]
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
-function calendarMarkers(entries: CommunityActivity[]) {
-  return [
-    entries.some((e) => e.training.length > 0),
-    entries.some((e) => e.cardio.length > 0),
-    entries.some((e) => e.steps != null),
-    entries.some((e) => e.sleepHours != null),
-    entries.some((e) => e.weights.length > 0),
-  ]
-}
+const calendarLegend = [
+  { label: "Lifting", workouts: 1, cardioMinutes: 0 },
+  { label: "Cardio", workouts: 0, cardioMinutes: 1 },
+  { label: "Both", workouts: 1, cardioMinutes: 1 },
+]
 
 function MemberActivityCard({
   member,
@@ -375,13 +363,7 @@ function MemberWeek({
   week: string[]
   weightDates: string[]
 }) {
-  const training = week.map((day) => {
-    const entry = days[day]?.[member.id]
-    return {
-      workouts: entry?.training.filter((session) => !session.planned).length ?? 0,
-      cardioMinutes: entry?.cardio.reduce((sum, session) => sum + session.minutes, 0) ?? 0,
-    }
-  })
+  const training = week.map((day) => trainingTotals([days[day]?.[member.id]]))
   const workoutCount = training.reduce((sum, day) => sum + day.workouts, 0)
   const cardioMinutes = Math.round(training.reduce((sum, day) => sum + day.cardioMinutes, 0))
   const weights: CommunityWeight[] = []
@@ -550,6 +532,30 @@ function CommunityBoard({
   const names = new Map(members.map((m) => [m.id, m.name]))
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
   const scrollBody = useRef<HTMLDivElement>(null)
+  const dayHeading = useRef<HTMLHeadingElement | null>(null)
+  const setDayHeading = useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      dayHeading.current = heading
+      if (data || error) checkInRef(heading)
+    },
+    [data, error, checkInRef],
+  )
+  /** Select a calendar date and bring that day's member activity into view. */
+  function openDay(day: string) {
+    setActiveDate(day)
+    const heading = dayHeading.current
+    const scroller = scrollBody.current
+    if (!heading || !scroller) return
+    requestAnimationFrame(() => {
+      const offset = heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      scroller.scrollTo({
+        top: scroller.scrollTop + offset - 8,
+        behavior: reduceMotion ? "auto" : "smooth",
+      })
+      heading.focus({ preventScroll: true })
+    })
+  }
   function changeView(next: typeof view) {
     if (next === view) return
     if (scrollBody.current) scrollBody.current.scrollTop = 0
@@ -672,49 +678,44 @@ function CommunityBoard({
                   {dates.map((date) => {
                     const day = formatDate(date)
                     const entries = data?.days[day] ?? {}
-                    const flags = calendarMarkers(
-                      memberId
-                        ? entries[memberId]
-                          ? [entries[memberId]]
-                          : []
-                        : Object.values(entries),
+                    // Same encoding as the member card's "Last 7 days" strip. With a member
+                    // selected it's that member's day; with "All members" it combines everyone.
+                    const { workouts, cardioMinutes } = trainingTotals(
+                      memberId ? [entries[memberId]] : Object.values(entries),
                     )
-                    const types = markers.filter((_, i) => flags[i])
+                    const { label, className } = trainingDayStyle(workouts, cardioMinutes)
                     return (
                       <button
                         key={day}
                         type="button"
                         aria-pressed={day === activeDate}
                         aria-current={day === today ? "date" : undefined}
-                        aria-label={[
-                          format(date, "MMMM d, yyyy"),
-                          ...types.map((t) => t.label),
-                        ].join(", ")}
-                        onClick={() => setActiveDate(day)}
+                        aria-label={format(date, "MMMM d, yyyy") + ", " + label}
+                        title={format(date, "MMM d") + " · " + label}
+                        onClick={() => openDay(day)}
                         className={cn(
-                          "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
-                          day === activeDate
-                            ? "border-primary/60 bg-primary/15 text-primary"
-                            : "border-transparent bg-white/[0.035] hover:bg-white/10",
+                          "grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                          className,
+                          day === activeDate && "border-primary ring-1 ring-primary/60",
                           day === today &&
                             "font-bold underline decoration-primary/65 underline-offset-2",
                         )}
                       >
                         {date.getDate()}
-                        <span className="flex h-1 items-center gap-0.5" aria-hidden>
-                          {types.map((t) => (
-                            <span key={t.label} className={cn("size-1 rounded-full", t.color)} />
-                          ))}
-                        </span>
                       </button>
                     )
                   })}
                 </div>
                 <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                  {markers.map((m) => (
-                    <span key={m.label} className="flex items-center gap-1.5">
-                      <i className={cn("size-1.5 rounded-full", m.color)} />
-                      {m.label}
+                  {calendarLegend.map((item) => (
+                    <span key={item.label} className="flex items-center gap-1.5">
+                      <i
+                        className={cn(
+                          "size-3 rounded-sm",
+                          trainingDayStyle(item.workouts, item.cardioMinutes).className,
+                        )}
+                      />
+                      {item.label}
                     </span>
                   ))}
                 </div>
@@ -736,7 +737,7 @@ function CommunityBoard({
             </section>
             <section className="min-w-0">
               <h3
-                ref={data || error ? checkInRef : undefined}
+                ref={setDayHeading}
                 tabIndex={-1}
                 className="mb-3 scroll-mt-2 text-lg font-semibold"
               >

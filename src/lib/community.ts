@@ -33,6 +33,22 @@ export interface CommunityActivity {
   calories: number | null
 }
 
+/**
+ * Completed workouts (planned sessions excluded) and cardio minutes across one or more members'
+ * entries for a day. Drives the amber/teal training encoding in both the member card's
+ * "Last 7 days" strip and the monthly activity calendar.
+ */
+export function trainingTotals(entries: (CommunityActivity | undefined)[]) {
+  let workouts = 0
+  let cardioMinutes = 0
+  for (const entry of entries) {
+    if (!entry) continue
+    workouts += entry.training.filter((session) => !session.planned).length
+    cardioMinutes += entry.cardio.reduce((sum, session) => sum + session.minutes, 0)
+  }
+  return { workouts, cardioMinutes }
+}
+
 interface RecordSet {
   weight: number
   reps: number
