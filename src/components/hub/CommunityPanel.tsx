@@ -19,6 +19,7 @@ import {
   Minus,
 } from "lucide-react"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
+import { CommunityPlanDay } from "@/components/hub/CommunityPlanDay"
 import {
   DailyGradeBadge,
   GradeCountBadge,
@@ -41,6 +42,8 @@ import { gradeFromPoints, trainingTotals } from "@/lib/community"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
+import { isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
+import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const calendarLegend = [
@@ -574,6 +577,7 @@ function CommunityBoard({
   setMemberId: (id: string) => void
 }) {
   const { activeDate, setActiveDate, goToday } = useActiveDate()
+  const { user } = useUser()
   const [data, setData] = useState<CommunityMonth | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -620,6 +624,12 @@ function CommunityBoard({
   const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
   const today = stepsDayKey()
+  // Future days (after the signed-in user's calendar today) open the planning panel
+  // instead of the activity view. Planning only ever targets the signed-in user's own days.
+  const viewerTimeZone = data?.viewerTimeZone
+  const now = new Date()
+  const planning = isFuturePlanDay(activeDate, now, viewerTimeZone)
+  const focuses = trainingSplitFocuses(normalizeTrainingSplit(user?.trainingSplit))
   const results = data?.standings?.daily[activeDate]
   const dayMembers = [...members].sort(
     (a, b) => (results?.[a.id]?.rank ?? Infinity) - (results?.[b.id]?.rank ?? Infinity),
@@ -779,6 +789,13 @@ function CommunityBoard({
                     // The signed-in user's day grade from the server's daily standings, which
                     // only list graded days up to today (no entry = no badge).
                     const grade = data?.standings?.daily[day]?.[userId]?.grade
+                    // Planned label (e.g. BACK), same as the planner's rotation grid.
+                    const planLabel = plannedDayLabel(
+                      (entries[userId]?.training ?? [])
+                        .filter((session) => session.planned)
+                        .map((session) => session.name),
+                      focuses,
+                    )
                     return (
                       <button
                         key={day}
@@ -789,10 +806,16 @@ function CommunityBoard({
                           format(date, "MMMM d, yyyy") +
                           ", " +
                           label +
-                          (grade ? ", grade " + grade : "")
+                          (grade ? ", grade " + grade : "") +
+                          (planLabel ? ", planned " + planLabel : "") +
+                          (isFuturePlanDay(day, now, viewerTimeZone) ? ", tap to plan" : "")
                         }
                         title={
-                          format(date, "MMM d") + " · " + label + (grade ? " · Grade " + grade : "")
+                          format(date, "MMM d") +
+                          " · " +
+                          label +
+                          (grade ? " · Grade " + grade : "") +
+                          (planLabel ? " · Planned " + planLabel : "")
                         }
                         onClick={() => openDay(day)}
                         className={cn(
@@ -804,6 +827,14 @@ function CommunityBoard({
                         )}
                       >
                         {date.getDate()}
+                        {planLabel && (
+                          <span
+                            aria-hidden
+                            className="pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate text-center text-[7px] font-bold uppercase leading-none tracking-[0.04em] text-primary no-underline sm:bottom-1 sm:text-[9px]"
+                          >
+                            {planLabel}
+                          </span>
+                        )}
                         {grade && (
                           <span
                             aria-hidden
@@ -855,12 +886,24 @@ function CommunityBoard({
                 tabIndex={-1}
                 className="animate-fade-up stagger-2 mb-3 scroll-mt-2 text-lg font-semibold"
               >
-                {activeDate === today ? "Today’s activity" : "Member activity"}{" "}
+                {planning
+                  ? "Plan your workout"
+                  : activeDate === today
+                    ? "Today’s activity"
+                    : "Member activity"}{" "}
                 <span className="block text-sm font-normal text-muted-foreground">
                   {format(selected, "EEEE, MMM d")}
                 </span>
               </h3>
-              {data ? (
+              {planning ? (
+                <CommunityPlanDay
+                  key={userId + activeDate}
+                  date={activeDate}
+                  userId={userId}
+                  trainingSplit={user?.trainingSplit}
+                  timeZone={viewerTimeZone}
+                />
+              ) : data ? (
                 dayMembers.length ? (
                   <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {dayMembers.map((m, index) => (
@@ -885,7 +928,7 @@ function CommunityBoard({
                   {error ? "Activity unavailable." : "Loading activity…"}
                 </p>
               )}
-              {results && <DailyGradeHelp />}
+              {results && !planning && <DailyGradeHelp />}
             </section>
             {data && (
               <details className="animate-fade-up stagger-3 glass-panel group overflow-hidden">

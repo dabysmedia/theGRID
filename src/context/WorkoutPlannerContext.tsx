@@ -28,6 +28,12 @@ import {
   type TrainingSplitFocus,
 } from "@/lib/workouts/training-split"
 import {
+  plannedDayLabel,
+  replacePlannedDay,
+  type PlannedWorkoutRow,
+} from "@/lib/workouts/plan-day"
+import { PlanDayOptions } from "@/components/workouts/PlanDayOptions"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -37,12 +43,7 @@ import {
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 
-interface WorkoutPlan {
-  id: string
-  name: string
-  date: string
-  coverImageUrl?: string | null
-}
+type WorkoutPlan = PlannedWorkoutRow
 
 interface WorkoutTemplate {
   id: string
@@ -65,22 +66,6 @@ const WorkoutPlannerContext = createContext<WorkoutPlannerContextValue | null>(n
 const ROTATION_DAYS = 8
 const SESSION_TARGET = 5
 const SESSION_MINIMUM = 4
-
-const FOCUS_SHORT: Record<string, string> = {
-  push: "Push",
-  pull: "Pull",
-  legs: "Legs",
-  upper: "Upper",
-  lower: "Lower",
-  full_body: "Full",
-  chest: "Chest",
-  back: "Back",
-  shoulders_arms: "Arms",
-}
-
-function sameName(a: string, b: string): boolean {
-  return a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase()
-}
 
 function quotaCopy(count: number): string {
   if (count >= SESSION_TARGET) return "Target met"
@@ -230,34 +215,14 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
       setSavingKey(focus?.id ?? "clear")
       setError("")
       const existing = plansByDate.get(selectedDate) ?? []
-      const togglingOff =
-        focus != null &&
-        existing.length === 1 &&
-        sameName(existing[0]!.name, focus.label)
       try {
-        for (const plan of existing) {
-          const response = await apiFetch(`/api/workout-plans?id=${encodeURIComponent(plan.id)}`, {
-            method: "DELETE",
-          })
-          const data = (await response.json().catch(() => ({}))) as { error?: string }
-          if (!response.ok) throw new Error(data.error ?? "Could not update this day.")
-        }
-        let created: WorkoutPlan | null = null
-        if (focus && !togglingOff) {
-          const named = templates.filter((template) => sameName(template.name, focus.label))
-          const response = await apiFetch("/api/workout-plans", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              date: selectedDate,
-              name: focus.label,
-              ...(named.length === 1 ? { templateId: named[0]!.id } : {}),
-            }),
-          })
-          const data = (await response.json().catch(() => ({}))) as WorkoutPlan & { error?: string }
-          if (!response.ok) throw new Error(data.error ?? "Could not schedule workout.")
-          created = data
-        }
+        const created = await replacePlannedDay({
+          date: selectedDate,
+          existing,
+          choice: focus ? { kind: "focus", focus } : null,
+          templates,
+          fetcher: apiFetch,
+        })
         setPlans((current) => {
           const without = current.filter((plan) => utcCalendarDayKeyFromIso(plan.date) !== selectedDate)
           return created ? [...without, created] : without
@@ -397,16 +362,10 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                       const chosen = date === selectedDate
                       const past = date < calendarToday
                       const dateObject = parseLocalDate(date)
-                      const focusMatch = focuses.find((focus) =>
-                        datePlans.some((plan) => sameName(plan.name, focus.label)),
+                      const dayLabel = plannedDayLabel(
+                        datePlans.map((plan) => plan.name),
+                        focuses,
                       )
-                      const dayLabel = focusMatch
-                        ? (FOCUS_SHORT[focusMatch.id] ?? focusMatch.label)
-                        : datePlans[0]?.name
-                          ? datePlans[0].name.length <= 10
-                            ? datePlans[0].name
-                            : `${datePlans[0].name.slice(0, 9)}…`
-                          : null
                       return (
                         <button
                           key={date}
@@ -469,57 +428,14 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                       This day has passed.
                     </p>
                   ) : (
-                    <div className="space-y-3" data-dialog-motion-part="controls">
-                      <div>
-                        <h3 id="routine-heading" className="type-hud-subsection">
-                          What are you hitting?
-                        </h3>
-                        <p className="mt-1 text-[11px] text-muted-foreground/60">{splitLabel}</p>
-                      </div>
-                      <div
-                        className={cn(
-                          "grid gap-2",
-                          focuses.length === 1 ? "grid-cols-1" : "grid-cols-2",
-                        )}
-                        role="group"
-                        aria-labelledby="routine-heading"
-                      >
-                        {focuses.map((focus, index) => {
-                          const active = selectedPlans.some((plan) => sameName(plan.name, focus.label))
-                          return (
-                            <button
-                              key={focus.id}
-                              type="button"
-                              disabled={savingKey != null}
-                              aria-pressed={active}
-                              onClick={() => void replaceDay(focus)}
-                              className={cn(
-                                "min-h-14 touch-manipulation rounded-2xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50",
-                                focuses.length > 1 && focuses.length % 2 === 1 && index === focuses.length - 1 && "col-span-2",
-                                active
-                                  ? "bg-primary/15 text-primary"
-                                  : "bg-white/[0.04] text-foreground hover:bg-white/[0.07]",
-                              )}
-                            >
-                              <span className="block text-sm font-semibold">{focus.label}</span>
-                              <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground/65">
-                                {focus.hint}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                      {selectedPlans.length > 0 ? (
-                        <button
-                          type="button"
-                          disabled={savingKey != null}
-                          onClick={() => void replaceDay(null)}
-                          className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/55 transition-colors hover:text-foreground disabled:opacity-50"
-                        >
-                          Clear this day
-                        </button>
-                      ) : null}
-                    </div>
+                    <PlanDayOptions
+                      focuses={focuses}
+                      splitLabel={splitLabel}
+                      plans={selectedPlans}
+                      savingKey={savingKey}
+                      onFocus={(focus) => void replaceDay(focus)}
+                      onClear={() => void replaceDay(null)}
+                    />
                   )}
                 </section>
 

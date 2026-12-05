@@ -69,6 +69,8 @@ export interface CommunityMonth {
   days: Record<string, Record<string, CommunityActivity>>
   records: CommunityRecord[]
   standings: CommunityStandings
+  /** Signed-in user's IANA timezone (decides which calendar days are in the future). */
+  viewerTimeZone?: string | null
 }
 
 export type PeriodStanding = { rank: number; days: number }

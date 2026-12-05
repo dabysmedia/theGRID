@@ -1,0 +1,137 @@
+import { localCalendarDayKey } from "@/lib/steps-day"
+import type { TrainingSplitFocus } from "@/lib/workouts/training-split"
+
+/**
+ * Shared "plan a day" logic used by the Workout planner modal and the Community
+ * calendar. Both surfaces write the same `planned` WorkoutSession rows through
+ * `/api/workout-plans`, so a day planned in one place reads identically in the other.
+ */
+
+export interface PlannedWorkoutRow {
+  id: string
+  name: string
+  date: string
+  coverImageUrl?: string | null
+}
+
+export interface PlanRoutine {
+  id: string
+  name: string
+}
+
+/** What the user picked for a day; `null` clears the day. */
+export type PlanDayChoice =
+  | { kind: "focus"; focus: TrainingSplitFocus }
+  | { kind: "routine"; routine: PlanRoutine }
+  | null
+
+/** Short focus labels for compact day cells (planner rotation grid, Community calendar). */
+export const FOCUS_SHORT: Record<string, string> = {
+  push: "Push",
+  pull: "Pull",
+  legs: "Legs",
+  upper: "Upper",
+  lower: "Lower",
+  full_body: "Full",
+  chest: "Chest",
+  back: "Back",
+  shoulders_arms: "Arms",
+}
+
+export function sameWorkoutName(a: string, b: string): boolean {
+  return (
+    a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase()
+  )
+}
+
+/**
+ * Compact label for a planned day: the split focus short name when a plan matches one,
+ * otherwise the first plan's name (truncated to fit a day cell). `null` = nothing planned.
+ */
+export function plannedDayLabel(
+  planNames: readonly string[],
+  focuses: readonly TrainingSplitFocus[],
+): string | null {
+  const focusMatch = focuses.find((focus) =>
+    planNames.some((name) => sameWorkoutName(name, focus.label)),
+  )
+  if (focusMatch) return FOCUS_SHORT[focusMatch.id] ?? focusMatch.label
+  const first = planNames[0]
+  if (!first) return null
+  return first.length <= 10 ? first : `${first.slice(0, 9)}…`
+}
+
+/**
+ * True when `day` (yyyy-MM-dd) is strictly after today's wall-clock calendar day in
+ * `timeZone`. Workout plans follow the calendar (not the 5am tracking day), so during
+ * the midnight–5am window the calendar day itself still counts as today, not the future.
+ */
+export function isFuturePlanDay(
+  day: string,
+  now: Date = new Date(),
+  timeZone?: string | null,
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
+  return day > localCalendarDayKey(now, timeZone)
+}
+
+/** Whether a choice is already the day's only plan (picking it again toggles it off). */
+export function choiceMatchesPlans(
+  choice: Exclude<PlanDayChoice, null>,
+  existing: readonly Pick<PlannedWorkoutRow, "name">[],
+): boolean {
+  const label = choice.kind === "focus" ? choice.focus.label : choice.routine.name
+  return existing.length === 1 && sameWorkoutName(existing[0]!.name, label)
+}
+
+type Fetcher = (input: string, init?: RequestInit) => Promise<Response>
+
+/**
+ * Replace everything planned on `date` with `choice` (the planner's semantics):
+ * delete existing plans, then create the new one — unless the choice is already the
+ * day's only plan, in which case it toggles off. A focus links the user's routine of the
+ * same name when exactly one exists. Returns the created plan, or `null` if the day is now clear.
+ */
+export async function replacePlannedDay({
+  date,
+  existing,
+  choice,
+  templates,
+  fetcher,
+}: {
+  date: string
+  existing: readonly PlannedWorkoutRow[]
+  choice: PlanDayChoice
+  templates: readonly PlanRoutine[]
+  fetcher: Fetcher
+}): Promise<PlannedWorkoutRow | null> {
+  const togglingOff = choice != null && choiceMatchesPlans(choice, existing)
+  for (const plan of existing) {
+    const response = await fetcher(`/api/workout-plans?id=${encodeURIComponent(plan.id)}`, {
+      method: "DELETE",
+    })
+    const data = (await response.json().catch(() => ({}))) as { error?: string }
+    if (!response.ok) throw new Error(data.error ?? "Could not update this day.")
+  }
+  if (!choice || togglingOff) return null
+
+  let body: Record<string, string>
+  if (choice.kind === "routine") {
+    body = { date, name: choice.routine.name, templateId: choice.routine.id }
+  } else {
+    const named = templates.filter((template) => sameWorkoutName(template.name, choice.focus.label))
+    body = {
+      date,
+      name: choice.focus.label,
+      ...(named.length === 1 ? { templateId: named[0]!.id } : {}),
+    }
+  }
+  const response = await fetcher("/api/workout-plans", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const data = (await response.json().catch(() => ({}))) as PlannedWorkoutRow & { error?: string }
+  if (!response.ok) throw new Error(data.error ?? "Could not schedule workout.")
+  return data
+}

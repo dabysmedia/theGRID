@@ -13,7 +13,7 @@ const headers = { "Cache-Control": "private, no-store" }
 
 export async function GET(req: NextRequest) {
   try {
-    await resolveUserId(req)
+    const viewerId = await resolveUserId(req)
     const month = req.nextUrl.searchParams.get("month")
     if (!month || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) {
       return NextResponse.json(
@@ -257,6 +257,7 @@ export async function GET(req: NextRequest) {
           }
         },
       ),
+      viewerTimeZone: profiles.find((p) => p.id === viewerId)?.timeZone ?? null,
       days,
       records: communityRecords([...earlier, ...completed], firstDay),
       standings: await loadCommunityStandings(
