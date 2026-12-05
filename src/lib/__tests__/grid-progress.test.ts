@@ -184,17 +184,87 @@ describe("scoreDay", () => {
     expect(scored.xp).toBe(100)
   })
 
-  it("treats food, water, habits and journal as small bonuses, not gatekeepers", () => {
+  it("treats water, habits and journal as small bonuses, not gatekeepers", () => {
     const base = { steps: 9000, sleepHrs: 7, workouts: 1 }
     const bare = scoreDay("2026-09-17", day(base), goals, allTracks)
     const logged = scoreDay(
       "2026-09-17",
-      day({ ...base, calories: 2000, waterOz: 32, habitsDone: 1, habitsTotal: 1, journal: true }),
+      day({ ...base, waterOz: 32, habitsDone: 1, habitsTotal: 1, journal: true }),
       goals,
       allTracks,
     )
     expect(logged.performance - bare.performance).toBeGreaterThan(0)
-    expect(logged.performance - bare.performance).toBeLessThanOrEqual(12)
+    expect(logged.performance - bare.performance).toBeLessThanOrEqual(7)
+  })
+
+  describe("food scoring", () => {
+    const food = (calories: number, g: ProgressGoals = goals) =>
+      scoreDay("2026-09-17", day({ calories }), g, allTracks).tracks.find((t) => t.key === "calories")!
+        .points
+
+    it("is worth up to 15: 5 for logging plus 10 for landing on the calorie goal", () => {
+      expect(food(0)).toBe(0)
+      expect(food(2000)).toBe(15)
+    })
+
+    it("gives full credit at or under target on a deficit goal", () => {
+      expect(food(1900)).toBe(15)
+      expect(food(1500)).toBe(15)
+      expect(food(900)).toBe(15)
+    })
+
+    it("decays credit for going over, down to just the logging points at 25% over", () => {
+      expect(food(2200)).toBeCloseTo(11, 5) // 10% over
+      expect(food(2500)).toBe(5) // 25% over
+      expect(food(3500)).toBe(5)
+      expect(food(2100)).toBeGreaterThan(food(2300))
+    })
+
+    it("mirrors the rule for an up-direction (bulk) goal", () => {
+      const bulk: ProgressGoals = { ...goals, calories: { target: 3000, direction: "up" } }
+      expect(food(3400, bulk)).toBe(15)
+      expect(food(2700, bulk)).toBeCloseTo(11, 5) // 10% under
+      expect(food(2000, bulk)).toBe(5)
+    })
+
+    it("does not change what counts as a calorie goal hit (still within 5%)", () => {
+      const hit = (calories: number) =>
+        scoreDay("2026-09-17", day({ calories }), goals, allTracks).tracks.find(
+          (t) => t.key === "calories",
+        )!.goalHit
+      expect(hit(1950)).toBe(true)
+      expect(hit(2080)).toBe(true)
+      expect(hit(1500)).toBe(false)
+      expect(hit(2200)).toBe(false)
+    })
+  })
+
+  describe("activity still carries the day", () => {
+    const grade = (values: Partial<DayValues>) =>
+      scoreDay("2026-09-17", day(values), goals, allTracks)
+
+    it("10k steps + workout + 30 min cardio with no food logged grades A", () => {
+      expect(grade({ steps: 10000, workouts: 1, cardioMinutes: 30 }).grade).toBe("A")
+    })
+
+    it("10k steps + workout with no food logged grades at least B", () => {
+      expect(["A", "B"]).toContain(grade({ steps: 10000, workouts: 1 }).grade)
+    })
+
+    it("logging food on goal visibly lifts the same day and can push a high B into an A", () => {
+      const bare = grade({ steps: 10000, workouts: 1 })
+      const fed = grade({ steps: 10000, workouts: 1, calories: 1900 })
+      expect(fed.performance - bare.performance).toBeGreaterThanOrEqual(10)
+      expect(bare.grade).toBe("B")
+      expect(fed.grade).toBe("A")
+    })
+
+    it("going well over the calorie goal never drops an active day below what activity earned", () => {
+      const bare = grade({ steps: 10000, workouts: 1 })
+      const over = grade({ steps: 10000, workouts: 1, calories: 3500 })
+      expect(over.performance).toBeGreaterThan(bare.performance)
+      expect(over.grade).toBe("B")
+    })
   })
 
   describe("Carlos's hand-scored Community days (Fri 2026-12-04)", () => {
@@ -230,7 +300,7 @@ describe("scoreDay", () => {
 
   it("distinguishes close totals without changing their grade", () => {
     // Kept under the 100 cap so the extra 100 steps still register.
-    const values = { calories: 1950, workouts: 1, sleepHrs: 7 }
+    const values = { calories: 1950, workouts: 1, sleepHrs: 6 }
     const first = scoreDay("2026-09-17", day({ ...values, steps: 12000 }), goals, allTracks)
     const second = scoreDay("2026-09-17", day({ ...values, steps: 11900 }), goals, allTracks)
     expect(first.grade).toBe(second.grade)

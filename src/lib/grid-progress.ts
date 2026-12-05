@@ -190,9 +190,10 @@ const MAX_PERFORMANCE = 100
 /**
  * Day-score weights. The grade measures what a person did: movement (steps), exercise
  * (training + cardio, sharing one capped budget) and recovery (sleep) add up to 100 on
- * their own, so a fully active day reaches A without logging anything. Food, water,
- * habits and journal are small bonuses (≤15 combined) that lift an imperfect day;
- * the total is capped at 100.
+ * their own, so a fully active day reaches A without logging anything. Food is worth
+ * real points (up to 15: some for logging, the rest for landing on the calorie goal),
+ * enough to lift a high-B active day into an A. Water, habits and journal are small
+ * bonuses. The total is capped at 100.
  */
 const W = {
   steps: 45,
@@ -202,13 +203,14 @@ const W = {
   cardioBase: 15,
   cardioMinutes: 20,
   exerciseCap: 50,
-  caloriesLogged: 1,
-  caloriesNear: 3,
-  caloriesExact: 1,
+  caloriesLogged: 5,
+  caloriesOnGoal: 10,
   water: 2,
   habits: 3,
   journal: 2,
 } as const
+/** How far past the calorie goal (fraction of target) before on-goal food credit reaches 0. */
+const CALORIE_OVERSHOOT_ZERO = 0.25
 const INACTIVE_STEPS_MAX = 3000
 
 /**
@@ -311,16 +313,22 @@ export function scoreDay(
   const ratio = (value: number, target: number) => Math.min(1, Math.max(0, value / target))
   const stepsTarget = goals.steps.target || TRACKING_TARGET_DEFAULTS.steps
   const calLogged = day.calories > 0
-  const calorieMiss = Math.abs(day.calories / (goals.calories.target || 2000) - 1)
+  const calorieTarget = goals.calories.target || 2000
+  const calorieMiss = Math.abs(day.calories / calorieTarget - 1)
+  // Grade points only: landing on the goal's side of the target is full credit (at or
+  // under for a "down" goal, at or over for "up"); the wrong side decays linearly to 0 at
+  // 25% past target. `goalHit` (within 5%) is unchanged — consistency stats use it.
+  const calorieOvershoot =
+    goals.calories.direction === "up"
+      ? Math.max(0, 1 - day.calories / calorieTarget)
+      : Math.max(0, day.calories / calorieTarget - 1)
   push(
     "calories",
     calLogged,
     calLogged && calorieMiss <= 0.05 + 1e-9,
     day.calories,
     calLogged
-      ? W.caloriesLogged +
-          W.caloriesNear * (1 - ratio(calorieMiss - 0.05, 0.35)) +
-          W.caloriesExact * (1 - ratio(calorieMiss, 0.05))
+      ? W.caloriesLogged + W.caloriesOnGoal * (1 - ratio(calorieOvershoot, CALORIE_OVERSHOOT_ZERO))
       : 0,
   )
 
