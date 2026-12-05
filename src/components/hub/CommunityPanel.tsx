@@ -185,14 +185,20 @@ function DailyGradeHelp() {
       </summary>
       <div className="space-y-2 pb-1 text-xs leading-relaxed text-muted-foreground">
         <p>
-          Grades are S, A, B, C or F. A completed workout counts the most, then cardio; steps,
-          sleep and calories on goal fill in the rest. Hydration, habits and journaling add a
-          little.
+          Grades are S, A, B, C or F. A completed workout counts the most, then cardio; steps
+          and sleep fill in the rest, and hydration, habits and journaling add a little. That
+          alone can reach a perfect 100. Cardio points weigh effort: sessions at a higher
+          average heart rate count for more minutes, easy ones for fewer.
         </p>
         <p>
-          A workout is at least a B, and a workout plus 30+ minutes of cardio is an A. Cardio of
-          30+ minutes on its own is a B. Without a workout or cardio the day tops out at C, or B
-          if you reach your step goal. F is a day with under 3,000 steps and no exercise.
+          Food is a bonus: logging calories on goal adds up to 10 points on top. Skipping it
+          never costs you points.
+        </p>
+        <p>
+          A workout is at least a B, and a workout plus 15+ minutes of cardio is an A. Cardio of
+          30+ minutes on its own is a B, and 60+ minutes is an A. Without a workout or cardio
+          the day tops out at C, or B if you reach your step goal. F is a day with under 3,000
+          steps and no exercise.
         </p>
         <p>
           S is the full combo: a workout, 30+ minutes of cardio, your step goal, and calories

@@ -11,6 +11,7 @@ import { resolveCalorieGoalMode } from "@/lib/calorie-goal-mode"
 import {
   addDaysYmdSafe,
   emptyDayValues,
+  resolveGradeMaxHeartRate,
   TRACK_ORDER,
   type DayValues,
   type ProgressGoals,
@@ -38,6 +39,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
     habits,
     goals,
     calorieModes,
+    users,
   ] = await Promise.all([
     prisma.calorieEntry.groupBy({ by: ["userId", "date"], where, _sum: { calories: true } }),
     prisma.stepEntry.groupBy({ by: ["userId", "date", "source"], where, _sum: { count: true } }),
@@ -56,10 +58,10 @@ export async function loadProgression(profiles: Profile[], from: string, through
       where: { ...where, status: { in: ["completed", "planned"] } },
       _count: { date: true },
     }),
-    prisma.cardioEntry.groupBy({
-      by: ["userId", "date", "source"],
+    // Per session, not summed: each session's average HR weights its cardio points.
+    prisma.cardioEntry.findMany({
       where: { ...where, deletedAt: null },
-      _sum: { minutes: true },
+      select: { userId: true, date: true, source: true, minutes: true, avgHeartRate: true },
     }),
     prisma.sleepEntry.findMany({
       where,
@@ -98,7 +100,9 @@ export async function loadProgression(profiles: Profile[], from: string, through
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     }),
     loadCalorieGoalModes(profiles.map((profile) => profile.id)),
+    prisma.user.findMany({ where: { id: userId }, select: { id: true, birthDate: true } }),
   ])
+  const birthDates = new Map(users.map((user) => [user.id, user.birthDate]))
 
   const byUser = new Map(
     profiles.map((profile) => [
@@ -150,8 +154,12 @@ export async function loadProgression(profiles: Profile[], from: string, through
   }
   for (const row of cardio) {
     const record = day(row.userId, row.date)
-    const minutes = row._sum.minutes ?? 0
+    const minutes = row.minutes ?? 0
     record.cardioMinutes += minutes
+    record.cardioSessions = [
+      ...(record.cardioSessions ?? []),
+      { minutes, avgHeartRate: row.avgHeartRate ?? null },
+    ]
     if (!row.source && minutes > 0) record.manualCheckIn = true
   }
 
@@ -199,8 +207,9 @@ export async function loadProgression(profiles: Profile[], from: string, through
             .length,
         )
       }
+      const birthDate = birthDates.get(id) ?? null
       function goalsOn(day: string): ProgressGoals {
-        return Object.fromEntries(
+        const targets = Object.fromEntries(
           categories.map((category) => {
             const goal = targetHistory.find(
               (row) => row.category === category && row.effectiveDate <= day,
@@ -213,7 +222,9 @@ export async function loadProgression(profiles: Profile[], from: string, through
               category === "calories" ? { target, mode: calorieMode } : { target, direction: "up" },
             ]
           }),
-        ) as ProgressGoals
+        ) as Omit<ProgressGoals, "maxHeartRate">
+        // No stored max-HR column on the profile yet, so this is 220 − age (or no weighting).
+        return { ...targets, maxHeartRate: resolveGradeMaxHeartRate({ birthDate, date: day }) }
       }
       return [id, { days: log.days, enabledTracks: log.enabledTracks, goalsOn }] as const
     }),

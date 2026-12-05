@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest"
 import {
   addDaysYmdSafe,
   assembleProgressSnapshot,
+  cardioEffortMultiplier,
   computeStreaks,
+  effectiveCardioMinutes,
   emptyDayValues,
   heatmapIntensity,
   gradeFromPerformance,
@@ -12,6 +14,7 @@ import {
   levelFromXp,
   mondayOnOrBefore,
   rankName,
+  resolveGradeMaxHeartRate,
   scoreDay,
   xpThresholdForLevel,
   type DayValues,
@@ -166,25 +169,35 @@ describe("scoreDay", () => {
     expect(manual.xp).toBeGreaterThan(synced.xp)
   })
 
-  it("lands a perfect fully-logged day at 100", () => {
+  const perfectActivity = {
+    steps: 12000,
+    sleepHrs: 8,
+    workouts: 1,
+    cardioMinutes: 30,
+    waterOz: 32,
+    habitsDone: 2,
+    habitsTotal: 2,
+    journal: true,
+  }
+
+  it("reaches a 100 base and an A on a perfect activity day with no food logged", () => {
+    const scored = scoreDay("2026-09-17", day(perfectActivity), goals, allTracks)
+    expect(scored.performance).toBe(100)
+    expect(scored.grade).toBe("A")
+    expect(scored.tracks.find((t) => t.key === "calories")?.points).toBe(0)
+    // Water, habits and journal count as a check-in, so full XP.
+    expect(scored.xp).toBe(100)
+  })
+
+  it("adds the food bonus on top of a perfect base, and XP follows the total", () => {
     const scored = scoreDay(
       "2026-09-17",
-      day({
-        calories: 2000,
-        steps: 12000,
-        sleepHrs: 8,
-        workouts: 1,
-        cardioMinutes: 30,
-        waterOz: 32,
-        habitsDone: 2,
-        habitsTotal: 2,
-        journal: true,
-      }),
+      day({ ...perfectActivity, calories: 2000 }),
       goals,
       allTracks,
     )
-    expect(scored.performance).toBe(100)
-    expect(scored.xp).toBe(100)
+    expect(scored.performance).toBe(110)
+    expect(scored.xp).toBe(110)
   })
 
   it("treats water, habits and journal as small bonuses, not gatekeepers", () => {
@@ -205,29 +218,29 @@ describe("scoreDay", () => {
       scoreDay("2026-09-17", day({ calories }), g, allTracks).tracks.find((t) => t.key === "calories")!
         .points
 
-    it("is worth up to 15: 5 for logging plus 10 for landing on the calorie goal", () => {
+    it("is a bonus of up to +10 for landing on the calorie goal, and 0 when not logged", () => {
       expect(food(0)).toBe(0)
-      expect(food(2000)).toBe(15)
+      expect(food(2000)).toBe(10)
     })
 
-    it("gives full credit at or under target on a deficit goal", () => {
-      expect(food(1900)).toBe(15)
-      expect(food(1500)).toBe(15)
-      expect(food(900)).toBe(15)
+    it("gives the full bonus at or under target on a deficit goal", () => {
+      expect(food(1900)).toBe(10)
+      expect(food(1500)).toBe(10)
+      expect(food(900)).toBe(10)
     })
 
-    it("decays credit for going over, down to just the logging points at 25% over", () => {
-      expect(food(2200)).toBeCloseTo(11, 5) // 10% over
-      expect(food(2500)).toBe(5) // 25% over
-      expect(food(3500)).toBe(5)
+    it("decays the bonus for going over, down to 0 at 25% over", () => {
+      expect(food(2200)).toBeCloseTo(6, 5) // 10% over
+      expect(food(2500)).toBe(0) // 25% over
+      expect(food(3500)).toBe(0)
       expect(food(2100)).toBeGreaterThan(food(2300))
     })
 
     it("mirrors the rule for a bulk goal mode", () => {
       const bulk: ProgressGoals = { ...goals, calories: { target: 3000, mode: "bulk" } }
-      expect(food(3400, bulk)).toBe(15)
-      expect(food(2700, bulk)).toBeCloseTo(11, 5) // 10% under
-      expect(food(2000, bulk)).toBe(5)
+      expect(food(3400, bulk)).toBe(10)
+      expect(food(2700, bulk)).toBeCloseTo(6, 5) // 10% under
+      expect(food(2000, bulk)).toBe(0)
     })
 
     const hitFor = (mode: CalorieGoalMode, target = 2000) => (calories: number) =>
@@ -266,12 +279,12 @@ describe("scoreDay", () => {
 
     it("on maintenance gives full food credit inside the band and decays on either side", () => {
       const maintain: ProgressGoals = { ...goals, calories: { target: 2000, mode: "maintain" } }
-      expect(food(1950, maintain)).toBe(15)
-      expect(food(2100, maintain)).toBe(15)
-      expect(food(2300, maintain)).toBeCloseTo(11, 5) // 15% over = 10% past the band
-      expect(food(1700, maintain)).toBeCloseTo(11, 5) // 15% under = 10% past the band
-      expect(food(900, maintain)).toBe(5)
-      expect(food(3500, maintain)).toBe(5)
+      expect(food(1950, maintain)).toBe(10)
+      expect(food(2100, maintain)).toBe(10)
+      expect(food(2300, maintain)).toBeCloseTo(6, 5) // 15% over = 10% past the band
+      expect(food(1700, maintain)).toBeCloseTo(6, 5) // 15% under = 10% past the band
+      expect(food(900, maintain)).toBe(0)
+      expect(food(3500, maintain)).toBe(0)
     })
   })
 
@@ -287,18 +300,22 @@ describe("scoreDay", () => {
       expect(["A", "B"]).toContain(grade({ steps: 10000, workouts: 1 }).grade)
     })
 
-    it("logging food on goal visibly lifts the same day and can push a high B into an A", () => {
-      const bare = grade({ steps: 10000, workouts: 1 })
-      const fed = grade({ steps: 10000, workouts: 1, calories: 1900 })
-      expect(fed.performance - bare.performance).toBeGreaterThanOrEqual(10)
+    it("the food bonus lifts a borderline B day into an A", () => {
+      // Workout + 10 min cardio (under the 15-min A floor), steps goal, full sleep:
+      // a high B on activity alone.
+      const values = { steps: 10000, sleepHrs: 8, workouts: 1, cardioMinutes: 10 }
+      const bare = grade(values)
+      const fed = grade({ ...values, calories: 1900 })
       expect(bare.grade).toBe("B")
+      expect(bare.performance).toBeGreaterThanOrEqual(80)
+      expect(fed.performance - bare.performance).toBeCloseTo(10, 5)
       expect(fed.grade).toBe("A")
     })
 
-    it("going well over the calorie goal never drops an active day below what activity earned", () => {
+    it("going well over the calorie goal is no bonus and no penalty", () => {
       const bare = grade({ steps: 10000, workouts: 1 })
       const over = grade({ steps: 10000, workouts: 1, calories: 3500 })
-      expect(over.performance).toBeGreaterThan(bare.performance)
+      expect(over.performance).toBe(bare.performance)
       expect(over.grade).toBe("B")
     })
   })
@@ -430,6 +447,24 @@ describe("scoreDay", () => {
       expect(score({ workouts: 1, cardioMinutes: 30, steps: 500 }).grade).toBe("A")
     })
 
+    it("a workout plus 15 min of cardio floors at A; 14 min does not", () => {
+      const at15 = score({ workouts: 1, cardioMinutes: 15, steps: 500 })
+      const at14 = score({ workouts: 1, cardioMinutes: 14, steps: 500 })
+      expect(at15.grade).toBe("A")
+      expect(at15.performance).toBeGreaterThanOrEqual(85)
+      expect(at14.grade).toBe("B")
+      expect(at14.performance).toBeLessThan(85)
+    })
+
+    it("60 min of cardio without a workout floors at A; 59 min does not", () => {
+      const at60 = score({ cardioMinutes: 60, steps: 500 })
+      const at59 = score({ cardioMinutes: 59, steps: 500 })
+      expect(at60.grade).toBe("A")
+      expect(at60.performance).toBeGreaterThanOrEqual(85)
+      expect(at59.grade).toBe("B")
+      expect(at59.performance).toBeLessThan(85)
+    })
+
     it("lifted days still rank by what else they did", () => {
       const bare = score({ workouts: 1, steps: 2000 })
       const fuller = score({ workouts: 1, steps: 6000, sleepHrs: 8 })
@@ -468,6 +503,92 @@ describe("scoreDay", () => {
       expect(scoreDay("2026-12-03", day({ ...combo, calories: 2500 }), bulk, allTracks).grade).toBe(
         "A",
       )
+    })
+  })
+
+  describe("HR-weighted cardio points", () => {
+    // Max HR 200: 180 bpm = 90%, 110 bpm = 55% (zone 1).
+    const hrGoals: ProgressGoals = {
+      ...goals,
+      cardio: { target: 30, direction: "up" },
+      maxHeartRate: 200,
+    }
+    const cardioPoints = (values: Partial<DayValues>, g: ProgressGoals = hrGoals) =>
+      scoreDay("2026-12-05", day(values), g, allTracks).tracks.find((t) => t.key === "cardio")!
+        .points
+    const session = (minutes: number, avgHeartRate: number | null) => ({
+      cardioMinutes: minutes,
+      cardioSessions: [{ minutes, avgHeartRate }],
+    })
+
+    it("maps average HR as a percent of max HR to the effort multiplier", () => {
+      expect(cardioEffortMultiplier(119, 200)).toBe(0.5) // 59.5%
+      expect(cardioEffortMultiplier(120, 200)).toBe(0.75) // 60%
+      expect(cardioEffortMultiplier(140, 200)).toBe(1) // 70%
+      expect(cardioEffortMultiplier(160, 200)).toBe(1.25) // 80%
+      expect(cardioEffortMultiplier(179, 200)).toBe(1.25) // 89.5%
+      expect(cardioEffortMultiplier(180, 200)).toBe(1.5) // 90%
+      expect(cardioEffortMultiplier(null, 200)).toBe(1)
+      expect(cardioEffortMultiplier(150, null)).toBe(1)
+    })
+
+    it("20 min at 90% of max HR earns the same cardio share as 30 raw minutes", () => {
+      expect(cardioPoints(session(20, 180))).toBe(cardioPoints({ cardioMinutes: 30 }))
+      expect(cardioPoints(session(20, 180))).toBeGreaterThan(cardioPoints({ cardioMinutes: 20 }))
+    })
+
+    it("60 min of zone 1 earns the same cardio share as 30 raw minutes", () => {
+      // Capped at the 30-min target either way, so compare effective minutes too.
+      expect(cardioPoints(session(60, 110))).toBe(cardioPoints({ cardioMinutes: 30 }))
+      expect(effectiveCardioMinutes(session(60, 110), 200)).toBe(30)
+      expect(cardioPoints(session(40, 110))).toBe(cardioPoints({ cardioMinutes: 20 }))
+    })
+
+    it("counts a session with no average HR at its raw value", () => {
+      expect(cardioPoints(session(20, null))).toBe(cardioPoints({ cardioMinutes: 20 }))
+      expect(effectiveCardioMinutes(session(20, null), 200)).toBe(20)
+    })
+
+    it("does no weighting without a known max HR", () => {
+      const noMax: ProgressGoals = { ...hrGoals, maxHeartRate: null }
+      expect(cardioPoints(session(20, 180), noMax)).toBe(cardioPoints({ cardioMinutes: 20 }, noMax))
+    })
+
+    it("sums sessions and counts raw minutes with no session (e.g. runs) at 1.0", () => {
+      const values = {
+        cardioMinutes: 45,
+        cardioSessions: [
+          { minutes: 10, avgHeartRate: 180 }, // 15 effective
+          { minutes: 20, avgHeartRate: 110 }, // 10 effective
+        ],
+      }
+      // + 15 uncovered run minutes = 40.
+      expect(effectiveCardioMinutes(values, 200)).toBe(40)
+    })
+
+    it("keeps floors, S, and displayed minutes on raw minutes", () => {
+      // 10 raw min at 95% max HR is 15 effective, but the A floor needs 15 raw minutes.
+      const hard = scoreDay(
+        "2026-12-05",
+        day({ workouts: 1, steps: 500, ...session(10, 190) }),
+        hrGoals,
+        allTracks,
+      )
+      expect(hard.grade).toBe("B")
+      expect(hard.tracks.find((t) => t.key === "cardio")?.value).toBe(10)
+      // 20 raw min at 90% max HR is 30 effective, but S needs 30 raw minutes.
+      const combo = { workouts: 1, steps: 10500, calories: 1900, ...session(20, 180) }
+      expect(isFullComboDay(day(combo), hrGoals)).toBe(false)
+      expect(scoreDay("2026-12-05", day(combo), hrGoals, allTracks).grade).toBe("A")
+      // 40 raw min of zone 1 is 20 effective, but still the 30-min cardio-only B floor.
+      expect(scoreDay("2026-12-05", day({ steps: 500, ...session(40, 110) }), hrGoals, allTracks).grade).toBe("B")
+    })
+
+    it("resolves max HR from a stored value, else 220 minus age, else none", () => {
+      expect(resolveGradeMaxHeartRate({ storedMaxHeartRate: 191, birthDate: "1990-01-01", date: "2026-12-05" })).toBe(191)
+      expect(resolveGradeMaxHeartRate({ birthDate: "1990-06-15", date: "2026-12-05" })).toBe(184)
+      expect(resolveGradeMaxHeartRate({ birthDate: "1990-12-06", date: "2026-12-05" })).toBe(185)
+      expect(resolveGradeMaxHeartRate({ birthDate: null, date: "2026-12-05" })).toBeNull()
     })
   })
 

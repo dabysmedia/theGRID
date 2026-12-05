@@ -1,4 +1,5 @@
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { ageYearsFromBirthDate, estimatedMaxHeartRate } from "@/lib/cardio-heart-rate"
 import { getTrackingPeriod, type WorkCycleConfig } from "@/lib/work-cycle"
 import {
   calorieGoalRule,
@@ -47,6 +48,17 @@ export type ProgressGoals = {
   sleep: TrackGoal
   water: TrackGoal
   cardio?: TrackGoal
+  /**
+   * Max heart rate (bpm) used to weight cardio points by effort; see
+   * `resolveGradeMaxHeartRate`. Absent or null = no weighting (every session at 1.0).
+   */
+  maxHeartRate?: number | null
+}
+
+/** One cardio session's raw minutes and average heart rate, for effort weighting. */
+export type CardioSessionEffort = {
+  minutes: number
+  avgHeartRate: number | null
 }
 
 export const DEFAULT_PROGRESS_GOALS: ProgressGoals = {
@@ -62,7 +74,13 @@ export type DayValues = {
   steps: number
   sleepHrs: number
   workouts: number
+  /** Raw cardio minutes. Floors, the S check, display and leaderboards all use this. */
   cardioMinutes: number
+  /**
+   * The day's cardio sessions with their average HR, used only to weight cardio points.
+   * Raw minutes in `cardioMinutes` not covered here (e.g. runs, which carry no HR) count at 1.0.
+   */
+  cardioSessions?: CardioSessionEffort[]
   weight: number | null
   waterOz: number
   habitsDone: number
@@ -191,6 +209,10 @@ export const TRACK_ORDER: TrackKey[] = [
 ]
 
 const FULL_LOG_MIN = 5
+/**
+ * XP for a fully maxed activity day. The food bonus can lift a day past it (up to
+ * `MAX_PERFORMANCE`), so food tracking still feeds XP; the progress bar just tops out.
+ */
 export const DAILY_MAX_XP = 100
 /**
  * F is reserved for a dead day (see `isInactiveDay`) — there is no D or E.
@@ -199,49 +221,109 @@ export const DAILY_MAX_XP = 100
  */
 export type DailyGrade = "S" | "A" | "B" | "C" | "F"
 const PERFECT_DAY_THRESHOLD = 95
-const MAX_PERFORMANCE = 100
+/** The non-food components max out at exactly this (see `W`). */
+export const BASE_MAX_POINTS = 100
+/** Food on goal adds up to this on top of the base; no food logged adds nothing. */
+export const FOOD_BONUS_MAX = 10
+const MAX_PERFORMANCE = BASE_MAX_POINTS + FOOD_BONUS_MAX
 const A_LINE = 85
 const B_LINE = 72
 
 /**
- * Day-score weights. The grade measures what a person did: training is the biggest
- * driver, cardio second, and steps, sleep and food fill in underneath. Training and
- * cardio no longer share a capped budget, so a lift plus a real cardio session reaches
- * A on its own. Food is worth up to 15 (some for logging, the rest for landing on the
- * calorie goal), enough to lift a high-B active day into an A. Water, habits and journal
- * are small bonuses. The total is capped at 100.
+ * Day-score weights (grade v3). The grade measures what a person did: training is the
+ * biggest driver, cardio second, steps and sleep fill in underneath, and water, habits and
+ * journal are small extras. These non-food components sum to exactly 100, so a day with
+ * no food logged can still reach a perfect 100 and every band.
  *
- * Steps + sleep + food + every bonus top out at 59, so a day with no workout and no
+ * Food is bonus-only: up to +10 on top (`FOOD_BONUS_MAX`) when logged on goal for the
+ * calorie goal mode, so a day can total up to 110. Not logging food costs nothing.
+ *
+ * Steps + sleep + extras + the food bonus top out at 45, so a day with no workout and no
  * cardio stays under the B line on points; the rubric lifts a steps-goal day to B
- * (see `rubricFloor`).
+ * (see `rubricFloor`) and caps it below A (see `rubricCeiling`).
  */
 const W = {
-  training: 50,
-  cardioBase: 10,
-  cardioMinutes: 20,
-  steps: 25,
+  training: 40,
+  cardioBase: 8,
+  cardioMinutes: 17,
+  steps: 20,
   stepsOvershoot: 2,
-  sleep: 10,
-  caloriesLogged: 5,
-  caloriesOnGoal: 10,
+  sleep: 8,
   water: 2,
-  habits: 3,
-  journal: 2,
+  habits: 2,
+  journal: 1,
 } as const
 /**
  * How far onto the failure side of the calorie goal (fraction of target, see
- * `calorieMissFraction`) before on-goal food credit reaches 0.
+ * `calorieMissFraction`) before the food bonus reaches 0.
  */
 const CALORIE_OVERSHOOT_ZERO = 0.25
 const INACTIVE_STEPS_MAX = 3000
 /** A "real" cardio session in Carlos's rubric: 30+ minutes. */
 export const REAL_CARDIO_MINUTES = 30
+/** Raw cardio minutes that floor a day at A when paired with a completed workout. */
+export const A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES = 15
+/** Raw cardio minutes that floor a day at A on their own, with no workout. */
+export const A_FLOOR_CARDIO_ONLY_MINUTES = 60
 /**
  * A rubric floor lifts a day to `floor + FLOOR_SPREAD × points` (or its own points if
- * higher), so lifted days still rank against each other. 0.1 × (at most 100) stays inside
- * both the B band (72 → 82 < 85) and the A band (85 → 95 ≤ 100).
+ * higher), so lifted days still rank against each other. 0.1 × (at most 110) stays inside
+ * both the B band (72 → 83 < 85) and the A band (85 → 96).
  */
 const FLOOR_SPREAD = 0.1
+
+/**
+ * Effort multiplier from a session's average HR as a percent of max HR. Missing HR (or no
+ * known max HR) is neutral at 1.0 — never treated as an easy zone.
+ */
+export function cardioEffortMultiplier(
+  avgHeartRate: number | null | undefined,
+  maxHeartRate: number | null | undefined,
+): number {
+  if (avgHeartRate == null || !(avgHeartRate > 0)) return 1
+  if (maxHeartRate == null || !(maxHeartRate > 0)) return 1
+  const pct = (avgHeartRate / maxHeartRate) * 100
+  if (pct < 60) return 0.5
+  if (pct < 70) return 0.75
+  if (pct < 80) return 1
+  if (pct < 90) return 1.25
+  return 1.5
+}
+
+/**
+ * HR-weighted cardio minutes for the day: each session's raw minutes × its effort
+ * multiplier, plus any raw minutes not covered by a session (e.g. runs, which carry no HR)
+ * at 1.0. Only cardio points use this; floors, S, display and leaderboards use raw minutes.
+ */
+export function effectiveCardioMinutes(
+  day: Pick<DayValues, "cardioMinutes" | "cardioSessions">,
+  maxHeartRate: number | null | undefined,
+): number {
+  let covered = 0
+  let effective = 0
+  for (const session of day.cardioSessions ?? []) {
+    const minutes = Math.max(0, session.minutes || 0)
+    covered += minutes
+    effective += minutes * cardioEffortMultiplier(session.avgHeartRate, maxHeartRate)
+  }
+  return effective + Math.max(0, day.cardioMinutes - covered)
+}
+
+/**
+ * Max HR for grade weighting: a stored profile max HR if there is one, else 220 − age from
+ * the birth date on that day, else null (no weighting). Profiles have no stored max HR
+ * column yet; `storedMaxHeartRate` is the slot for it.
+ */
+export function resolveGradeMaxHeartRate(input: {
+  storedMaxHeartRate?: number | null
+  birthDate?: string | null
+  date: string
+}): number | null {
+  const stored = input.storedMaxHeartRate
+  if (stored != null && Number.isFinite(stored) && stored > 0) return stored
+  const age = ageYearsFromBirthDate(input.birthDate, input.date)
+  return age == null ? null : estimatedMaxHeartRate(age)
+}
 
 /**
  * A dead day: under 3000 steps, no cardio minutes, and no completed workout.
@@ -252,16 +334,19 @@ export function isInactiveDay(day: Pick<DayValues, "steps" | "cardioMinutes" | "
 }
 
 /**
- * Carlos's rubric as a minimum performance for the day:
- * - completed workout + a real cardio session (30+ min) → A, even with low steps;
+ * Carlos's rubric as a minimum performance for the day (raw cardio minutes, never
+ * HR-weighted):
+ * - completed workout + 15+ min of cardio → A, even with low steps;
+ * - 60+ min of cardio without a workout → A, even with low steps;
  * - completed workout on its own → B;
- * - real cardio session without a workout → B, even with low steps;
+ * - real cardio session (30+ min) without a workout → B, even with low steps;
  * - steps at or over the steps goal → B.
  */
 function rubricFloor(day: DayValues, stepsTarget: number): number {
   const trained = day.workouts > 0
   const realCardio = day.cardioMinutes >= REAL_CARDIO_MINUTES
-  if (trained && realCardio) return A_LINE
+  if (trained && day.cardioMinutes >= A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES) return A_LINE
+  if (day.cardioMinutes >= A_FLOOR_CARDIO_ONLY_MINUTES) return A_LINE
   if (trained || realCardio || day.steps >= stepsTarget) return B_LINE
   return 0
 }
@@ -390,19 +475,21 @@ export function scoreDay(
   const calLogged = day.calories > 0
   const calorieTarget = goals.calories.target || 2000
   const calorieMode = goals.calories.mode
-  // The stored goal mode decides which side of the target is success: at or under on a
-  // cut, at or over on a bulk, within the 5% band on maintenance. Grade points: full credit
-  // on the success side, decaying linearly to 0 at 25% onto the failure side. `goalHit`
-  // uses the same mode, so consistency and community stats agree with the grade.
+  // Food is a bonus on top of the base, never a penalty. The stored goal mode decides which
+  // side of the target is success: at or under on a cut, at or over on a bulk, within the
+  // 5% band on maintenance. Full bonus on the success side, decaying linearly to 0 at 25%
+  // onto the failure side; nothing logged = no bonus. `goalHit` uses the same mode, so
+  // consistency and community stats agree with the grade.
   const calorieOvershoot = calorieMissFraction(day.calories, calorieTarget, calorieMode)
+  const foodBonus = calLogged
+    ? FOOD_BONUS_MAX * (1 - ratio(calorieOvershoot, CALORIE_OVERSHOOT_ZERO))
+    : 0
   push(
     "calories",
     calLogged,
     isCalorieGoalHit(day.calories, calorieTarget, calorieMode),
     day.calories,
-    calLogged
-      ? W.caloriesLogged + W.caloriesOnGoal * (1 - ratio(calorieOvershoot, CALORIE_OVERSHOOT_ZERO))
-      : 0,
+    foodBonus,
   )
 
   const stepsLogged = day.steps > 0
@@ -428,14 +515,16 @@ export function scoreDay(
   const trainingPoints = W.training * ratio(day.workouts, trainingTarget)
   push("training", day.workouts > 0, day.workouts >= trainingTarget, day.workouts, trainingPoints)
   const cardioTarget = goals.cardio?.target || 30
-  // Any cardio session earns a base for showing up, the rest scales to the minutes target.
+  // Any cardio session earns a base for showing up, the rest scales to the minutes target
+  // using HR-weighted (effective) minutes. Logged, goal hit and value stay on raw minutes.
   // No shared training + cardio cap: lifting plus real cardio is meant to carry an A.
+  const cardioEffort = effectiveCardioMinutes(day, goals.maxHeartRate)
   push(
     "cardio",
     day.cardioMinutes > 0,
     day.cardioMinutes >= cardioTarget,
     day.cardioMinutes,
-    day.cardioMinutes > 0 ? W.cardioBase + W.cardioMinutes * ratio(day.cardioMinutes, cardioTarget) : 0,
+    day.cardioMinutes > 0 ? W.cardioBase + W.cardioMinutes * ratio(cardioEffort, cardioTarget) : 0,
   )
 
   const weighed = day.weight != null && day.weight > 0
@@ -470,12 +559,13 @@ export function scoreDay(
   const checkIn = Boolean(
     day.manualCheckIn || calLogged || waterLogged || day.habitsDone > 0 || day.journal,
   )
-  const points = tracks.reduce((sum, t) => sum + t.points, 0)
+  const basePoints = tracks.reduce((sum, t) => (t.key === "calories" ? sum : sum + t.points), 0)
   // No check-in gate on the grade: what you did decides it, logging only polishes it.
-  // Empty days still fall to F via `isInactiveDay`. Carlos's rubric then lifts a day into
-  // its band (keeping a slice of its points so lifted days still rank against each other),
-  // caps no-exercise days, and the full combo earns S.
-  const raw = Math.min(MAX_PERFORMANCE, points)
+  // Empty days still fall to F via `isInactiveDay`. The base (non-food) score tops out at
+  // 100 and the food bonus sits on top. Carlos's rubric then lifts a day into its band
+  // (keeping a slice of its points so lifted days still rank against each other), caps
+  // no-exercise days, and the full combo earns S.
+  const raw = Math.min(BASE_MAX_POINTS, basePoints) + foodBonus
   const floor = rubricFloor(day, stepsTarget)
   // max() of two increasing functions stays monotone: doing more never lowers the score.
   const lifted = floor > 0 ? Math.max(raw, floor + raw * FLOOR_SPREAD) : raw
@@ -486,7 +576,8 @@ export function scoreDay(
   const perfect = performance >= PERFECT_DAY_THRESHOLD
   const fullLog = loggedCount >= FULL_LOG_MIN
 
-  const xp = Math.round(Math.min(DAILY_MAX_XP, performance) * (checkIn ? 1 : 0.25))
+  // XP follows the final total, food bonus included, so logging food still earns XP.
+  const xp = Math.round(performance * (checkIn ? 1 : 0.25))
   const metDailyGoals =
     (day.plannedWorkouts ?? 0) === 0 &&
     (["calories", "steps", "sleep"] as const).every((key) =>
