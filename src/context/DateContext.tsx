@@ -12,6 +12,12 @@ import {
 } from "react"
 import { formatDate } from "@/lib/utils"
 import { stepsDayKey } from "@/lib/steps-day"
+import {
+  canScrubForward,
+  clampViewedDate,
+  shiftViewedDate,
+  viewedDateOnScopeChange,
+} from "@/lib/viewed-date"
 
 const STORAGE_KEY = "theGRID_activeDate"
 
@@ -22,6 +28,14 @@ interface DateContextValue {
   goToday: () => void
   goPrev: () => void
   goNext: () => void
+  /** False when a no-future scope (the workouts screen) is showing today. */
+  canGoNext: boolean
+  /**
+   * Mark a no-future screen as showing; returns the release callback. While any
+   * scope is held, the viewed date can't move past today, and releasing the
+   * last one returns the view to today. Use {@link useNoFutureDateScope}.
+   */
+  enterNoFutureScope: () => () => void
 }
 
 const DateContext = createContext<DateContextValue | null>(null)
@@ -47,6 +61,9 @@ export function DateProvider({ children }: { children: ReactNode }) {
   })
 
   const isToday = activeDate === todayStr
+  // Count of mounted no-future scopes; the ref is read inside setters, the state drives `canGoNext`.
+  const noFutureScopesRef = useRef(0)
+  const [noFuture, setNoFuture] = useState(false)
 
   useEffect(() => {
     const refreshTrackingDay = () => {
@@ -81,7 +98,7 @@ export function DateProvider({ children }: { children: ReactNode }) {
   }, [activeDate, todayStr])
 
   const setActiveDate = useCallback((date: string) => {
-    setActiveDateRaw(date)
+    setActiveDateRaw(clampViewedDate(date, stepsDayKey(), noFutureScopesRef.current > 0))
   }, [])
 
   const goToday = useCallback(() => {
@@ -89,24 +106,49 @@ export function DateProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const goPrev = useCallback(() => {
-    setActiveDateRaw((prev) => {
-      const d = new Date(prev + "T12:00:00")
-      d.setDate(d.getDate() - 1)
-      return formatDate(d)
-    })
+    setActiveDateRaw((prev) =>
+      shiftViewedDate(prev, -1, stepsDayKey(), noFutureScopesRef.current > 0),
+    )
   }, [])
 
   const goNext = useCallback(() => {
-    setActiveDateRaw((prev) => {
-      const d = new Date(prev + "T12:00:00")
-      d.setDate(d.getDate() + 1)
-      return formatDate(d)
-    })
+    setActiveDateRaw((prev) =>
+      shiftViewedDate(prev, 1, stepsDayKey(), noFutureScopesRef.current > 0),
+    )
   }, [])
 
+  const enterNoFutureScope = useCallback(() => {
+    const wasActive = noFutureScopesRef.current > 0
+    noFutureScopesRef.current += 1
+    setNoFuture(true)
+    setActiveDateRaw((current) =>
+      viewedDateOnScopeChange(wasActive, true, current, stepsDayKey()),
+    )
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      noFutureScopesRef.current = Math.max(0, noFutureScopesRef.current - 1)
+      if (noFutureScopesRef.current > 0) return
+      setNoFuture(false)
+      setActiveDateRaw((current) => viewedDateOnScopeChange(true, false, current, stepsDayKey()))
+    }
+  }, [])
+
+  const canGoNext = canScrubForward(activeDate, todayStr, noFuture)
+
   const value = useMemo<DateContextValue>(
-    () => ({ activeDate, setActiveDate, isToday, goToday, goPrev, goNext }),
-    [activeDate, setActiveDate, isToday, goToday, goPrev, goNext]
+    () => ({
+      activeDate,
+      setActiveDate,
+      isToday,
+      goToday,
+      goPrev,
+      goNext,
+      canGoNext,
+      enterNoFutureScope,
+    }),
+    [activeDate, setActiveDate, isToday, goToday, goPrev, goNext, canGoNext, enterNoFutureScope]
   )
 
   return <DateContext value={value}>{children}</DateContext>
@@ -116,4 +158,15 @@ export function useActiveDate(): DateContextValue {
   const ctx = useContext(DateContext)
   if (!ctx) throw new Error("useActiveDate must be used within DateProvider")
   return ctx
+}
+
+/**
+ * Hold a no-future date scope while `active` (the workouts screen is showing):
+ * the header scrubber and planner can't move the viewed date past today, a
+ * planned-ahead future date snaps back to today on entry, and leaving returns
+ * the view to today.
+ */
+export function useNoFutureDateScope(active: boolean): void {
+  const { enterNoFutureScope } = useActiveDate()
+  useEffect(() => (active ? enterNoFutureScope() : undefined), [active, enterNoFutureScope])
 }

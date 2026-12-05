@@ -40,7 +40,7 @@ import { PeptideVialGraphic } from "@/components/PeptideVialGraphic"
 import { WeekWorkoutGoalRing } from "@/components/WeekWorkoutGoalRing"
 import { WaterTracker } from "@/components/WaterTracker"
 import { CardioTracker } from "@/components/CardioTracker"
-import { useActiveDate } from "@/context/DateContext"
+import { useActiveDate, useNoFutureDateScope } from "@/context/DateContext"
 import { ProfileHeaderTrigger } from "@/context/ProfileDialogContext"
 import type { NextInjectionInfo } from "@/lib/hub-tile-prefs"
 import { PEPTIDE_COLOR } from "@/lib/peptides"
@@ -533,9 +533,15 @@ export function WeeklyHero({
 
   const refDate = parseLocalDate(activeDate)
 
-  // Collapse when the active day changes
+  // The workouts panel is a no-future screen: no scrubbing past today, and
+  // leaving it returns the viewed date to today.
+  useNoFutureDateScope(expanded === "workouts")
+
+  // Collapse when the active day changes. The workouts panel stays open so the
+  // user can scrub back to backfill a missed day (and so the entry clamp from a
+  // planned-ahead date doesn't immediately close it).
   useLayoutEffect(() => {
-    if (isHubSection(expanded)) return
+    if (isHubSection(expanded) || expanded === "workouts") return
     setProtocolMotionOrigin(null)
     setExpanded(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only reset on date change

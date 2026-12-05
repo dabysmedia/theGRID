@@ -7,7 +7,7 @@ import { cn, parseLocalDate } from "@/lib/utils"
 import { format } from "date-fns"
 
 export function DatePicker({ compact = false }: { compact?: boolean }) {
-  const { activeDate, isToday, goToday, goPrev, goNext } = useActiveDate()
+  const { activeDate, isToday, goToday, goPrev, goNext, canGoNext } = useActiveDate()
   const { openPlanner } = useWorkoutPlanner()
 
   const dateObj = parseLocalDate(activeDate)
@@ -60,8 +60,10 @@ export function DatePicker({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={goNext}
+        disabled={!canGoNext}
         className={cn(
           "flex touch-manipulation items-center justify-center rounded-xl text-muted-foreground/50 transition-colors hover:bg-grid-accent-dim hover:text-primary press-scale",
+          "disabled:pointer-events-none disabled:opacity-25",
           compact ? "h-8 w-7 shrink-0 sm:w-8" : "h-11 w-11 sm:h-8 sm:w-8",
         )}
         aria-label="Next day"

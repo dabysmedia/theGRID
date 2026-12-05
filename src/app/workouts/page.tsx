@@ -36,7 +36,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { useActiveDate } from "@/context/DateContext"
+import { useActiveDate, useNoFutureDateScope } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { useFullscreenOverlay } from "@/context/FullscreenOverlayContext"
 import {
@@ -4088,6 +4088,8 @@ function WorkoutsPageInner() {
   templatesRef.current = templates
 
   const { activeDate } = useActiveDate()
+  // Workouts screen: the viewed date can't sit in the future, and leaving resets it to today.
+  useNoFutureDateScope(true)
   const { user } = useUser()
   const today = activeDate
   const trainingStyle = normalizeTrainingStyle(user?.trainingStyle)
