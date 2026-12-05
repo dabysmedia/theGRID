@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
+  ArrowRight,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -202,7 +203,7 @@ function SuggestedActivityRow({ suggestion }: { suggestion: GradeSuggestion }) {
   return (
     <li
       className="flex items-start gap-2 rounded-md border border-dashed border-white/15 px-1.5 py-1 text-muted-foreground opacity-70"
-      aria-label={`Suggested: ${label} would put you at ${suggestion.grade}`}
+      aria-label={`Suggested: ${label}, grade ${suggestion.grade}`}
     >
       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -210,9 +211,11 @@ function SuggestedActivityRow({ suggestion }: { suggestion: GradeSuggestion }) {
         <span className="inline-flex items-center gap-0.5 rounded bg-white/10 px-1 text-[10px] font-semibold uppercase tracking-wide">
           <Sparkles className="size-2.5" aria-hidden />
           Suggested
-        </span>{" "}
-        — would put you at{" "}
-        <span className="font-semibold text-foreground/70">{suggestion.grade}</span>
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1 self-center" aria-hidden>
+        <ArrowRight className="size-3.5 text-muted-foreground" />
+        <GradeLetterBadge grade={suggestion.grade} />
       </span>
     </li>
   )
