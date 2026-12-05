@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { parseYyyyMmDdToStoredDate } from "@/lib/dateStorage"
+import { liveSessionStoredDate } from "@/lib/workouts/session-date"
 import { normalizeRoutineCoverUrl } from "@/lib/routine-cover-url"
 import { resolveUserId, UserError } from "@/lib/current-user"
 
@@ -49,23 +49,15 @@ export async function POST(req: NextRequest) {
   try {
     const userId = await resolveUserId(req)
     const body = await req.json()
-    const { name, date, exercises, bodyWeightLb } = body
-    const dateStr = date == null ? "" : String(date).trim()
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return NextResponse.json(
-        { error: "Invalid date (expected YYYY-MM-DD)." },
-        { status: 400, headers: { "Cache-Control": "no-store, must-revalidate" } },
-      )
-    }
-    let storedDate: Date
-    try {
-      storedDate = parseYyyyMmDdToStoredDate(dateStr)
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid calendar date." },
-        { status: 400, headers: { "Cache-Control": "no-store, must-revalidate" } },
-      )
-    }
+    const { name, exercises, bodyWeightLb } = body
+    // POST always creates a live session, so it is filed on the tracking day it
+    // starts in the user's timezone, never the day the client happened to be
+    // browsing (the hub can sit on tomorrow's plan). The client `date` is ignored.
+    const profile = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { timeZone: true },
+    })
+    const storedDate = liveSessionStoredDate(new Date(), profile?.timeZone)
     let bw: number | null = null
     if (bodyWeightLb !== undefined && bodyWeightLb !== null && bodyWeightLb !== "") {
       const n = Number(bodyWeightLb)

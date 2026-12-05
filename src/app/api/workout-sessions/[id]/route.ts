@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { normalizeRoutineCoverUrl } from "@/lib/routine-cover-url"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
+import { liveSessionDateForStatusChange } from "@/lib/workouts/session-date"
 
 export async function GET(
   req: NextRequest,
@@ -77,6 +78,24 @@ export async function PUT(
     }
     if (Object.prototype.hasOwnProperty.call(body, "coverImageUrl")) {
       data.coverImageUrl = normalizeRoutineCoverUrl(body.coverImageUrl) ?? null
+    }
+
+    // Starting a plan, or finishing a live session, files it on the tracking day
+    // it was started in the user's timezone, not the day it was scheduled for.
+    if (data.status !== undefined) {
+      const profile = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { timeZone: true },
+      })
+      const pinnedDate = liveSessionDateForStatusChange({
+        previousStatus: String(existing.status),
+        nextStatus: String(data.status),
+        startedAt: data.startedAt,
+        existingStartedAt: existing.startedAt,
+        now: new Date(),
+        timeZone: profile?.timeZone,
+      })
+      if (pinnedDate) data.date = pinnedDate
     }
 
     const startsSelectedSession =
