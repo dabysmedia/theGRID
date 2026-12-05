@@ -47,7 +47,8 @@ import {
 } from "@/lib/workout-rest-config"
 import { cn, glassCtaButtonClass } from "@/lib/utils"
 import { getTrackingPeriod } from "@/lib/work-cycle"
-import { PlateCalculatorDialog } from "@/components/workouts/PlateCalculatorDialog"
+import { BarbellIcon, PlateCalculatorDialog } from "@/components/workouts/PlateCalculatorDialog"
+import { plateCalcPrefillWeight } from "@/lib/plate-calculator"
 import { MachineBrandMark } from "@/components/workouts/MachineBrandMark"
 import { MachinePickerDialog } from "@/components/workouts/MachinePickerDialog"
 import {
@@ -1645,7 +1646,7 @@ function ActiveWorkout({
   const [setSwipeVisual, setSetSwipeVisual] = useState<{ key: string; dx: number } | null>(null)
   const [plateCalcTarget, setPlateCalcTarget] = useState<{
     exId: string
-    setId: string
+    setId: string | null
     weight: number | null
   } | null>(null)
   const [machinePickerExId, setMachinePickerExId] = useState<string | null>(null)
@@ -2603,6 +2604,16 @@ function ActiveWorkout({
     summaryEditExId !== ex.id &&
     !ackedSummaryIds.has(ex.id)
   const logSet = ex && !showMovementSummary ? ex.sets.find((s) => !s.completed) ?? null : null
+
+  /** Open the plate calculator for `exercise`, prefilled with the weight in hand. */
+  function openPlateCalculator(exercise: NonNullable<typeof ex>) {
+    const target = logSet ?? exercise.sets[exercise.sets.length - 1] ?? null
+    setPlateCalcTarget({
+      exId: exercise.id,
+      setId: target?.id ?? null,
+      weight: plateCalcPrefillWeight(exercise.sets, target?.id ?? null),
+    })
+  }
   const viewingOffQueue =
     pinnedExercise != null && pinnedExercise.id !== queue.current?.id && queue.current != null
   const isDeferred =
@@ -2966,6 +2977,15 @@ function ActiveWorkout({
                       aria-label={`Swap ${ex.name} for another exercise`}
                     >
                       <ArrowLeftRight className="size-[1.15rem]" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPlateCalculator(ex)}
+                      className="flex size-11 items-center justify-center rounded-full text-muted-foreground/60 transition-colors hover:text-primary active:scale-95 active:bg-white/[0.05] touch-manipulation"
+                      aria-label="Plate calculator"
+                      title="Plate calculator"
+                    >
+                      <BarbellIcon className="size-[1.15rem]" />
                     </button>
                     <button
                       type="button"
@@ -3669,11 +3689,8 @@ function ActiveWorkout({
                   type="button"
                   className={sheetRowClass}
                   onClick={() => {
-                    const target = logSet ?? ex.sets[ex.sets.length - 1]
                     closeExerciseMenu()
-                    if (target) {
-                      setPlateCalcTarget({ exId: ex.id, setId: target.id, weight: target.weight })
-                    }
+                    openPlateCalculator(ex)
                   }}
                 >
                   <Calculator className="size-5 text-muted-foreground/70" aria-hidden />
@@ -3813,8 +3830,10 @@ function ActiveWorkout({
           }}
           initialWeight={plateCalcTarget.weight}
           onApply={(weightLb) => {
-            updateSet(plateCalcTarget.exId, plateCalcTarget.setId, "weight", weightLb)
-            clearGhostForSet(plateCalcTarget.setId)
+            if (plateCalcTarget.setId) {
+              updateSet(plateCalcTarget.exId, plateCalcTarget.setId, "weight", weightLb)
+              clearGhostForSet(plateCalcTarget.setId)
+            }
             setPlateCalcTarget(null)
           }}
         />

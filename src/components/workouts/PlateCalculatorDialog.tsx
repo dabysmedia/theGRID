@@ -14,6 +14,7 @@ import {
 import {
   BAR_WEIGHT_OPTIONS_LB,
   calculatePlatesPerSide,
+  closestLoadableTotal,
   formatPlateSummary,
   groupPlatesPerSide,
   loadBarWeightLb,
@@ -47,8 +48,27 @@ const PLATE_WIDTH_LB: Record<number, number> = {
   2.5: 20,
 }
 
-function roundToLoadableTotal(weight: number, barWeight: number): number {
-  return Math.max(barWeight, barWeight + Math.round((weight - barWeight) / 5) * 5)
+const roundToLoadableTotal = closestLoadableTotal
+
+/** Barbell glyph (lucide has no barbell): bar with a plate pair and collars. */
+export function BarbellIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M1.5 12h21" />
+      <rect x="4" y="6" width="3" height="12" rx="1" />
+      <rect x="17" y="6" width="3" height="12" rx="1" />
+      <path d="M8.5 9.5v5M15.5 9.5v5" />
+    </svg>
+  )
 }
 
 function BarbellLoadGraphic({
@@ -248,9 +268,6 @@ export function PlateCalculatorDialog({
                 placeholder={String(barWeight)}
                 value={targetWeight}
                 onChange={(event) => setTargetWeight(event.target.value)}
-                onBlur={() => {
-                  if (loadableTarget != null) setTargetWeight(String(loadableTarget))
-                }}
                 aria-label="Target total weight in pounds"
                 className="h-14 min-h-14 flex-1 rounded-xl border-[#c4d632]/25 bg-black/25 text-center font-heading text-2xl font-semibold tabular-nums text-foreground shadow-[inset_0_0_18px_rgba(196,214,50,0.035)] focus-visible:border-[#c4d632]/50 focus-visible:ring-[#c4d632]/20"
               />
@@ -352,6 +369,13 @@ export function PlateCalculatorDialog({
                     ))}
                   </div>
                 )}
+                {Number.isFinite(targetNum) &&
+                targetNum > 0 &&
+                Math.abs(targetNum - result.totalWeight) > 0.001 ? (
+                  <p className="mt-3 text-xs font-medium text-amber-300/85">
+                    {targetNum} lb can&apos;t be loaded exactly — closest is {result.totalWeight} lb.
+                  </p>
+                ) : null}
                 <p className="mt-3 text-xs text-muted-foreground/65">
                   {formatPlateSummary(result.perSide)} · {barWeight} lb bar ·{" "}
                   <span className="font-semibold text-foreground/85">

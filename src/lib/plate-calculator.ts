@@ -126,3 +126,39 @@ export function formatPlateSummary(perSide: number[]): string {
   if (!groups.length) return "Bar only"
   return groups.map((g) => (g.count > 1 ? `${g.weight}×${g.count}` : `${g.weight}`)).join(" + ")
 }
+
+/**
+ * Closest total that can actually be loaded on `barWeightLb` with the plate
+ * set: one pair of the smallest plate is the finest step (5 lb with 2.5s).
+ * Never returns less than the empty bar.
+ */
+export function closestLoadableTotal(
+  targetLb: number,
+  barWeightLb: number,
+  plates: readonly number[] = STANDARD_PLATES_LB,
+): number {
+  const step = Math.min(...plates) * 2
+  if (!Number.isFinite(targetLb) || targetLb <= barWeightLb) return barWeightLb
+  return roundHalf(barWeightLb + Math.round((targetLb - barWeightLb) / step) * step)
+}
+
+/**
+ * Weight to prefill the calculator with mid-workout: the set being edited if it
+ * has a weight, otherwise the most recent completed set with a weight, otherwise
+ * any set with a weight (e.g. a prefilled plan), else null.
+ */
+export function plateCalcPrefillWeight(
+  sets: ReadonlyArray<{ id: string; weight: number | null; completed: boolean }>,
+  activeSetId: string | null,
+): number | null {
+  const valid = (w: number | null): w is number => w != null && Number.isFinite(w) && w > 0
+  const active = activeSetId ? sets.find((s) => s.id === activeSetId) : undefined
+  if (active && valid(active.weight)) return active.weight
+  for (let i = sets.length - 1; i >= 0; i--) {
+    if (sets[i].completed && valid(sets[i].weight)) return sets[i].weight
+  }
+  for (let i = sets.length - 1; i >= 0; i--) {
+    if (valid(sets[i].weight)) return sets[i].weight
+  }
+  return null
+}
