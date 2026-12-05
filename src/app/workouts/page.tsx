@@ -2434,6 +2434,7 @@ function ActiveWorkout({
       const repeat = focusDefinition
         ? previousFocusWorkoutExercises(previousSessions, focusDefinition.label, {
             excludeSessionId: session.id,
+            focus,
           })
         : null
       if (repeat) {

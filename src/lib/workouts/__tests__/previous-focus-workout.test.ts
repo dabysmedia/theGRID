@@ -11,6 +11,8 @@ function s(
   finishedAt: string,
   exerciseNames: string[],
   status = "completed",
+  /** Primary muscle per exercise (by index); defaults to Chest. */
+  muscles: string[] = [],
 ): PreviousFocusSessionLike {
   return {
     id,
@@ -20,11 +22,11 @@ function s(
     startedAt: finishedAt,
     finishedAt,
     exercises: JSON.stringify(
-      exerciseNames.map((n) => ({
+      exerciseNames.map((n, i) => ({
         id: `${id}-${n}`,
         name: n,
         notes: "",
-        primaryMuscles: [{ name: "Chest", color: "#fff", code: "CH" }],
+        primaryMuscles: [{ name: muscles[i] ?? "Chest", color: "#fff", code: "CH" }],
         secondaryMuscles: [],
         category: "Free weight",
         sets: [{ id: "x", setNumber: 1, weight: 185, reps: 8, type: "working", completed: true }],
@@ -108,5 +110,98 @@ describe("previousFocusWorkoutExercises", () => {
     const sessions = [s("back", "Back workout", "2026-12-01T18:00:00Z", ["Lat Pulldown"])]
     expect(previousFocusWorkoutExercises(sessions, "Chest")).toBeNull()
     expect(previousFocusWorkoutExercises([], "Chest")).toBeNull()
+  })
+})
+
+describe("previousFocusWorkoutExercises — how sessions are actually named", () => {
+  it("matches a completed session named just the focus label", () => {
+    const sessions = [
+      s("older", "Chest workout", "2026-11-26T18:00:00Z", ["Pec Deck"]),
+      s("dec3", "Chest", "2026-12-03T18:00:00Z", ["Barbell Bench Press", "Incline Dumbbell Press", "Cable Fly"]),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Chest", { focus: "chest" })?.map((e) => e.name),
+    ).toEqual(["Barbell Bench Press", "Incline Dumbbell Press", "Cable Fly"])
+    // Name match alone works even without the focus id.
+    expect(previousFocusWorkoutExercises(sessions, "Chest")?.map((e) => e.name)).toEqual([
+      "Barbell Bench Press",
+      "Incline Dumbbell Press",
+      "Cable Fly",
+    ])
+  })
+
+  it("still matches the '<Focus> workout' name", () => {
+    const sessions = [
+      s("plain", "Chest", "2026-11-20T18:00:00Z", ["Pec Deck"]),
+      s("suffix", "Chest workout", "2026-11-27T18:00:00Z", ["Dips", "Cable Fly"]),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Chest", { focus: "chest" })?.map((e) => e.name),
+    ).toEqual(["Dips", "Cable Fly"])
+  })
+
+  it("matches a session with an unrelated name whose exercises mostly target the focus", () => {
+    const sessions = [
+      s("named", "Chest", "2026-11-20T18:00:00Z", ["Pec Deck"]),
+      // 2 of 3 exercises chest-primary → predominantly chest.
+      s("monday", "Monday pump", "2026-12-01T18:00:00Z", ["Bench Press", "Cable Fly", "Tricep Pushdown"], "completed", [
+        "Chest",
+        "chest",
+        "Triceps",
+      ]),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Chest", { focus: "chest" })?.map((e) => e.name),
+    ).toEqual(["Bench Press", "Cable Fly", "Tricep Pushdown"])
+  })
+
+  it("counts exactly half as predominant but not less than half", () => {
+    const half = s("half", "Session A", "2026-12-01T18:00:00Z", ["Bench Press", "Lat Pulldown"], "completed", [
+      "Chest",
+      "Lats",
+    ])
+    expect(previousFocusWorkoutExercises([half], "Chest", { focus: "chest" })?.map((e) => e.name)).toEqual([
+      "Bench Press",
+      "Lat Pulldown",
+    ])
+    const minority = s(
+      "minority",
+      "Session B",
+      "2026-12-02T18:00:00Z",
+      ["Bench Press", "Lat Pulldown", "Barbell Row"],
+      "completed",
+      ["Chest", "Lats", "Upper Back"],
+    )
+    expect(previousFocusWorkoutExercises([minority], "Chest", { focus: "chest" })).toBeNull()
+  })
+
+  it("picks the most recent qualifying session across name and muscle matches", () => {
+    const sessions = [
+      s("by-name", "Back", "2026-11-25T18:00:00Z", ["Deadlift"], "completed", ["Lower Back"]),
+      s("by-muscle", "Thursday", "2026-12-03T18:00:00Z", ["Lat Pulldown", "Seated Row"], "completed", [
+        "Lats",
+        "Rhomboids",
+      ]),
+      s("current", "Back workout", "2026-12-04T18:00:00Z", ["Pull-up"], "completed", ["Lats"]),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Back", { focus: "back", excludeSessionId: "current" })?.map(
+        (e) => e.name,
+      ),
+    ).toEqual(["Lat Pulldown", "Seated Row"])
+  })
+
+  it("falls back (null) when no completed session qualifies by name or muscles", () => {
+    const sessions = [
+      s("legs", "Leg day", "2026-12-02T18:00:00Z", ["Back Squat", "Leg Press"], "completed", [
+        "Quadriceps",
+        "Quadriceps",
+      ]),
+      s("active-chest", "Chest", "2026-12-04T18:00:00Z", ["Bench Press"], "active"),
+      s("current", "Chest", "2026-12-04T19:00:00Z", ["Bench Press"]),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Chest", { focus: "chest", excludeSessionId: "current" }),
+    ).toBeNull()
   })
 })

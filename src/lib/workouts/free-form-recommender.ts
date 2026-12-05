@@ -695,52 +695,74 @@ function muscleList(value: unknown): Array<{ name: string; color: string; code: 
     }))
 }
 
+function parseFocusExercises(value: unknown): PreviousFocusExercise[] {
+  let raw: unknown = value
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw)
+    } catch {
+      raw = []
+    }
+  }
+  if (!Array.isArray(raw)) return []
+  const exercises: PreviousFocusExercise[] = []
+  for (const item of raw) {
+    if (item == null || typeof item !== "object") continue
+    const ex = item as Record<string, unknown>
+    const name = typeof ex.name === "string" ? ex.name.trim() : ""
+    if (!name) continue
+    exercises.push({
+      name,
+      primaryMuscles: muscleList(ex.primaryMuscles),
+      secondaryMuscles: muscleList(ex.secondaryMuscles),
+      category: typeof ex.category === "string" ? ex.category : "",
+    })
+  }
+  return exercises
+}
+
+/** At least half of the exercises have a primary muscle in the focus's muscle set. */
+function exercisesPredominantlyTargetFocus(
+  exercises: PreviousFocusExercise[],
+  focus: WorkoutFocus,
+): boolean {
+  if (exercises.length === 0) return false
+  const hits = exercises.filter((ex) =>
+    ex.primaryMuscles.some((m) => muscleMatchesFocus(m.name, focus)),
+  ).length
+  return hits * 2 >= exercises.length
+}
+
 /**
  * Exercises (in logged order) from the user's most recent completed workout
- * for the same split focus, identified by the session name the free-form
- * builder assigns ("<Focus label> workout"). Returns null when there is no
- * such workout so callers can fall back to the recommender.
+ * for the same split focus. A completed session counts for the focus when its
+ * name is the focus label with or without the " workout" suffix ("Chest" or
+ * "Chest workout", case-insensitive), or — when `focus` is given — when at
+ * least half of its exercises have a primary muscle in that focus's muscle
+ * set. Returns null when nothing qualifies so callers can fall back to the
+ * recommender.
  */
 export function previousFocusWorkoutExercises(
   sessions: PreviousFocusSessionLike[],
   focusLabel: string,
-  opts?: { excludeSessionId?: string },
+  opts?: { excludeSessionId?: string; focus?: WorkoutFocus },
 ): PreviousFocusExercise[] | null {
-  const target = freeFormWorkoutName(focusLabel).trim().toLowerCase()
-  const matches = sessions
+  const normalize = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ")
+  const names = new Set([normalize(focusLabel), normalize(freeFormWorkoutName(focusLabel))])
+  const candidates = sessions
     .filter(
       (s) =>
         String(s.status ?? "").trim().toLowerCase() === "completed" &&
-        s.id !== opts?.excludeSessionId &&
-        String(s.name ?? "").trim().toLowerCase() === target,
+        (opts?.excludeSessionId == null || s.id !== opts.excludeSessionId),
     )
     .sort((a, b) => sessionTime(b) - sessionTime(a))
 
-  for (const s of matches) {
-    let raw: unknown = s.exercises
-    if (typeof raw === "string") {
-      try {
-        raw = JSON.parse(raw)
-      } catch {
-        raw = []
-      }
-    }
-    if (!Array.isArray(raw)) continue
-    const exercises: PreviousFocusExercise[] = []
-    for (const item of raw) {
-      if (item == null || typeof item !== "object") continue
-      const ex = item as Record<string, unknown>
-      const name = typeof ex.name === "string" ? ex.name.trim() : ""
-      if (!name) continue
-      exercises.push({
-        name,
-        primaryMuscles: muscleList(ex.primaryMuscles),
-        secondaryMuscles: muscleList(ex.secondaryMuscles),
-        category: typeof ex.category === "string" ? ex.category : "",
-      })
-    }
+  for (const s of candidates) {
     // A completed session with no exercises has nothing to repeat — look further back.
-    if (exercises.length > 0) return exercises
+    const exercises = parseFocusExercises(s.exercises)
+    if (exercises.length === 0) continue
+    if (names.has(normalize(String(s.name ?? "")))) return exercises
+    if (opts?.focus && exercisesPredominantlyTargetFocus(exercises, opts.focus)) return exercises
   }
   return null
 }
