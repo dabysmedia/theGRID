@@ -392,6 +392,7 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
       label: "Cardio min / week",
       value: average(averages.weeklyCardioMinutes, 1),
       color: "text-teal-200",
+      badges: gradeBadges,
     },
     {
       label: "Calories / logged day",
@@ -405,7 +406,6 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
           ? "—"
           : `${gradeFromPoints(grades.averagePoints)} · ${average(grades.averagePoints, 1)}`,
       color: "text-violet-200",
-      badges: gradeBadges,
     },
   ]
   return (
