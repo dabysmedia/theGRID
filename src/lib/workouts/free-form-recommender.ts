@@ -734,13 +734,24 @@ function exercisesPredominantlyTargetFocus(
 }
 
 /**
+ * Broad focuses whose muscle sets cover most sessions (Full body accepts nearly
+ * anything; Upper/Lower would claim narrower Chest/Back/Legs days). They only
+ * qualify a previous session by name, never by muscle overlap.
+ */
+const NAME_ONLY_FOCUSES: ReadonlySet<WorkoutFocus> = new Set<WorkoutFocus>([
+  "full_body",
+  "upper",
+  "lower",
+])
+
+/**
  * Exercises (in logged order) from the user's most recent completed workout
  * for the same split focus. A completed session counts for the focus when its
  * name is the focus label with or without the " workout" suffix ("Chest" or
- * "Chest workout", case-insensitive), or — when `focus` is given — when at
- * least half of its exercises have a primary muscle in that focus's muscle
- * set. Returns null when nothing qualifies so callers can fall back to the
- * recommender.
+ * "Chest workout", case-insensitive), or — when `focus` is given and is not a
+ * broad focus (Full body, Upper, Lower) — when at least half of its exercises
+ * have a primary muscle in that focus's muscle set. Returns null when nothing
+ * qualifies so callers can fall back to the recommender.
  */
 export function previousFocusWorkoutExercises(
   sessions: PreviousFocusSessionLike[],
@@ -762,7 +773,13 @@ export function previousFocusWorkoutExercises(
     const exercises = parseFocusExercises(s.exercises)
     if (exercises.length === 0) continue
     if (names.has(normalize(String(s.name ?? "")))) return exercises
-    if (opts?.focus && exercisesPredominantlyTargetFocus(exercises, opts.focus)) return exercises
+    if (
+      opts?.focus &&
+      !NAME_ONLY_FOCUSES.has(opts.focus) &&
+      exercisesPredominantlyTargetFocus(exercises, opts.focus)
+    ) {
+      return exercises
+    }
   }
   return null
 }

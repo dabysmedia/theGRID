@@ -191,6 +191,18 @@ describe("previousFocusWorkoutExercises — how sessions are actually named", ()
     ).toEqual(["Lat Pulldown", "Seated Row"])
   })
 
+  it("still matches a narrow focus (legs) by muscles alone", () => {
+    const sessions = [
+      s("legday", "Leg day", "2026-12-02T18:00:00Z", ["Back Squat", "Leg Press"], "completed", [
+        "Quadriceps",
+        "Quadriceps",
+      ]),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Legs", { focus: "legs" })?.map((e) => e.name),
+    ).toEqual(["Back Squat", "Leg Press"])
+  })
+
   it("falls back (null) when no completed session qualifies by name or muscles", () => {
     const sessions = [
       s("legs", "Leg day", "2026-12-02T18:00:00Z", ["Back Squat", "Leg Press"], "completed", [
@@ -203,5 +215,68 @@ describe("previousFocusWorkoutExercises — how sessions are actually named", ()
     expect(
       previousFocusWorkoutExercises(sessions, "Chest", { focus: "chest", excludeSessionId: "current" }),
     ).toBeNull()
+  })
+})
+
+describe("previousFocusWorkoutExercises — broad focuses match by name only", () => {
+  const chestDay = () =>
+    s("chest", "Monday pump", "2026-12-03T18:00:00Z", ["Bench Press", "Cable Fly"], "completed", [
+      "Chest",
+      "Chest",
+    ])
+  const legDay = () =>
+    s("legs", "Leg day", "2026-12-03T18:00:00Z", ["Back Squat", "Leg Press"], "completed", [
+      "Quadriceps",
+      "Quadriceps",
+    ])
+
+  it("Full body no longer matches a session by muscles alone", () => {
+    // All exercises are in the full-body muscle set, but the name doesn't match.
+    expect(previousFocusWorkoutExercises([chestDay()], "Full body", { focus: "full_body" })).toBeNull()
+    expect(previousFocusWorkoutExercises([legDay()], "Full body", { focus: "full_body" })).toBeNull()
+  })
+
+  it("Upper does not pull in a Chest session by muscles", () => {
+    const sessions = [
+      chestDay(),
+      s("named-chest", "Chest", "2026-12-04T18:00:00Z", ["Pec Deck"], "completed", ["Chest"]),
+    ]
+    expect(previousFocusWorkoutExercises(sessions, "Upper", { focus: "upper" })).toBeNull()
+  })
+
+  it("Lower does not pull in a Legs session by muscles", () => {
+    expect(previousFocusWorkoutExercises([legDay()], "Lower", { focus: "lower" })).toBeNull()
+  })
+
+  it("broad focuses still match by name, with or without 'workout'", () => {
+    const sessions = [
+      s("fb-old", "Full body workout", "2026-11-20T18:00:00Z", ["Deadlift"], "completed", ["Hamstrings"]),
+      s("fb-new", " full BODY ", "2026-11-27T18:00:00Z", ["Back Squat", "Bench Press"], "completed", [
+        "Quadriceps",
+        "Chest",
+      ]),
+      chestDay(),
+    ]
+    expect(
+      previousFocusWorkoutExercises(sessions, "Full body", { focus: "full_body" })?.map((e) => e.name),
+    ).toEqual(["Back Squat", "Bench Press"])
+    expect(
+      previousFocusWorkoutExercises([sessions[0], chestDay()], "Full body", { focus: "full_body" })?.map(
+        (e) => e.name,
+      ),
+    ).toEqual(["Deadlift"])
+
+    const upper = s("up", "Upper workout", "2026-11-25T18:00:00Z", ["Pull-up", "Overhead Press"], "completed", [
+      "Lats",
+      "Shoulders",
+    ])
+    expect(
+      previousFocusWorkoutExercises([upper, chestDay()], "Upper", { focus: "upper" })?.map((e) => e.name),
+    ).toEqual(["Pull-up", "Overhead Press"])
+
+    const lower = s("low", "Lower", "2026-11-25T18:00:00Z", ["Romanian Deadlift"], "completed", ["Hamstrings"])
+    expect(
+      previousFocusWorkoutExercises([lower, legDay()], "Lower", { focus: "lower" })?.map((e) => e.name),
+    ).toEqual(["Romanian Deadlift"])
   })
 })
