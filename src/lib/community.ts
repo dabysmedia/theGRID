@@ -102,7 +102,8 @@ export interface GradeSummary {
   sDays: number
 }
 
-const GRADE_POINTS: Record<DailyGrade, number> = { S: 4, A: 3, B: 2, C: 1, F: 0 }
+/** Average-day-grade weights per grade (also shown in the grade explainer). */
+export const GRADE_POINTS: Record<DailyGrade, number> = { S: 4, A: 3, B: 2, C: 1, F: 0 }
 const GRADES_BY_POINTS: DailyGrade[] = ["F", "C", "B", "A"]
 /**
  * S is a full-combo checklist tier, so an average only reads as S when it is nearly all

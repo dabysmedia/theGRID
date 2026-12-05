@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   addDaysYmdSafe,
+  BASE_MAX_POINTS,
+  GRADE_POINT_WEIGHTS,
   assembleProgressSnapshot,
   cardioEffortMultiplier,
   computeStreaks,
@@ -784,5 +786,21 @@ describe("summarizeTracks goal-based consistency", () => {
     const workoutDays = new Set([0, 1, 2, 7])
     const snap = snapshotFor((i) => ({ workouts: workoutDays.has(i) ? 1 : 0 }), { goal: 3 })
     expect(rate(snap, "training")).toBe(100)
+  })
+})
+
+describe("GRADE_POINT_WEIGHTS (community grade explainer)", () => {
+  it("shows the v3 split and sums to the base max", () => {
+    expect(GRADE_POINT_WEIGHTS).toEqual({
+      workout: 40,
+      cardio: 25,
+      steps: 22,
+      sleep: 8,
+      water: 2,
+      habits: 2,
+      journal: 1,
+    })
+    const total = Object.values(GRADE_POINT_WEIGHTS).reduce((sum, n) => sum + n, 0)
+    expect(total).toBe(BASE_MAX_POINTS)
   })
 })

@@ -226,8 +226,10 @@ export const BASE_MAX_POINTS = 100
 /** Food on goal adds up to this on top of the base; no food logged adds nothing. */
 export const FOOD_BONUS_MAX = 10
 const MAX_PERFORMANCE = BASE_MAX_POINTS + FOOD_BONUS_MAX
-const A_LINE = 85
-const B_LINE = 72
+/** Points line for an A (also shown in the community grade explainer). */
+export const A_LINE = 85
+/** Points line for a B. */
+export const B_LINE = 72
 
 /**
  * Day-score weights (grade v3). The grade measures what a person did: training is the
@@ -254,11 +256,27 @@ const W = {
   journal: 1,
 } as const
 /**
+ * Max points per component as members see them (cardio = base + minutes, steps = goal +
+ * overshoot). Sums to `BASE_MAX_POINTS`; drives the community grade explainer.
+ */
+export const GRADE_POINT_WEIGHTS = {
+  workout: W.training,
+  cardio: W.cardioBase + W.cardioMinutes,
+  steps: W.steps + W.stepsOvershoot,
+  sleep: W.sleep,
+  water: W.water,
+  habits: W.habits,
+  journal: W.journal,
+} as const
+/**
  * How far onto the failure side of the calorie goal (fraction of target, see
  * `calorieMissFraction`) before the food bonus reaches 0.
  */
 const CALORIE_OVERSHOOT_ZERO = 0.25
-const INACTIVE_STEPS_MAX = 3000
+/** Under this many steps, with no workout and no cardio, a day is dead (F). */
+export const INACTIVE_STEPS_MAX = 3000
+/** XP share for a day with only synced data (no manual check-in). */
+export const SYNCED_ONLY_XP_FACTOR = 0.25
 /** A "real" cardio session in Carlos's rubric: 30+ minutes. */
 export const REAL_CARDIO_MINUTES = 30
 /** Raw cardio minutes that floor a day at A when paired with a completed workout. */
@@ -577,7 +595,7 @@ export function scoreDay(
   const fullLog = loggedCount >= FULL_LOG_MIN
 
   // XP follows the final total, food bonus included, so logging food still earns XP.
-  const xp = Math.round(performance * (checkIn ? 1 : 0.25))
+  const xp = Math.round(performance * (checkIn ? 1 : SYNCED_ONLY_XP_FACTOR))
   const metDailyGoals =
     (day.plannedWorkouts ?? 0) === 0 &&
     (["calories", "steps", "sleep"] as const).every((key) =>
