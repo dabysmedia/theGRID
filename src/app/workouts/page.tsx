@@ -20,7 +20,6 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Search,
   SkipForward,
   Timer,
   Trash2,
@@ -51,7 +50,15 @@ import { getTrackingPeriod } from "@/lib/work-cycle"
 import { PlateCalculatorDialog } from "@/components/workouts/PlateCalculatorDialog"
 import { MachineBrandMark } from "@/components/workouts/MachineBrandMark"
 import { MachinePickerDialog } from "@/components/workouts/MachinePickerDialog"
-import { FALLBACK_EXERCISES, type ApiExercise } from "@/lib/workouts/exercise-library"
+import {
+  ExercisePickerDialog,
+  loadExerciseLibrary,
+  muscleSwatchStyles,
+} from "@/components/workouts/ExercisePickerDialog"
+import {
+  inferPickerGroupsFromText,
+  pickerGroupsForFocus,
+} from "@/lib/workouts/exercise-picker"
 import {
   ProgressiveOverloadCoach,
   type SetEffortPatch,
@@ -83,14 +90,10 @@ import {
 } from "@/lib/workouts/machine-selection"
 import { machineLabel } from "@/lib/workouts/machine-brands"
 import {
-  aggregateExerciseFrequency,
   defaultFreeFormSets,
   freeFormWorkoutName,
-  isCompoundMovement,
   previousFocusWorkoutExercises,
   recommendFreeFormWorkout,
-  suggestedCompoundExercises,
-  topFrequentExercises,
   type WorkoutFocus,
 } from "@/lib/workouts/free-form-recommender"
 import {
@@ -477,9 +480,6 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10)
 }
 
-/** Client-side module-level cache so the picker doesn't re-fetch on every open. */
-let exerciseListCache: ApiExercise[] | null = null
-
 /* ──────────────────────────────────────────────────────────
    Helpers
    ────────────────────────────────────────────────────────── */
@@ -491,18 +491,6 @@ function goalWeightToLb(value: number, unit: string | undefined): number {
     return value * 2.2046226218
   }
   return value
-}
-
-/** Muscle/API hex swatch, or theme ladder yellow (`--primary`) when missing. */
-function muscleSwatchStyles(hex: string | undefined): { soft: string; dot: string } {
-  const c = hex?.trim()
-  if (c && /^#[0-9A-Fa-f]{6}$/.test(c)) {
-    return { soft: `${c}20`, dot: c }
-  }
-  return {
-    soft: "color-mix(in oklch, var(--primary) 14%, transparent)",
-    dot: "var(--primary)",
-  }
 }
 
 function normalizeSessionStatus(s: WorkoutSession): WorkoutSession {
@@ -641,475 +629,6 @@ function effortLabel(set: ExerciseSet): string | null {
 }
 
 /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-   Exercise Picker Dialog
-   â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-
-function ExercisePicker({
-  open,
-  onClose,
-  onSelect,
-  title = "Add Exercise",
-  description = "Search or filter by muscle group, then pick an exercise",
-  initialMuscleGroup,
-  recentNames,
-  frequencySessions,
-}: {
-  open: boolean
-  onClose: () => void
-  onSelect: (exercise: PickedExercise) => void
-  /** Dialog title (e.g. "Swap exercise"). */
-  title?: string
-  /** `DialogDescription` text (screen-reader). */
-  description?: string
-  /** Swap flow: pre-select this muscle chip when it exists in the library list. */
-  initialMuscleGroup?: string | null
-  /** Recent substitutes to pin at the top of the picker. */
-  recentNames?: string[]
-  /** Completed sessions used to rank favorites / frequency. */
-  frequencySessions?: WorkoutSession[]
-}) {
-  const [exercises, setExercises] = useState<ApiExercise[]>(exerciseListCache ?? [])
-  const [loading, setLoading] = useState(false)
-  const [usingFallback, setUsingFallback] = useState(false)
-  const [search, setSearch] = useState("")
-  const [muscleFilter, setMuscleFilter] = useState<string>("All")
-  const [browseAll, setBrowseAll] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    setSearch("")
-    setBrowseAll(false)
-    const g = initialMuscleGroup?.trim()
-    setMuscleFilter(g && g.length > 0 ? g : "All")
-    setTimeout(() => inputRef.current?.focus(), 100)
-
-    if (exerciseListCache) {
-      setExercises(exerciseListCache)
-      return
-    }
-
-    setLoading(true)
-    apiFetch("/api/exercise-library", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          exerciseListCache = data
-          setExercises(data)
-          setUsingFallback(false)
-        } else {
-          setExercises(FALLBACK_EXERCISES)
-          setUsingFallback(true)
-        }
-      })
-      .catch(() => {
-        setExercises(FALLBACK_EXERCISES)
-        setUsingFallback(true)
-      })
-      .finally(() => setLoading(false))
-  }, [open, initialMuscleGroup])
-
-  const allMuscles = useMemo(() => {
-    const seen = new Set<string>()
-    for (const ex of exercises) {
-      for (const m of ex.primaryMuscles) seen.add(m.name)
-    }
-    return ["All", ...Array.from(seen).sort()]
-  }, [exercises])
-
-  useEffect(() => {
-    if (!open || loading) return
-    if (muscleFilter === "All") return
-    if (!allMuscles.includes(muscleFilter)) setMuscleFilter("All")
-  }, [open, loading, allMuscles, muscleFilter])
-
-  const freq = useMemo(
-    () => aggregateExerciseFrequency(frequencySessions ?? []),
-    [frequencySessions],
-  )
-
-  const searching = search.trim().length > 0
-  const showFullLibrary = searching || browseAll
-
-  const results = useMemo(() => {
-    const q = search.toLowerCase().trim()
-    const filtered = exercises.filter((ex) => {
-      if (
-        muscleFilter !== "All" &&
-        !ex.primaryMuscles.some((m) => m.name === muscleFilter)
-      )
-        return false
-      if (q && !ex.name.toLowerCase().includes(q)) return false
-      return true
-    })
-    // Favorites + compounds first so the list isn't a wall of obscure isolations
-    return [...filtered].sort((a, b) => {
-      const fa = freq.get(normalizeExerciseKey(a.name))?.sessionCount ?? 0
-      const fb = freq.get(normalizeExerciseKey(b.name))?.sessionCount ?? 0
-      if (fb !== fa) return fb - fa
-      const ca = isCompoundMovement(a.name, a.primaryMuscles[0]?.name) ? 1 : 0
-      const cb = isCompoundMovement(b.name, b.primaryMuscles[0]?.name) ? 1 : 0
-      if (cb !== ca) return cb - ca
-      return a.name.localeCompare(b.name)
-    })
-  }, [exercises, search, muscleFilter, freq])
-
-  const recentPicks = useMemo(() => {
-    if (!recentNames?.length) return [] as ApiExercise[]
-    const byKey = new Map(exercises.map((ex) => [ex.name.toLowerCase(), ex]))
-    const out: ApiExercise[] = []
-    for (const name of recentNames) {
-      const hit = byKey.get(name.toLowerCase())
-      if (hit && !out.some((e) => e.name === hit.name)) out.push(hit)
-    }
-    return out
-  }, [exercises, recentNames])
-
-  const recentKeys = useMemo(
-    () => new Set(recentPicks.map((e) => normalizeExerciseKey(e.name))),
-    [recentPicks],
-  )
-
-  const favoritePicks = useMemo(() => {
-    if (searching) return [] as ApiExercise[]
-    return topFrequentExercises(exercises, freq, 10, {
-      muscleFilter,
-      excludeKeys: recentKeys,
-    })
-  }, [exercises, freq, muscleFilter, recentKeys, searching])
-
-  const favoriteKeys = useMemo(
-    () => new Set(favoritePicks.map((e) => normalizeExerciseKey(e.name))),
-    [favoritePicks],
-  )
-
-  const suggestedPicks = useMemo(() => {
-    if (searching) return [] as ApiExercise[]
-    // When the user already has plenty of favorites, skip generic suggestions
-    if (favoritePicks.length >= 6) return [] as ApiExercise[]
-    const exclude = new Set([...recentKeys, ...favoriteKeys])
-    return suggestedCompoundExercises(exercises, {
-      muscleFilter,
-      excludeKeys: exclude,
-      limit: 8,
-    })
-  }, [
-    exercises,
-    muscleFilter,
-    recentKeys,
-    favoriteKeys,
-    favoritePicks.length,
-    searching,
-  ])
-
-  const suggestedKeys = useMemo(
-    () => new Set(suggestedPicks.map((e) => normalizeExerciseKey(e.name))),
-    [suggestedPicks],
-  )
-
-  const pinnedKeys = useMemo(
-    () => new Set([...recentKeys, ...favoriteKeys, ...suggestedKeys]),
-    [recentKeys, favoriteKeys, suggestedKeys],
-  )
-
-  const grouped = useMemo(() => {
-    if (!showFullLibrary) return new Map<string, ApiExercise[]>()
-    const map = new Map<string, ApiExercise[]>()
-    for (const ex of results) {
-      if (!searching && pinnedKeys.has(normalizeExerciseKey(ex.name))) continue
-      const muscle = ex.primaryMuscles[0]?.name ?? "Other"
-      if (!map.has(muscle)) map.set(muscle, [])
-      map.get(muscle)!.push(ex)
-    }
-    return map
-  }, [results, pinnedKeys, searching, showFullLibrary])
-
-  const hiddenCount = useMemo(() => {
-    if (showFullLibrary || searching) return 0
-    return Math.max(0, results.length - pinnedKeys.size)
-  }, [showFullLibrary, searching, results.length, pinnedKeys.size])
-
-  function pickFromLibrary(ex: ApiExercise) {
-    onSelect({
-      name: ex.name,
-      primaryMuscles: ex.primaryMuscles.map((m) => ({
-        name: m.name,
-        color: m.color,
-        code: m.code,
-      })),
-      secondaryMuscles: ex.secondaryMuscles.map((m) => ({
-        name: m.name,
-        color: m.color,
-        code: m.code,
-      })),
-      category: ex.categories[0]?.name ?? "",
-    })
-    onClose()
-  }
-
-  function renderRow(
-    ex: ApiExercise,
-    badge?: { label: string; className?: string },
-  ) {
-    const swatch = muscleSwatchStyles(ex.primaryMuscles[0]?.color)
-    const sessions = freq.get(normalizeExerciseKey(ex.name))?.sessionCount ?? 0
-    return (
-      <button
-        key={ex.id}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          pickFromLibrary(ex)
-        }}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-primary/[0.08] active:bg-primary/10 touch-manipulation sm:py-2.5"
-      >
-        <div
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold sm:size-8"
-          style={{ backgroundColor: swatch.soft, color: swatch.dot }}
-        >
-          {(ex.primaryMuscles[0]?.code ?? "?").slice(0, 2)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium leading-snug text-foreground">
-            {ex.name}
-          </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-            {ex.primaryMuscles.map((m) => (
-              <span
-                key={m.code}
-                className="rounded px-1.5 py-0.5 text-[9px] font-medium"
-                style={{
-                  backgroundColor: `${m.color}22`,
-                  color: m.color,
-                }}
-              >
-                {m.name}
-              </span>
-            ))}
-            {sessions > 0 && (
-              <span className="text-[9px] text-muted-foreground/45">
-                · {sessions}× logged
-              </span>
-            )}
-            {ex.categories[0]?.name && sessions === 0 && (
-              <span className="text-[9px] text-muted-foreground/45">
-                · {ex.categories[0].name}
-              </span>
-            )}
-          </div>
-        </div>
-        {badge ? (
-          <span
-            className={cn(
-              "shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide",
-              badge.className ?? "bg-primary/15 text-primary",
-            )}
-          >
-            {badge.label}
-          </span>
-        ) : null}
-      </button>
-    )
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        showCloseButton
-        priority="high"
-        className={cn(
-          "glass-frost flex min-h-0 w-[min(100%,calc(100vw-1rem))] max-w-lg flex-col gap-0 overflow-hidden p-0",
-          "max-h-[min(88dvh,calc(100dvh-1rem))] sm:max-h-[85vh]",
-          "[&_[data-slot=dialog-close]]:top-3 [&_[data-slot=dialog-close]]:right-3",
-        )}
-      >
-        <div className="shrink-0 border-b border-border/15 px-4 pb-3 pt-4 pr-12">
-          <DialogHeader className="space-y-0">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="sr-only">{description}</DialogDescription>
-          </DialogHeader>
-        </div>
-
-        <div className="shrink-0 space-y-2.5 px-4 pb-3 pt-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/50" />
-            <Input
-              ref={inputRef}
-              placeholder="Search exercises…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-11 border-primary/15 bg-background/40 pl-9 text-base sm:text-sm"
-            />
-          </div>
-
-          {!loading && (
-            <div className="flex flex-wrap gap-1.5 overflow-x-auto pb-0.5">
-              {allMuscles.map((mg) => (
-                <button
-                  key={mg}
-                  type="button"
-                  onClick={() => {
-                    setMuscleFilter(mg)
-                    setBrowseAll(false)
-                  }}
-                  className={cn(
-                    "shrink-0 rounded-lg px-2.5 py-2 text-[10px] font-medium uppercase tracking-wider transition-colors touch-manipulation sm:py-1.5",
-                    muscleFilter === mg
-                      ? "bg-primary/20 text-primary ring-1 ring-primary/35"
-                      : "bg-muted/25 text-muted-foreground/70 hover:bg-muted/40 active:bg-muted/50",
-                  )}
-                >
-                  {mg}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div
-          className={cn(
-            "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]",
-            "scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
-          )}
-        >
-          {loading && (
-            <div className="space-y-1 px-2 py-2">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="flex animate-pulse items-center gap-3 rounded-xl px-3 py-3"
-                >
-                  <div className="size-9 shrink-0 rounded-lg bg-muted/20" />
-                  <div className="flex-1 space-y-1.5">
-                    <div className="h-3 w-3/4 rounded bg-muted/20" />
-                    <div className="h-2 w-1/2 rounded bg-muted/15" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!loading && usingFallback && (
-            <p className="px-4 pb-0 pt-2 text-center text-[10px] text-amber-400/70">
-              Offline — using built-in list
-            </p>
-          )}
-
-          {!loading && recentPicks.length > 0 && !searching && (
-            <div>
-              <p className="px-4 pb-1 pt-3 text-[10px] font-medium uppercase tracking-[0.15em] text-primary/70">
-                Recently substituted
-              </p>
-              {recentPicks.map((ex) =>
-                renderRow(ex, {
-                  label: "Recent",
-                  className: "bg-primary/15 text-primary",
-                }),
-              )}
-            </div>
-          )}
-
-          {!loading && favoritePicks.length > 0 && (
-            <div>
-              <p className="px-4 pb-1 pt-3 text-[10px] font-medium uppercase tracking-[0.15em] text-primary/70">
-                Your favorites
-              </p>
-              {favoritePicks.map((ex) =>
-                renderRow(ex, {
-                  label: "Often",
-                  className: "bg-primary/15 text-primary",
-                }),
-              )}
-            </div>
-          )}
-
-          {!loading && suggestedPicks.length > 0 && (
-            <div>
-              <p className="px-4 pb-1 pt-3 text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground/55">
-                Suggested compounds
-              </p>
-              {suggestedPicks.map((ex) =>
-                renderRow(ex, {
-                  label: "Best",
-                  className: "bg-muted/40 text-muted-foreground",
-                }),
-              )}
-            </div>
-          )}
-
-          {!loading && results.length === 0 && searching && (
-            <div className="px-4 py-6 text-center">
-              <p className="mb-3 text-sm text-muted-foreground/70">
-                No matches for &ldquo;{search}&rdquo;
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                className="touch-manipulation"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onSelect({
-                    name: search.trim(),
-                    primaryMuscles: [],
-                    secondaryMuscles: [],
-                    category: "",
-                  })
-                  onClose()
-                }}
-              >
-                <Plus className="mr-1 size-3.5" />
-                Add &ldquo;{search.trim()}&rdquo; as custom
-              </Button>
-            </div>
-          )}
-
-          {!loading && !showFullLibrary && hiddenCount > 0 && (
-            <div className="px-4 py-4">
-              <button
-                type="button"
-                onClick={() => setBrowseAll(true)}
-                className="w-full rounded-xl border border-border/30 bg-glass-highlight/[0.06] px-3 py-3 text-center transition-colors hover:border-primary/30 hover:bg-primary/[0.06] touch-manipulation"
-              >
-                <p className="text-sm font-medium text-foreground">
-                  Browse full library
-                </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground/60">
-                  {hiddenCount} more exercise{hiddenCount === 1 ? "" : "s"}
-                  {muscleFilter !== "All" ? ` for ${muscleFilter}` : ""}
-                </p>
-              </button>
-            </div>
-          )}
-
-          {!loading &&
-            showFullLibrary &&
-            Array.from(grouped.entries()).map(([muscle, exList]) => (
-              <div key={muscle}>
-                <p className="px-4 pb-1 pt-3 text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground/50">
-                  {muscle}
-                </p>
-                {exList.map((ex) => renderRow(ex))}
-              </div>
-            ))}
-
-          {!loading && showFullLibrary && !searching && browseAll && (
-            <div className="px-4 py-3">
-              <button
-                type="button"
-                onClick={() => setBrowseAll(false)}
-                className="w-full text-center text-[11px] font-medium text-muted-foreground/60 underline-offset-2 hover:text-foreground hover:underline touch-manipulation"
-              >
-                Show favorites only
-              </button>
-            </div>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
    Routine Editor Dialog
    â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
@@ -1142,6 +661,7 @@ function RoutineEditor({
   onSave,
   onDelete,
   existingRoutines = [],
+  historySessions,
 }: {
   open: boolean
   onClose: () => void
@@ -1161,6 +681,8 @@ function RoutineEditor({
   onDelete?: (id: string) => Promise<boolean>
   /** Saved routines, offered as a starting point when building a new one. */
   existingRoutines?: WorkoutTemplate[]
+  /** Completed sessions — the exercise picker opens on the user's usual exercises. */
+  historySessions?: WorkoutSession[]
 }) {
   const [name, setName] = useState("")
   const [exercises, setExercises] = useState<TemplateExercise[]>([])
@@ -1182,6 +704,11 @@ function RoutineEditor({
   /** Only re-hydrate from `initial` when the dialog opens or the template id changes, not when `initial` is a new object reference for the same row (that was wiping tag edits). */
   const hydratedTemplateIdRef = useRef<string | null>(null)
   const isEdit = Boolean(initial?.id && !importAsNew)
+  /** Routine focus from its name / tags ("Leg Day", "Back & Biceps") — steers the exercise picker. */
+  const pickerFocusGroups = useMemo(
+    () => inferPickerGroupsFromText([name, ...tags]),
+    [name, tags],
+  )
 
   useEffect(() => {
     if (!open) {
@@ -2001,10 +1528,13 @@ function RoutineEditor({
         />
       ) : null}
 
-      <ExercisePicker
+      <ExercisePickerDialog
         open={showPicker}
         onClose={() => setShowPicker(false)}
         onSelect={(picked) => addExercise(picked)}
+        focusGroups={pickerFocusGroups}
+        frequencySessions={historySessions}
+        currentNames={exercises.map((ex) => ex.name)}
       />
     </>
   )
@@ -2441,17 +1971,7 @@ function ActiveWorkout({
         onUpdate(repeat.map(toSessionExercise), workoutName)
         return
       }
-      let library = exerciseListCache
-      if (!library || library.length === 0) {
-        const res = await apiFetch("/api/exercise-library", { cache: "no-store" })
-        const data = await res.json()
-        if (Array.isArray(data) && data.length > 0) {
-          exerciseListCache = data
-          library = data
-        } else {
-          library = FALLBACK_EXERCISES
-        }
-      }
+      const { exercises: library } = await loadExerciseLibrary()
       const recs = recommendFreeFormWorkout({
         library,
         sessions: previousSessions,
@@ -4314,7 +3834,7 @@ function ActiveWorkout({
         />
       ) : null}
 
-      <ExercisePicker
+      <ExercisePickerDialog
         open={showPicker}
         onClose={() => {
           setShowPicker(false)
@@ -4328,15 +3848,21 @@ function ActiveWorkout({
         title={swapExerciseId ? "Swap exercise" : "Add Exercise"}
         description={
           swapExerciseId
-            ? "Pick a movement from the library to replace this one"
-            : "Search or filter by muscle group, then pick an exercise"
+            ? "Pick a movement to replace this one — opens on its muscle group"
+            : "Pick from your usual exercises, search, or browse by muscle group"
         }
-        initialMuscleGroup={
+        focusMuscle={
           swapExerciseId
             ? exercises.find((ex) => ex.id === swapExerciseId)?.primaryMuscles?.[0]
                 ?.name ?? null
             : null
         }
+        focusGroups={
+          freeFormSplit
+            ? pickerGroupsForFocus(freeFormSplit)
+            : inferPickerGroupsFromText(session.name)
+        }
+        currentNames={exercises.map((ex) => ex.name)}
         recentNames={
           swapExerciseId
             ? (() => {
@@ -5135,6 +4661,7 @@ function WorkoutsPageInner() {
         onSave={saveTemplate}
         onDelete={deleteTemplate}
         existingRoutines={templates}
+        historySessions={completedSessions}
       />
     </>
   )
