@@ -185,6 +185,30 @@ export const DAILY_MAX_XP = 100
  */
 export type DailyGrade = "A" | "B" | "C" | "F"
 const PERFECT_DAY_THRESHOLD = 95
+const MAX_PERFORMANCE = 100
+
+/**
+ * Day-score weights. The grade measures what a person did: movement (steps), exercise
+ * (training + cardio, sharing one capped budget) and recovery (sleep) add up to 100 on
+ * their own, so a fully active day reaches A without logging anything. Food, water,
+ * habits and journal are small bonuses (≤15 combined) that lift an imperfect day;
+ * the total is capped at 100.
+ */
+const W = {
+  steps: 45,
+  stepsOvershoot: 2,
+  sleep: 10,
+  training: 30,
+  cardioBase: 15,
+  cardioMinutes: 20,
+  exerciseCap: 50,
+  caloriesLogged: 1,
+  caloriesNear: 3,
+  caloriesExact: 1,
+  water: 2,
+  habits: 3,
+  journal: 2,
+} as const
 const INACTIVE_STEPS_MAX = 3000
 
 /**
@@ -293,7 +317,11 @@ export function scoreDay(
     calLogged,
     calLogged && calorieMiss <= 0.05 + 1e-9,
     day.calories,
-    calLogged ? 5 + 25 * (1 - ratio(calorieMiss - 0.05, 0.35)) + (1 - ratio(calorieMiss, 0.05)) : 0,
+    calLogged
+      ? W.caloriesLogged +
+          W.caloriesNear * (1 - ratio(calorieMiss - 0.05, 0.35)) +
+          W.caloriesExact * (1 - ratio(calorieMiss, 0.05))
+      : 0,
   )
 
   const stepsLogged = day.steps > 0
@@ -302,7 +330,8 @@ export function scoreDay(
     stepsLogged,
     isGoalHit(day.steps, goals.steps.target, goals.steps.direction, stepsLogged),
     day.steps,
-    25 * ratio(day.steps, stepsTarget) + 2 * ratio(day.steps - stepsTarget, stepsTarget * 0.2),
+    W.steps * ratio(day.steps, stepsTarget) +
+      W.stepsOvershoot * ratio(day.steps - stepsTarget, stepsTarget * 0.2),
   )
 
   const sleepLogged = day.sleepHrs > 0
@@ -311,24 +340,24 @@ export function scoreDay(
     sleepLogged,
     isGoalHit(day.sleepHrs, goals.sleep.target, goals.sleep.direction, sleepLogged),
     day.sleepHrs,
-    4 * ratio(day.sleepHrs, goals.sleep.target || 8),
+    W.sleep * ratio(day.sleepHrs, goals.sleep.target || 8),
   )
 
   const trainingTarget = Math.max(1, day.workouts + (day.plannedWorkouts ?? 0))
-  push(
-    "training",
-    day.workouts > 0,
-    day.workouts >= trainingTarget,
-    day.workouts,
-    30 * ratio(day.workouts, trainingTarget),
-  )
+  const trainingPoints = W.training * ratio(day.workouts, trainingTarget)
+  push("training", day.workouts > 0, day.workouts >= trainingTarget, day.workouts, trainingPoints)
   const cardioTarget = goals.cardio?.target || 30
+  // Any cardio session earns a base for showing up, the rest scales to the minutes target.
+  // Training + cardio share one exercise budget, so lifting and cardio on the same day
+  // tops it out without letting a double session outweigh steps and sleep entirely.
+  const cardioRaw =
+    day.cardioMinutes > 0 ? W.cardioBase + W.cardioMinutes * ratio(day.cardioMinutes, cardioTarget) : 0
   push(
     "cardio",
     day.cardioMinutes > 0,
     day.cardioMinutes >= cardioTarget,
     day.cardioMinutes,
-    15 * ratio(day.cardioMinutes, cardioTarget),
+    Math.min(cardioRaw, Math.max(0, W.exerciseCap - (enabledSet.has("training") ? trainingPoints : 0))),
   )
 
   const weighed = day.weight != null && day.weight > 0
@@ -340,7 +369,7 @@ export function scoreDay(
     waterLogged,
     isGoalHit(day.waterOz, goals.water.target, goals.water.direction, waterLogged),
     day.waterOz,
-    3 * ratio(day.waterOz, goals.water.target || 32),
+    W.water * ratio(day.waterOz, goals.water.target || 32),
   )
 
   const habitsEnabled = day.habitsTotal > 0
@@ -352,11 +381,11 @@ export function scoreDay(
       habitLogged,
       habitGoal,
       day.habitsDone,
-      habitsEnabled ? 5 * ratio(day.habitsDone, day.habitsTotal) : 0,
+      habitsEnabled ? W.habits * ratio(day.habitsDone, day.habitsTotal) : 0,
     )
   }
 
-  push("journal", day.journal, day.journal, day.journal ? 1 : 0, day.journal ? 3 : 0)
+  push("journal", day.journal, day.journal, day.journal ? 1 : 0, day.journal ? W.journal : 0)
 
   const loggedCount = tracks.filter((t) => t.logged).length
   const goalHits = tracks.filter((t) => t.goalHit).length
@@ -364,7 +393,9 @@ export function scoreDay(
     day.manualCheckIn || calLogged || waterLogged || day.habitsDone > 0 || day.journal,
   )
   const points = tracks.reduce((sum, t) => sum + t.points, 0)
-  const performance = Math.round((checkIn ? points + 5 : Math.min(57, points)) * 100) / 100
+  // No check-in gate on the grade: what you did decides it, logging only polishes it.
+  // Empty days still fall to F via `isInactiveDay`.
+  const performance = Math.round(Math.min(MAX_PERFORMANCE, points) * 100) / 100
   const grade = gradeFromPerformance(performance, isInactiveDay(day))
   const perfect = performance >= PERFECT_DAY_THRESHOLD
   const fullLog = loggedCount >= FULL_LOG_MIN

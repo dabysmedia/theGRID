@@ -151,19 +151,86 @@ describe("scoreDay", () => {
     expect(scored.grade).toBe("A")
   })
 
-  it("caps wearable-only credit and rewards a manual check-in", () => {
+  it("grades a wearable-only day on what was done, while a manual check-in still earns more XP", () => {
     const values = { steps: 12000, sleepHrs: 8, workouts: 1, cardioMinutes: 30 }
     const synced = scoreDay("2026-09-17", day(values), goals, allTracks)
     const manual = scoreDay("2026-09-17", day({ ...values, manualCheckIn: true }), goals, allTracks)
     expect(synced.checkIn).toBe(false)
-    // Capped below the B band, but trained and walked — active, so C, not F.
-    expect(synced.grade).toBe("C")
+    // No logging cap on the grade: trained, did cardio, walked and slept — that's an A.
+    expect(synced.grade).toBe("A")
+    expect(synced.performance).toBe(manual.performance)
     expect(manual.checkIn).toBe(true)
     expect(manual.xp).toBeGreaterThan(synced.xp)
   })
 
+  it("lands a perfect fully-logged day at 100", () => {
+    const scored = scoreDay(
+      "2026-09-17",
+      day({
+        calories: 2000,
+        steps: 12000,
+        sleepHrs: 8,
+        workouts: 1,
+        cardioMinutes: 30,
+        waterOz: 32,
+        habitsDone: 2,
+        habitsTotal: 2,
+        journal: true,
+      }),
+      goals,
+      allTracks,
+    )
+    expect(scored.performance).toBe(100)
+    expect(scored.xp).toBe(100)
+  })
+
+  it("treats food, water, habits and journal as small bonuses, not gatekeepers", () => {
+    const base = { steps: 9000, sleepHrs: 7, workouts: 1 }
+    const bare = scoreDay("2026-09-17", day(base), goals, allTracks)
+    const logged = scoreDay(
+      "2026-09-17",
+      day({ ...base, calories: 2000, waterOz: 32, habitsDone: 1, habitsTotal: 1, journal: true }),
+      goals,
+      allTracks,
+    )
+    expect(logged.performance - bare.performance).toBeGreaterThan(0)
+    expect(logged.performance - bare.performance).toBeLessThanOrEqual(12)
+  })
+
+  describe("Carlos's hand-scored Community days (Fri 2026-12-04)", () => {
+    const defaultGoals: ProgressGoals = {
+      ...goals,
+      cardio: { target: 30, direction: "up" },
+    }
+    const grade = (values: Partial<DayValues>) =>
+      scoreDay("2026-12-04", day(values), defaultGoals, allTracks)
+
+    it("Joshua: strength workout, 48 min cardio, 7,899 steps, 5.9 hr sleep, no food → A", () => {
+      const values = { workouts: 1, cardioMinutes: 48, steps: 7899, sleepHrs: 5.9 }
+      expect(grade(values).grade).toBe("A")
+      expect(grade({ ...values, manualCheckIn: true }).grade).toBe("A")
+    })
+
+    it("Rachel: 13 min rowing (a cardio entry, not a workout), 10,598 steps, 5.6 hr sleep → B", () => {
+      // Rowing is stored as a CardioEntry (Google Health ROWING / Garmin / manual cardio),
+      // so it lands in cardioMinutes with workouts at 0.
+      const values = { cardioMinutes: 13, steps: 10598, sleepHrs: 5.6 }
+      expect(grade(values).grade).toBe("B")
+      expect(grade({ ...values, manualCheckIn: true }).grade).toBe("B")
+    })
+
+    it("Carlos: 8,378 steps, 7.4 hr sleep, 900 of 2,000 kcal, no training → C", () => {
+      expect(grade({ steps: 8378, sleepHrs: 7.4, calories: 900 }).grade).toBe("C")
+    })
+
+    it("Marcel: 2,366 steps, 5.7 hr sleep, no training → F", () => {
+      expect(grade({ steps: 2366, sleepHrs: 5.7 }).grade).toBe("F")
+    })
+  })
+
   it("distinguishes close totals without changing their grade", () => {
-    const values = { calories: 1950, workouts: 1, cardioMinutes: 30 }
+    // Kept under the 100 cap so the extra 100 steps still register.
+    const values = { calories: 1950, workouts: 1, sleepHrs: 7 }
     const first = scoreDay("2026-09-17", day({ ...values, steps: 12000 }), goals, allTracks)
     const second = scoreDay("2026-09-17", day({ ...values, steps: 11900 }), goals, allTracks)
     expect(first.grade).toBe(second.grade)
