@@ -7,6 +7,7 @@ import {
   heatmapIntensity,
   gradeFromPerformance,
   isGoalHit,
+  isFullComboDay,
   isInactiveDay,
   levelFromXp,
   mondayOnOrBefore,
@@ -128,10 +129,10 @@ describe("scoreDay", () => {
     expect(scored.grade).toBe("F")
   })
 
-  it("grades a single completed workout or cardio session at least C despite low steps", () => {
+  it("grades a lone completed workout B and a short cardio session C despite low steps", () => {
     const lifted = scoreDay("2026-09-17", day({ steps: 1200, workouts: 1 }), goals, allTracks)
     const ran = scoreDay("2026-09-17", day({ steps: 1200, cardioMinutes: 20 }), goals, allTracks)
-    expect(lifted.grade).toBe("C")
+    expect(lifted.grade).toBe("B")
     expect(ran.grade).toBe("C")
   })
 
@@ -142,7 +143,7 @@ describe("scoreDay", () => {
     expect(scored.xp).toBeGreaterThan(15)
   })
 
-  it("awards an A for the training, cardio, steps and calorie target example", () => {
+  it("awards an S for the training, cardio, steps and calorie target example", () => {
     const scored = scoreDay(
       "2026-09-17",
       day({ calories: 1900, steps: 12000, workouts: 1, cardioMinutes: 30 }),
@@ -150,7 +151,7 @@ describe("scoreDay", () => {
       allTracks,
     )
     expect(scored.perfect).toBe(true)
-    expect(scored.grade).toBe("A")
+    expect(scored.grade).toBe("S")
   })
 
   it("grades a wearable-only day on what was done, while a manual check-in still earns more XP", () => {
@@ -330,6 +331,143 @@ describe("scoreDay", () => {
 
     it("Marcel: 2,366 steps, 5.7 hr sleep, no training → F", () => {
       expect(grade({ steps: 2366, sleepHrs: 5.7 }).grade).toBe("F")
+    })
+  })
+
+  describe("Carlos's hand-scored Community days (Tue 2026-12-01 and Wed 2026-12-02)", () => {
+    const defaultGoals: ProgressGoals = {
+      ...goals,
+      cardio: { target: 30, direction: "up" },
+    }
+    const grade = (date: string, values: Partial<DayValues>) =>
+      scoreDay(date, day(values), defaultGoals, allTracks).grade
+
+    it("Carlos Dec 2: legs workout, 34 min bike, 3,552 steps, 7.8 hr sleep, 2,040 kcal → A", () => {
+      expect(
+        grade("2026-12-02", {
+          workouts: 1,
+          cardioMinutes: 34,
+          steps: 3552,
+          sleepHrs: 7.8,
+          calories: 2040,
+        }),
+      ).toBe("A")
+    })
+
+    it("Marcel Dec 2: 38 min bike, 3,317 steps, 6.7 hr sleep, 1,500 kcal → B", () => {
+      expect(
+        grade("2026-12-02", { cardioMinutes: 38, steps: 3317, sleepHrs: 6.7, calories: 1500 }),
+      ).toBe("B")
+    })
+
+    it("Rachel Dec 2: upper body workout, 3,335 steps, no sleep or food → B", () => {
+      expect(grade("2026-12-02", { workouts: 1, steps: 3335 })).toBe("B")
+    })
+
+    it("Joshua Dec 2: 1,381 steps, 4.7 hr sleep → F", () => {
+      expect(grade("2026-12-02", { steps: 1381, sleepHrs: 4.7 })).toBe("F")
+    })
+
+    it("Marcel Dec 1: 36 min bike, 2,064 steps, 8.3 hr sleep, 1,309 kcal → B", () => {
+      expect(
+        grade("2026-12-01", { cardioMinutes: 36, steps: 2064, sleepHrs: 8.3, calories: 1309 }),
+      ).toBe("B")
+    })
+
+    it("Carlos Dec 1: 8,094 steps, 8.6 hr sleep, 1,985 kcal, no workout or cardio → C", () => {
+      expect(grade("2026-12-01", { steps: 8094, sleepHrs: 8.6, calories: 1985 })).toBe("C")
+    })
+
+    it("Joshua Dec 1: 1,906 steps, 2.4 hr sleep → F", () => {
+      expect(grade("2026-12-01", { steps: 1906, sleepHrs: 2.4 })).toBe("F")
+    })
+  })
+
+  describe("Carlos's rubric", () => {
+    const defaultGoals: ProgressGoals = {
+      ...goals,
+      cardio: { target: 30, direction: "up" },
+    }
+    const score = (values: Partial<DayValues>) =>
+      scoreDay("2026-12-03", day(values), defaultGoals, allTracks)
+
+    it("steps at goal lifts a no-exercise day to B, but a perfect steps-only day stays B", () => {
+      // Case 8: 10,500 steps, 8 hr sleep, food on goal, no workout, no cardio.
+      expect(score({ steps: 10500, sleepHrs: 8, calories: 1900 }).grade).toBe("B")
+      const maxed = score({
+        steps: 30000,
+        sleepHrs: 9,
+        calories: 1900,
+        waterOz: 64,
+        habitsDone: 3,
+        habitsTotal: 3,
+        journal: true,
+      })
+      expect(maxed.grade).toBe("B")
+      expect(maxed.performance).toBeLessThan(85)
+    })
+
+    it("keeps a no-exercise day under the steps goal at C however good sleep and food are", () => {
+      const scored = score({
+        steps: 9999,
+        sleepHrs: 9,
+        calories: 1900,
+        waterOz: 64,
+        habitsDone: 3,
+        habitsTotal: 3,
+        journal: true,
+      })
+      expect(scored.grade).toBe("C")
+      expect(scored.performance).toBeLessThan(72)
+    })
+
+    it("a 30+ min cardio session without a workout is a B even with low steps", () => {
+      expect(score({ cardioMinutes: 30, steps: 500 }).grade).toBe("B")
+      expect(score({ cardioMinutes: 29, steps: 500 }).grade).toBe("C")
+    })
+
+    it("a workout plus a real cardio session is an A even with low steps", () => {
+      expect(score({ workouts: 1, cardioMinutes: 30, steps: 500 }).grade).toBe("A")
+    })
+
+    it("lifted days still rank by what else they did", () => {
+      const bare = score({ workouts: 1, steps: 2000 })
+      const fuller = score({ workouts: 1, steps: 6000, sleepHrs: 8 })
+      expect(bare.grade).toBe("B")
+      expect(fuller.grade).toBe("B")
+      expect(fuller.performance).toBeGreaterThan(bare.performance)
+    })
+
+    it("grades the full combo S: workout, real cardio, steps goal and food on goal", () => {
+      const combo = { workouts: 1, cardioMinutes: 35, steps: 10500, calories: 1900 }
+      expect(score(combo).grade).toBe("S")
+      expect(isFullComboDay(day(combo), defaultGoals)).toBe(true)
+    })
+
+    it("grades the combo minus food A, and minus any other part by points", () => {
+      expect(score({ workouts: 1, cardioMinutes: 35, steps: 10500 }).grade).toBe("A")
+      // Food logged but over the goal on a cut.
+      expect(score({ workouts: 1, cardioMinutes: 35, steps: 10500, calories: 2400 }).grade).toBe(
+        "A",
+      )
+      expect(score({ workouts: 1, cardioMinutes: 35, steps: 9999, calories: 1900 }).grade).toBe(
+        "A",
+      )
+      expect(score({ workouts: 1, cardioMinutes: 29, steps: 10500, calories: 1900 }).grade).toBe(
+        "A",
+      )
+      expect(score({ cardioMinutes: 35, steps: 10500, calories: 1900 }).grade).toBe("B")
+    })
+
+    it("judges the S food leg by the calorie goal mode", () => {
+      const bulk: ProgressGoals = { ...defaultGoals, calories: { target: 3000, mode: "bulk" } }
+      const combo = { workouts: 1, cardioMinutes: 35, steps: 10500 }
+      expect(scoreDay("2026-12-03", day({ ...combo, calories: 3200 }), bulk, allTracks).grade).toBe(
+        "S",
+      )
+      expect(scoreDay("2026-12-03", day({ ...combo, calories: 2500 }), bulk, allTracks).grade).toBe(
+        "A",
+      )
     })
   })
 

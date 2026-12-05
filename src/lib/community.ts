@@ -86,15 +86,21 @@ export interface LeaderboardAverages {
 export interface GradeSummary {
   /** Days with a nonzero day score — the same days Community ranks and grades. */
   gradedDays: number
-  /** Mean of graded days on a 0 (F) – 3 (A) scale; null when there are no graded days. */
+  /** Mean of graded days on a 0 (F) – 4 (S) scale; null when there are no graded days. */
   averagePoints: number | null
   /** Graded days in the current calendar month. */
   monthGradedDays: number
+  /** A-tier days this month (S counts as A). */
   monthAGrades: number
 }
 
-const GRADE_POINTS: Record<DailyGrade, number> = { A: 3, B: 2, C: 1, F: 0 }
+const GRADE_POINTS: Record<DailyGrade, number> = { S: 4, A: 3, B: 2, C: 1, F: 0 }
 const GRADES_BY_POINTS: DailyGrade[] = ["F", "C", "B", "A"]
+/**
+ * S is a full-combo checklist tier, so an average only reads as S when it is nearly all
+ * S days (e.g. 9 S + 1 A = 3.9); anything below rounds to the nearest of F–A.
+ */
+export const S_AVERAGE_MIN = 3.9
 
 /** Summarize already-computed day grades. `month` is a "yyyy-MM" key. */
 export function summarizeGrades(
@@ -108,7 +114,8 @@ export function summarizeGrades(
     points += GRADE_POINTS[grade]
     if (day.slice(0, 7) !== month) continue
     monthGradedDays++
-    if (grade === "A") monthAGrades++
+    // S days are A-tier days for the monthly A count.
+    if (grade === "A" || grade === "S") monthAGrades++
   }
   return {
     gradedDays: days.length,
@@ -118,8 +125,9 @@ export function summarizeGrades(
   }
 }
 
-/** Nearest letter for an average on the 0–3 grade-point scale. */
+/** Letter for an average on the 0 (F) – 4 (S) grade-point scale. */
 export function gradeFromPoints(points: number): DailyGrade {
+  if (points >= S_AVERAGE_MIN) return "S"
   return GRADES_BY_POINTS[Math.min(3, Math.max(0, Math.round(points)))]
 }
 

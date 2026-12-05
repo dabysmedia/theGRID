@@ -155,14 +155,19 @@ function DailyGradeHelp() {
       </summary>
       <div className="space-y-2 pb-1 text-xs leading-relaxed text-muted-foreground">
         <p>
-          Grades are A, B, C or F. Workouts, steps, cardio, and finishing close to your calorie
-          target count the most. Sleep, hydration, habits, and journaling can also improve your
-          grade.
+          Grades are S, A, B, C or F. A completed workout counts the most, then cardio; steps,
+          sleep and calories on goal fill in the rest. Hydration, habits and journaling add a
+          little.
         </p>
         <p>
-          With default targets, 12,000 steps, a completed workout, 30 minutes of cardio, and
-          calories on goal for your mode (at or under on a cut, at or over on a bulk, within 5%
-          on maintenance) can earn an A.
+          A workout is at least a B, and a workout plus 30+ minutes of cardio is an A. Cardio of
+          30+ minutes on its own is a B. Without a workout or cardio the day tops out at C, or B
+          if you reach your step goal. F is a day with under 3,000 steps and no exercise.
+        </p>
+        <p>
+          S is the full combo: a workout, 30+ minutes of cardio, your step goal, and calories
+          logged on goal for your mode (at or under on a cut, at or over on a bulk, within 5% on
+          maintenance).
         </p>
         <p>
           Rank compares the underlying scores for the selected day, so two members can earn the same

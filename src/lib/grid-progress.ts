@@ -194,28 +194,34 @@ const FULL_LOG_MIN = 5
 export const DAILY_MAX_XP = 100
 /**
  * F is reserved for a dead day (see `isInactiveDay`) — there is no D or E.
- * Any day with real activity is at least a C.
+ * Any day with real activity is at least a C. S sits above A and is a checklist tier,
+ * not a points band (see `isFullComboDay`).
  */
-export type DailyGrade = "A" | "B" | "C" | "F"
+export type DailyGrade = "S" | "A" | "B" | "C" | "F"
 const PERFECT_DAY_THRESHOLD = 95
 const MAX_PERFORMANCE = 100
+const A_LINE = 85
+const B_LINE = 72
 
 /**
- * Day-score weights. The grade measures what a person did: movement (steps), exercise
- * (training + cardio, sharing one capped budget) and recovery (sleep) add up to 100 on
- * their own, so a fully active day reaches A without logging anything. Food is worth
- * real points (up to 15: some for logging, the rest for landing on the calorie goal),
- * enough to lift a high-B active day into an A. Water, habits and journal are small
- * bonuses. The total is capped at 100.
+ * Day-score weights. The grade measures what a person did: training is the biggest
+ * driver, cardio second, and steps, sleep and food fill in underneath. Training and
+ * cardio no longer share a capped budget, so a lift plus a real cardio session reaches
+ * A on its own. Food is worth up to 15 (some for logging, the rest for landing on the
+ * calorie goal), enough to lift a high-B active day into an A. Water, habits and journal
+ * are small bonuses. The total is capped at 100.
+ *
+ * Steps + sleep + food + every bonus top out at 59, so a day with no workout and no
+ * cardio stays under the B line on points; the rubric lifts a steps-goal day to B
+ * (see `rubricFloor`).
  */
 const W = {
-  steps: 45,
+  training: 50,
+  cardioBase: 10,
+  cardioMinutes: 20,
+  steps: 25,
   stepsOvershoot: 2,
   sleep: 10,
-  training: 30,
-  cardioBase: 15,
-  cardioMinutes: 20,
-  exerciseCap: 50,
   caloriesLogged: 5,
   caloriesOnGoal: 10,
   water: 2,
@@ -228,6 +234,14 @@ const W = {
  */
 const CALORIE_OVERSHOOT_ZERO = 0.25
 const INACTIVE_STEPS_MAX = 3000
+/** A "real" cardio session in Carlos's rubric: 30+ minutes. */
+export const REAL_CARDIO_MINUTES = 30
+/**
+ * A rubric floor lifts a day to `floor + FLOOR_SPREAD × points` (or its own points if
+ * higher), so lifted days still rank against each other. 0.1 × (at most 100) stays inside
+ * both the B band (72 → 82 < 85) and the A band (85 → 95 ≤ 100).
+ */
+const FLOOR_SPREAD = 0.1
 
 /**
  * A dead day: under 3000 steps, no cardio minutes, and no completed workout.
@@ -237,9 +251,54 @@ export function isInactiveDay(day: Pick<DayValues, "steps" | "cardioMinutes" | "
   return day.steps < INACTIVE_STEPS_MAX && day.cardioMinutes <= 0 && day.workouts <= 0
 }
 
+/**
+ * Carlos's rubric as a minimum performance for the day:
+ * - completed workout + a real cardio session (30+ min) → A, even with low steps;
+ * - completed workout on its own → B;
+ * - real cardio session without a workout → B, even with low steps;
+ * - steps at or over the steps goal → B.
+ */
+function rubricFloor(day: DayValues, stepsTarget: number): number {
+  const trained = day.workouts > 0
+  const realCardio = day.cardioMinutes >= REAL_CARDIO_MINUTES
+  if (trained && realCardio) return A_LINE
+  if (trained || realCardio || day.steps >= stepsTarget) return B_LINE
+  return 0
+}
+
+/**
+ * The rubric's ceiling: a day with no workout and no cardio caps at C, or at B when steps
+ * reach the goal — steps alone never make an A. The weights already keep such days under
+ * the B line on points; this keeps the rule true if the weights ever move.
+ */
+function rubricCeiling(day: DayValues, stepsTarget: number): number {
+  if (day.workouts > 0 || day.cardioMinutes > 0) return MAX_PERFORMANCE
+  return day.steps >= stepsTarget ? A_LINE - 0.01 : B_LINE - 0.01
+}
+
+/**
+ * S tier — the full combo: a completed workout, a real cardio session, steps at or over
+ * the steps goal, and food logged on goal for the calorie goal mode. A checklist, not a
+ * points threshold; a day missing any one part grades by points as usual.
+ */
+export function isFullComboDay(
+  day: Pick<DayValues, "workouts" | "cardioMinutes" | "steps" | "calories">,
+  goals: Pick<ProgressGoals, "steps" | "calories">,
+): boolean {
+  const stepsTarget = goals.steps.target || TRACKING_TARGET_DEFAULTS.steps
+  return (
+    day.workouts > 0 &&
+    day.cardioMinutes >= REAL_CARDIO_MINUTES &&
+    day.steps >= stepsTarget &&
+    day.calories > 0 &&
+    isCalorieGoalHit(day.calories, goals.calories.target || 2000, goals.calories.mode)
+  )
+}
+
+/** Points band → letter. S is never a points band; `scoreDay` awards it via `isFullComboDay`. */
 export function gradeFromPerformance(score: number, inactive: boolean): DailyGrade {
-  if (score >= 85) return "A"
-  if (score >= 72) return "B"
+  if (score >= A_LINE) return "A"
+  if (score >= B_LINE) return "B"
   return inactive ? "F" : "C"
 }
 
@@ -370,16 +429,13 @@ export function scoreDay(
   push("training", day.workouts > 0, day.workouts >= trainingTarget, day.workouts, trainingPoints)
   const cardioTarget = goals.cardio?.target || 30
   // Any cardio session earns a base for showing up, the rest scales to the minutes target.
-  // Training + cardio share one exercise budget, so lifting and cardio on the same day
-  // tops it out without letting a double session outweigh steps and sleep entirely.
-  const cardioRaw =
-    day.cardioMinutes > 0 ? W.cardioBase + W.cardioMinutes * ratio(day.cardioMinutes, cardioTarget) : 0
+  // No shared training + cardio cap: lifting plus real cardio is meant to carry an A.
   push(
     "cardio",
     day.cardioMinutes > 0,
     day.cardioMinutes >= cardioTarget,
     day.cardioMinutes,
-    Math.min(cardioRaw, Math.max(0, W.exerciseCap - (enabledSet.has("training") ? trainingPoints : 0))),
+    day.cardioMinutes > 0 ? W.cardioBase + W.cardioMinutes * ratio(day.cardioMinutes, cardioTarget) : 0,
   )
 
   const weighed = day.weight != null && day.weight > 0
@@ -416,9 +472,17 @@ export function scoreDay(
   )
   const points = tracks.reduce((sum, t) => sum + t.points, 0)
   // No check-in gate on the grade: what you did decides it, logging only polishes it.
-  // Empty days still fall to F via `isInactiveDay`.
-  const performance = Math.round(Math.min(MAX_PERFORMANCE, points) * 100) / 100
-  const grade = gradeFromPerformance(performance, isInactiveDay(day))
+  // Empty days still fall to F via `isInactiveDay`. Carlos's rubric then lifts a day into
+  // its band (keeping a slice of its points so lifted days still rank against each other),
+  // caps no-exercise days, and the full combo earns S.
+  const raw = Math.min(MAX_PERFORMANCE, points)
+  const floor = rubricFloor(day, stepsTarget)
+  // max() of two increasing functions stays monotone: doing more never lowers the score.
+  const lifted = floor > 0 ? Math.max(raw, floor + raw * FLOOR_SPREAD) : raw
+  const performance = Math.round(Math.min(lifted, rubricCeiling(day, stepsTarget)) * 100) / 100
+  const grade = isFullComboDay(day, goals)
+    ? "S"
+    : gradeFromPerformance(performance, isInactiveDay(day))
   const perfect = performance >= PERFECT_DAY_THRESHOLD
   const fullLog = loggedCount >= FULL_LOG_MIN
 

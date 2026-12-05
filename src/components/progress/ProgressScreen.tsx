@@ -176,7 +176,7 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
       </div>
       <details className="mb-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer">How daily grades work</summary>
-        <p className="mt-2">Grades are A, B, C or F. Complete training, hit your step and cardio targets, and log meals that land on your calorie goal (at or under on a cut, at or over on a bulk, within 5% on maintenance) for the strongest grades. Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP.</p>
+        <p className="mt-2">Grades are S, A, B, C or F. A completed workout is at least a B, and a workout plus 30+ minutes of cardio is an A. S is the full combo: a workout, 30+ minutes of cardio, your step goal, and meals logged on your calorie goal (at or under on a cut, at or over on a bulk, within 5% on maintenance). Sleep, hydration, habits and journaling can improve your grade. Log something yourself to earn full XP.</p>
       </details>
       <div className="grid grid-cols-4 gap-1.5">
         {snapshot.today.tracks.map((track, i) => {

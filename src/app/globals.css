@@ -2995,3 +2995,47 @@ html {
 @keyframes hub-content-in {
   from { opacity: 0; transform: translateY(6px); }
 }
+
+/* Daily grade S (full-combo day): animated rainbow gradient border, wash and letter. */
+.grade-badge-s {
+  --grade-s-rainbow: linear-gradient(
+    90deg,
+    #f43f5e,
+    #f59e0b,
+    #facc15,
+    #22c55e,
+    #22d3ee,
+    #6366f1,
+    #d946ef,
+    #f43f5e
+  );
+  background:
+    linear-gradient(rgb(15 23 42 / 82%), rgb(15 23 42 / 82%)) padding-box,
+    var(--grade-s-rainbow) border-box;
+  background-size: 100% 100%, 200% 100%;
+  box-shadow: 0 0 12px rgb(217 70 239 / 28%);
+  animation: grade-s-rainbow 3s linear infinite;
+}
+
+.grade-badge-s__letter {
+  background: var(--grade-s-rainbow);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: grade-s-rainbow-text 3s linear infinite;
+}
+
+@keyframes grade-s-rainbow {
+  from { background-position: 0 0, 0% 50%; }
+  to { background-position: 0 0, 200% 50%; }
+}
+
+@keyframes grade-s-rainbow-text {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grade-badge-s, .grade-badge-s__letter { animation: none; }
+}

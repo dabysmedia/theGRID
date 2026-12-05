@@ -108,6 +108,25 @@ describe("summarizeGrades", () => {
     })
   })
 
+  it("scores S above A and counts S days toward the monthly A count", () => {
+    const summary = summarizeGrades(
+      [
+        { day: "2026-12-01", grade: "S" },
+        { day: "2026-12-02", grade: "A" },
+        { day: "2026-12-03", grade: "B" },
+        { day: "2026-12-04", grade: "S" },
+      ],
+      "2026-12",
+    )
+    expect(summary.averagePoints).toBe(3.25)
+    expect(summary.monthAGrades).toBe(3)
+    expect(gradeFromPoints(summary.averagePoints!)).toBe("A")
+  })
+
+  it("only rounds an average up to S when it is nearly all S days", () => {
+    expect([4, 3.9, 3.89, 3.5].map(gradeFromPoints)).toEqual(["S", "S", "A", "A"])
+  })
+
   it("maps averages to the nearest letter", () => {
     expect([3, 2.5, 2.49, 1.49, 0.5, 0.49, 0].map(gradeFromPoints)).toEqual([
       "A",
