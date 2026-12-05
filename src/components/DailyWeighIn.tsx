@@ -166,14 +166,7 @@ function CommunityCheckInButton({ onClick }: { onClick: () => void }) {
           ? `. Today: ${grades.map((g) => `${g.name} ${g.grade}`).join(", ")}`
           : "")
       }
-      className={cn(
-        "group relative flex min-h-[clamp(5.25rem,12.5svh,6.25rem)] min-w-0 touch-manipulation items-start overflow-hidden rounded-xl border border-transparent px-3 py-2.5 text-left",
-        // Gradient fill (padding-box) + teal→cyan→indigo gradient border (border-box).
-        "[background:linear-gradient(140deg,oklch(0.78_0.11_185/0.1),oklch(0.2_0.02_220/0.2)_55%,oklch(0.68_0.14_275/0.08))_padding-box,linear-gradient(135deg,oklch(0.82_0.12_180/0.55),oklch(0.7_0.1_210/0.18)_45%,oklch(0.68_0.14_275/0.5))_border-box]",
-        "shadow-[0_0_18px_-6px_oklch(0.78_0.11_185/0.55),inset_0_1px_0_oklch(1_0_0/0.06)]",
-        "transition-[box-shadow,transform,filter] duration-500 hover:shadow-[0_0_26px_-6px_oklch(0.78_0.11_185/0.75),inset_0_1px_0_oklch(1_0_0/0.08)] hover:brightness-110 active:scale-[0.985]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300/50 focus-visible:ring-offset-0",
-      )}
+      className="group relative flex min-h-[clamp(4.25rem,10svh,5rem)] min-w-0 touch-manipulation items-start overflow-hidden border-l border-white/[0.07] px-3 py-2 text-left transition-[background-color,border-color] duration-500 hover:border-teal-300/25 hover:bg-teal-300/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-300/30 active:bg-teal-300/[0.055]"
     >
       <div
         className="pointer-events-none absolute -right-2 -top-2 size-20 rounded-full bg-teal-300/[0.035] blur-xl transition-[background-color,transform] duration-700 group-hover:-translate-x-1 group-hover:translate-y-1 group-hover:bg-teal-300/[0.07]"
