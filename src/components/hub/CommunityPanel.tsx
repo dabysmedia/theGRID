@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
@@ -19,7 +19,11 @@ import {
   Minus,
 } from "lucide-react"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
-import { DailyGradeBadge, GradeCountBadge } from "@/components/progress/DailyGradeBadge"
+import {
+  DailyGradeBadge,
+  GradeCountBadge,
+  GradeLetterBadge,
+} from "@/components/progress/DailyGradeBadge"
 import { Button } from "@/components/ui/button"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -45,6 +49,25 @@ const calendarLegend = [
   { label: "Both", workouts: 1, cardioMinutes: 1 },
 ]
 
+/** Shared hub `.stagger-1`…`.stagger-7` delay utility for the nth entrance (1-based, capped). */
+function stagger(n: number) {
+  return `stagger-${Math.min(Math.max(n, 1), 7)}`
+}
+
+/**
+ * Offset of `el` from the top of `scroller`, ignoring in-flight entrance transforms
+ * (`.animate-fade-up` holds content at translateY(14px) until revealed), so scroll
+ * targeting lands where it did before the entrance motion existed.
+ */
+function settledOffsetTop(el: HTMLElement, scroller: HTMLElement) {
+  let offset = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  for (let node: HTMLElement | null = el; node && node !== scroller; node = node.parentElement) {
+    const transform = getComputedStyle(node).transform
+    if (transform && transform !== "none") offset -= new DOMMatrixReadOnly(transform).m42
+  }
+  return offset
+}
+
 function MemberActivityCard({
   member,
   entry,
@@ -53,6 +76,7 @@ function MemberActivityCard({
   week,
   days,
   weightDates,
+  index,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
@@ -61,10 +85,16 @@ function MemberActivityCard({
   week: string[]
   days: CommunityMonth["days"]
   weightDates: string[]
+  index: number
 }) {
   const wearable = member.wearable
   return (
-    <li className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+    <li
+      className={cn(
+        "animate-fade-up min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4",
+        stagger(index + 3),
+      )}
+    >
       <div className="flex items-start gap-2">
         <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
         <div className="min-w-0 flex-1">
@@ -145,7 +175,7 @@ function MemberActivityCard({
 
 function DailyGradeHelp() {
   return (
-    <details className="group mt-4 border-t border-white/10">
+    <details className="animate-fade-up stagger-4 group mt-4 border-t border-white/10">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
         How daily grades work
         <ChevronDown
@@ -209,7 +239,7 @@ function CommunityLeaderboard({
   const xpToPass = nextMember ? xpById[nextMember.id] - yourXp + 1 : null
   return (
     <section aria-labelledby="community-leaderboard-title">
-      <header className="mb-3">
+      <header className="animate-fade-up stagger-1 mb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="community-leaderboard-title" className="font-kelly-slab text-2xl">
             Leaderboard
@@ -270,7 +300,7 @@ function CommunityLeaderboard({
       <div
         className={cn(
           rankColumns,
-          "border-b border-white/15 px-1 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground",
+          "animate-fade-up stagger-2 border-b border-white/15 px-1 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground",
         )}
         aria-hidden
       >
@@ -279,7 +309,7 @@ function CommunityLeaderboard({
         <span className="text-right">Total XP</span>
       </div>
       <ol className="divide-y divide-white/10">
-        {ranked.map((member) => {
+        {ranked.map((member, index) => {
           const rank = ranks[member.id]
           const isYou = member.id === userId
           return (
@@ -287,7 +317,8 @@ function CommunityLeaderboard({
               key={member.id}
               className={cn(
                 rankColumns,
-                "min-h-14 px-1 py-2.5 text-sm",
+                "animate-fade-up min-h-14 px-1 py-2.5 text-sm",
+                stagger(index + 3),
                 rank === 1 && "bg-linear-to-r from-primary/[0.08] to-transparent",
               )}
             >
@@ -331,7 +362,26 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
   const grades = averages.grades as MemberAverages["grades"] | undefined
   const average = (value: number, digits = 0) =>
     value.toLocaleString(undefined, { maximumFractionDigits: digits })
-  const stats = [
+  // Only grades the member has actually earned get a chip; zero counts render nothing.
+  const earnedGrades = (
+    [
+      { grade: "A", count: grades?.aDays ?? 0 },
+      { grade: "S", count: grades?.sDays ?? 0 },
+    ] as const
+  ).filter(({ count }) => count > 0)
+  const gradeBadges =
+    earnedGrades.length > 0 ? (
+      <div
+        role="group"
+        aria-label="All-time grades"
+        className="mt-1 flex flex-wrap items-center gap-1.5"
+      >
+        {earnedGrades.map(({ grade, count }) => (
+          <GradeCountBadge key={grade} grade={grade} count={count} />
+        ))}
+      </div>
+    ) : null
+  const stats: { label: string; value: string; color: string; badges?: ReactNode }[] = [
     { label: "Steps / day", value: average(averages.dailySteps), color: "text-sky-200" },
     {
       label: "Workouts / week",
@@ -355,25 +405,17 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
           ? "—"
           : `${gradeFromPoints(grades.averagePoints)} · ${average(grades.averagePoints, 1)}`,
       color: "text-violet-200",
+      badges: gradeBadges,
     },
   ]
   return (
     <div className="col-start-2 col-span-2 min-w-0 pb-1">
-      {grades && (
-        <div
-          role="group"
-          aria-label="All-time grades"
-          className="mb-1.5 flex flex-wrap items-center gap-1.5"
-        >
-          <GradeCountBadge grade="A" count={grades.aDays ?? 0} />
-          <GradeCountBadge grade="S" count={grades.sDays ?? 0} />
-        </div>
-      )}
       <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5 sm:grid-cols-3">
-        {stats.map(({ label, value, color }) => (
+        {stats.map(({ label, value, color, badges }) => (
           <div key={label} className="min-w-0">
             <dt className="text-[10px] leading-tight text-muted-foreground">{label}</dt>
             <dd className={cn("font-medium tabular-nums", color)}>{value}</dd>
+            {badges && <dd>{badges}</dd>}
           </div>
         ))}
       </dl>
@@ -446,7 +488,11 @@ function MemberWeek({
               <li
                 key={day}
                 title={format(parseLocalDate(day), "MMM d") + " · " + label}
-                className={cn("grid size-6 place-items-center rounded-md text-[10px]", className)}
+                className={cn(
+                  "animate-scale-in grid size-6 place-items-center rounded-md text-[10px]",
+                  stagger(index + 1),
+                  className,
+                )}
               >
                 <span className="sr-only">
                   {format(parseLocalDate(day), "EEEE, MMM d")}: {label}
@@ -598,7 +644,7 @@ function CommunityBoard({
     const scroller = scrollBody.current
     if (!heading || !scroller) return
     requestAnimationFrame(() => {
-      const offset = heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      const offset = settledOffsetTop(heading, scroller)
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       scroller.scrollTo({
         top: scroller.scrollTop + offset - 8,
@@ -616,7 +662,7 @@ function CommunityBoard({
     "inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
   return (
     <>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
+      <div className="animate-fade-up flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
         <h2 className="min-w-0 truncate font-kelly-slab text-xl sm:text-2xl">Community</h2>
         <div
           role="group"
@@ -683,7 +729,7 @@ function CommunityBoard({
           </div>
         ) : (
           <div key="calendar" className="space-y-4 motion-safe:animate-fade-up">
-            <section className="glass-panel overflow-hidden">
+            <section className="animate-fade-up stagger-1 glass-panel overflow-hidden">
               <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
                 <div className="mb-4 flex items-center justify-between gap-2">
                   <div>
@@ -733,17 +779,27 @@ function CommunityBoard({
                     // signed-in user's own day, independent of the member filter below.
                     const { workouts, cardioMinutes } = trainingTotals([entries[userId]])
                     const { label, className } = trainingDayStyle(workouts, cardioMinutes)
+                    // The signed-in user's day grade from the server's daily standings, which
+                    // only list graded days up to today (no entry = no badge).
+                    const grade = data?.standings?.daily[day]?.[userId]?.grade
                     return (
                       <button
                         key={day}
                         type="button"
                         aria-pressed={day === activeDate}
                         aria-current={day === today ? "date" : undefined}
-                        aria-label={format(date, "MMMM d, yyyy") + ", " + label}
-                        title={format(date, "MMM d") + " · " + label}
+                        aria-label={
+                          format(date, "MMMM d, yyyy") +
+                          ", " +
+                          label +
+                          (grade ? ", grade " + grade : "")
+                        }
+                        title={
+                          format(date, "MMM d") + " · " + label + (grade ? " · Grade " + grade : "")
+                        }
                         onClick={() => openDay(day)}
                         className={cn(
-                          "grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                          "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
                           className,
                           day === activeDate && "border-primary ring-1 ring-primary/60",
                           day === today &&
@@ -751,6 +807,15 @@ function CommunityBoard({
                         )}
                       >
                         {date.getDate()}
+                        {grade && (
+                          <span aria-hidden className="pointer-events-none absolute right-0.5 top-0.5 flex">
+                            <GradeLetterBadge
+                              grade={grade}
+                              className="size-3.5 rounded-[4px] sm:size-4"
+                              letterClassName="text-[8px] font-normal sm:text-[9px]"
+                            />
+                          </span>
+                        )}
                       </button>
                     )
                   })}
@@ -788,7 +853,7 @@ function CommunityBoard({
               <h3
                 ref={setDayHeading}
                 tabIndex={-1}
-                className="mb-3 scroll-mt-2 text-lg font-semibold"
+                className="animate-fade-up stagger-2 mb-3 scroll-mt-2 text-lg font-semibold"
               >
                 {activeDate === today ? "Today’s activity" : "Member activity"}{" "}
                 <span className="block text-sm font-normal text-muted-foreground">
@@ -798,9 +863,10 @@ function CommunityBoard({
               {data ? (
                 dayMembers.length ? (
                   <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    {dayMembers.map((m) => (
+                    {dayMembers.map((m, index) => (
                       <MemberActivityCard
                         key={m.id}
+                        index={index}
                         member={m}
                         entry={data.days[activeDate]?.[m.id]}
                         today={activeDate === today}
@@ -822,7 +888,7 @@ function CommunityBoard({
               {results && <DailyGradeHelp />}
             </section>
             {data && (
-              <details className="glass-panel group overflow-hidden">
+              <details className="animate-fade-up stagger-3 glass-panel group overflow-hidden">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6 [&::-webkit-details-marker]:hidden">
                   <h2 className="flex items-center gap-3 text-lg font-semibold">
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-300/10">
@@ -895,7 +961,7 @@ export function CommunityPanel({ focusCheckIn = false }: { focusCheckIn?: boolea
         const scroller = heading.closest<HTMLElement>("[data-community-scroll]")
         if (!scroller) return
         focusedCheckIn.current = true
-        const offset = heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        const offset = settledOffsetTop(heading, scroller)
         scroller.scrollTop += offset - 8
         heading.focus({ preventScroll: true })
       })

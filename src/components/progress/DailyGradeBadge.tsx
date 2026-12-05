@@ -37,11 +37,14 @@ export function GradeLetterBadge({
   grade,
   label,
   className,
+  letterClassName,
 }: {
   grade: DailyGrade
   /** Accessible / hover description, e.g. "Carlos: grade A". */
   label?: string
   className?: string
+  /** Overrides for the letter itself (e.g. a smaller size in calendar-cell corners). */
+  letterClassName?: string
 }) {
   return (
     <span
@@ -57,6 +60,7 @@ export function GradeLetterBadge({
         className={cn(
           "font-kelly-slab text-[11px] leading-none",
           grade === "S" && "grade-badge-s__letter",
+          letterClassName,
         )}
       >
         {grade}
