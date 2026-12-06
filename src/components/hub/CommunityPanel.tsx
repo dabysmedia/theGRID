@@ -165,7 +165,6 @@ function MemberActivityCard({
               <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
               <span>
                 {c.name} · {details.minutes}
-                {details.miles != null ? " · " + details.miles : ""}
                 {details.heartRate != null && (
                   <>
                     {" · "}

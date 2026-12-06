@@ -204,18 +204,17 @@ export function cardioDisplayHeartRate(value: number | null | undefined): number
 }
 
 /**
- * The compact text of one cardio line after its name: minutes, then miles and average
- * heart rate only when known (e.g. `47 min · 0.04 mi · 128 bpm`).
+ * The compact text of one cardio line after its name: minutes, then average heart rate
+ * only when known (e.g. `47 min · 128 bpm`). Distance is deliberately not shown on cardio
+ * lines — it is still stored, synced and exported, just never rendered here.
  */
 export function cardioLineDetails(session: {
   minutes: number
-  miles?: number | null
   avgHeartRate?: number | null
-}): { minutes: string; miles: string | null; heartRate: string | null } {
+}): { minutes: string; heartRate: string | null } {
   const bpm = cardioDisplayHeartRate(session.avgHeartRate)
   return {
     minutes: `${Math.round(session.minutes)} min`,
-    miles: session.miles != null ? `${Number(session.miles.toFixed(2))} mi` : null,
     heartRate: bpm != null ? `${bpm} bpm` : null,
   }
 }
