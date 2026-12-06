@@ -274,7 +274,7 @@ export const GRADE_POINT_WEIGHTS = {
  */
 const CALORIE_OVERSHOOT_ZERO = 0.25
 /** Under this many steps, with no workout and no cardio, a day is dead (F). */
-export const INACTIVE_STEPS_MAX = 3000
+export const INACTIVE_STEPS_MAX = 5000
 /** XP share for a day with only synced data (no manual check-in). */
 export const SYNCED_ONLY_XP_FACTOR = 0.25
 /** A "real" cardio session in Carlos's rubric: 30+ minutes. */
@@ -344,7 +344,7 @@ export function resolveGradeMaxHeartRate(input: {
 }
 
 /**
- * A dead day: under 3000 steps, no cardio minutes, and no completed workout.
+ * A dead day: under `INACTIVE_STEPS_MAX` steps, no cardio minutes, and no completed workout.
  * Planned-but-not-done workouts (`plannedWorkouts`) don't count as activity.
  */
 export function isInactiveDay(day: Pick<DayValues, "steps" | "cardioMinutes" | "workouts">): boolean {

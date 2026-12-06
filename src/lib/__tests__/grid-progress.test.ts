@@ -12,6 +12,7 @@ import {
   gradeFromPerformance,
   isGoalHit,
   isFullComboDay,
+  INACTIVE_STEPS_MAX,
   isInactiveDay,
   levelFromXp,
   mondayOnOrBefore,
@@ -108,22 +109,47 @@ describe("scoreDay", () => {
     ])
   })
 
-  it("defines an inactive day as under 3000 steps, no cardio and no completed workout", () => {
-    expect(isInactiveDay(day({ steps: 2999 }))).toBe(true)
-    expect(isInactiveDay(day({ steps: 2999, plannedWorkouts: 1 }))).toBe(true)
-    expect(isInactiveDay(day({ steps: 3000 }))).toBe(false)
+  it("defines an inactive day as under 5000 steps, no cardio and no completed workout", () => {
+    expect(INACTIVE_STEPS_MAX).toBe(5000)
+    expect(isInactiveDay(day({ steps: 4999 }))).toBe(true)
+    expect(isInactiveDay(day({ steps: 4999, plannedWorkouts: 1 }))).toBe(true)
+    expect(isInactiveDay(day({ steps: 5000 }))).toBe(false)
     expect(isInactiveDay(day({ steps: 500, cardioMinutes: 10 }))).toBe(false)
     expect(isInactiveDay(day({ steps: 500, workouts: 1 }))).toBe(false)
   })
 
+  it("pins the dead-day line: 4,999 steps with no exercise is F, 5,000 is C", () => {
+    const below = scoreDay("2026-09-17", day({ steps: 4999, sleepHrs: 8 }), goals, allTracks)
+    const at = scoreDay("2026-09-17", day({ steps: 5000, sleepHrs: 8 }), goals, allTracks)
+    expect(below.grade).toBe("F")
+    // At the line it is no longer dead: under the B line on points and capped below B
+    // without the step goal, so it lands on C.
+    expect(at.performance).toBeGreaterThan(0)
+    expect(at.performance).toBeLessThan(72)
+    expect(at.grade).toBe("C")
+  })
+
+  it("never treats a workout or cardio day under 5,000 steps as dead", () => {
+    const lifted = scoreDay("2026-09-17", day({ steps: 4999, workouts: 1 }), goals, allTracks)
+    const ran = scoreDay("2026-09-17", day({ steps: 4999, cardioMinutes: 10 }), goals, allTracks)
+    expect(isInactiveDay(day({ steps: 4999, workouts: 1 }))).toBe(false)
+    expect(lifted.grade).toBe("B")
+    expect(ran.grade).toBe("C")
+  })
+
   it("grades an active low-scoring day C", () => {
-    const scored = scoreDay("2026-09-17", day({ steps: 4000, manualCheckIn: true }), goals, allTracks)
+    const scored = scoreDay("2026-09-17", day({ steps: 6000, manualCheckIn: true }), goals, allTracks)
     expect(scored.performance).toBeGreaterThan(0)
     expect(scored.performance).toBeLessThan(58)
     expect(scored.grade).toBe("C")
   })
 
-  it("grades a sub-3000-step day with no cardio and no lifting F", () => {
+  it("grades a 4,000-step day with no cardio and no lifting F (was C under the old 3,000 line)", () => {
+    const scored = scoreDay("2026-09-17", day({ steps: 4000, manualCheckIn: true }), goals, allTracks)
+    expect(scored.grade).toBe("F")
+  })
+
+  it("grades a sub-5000-step day with no cardio and no lifting F", () => {
     const scored = scoreDay(
       "2026-09-17",
       day({ calories: 1900, steps: 2500, sleepHrs: 8, plannedWorkouts: 1 }),

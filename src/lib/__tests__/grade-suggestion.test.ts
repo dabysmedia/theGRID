@@ -55,15 +55,15 @@ describe("suggestGradeBoost", () => {
   })
 
   it("a big steps gap loses to a short cardio session on an active C day", () => {
-    const values = day({ steps: 4000 })
+    const values = day({ steps: 6000 })
     expect(gradeOf(values)).toBe("C")
-    // 6,000 steps (~60 min walking) vs a 30-min real cardio session vs a workout:
+    // 4,000 steps (~40 min walking) vs a 30-min real cardio session vs a workout:
     // cardio is the cheapest path to B.
     expect(suggest(values)).toMatchObject({ kind: "cardio", cardioMinutes: 30, grade: "B" })
   })
 
   it("never suggests anything that doesn't lift the band and never suggests food", () => {
-    for (const values of [day({ steps: 4000 }), day({ steps: 9000 }), day({})]) {
+    for (const values of [day({ steps: 4000 }), day({ steps: 6000 }), day({ steps: 9000 }), day({})]) {
       const suggestion = suggest(values)!
       expect(["steps", "cardio", "workout", "workoutCardio"]).toContain(suggestion.kind)
       expect(["F", "C", "B", "A", "S"].indexOf(suggestion.grade)).toBeGreaterThan(
@@ -88,6 +88,12 @@ describe("suggestGradeBoost", () => {
     const values = day({ workouts: 1, cardioMinutes: 30, steps: 10000, calories: 1800 })
     expect(gradeOf(values)).toBe("S")
     expect(suggest(values)).toBeNull()
+  })
+
+  it("a 4,999-step day is dead and its suggestion lifts it off F", () => {
+    const values = day({ steps: 4999 })
+    expect(gradeOf(values)).toBe("F")
+    expect(suggest(values)!.grade).not.toBe("F")
   })
 
   it("a dead day suggests a workout or cardio that lifts it off F", () => {
