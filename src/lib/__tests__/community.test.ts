@@ -174,7 +174,7 @@ describe("trainingTotals", () => {
             { name: "Push", minutes: 50, planned: false },
             { name: "Pull", minutes: null, planned: true },
           ],
-          [{ name: "Run", minutes: 22.5, miles: 2.5 }],
+          [{ name: "Run", minutes: 22.5, miles: 2.5, avgHeartRate: null }],
         ),
       ]),
     ).toEqual({ workouts: 1, cardioMinutes: 22.5 })
@@ -185,7 +185,7 @@ describe("trainingTotals", () => {
       trainingTotals([
         undefined,
         day([{ name: "Legs", minutes: 60, planned: false }], []),
-        day([], [{ name: "Bike", minutes: 30, miles: null }]),
+        day([], [{ name: "Bike", minutes: 30, miles: null, avgHeartRate: 131 }]),
       ]),
     ).toEqual({ workouts: 1, cardioMinutes: 30 })
   })

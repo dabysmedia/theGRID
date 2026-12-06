@@ -116,3 +116,38 @@ export function summarizeCardioSessionHeartRate(
       : [],
   }
 }
+
+/**
+ * Fewer measured minutes than this share of the session gives no average: a watch that
+ * only caught the last few minutes of a ride shouldn't set the HR the grade weights by.
+ */
+export const MIN_SESSION_HR_COVERAGE = 0.5
+
+/**
+ * Time-weighted average bpm of the samples inside a session window, weighted the same
+ * way as `summarizeCardioSessionHeartRate` (each sample holds until the next one, at
+ * most one 5 minute bucket). Used when a synced session arrives without the provider's
+ * own average so the stored `avgHeartRate` (what the grade reads) still gets a value.
+ */
+export function averageHeartRateFromSamples(
+  window: { startTime: Date; endTime: Date },
+  samples: Array<{ time: Date; bpm: number }>,
+): number | null {
+  const start = window.startTime.getTime()
+  const end = window.endTime.getTime()
+  if (!(end > start)) return null
+  const points = samples
+    .map((sample) => ({ t: sample.time.getTime(), v: sample.bpm }))
+    .filter(({ t, v }) => t >= start && t < end && Number.isFinite(v) && v > 0)
+    .sort((a, b) => a.t - b.t)
+  let measured = 0
+  let weighted = 0
+  for (const [index, point] of points.entries()) {
+    const bucketEnd = Math.min(end, point.t + CARDIO_HR_BUCKET_MS, points[index + 1]?.t ?? end)
+    const span = bucketEnd - point.t
+    measured += span
+    weighted += point.v * span
+  }
+  if (measured === 0 || measured < (end - start) * MIN_SESSION_HR_COVERAGE) return null
+  return Math.round(weighted / measured)
+}

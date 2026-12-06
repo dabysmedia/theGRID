@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, CalendarDays, Check, ChevronRight, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
+import { ArrowLeft, CalendarDays, Check, ChevronRight, HeartPulse, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
 import { CardioHeartRateChart } from "@/components/cardio/CardioHeartRateChart"
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
   CARDIO_ACTIVITIES,
   CARDIO_ACTIVITY_LABELS,
   cardioActivityLabel,
+  cardioSessionAverageBpm,
   type CardioActivity,
 } from "@/lib/cardio"
 import type { CardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
@@ -687,6 +688,15 @@ export function CardioTracker() {
                     <span className="shrink-0 text-xs font-semibold tabular-nums text-amber-100/85">
                       {formatMinutes(session.minutes)}m
                     </span>
+                    {cardioSessionAverageBpm(session) != null ? (
+                      <span
+                        className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold tabular-nums text-rose-200/80"
+                        aria-label={`Average heart rate ${cardioSessionAverageBpm(session)} bpm`}
+                      >
+                        <HeartPulse className="size-3 text-rose-300/80" aria-hidden />
+                        {cardioSessionAverageBpm(session)}
+                      </span>
+                    ) : null}
                     {session.source ? (
                       <span className="type-hud-micro shrink-0 text-amber-200/50">Synced</span>
                     ) : null}

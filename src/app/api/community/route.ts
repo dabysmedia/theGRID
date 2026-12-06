@@ -5,9 +5,13 @@ import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dat
 import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
 import { loadCommunityStandings } from "@/lib/community-rankings"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
-import { cardioActivityLabel } from "@/lib/cardio"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
-import { communityRecords, type CommunityActivity, type CommunityMonth } from "@/lib/community"
+import {
+  communityCardioFromEntry,
+  communityRecords,
+  type CommunityActivity,
+  type CommunityMonth,
+} from "@/lib/community"
 
 const headers = { "Cache-Control": "private, no-store" }
 
@@ -83,6 +87,7 @@ export async function GET(req: NextRequest) {
           activityType: true,
           minutes: true,
           distanceMeters: true,
+          avgHeartRate: true,
         },
       }),
       prisma.runEntry.findMany({
@@ -156,18 +161,20 @@ export async function GET(req: NextRequest) {
       })
     }
     for (const row of cardio) {
-      activity(row.userId!, row.date).cardio.push({
-        name: row.displayName || cardioActivityLabel(row.activityType),
-        minutes: row.minutes,
-        miles: row.distanceMeters == null ? null : kmToMiles(row.distanceMeters / 1000),
-      })
+      activity(row.userId!, row.date).cardio.push(communityCardioFromEntry(row))
     }
     for (const row of cardioPlans) {
       activity(row.userId!, row.date).plannedCardioMinutes = row.minutes
     }
     for (const row of runs) {
       const entry = activity(row.userId!, row.date)
-      entry.cardio.push({ name: "Run", minutes: row.duration, miles: kmToMiles(row.distance) })
+      // Hand-logged runs (RunEntry) have no heart rate field.
+      entry.cardio.push({
+        name: "Run",
+        minutes: row.duration,
+        miles: kmToMiles(row.distance),
+        avgHeartRate: null,
+      })
       entry.steps = (entry.steps ?? 0) + runKmToStepsFromRun(row.distance)
     }
     for (const row of steps) {

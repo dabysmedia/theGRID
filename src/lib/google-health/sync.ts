@@ -28,6 +28,7 @@ import {
   type HeartRateZoneThreshold,
 } from "@/lib/google-health/client"
 import { MIN_CARDIO_SESSION_MINUTES, cardioActivityForGoogleType } from "@/lib/cardio"
+import { averageHeartRateFromSamples } from "@/lib/cardio-session-heart-rate"
 import {
   DEFAULT_STEPS_TIMEZONE,
   bucketStepsByStepsDay,
@@ -622,6 +623,22 @@ export async function syncGoogleHealthForUser(
     // User-deleted synced sessions stay tombstoned so they are not recreated.
     if (existing?.deletedAt) continue
 
+    // Google's exercise summary often omits the average HR (e.g. a stationary bike
+    // logged on the watch). The HR samples for the window are stored above, so derive
+    // the average from them: the grade v3 cardio weighting reads only this column.
+    let avgHeartRate = session.avgHeartRate ?? null
+    if (!(avgHeartRate != null && avgHeartRate > 0)) {
+      const samples = await prisma.heartRateSample.findMany({
+        where: {
+          userId,
+          source: GOOGLE_HEALTH_SOURCE,
+          time: { gte: session.startTime, lt: session.endTime },
+        },
+        select: { time: true, bpm: true },
+      })
+      avgHeartRate = averageHeartRateFromSamples(session, samples)
+    }
+
     const data = {
       date: parseYyyyMmDdToStoredDate(session.dateYmd),
       startTime: session.startTime,
@@ -632,7 +649,7 @@ export async function syncGoogleHealthForUser(
       minutes: session.minutes,
       calories: session.calories ?? null,
       distanceMeters: session.distanceMeters ?? null,
-      avgHeartRate: session.avgHeartRate ?? null,
+      avgHeartRate,
       activeZoneMinutes: session.activeZoneMinutes ?? null,
       source: GOOGLE_HEALTH_SOURCE,
       externalId,

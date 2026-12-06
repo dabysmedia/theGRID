@@ -1,4 +1,6 @@
+import { cardioActivityLabel, cardioDisplayHeartRate } from "@/lib/cardio"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
+import { kmToMiles } from "@/lib/units"
 import { machineLabel } from "@/lib/workouts/machine-brands"
 import { exerciseMachineKey } from "@/lib/workouts/machine-selection"
 import { inferEquipment, inferLoadBasis, type LoadBasis } from "@/lib/workouts/progressive-overload"
@@ -24,9 +26,33 @@ export interface CommunityMember {
   } | null
 }
 
+export interface CommunityCardio {
+  name: string
+  minutes: number
+  miles: number | null
+  /** Average bpm for the session; null when the source didn't report one (never 0). */
+  avgHeartRate: number | null
+}
+
+/** One stored `CardioEntry` as a member-card cardio line. */
+export function communityCardioFromEntry(row: {
+  displayName: string | null
+  activityType: string
+  minutes: number
+  distanceMeters: number | null
+  avgHeartRate: number | null
+}): CommunityCardio {
+  return {
+    name: row.displayName || cardioActivityLabel(row.activityType),
+    minutes: row.minutes,
+    miles: row.distanceMeters == null ? null : kmToMiles(row.distanceMeters / 1000),
+    avgHeartRate: cardioDisplayHeartRate(row.avgHeartRate),
+  }
+}
+
 export interface CommunityActivity {
   training: { name: string; minutes: number | null; planned: boolean }[]
-  cardio: { name: string; minutes: number; miles: number | null }[]
+  cardio: CommunityCardio[]
   /**
    * Minutes of cardio planned for the day (PlannedCardio), if any. Display only: it is
    * deliberately NOT part of `cardio`, so `trainingTotals`, grades and rankings ignore it.

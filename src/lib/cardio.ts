@@ -192,3 +192,44 @@ export function durationStringToMinutes(value: string | null | undefined): numbe
   if (!Number.isFinite(seconds) || seconds < 0) return null
   return seconds / 60
 }
+
+/**
+ * Average heart rate as a whole bpm worth showing, or null. Sources report a missing
+ * average as null, 0 or (Garmin) an absent field; none of those should ever render as
+ * "0 bpm" on a cardio line.
+ */
+export function cardioDisplayHeartRate(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null
+  return Math.round(value)
+}
+
+/**
+ * The compact text of one cardio line after its name: minutes, then miles and average
+ * heart rate only when known (e.g. `47 min · 0.04 mi · 128 bpm`).
+ */
+export function cardioLineDetails(session: {
+  minutes: number
+  miles?: number | null
+  avgHeartRate?: number | null
+}): { minutes: string; miles: string | null; heartRate: string | null } {
+  const bpm = cardioDisplayHeartRate(session.avgHeartRate)
+  return {
+    minutes: `${Math.round(session.minutes)} min`,
+    miles: session.miles != null ? `${Number(session.miles.toFixed(2))} mi` : null,
+    heartRate: bpm != null ? `${bpm} bpm` : null,
+  }
+}
+
+/**
+ * Average bpm for a session in the user's own cardio list: the stored average, else the
+ * one summarized from that session's HR samples (`heartRate.averageBpm`); null if neither.
+ */
+export function cardioSessionAverageBpm(session: {
+  avgHeartRate: number | null
+  heartRate?: { averageBpm: number } | null
+}): number | null {
+  return (
+    cardioDisplayHeartRate(session.avgHeartRate) ??
+    cardioDisplayHeartRate(session.heartRate?.averageBpm)
+  )
+}

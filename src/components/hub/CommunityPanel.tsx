@@ -12,6 +12,7 @@ import {
   Dumbbell,
   Flame,
   Footprints,
+  HeartPulse,
   Moon,
   Scale,
   Sparkles,
@@ -48,6 +49,7 @@ import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 import { isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
 import { plannedCardioText } from "@/lib/cardio-plan"
+import { cardioLineDetails } from "@/lib/cardio"
 import { gradeSuggestionLabel, type GradeSuggestion } from "@/lib/grade-suggestion"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
@@ -156,15 +158,29 @@ function MemberActivityCard({
             <span>Cardio · Planned · {entry.plannedCardioMinutes} min</span>
           </li>
         )}
-        {entry?.cardio.map((c, i) => (
-          <li key={i} className="flex items-start gap-2">
-            <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
-            <span>
-              {c.name} · {Math.round(c.minutes)} min
-              {c.miles != null ? " · " + Number(c.miles.toFixed(2)) + " mi" : ""}
-            </span>
-          </li>
-        ))}
+        {entry?.cardio.map((c, i) => {
+          const details = cardioLineDetails(c)
+          return (
+            <li key={i} className="flex items-start gap-2">
+              <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
+              <span>
+                {c.name} · {details.minutes}
+                {details.miles != null ? " · " + details.miles : ""}
+                {details.heartRate != null && (
+                  <>
+                    {" · "}
+                    <span className="inline-flex items-center gap-0.5 whitespace-nowrap tabular-nums">
+                      <HeartPulse className="size-3.5 text-rose-300" aria-hidden />
+                      <span aria-label={`Average heart rate ${details.heartRate}`}>
+                        {details.heartRate}
+                      </span>
+                    </span>
+                  </>
+                )}
+              </span>
+            </li>
+          )
+        })}
         <li className="flex items-center gap-2">
           <Footprints className="size-4 text-sky-300" />
           {entry?.steps == null ? (
