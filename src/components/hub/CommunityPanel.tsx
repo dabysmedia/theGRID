@@ -40,6 +40,7 @@ import type {
   CommunityRecord,
   CommunityStandings,
   CommunityWeight,
+  CommunityWeightTrend,
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { gradeFromPoints, trainingTotals } from "@/lib/community"
@@ -607,6 +608,36 @@ function trainingDayStyle(workouts: number, cardioMinutes: number) {
   return { label: "No training logged", className: "bg-white/5 text-muted-foreground" }
 }
 
+/**
+ * A weight-private member's 30-day change, shown where other members' latest weigh-in
+ * goes. Neutral styling: a loss or gain isn't graded as good or bad.
+ */
+function MemberWeightTrend({ trend }: { trend: CommunityWeightTrend }) {
+  const Trend = trend.change === 0 ? Minus : trend.change < 0 ? TrendingDown : TrendingUp
+  const range =
+    format(parseLocalDate(trend.from), "MMM d") + " – " + format(parseLocalDate(trend.to), "MMM d")
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-2.5 py-2">
+      <div>
+        <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <Scale className="size-3" aria-hidden /> Weight trend · {trend.windowDays} days
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{range}</p>
+      </div>
+      <span
+        title={"Change over the last " + trend.windowDays + " days"}
+        className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums text-foreground"
+      >
+        <Trend className="size-3.5" aria-hidden />
+        {trend.change === 0
+          ? "Steady"
+          : (trend.change > 0 ? "+" : "−") + Math.abs(trend.change) + " " + trend.unit}
+        <span className="sr-only"> over the last {trend.windowDays} days</span>
+      </span>
+    </div>
+  )
+}
+
 function MemberWeek({
   member,
   days,
@@ -668,35 +699,41 @@ function MemberWeek({
           {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMinutes} min cardio
         </p>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-300/[0.06] px-2.5 py-2">
-        <div>
-          <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-            <Scale className="size-3 text-violet-300" aria-hidden /> Latest weigh-in
-          </p>
-          {latest ? (
-            <p className="mt-0.5 font-semibold tabular-nums">
-              {latest.value} {latest.unit}{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                · {format(parseLocalDate(latest.date), "MMM d, yyyy")}
-              </span>
+      {member.weightPrivate ? (
+        member.weightTrend ? (
+          <MemberWeightTrend trend={member.weightTrend} />
+        ) : null
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-300/[0.06] px-2.5 py-2">
+          <div>
+            <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <Scale className="size-3 text-violet-300" aria-hidden /> Latest weigh-in
             </p>
-          ) : (
-            <p className="mt-0.5 text-sm text-muted-foreground">No weigh-in yet</p>
+            {latest ? (
+              <p className="mt-0.5 font-semibold tabular-nums">
+                {latest.value} {latest.unit}{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  · {format(parseLocalDate(latest.date), "MMM d, yyyy")}
+                </span>
+              </p>
+            ) : (
+              <p className="mt-0.5 text-sm text-muted-foreground">No weigh-in yet</p>
+            )}
+          </div>
+          {change !== null && latest && (
+            <span
+              title="Change from the previous weigh-in day"
+              className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-violet-200"
+            >
+              <Trend className="size-3.5" aria-hidden />
+              {change === 0
+                ? "Steady"
+                : (change > 0 ? "+" : "−") + Math.abs(change) + " " + latest.unit}
+              <span className="sr-only"> compared with the previous weigh-in day</span>
+            </span>
           )}
         </div>
-        {change !== null && latest && (
-          <span
-            title="Change from the previous weigh-in day"
-            className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-violet-200"
-          >
-            <Trend className="size-3.5" aria-hidden />
-            {change === 0
-              ? "Steady"
-              : (change > 0 ? "+" : "−") + Math.abs(change) + " " + latest.unit}
-            <span className="sr-only"> compared with the previous weigh-in day</span>
-          </span>
-        )}
-      </div>
+      )}
     </div>
   )
 }

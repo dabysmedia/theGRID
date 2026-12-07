@@ -37,6 +37,9 @@ model User {
   /// counts as success. Null until the user picks one; readers fall back to
   /// `resolveCalorieGoalMode` in src/lib/calorie-goal-mode.ts.
   calorieGoalMode      String?
+  /// Weight privacy: when on, other community members see this profile's 30-day weight
+  /// change instead of its weigh-in values (stripped server-side in /api/community).
+  weightPrivate        Boolean  @default(false)
   /// Hides peptide / performance-protocol tools for this profile without deleting history.
   protocolEnabled      Boolean  @default(false)
   /// yyyy-MM-dd — used for age-based cardio heart-rate zones.

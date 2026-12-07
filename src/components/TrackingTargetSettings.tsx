@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CalorieGoalModeSettings } from "@/components/CalorieGoalModeSettings"
+import { WeightPrivacySettings } from "@/components/WeightPrivacySettings"
 
 interface GoalRow {
   id: string
@@ -253,6 +254,8 @@ export function TrackingTargetSettings() {
   return (
     <div className="space-y-4">
       <CalorieGoalModeSettings />
+      <div className="hud-divider" />
+      <WeightPrivacySettings />
       <div className="hud-divider" />
       <div className="grid gap-3 sm:grid-cols-2">
         {TARGETS.map((definition) => {

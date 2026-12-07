@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
-import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
+import { addDaysToYmd, localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
 import { loadCommunityStandings } from "@/lib/community-rankings"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
@@ -11,7 +11,14 @@ import {
   communityRecords,
   type CommunityActivity,
   type CommunityMonth,
+  type CommunityWeight,
+  type CommunityWeightTrend,
 } from "@/lib/community"
+import {
+  applyCommunityWeightPrivacy,
+  communityWeightTrend,
+  WEIGHT_TREND_WINDOW_DAYS,
+} from "@/lib/community-weight-privacy"
 
 const headers = { "Cache-Control": "private, no-store" }
 
@@ -43,6 +50,7 @@ export async function GET(req: NextRequest) {
           avatarUrl: true,
           timeZone: true,
           createdAt: true,
+          weightPrivate: true,
           garminConnection: { select: { lastSyncAt: true, lastError: true } },
           googleHealthConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           stravaConnection: { select: { lastSyncAt: true, lastSyncError: true } },
@@ -210,6 +218,38 @@ export async function GET(req: NextRequest) {
         })
       : []
 
+    const viewerTimeZone = profiles.find((p) => p.id === viewerId)?.timeZone ?? null
+    const lastDay = utcCalendarDayKeyFromIso(new Date(Date.UTC(year, monthNumber, 0)))
+    // Weight privacy: other members who opted in get a 30-day trend (ending today, or the
+    // viewed month's last day for past months) instead of their weigh-in values.
+    const privateIds = new Set(
+      profiles.filter((p) => p.weightPrivate && p.id !== viewerId).map((p) => p.id),
+    )
+    const trends = new Map<string, CommunityWeightTrend | null>()
+    if (privateIds.size) {
+      const today = localCalendarDayKey(new Date(), viewerTimeZone)
+      const trendEnd = lastDay < today ? lastDay : today
+      const trendStart = addDaysToYmd(trendEnd, -(WEIGHT_TREND_WINDOW_DAYS - 1))
+      const rows = await prisma.longGoalEntry.findMany({
+        where: {
+          date: {
+            gte: utcRangeWhereForCalendarDay(trendStart).gte,
+            lte: utcRangeWhereForCalendarDay(trendEnd).lte,
+          },
+          goal: { category: "bodyweight", userId: { in: [...privateIds] } },
+        },
+        orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+        select: { date: true, value: true, goal: { select: { userId: true, unit: true } } },
+      })
+      const byUser = new Map<string, CommunityWeight[]>()
+      for (const row of rows) {
+        const list = byUser.get(row.goal.userId!) ?? []
+        list.push({ date: utcCalendarDayKeyFromIso(row.date), value: row.value, unit: row.goal.unit })
+        byUser.set(row.goal.userId!, list)
+      }
+      for (const id of privateIds) trends.set(id, communityWeightTrend(byUser.get(id) ?? [], trendEnd))
+    }
+
     const data: CommunityMonth = {
       members: profiles.map(
         ({
@@ -272,17 +312,19 @@ export async function GET(req: NextRequest) {
           }
         },
       ),
-      viewerTimeZone: profiles.find((p) => p.id === viewerId)?.timeZone ?? null,
+      viewerTimeZone,
       days,
       records: communityRecords([...earlier, ...completed], firstDay),
       standings: await loadCommunityStandings(
         profiles,
         firstDay,
-        utcCalendarDayKeyFromIso(new Date(Date.UTC(year, monthNumber, 0))),
+        lastDay,
         stepsDayKey(),
       ),
     }
-    return NextResponse.json(data, { headers })
+    return NextResponse.json(applyCommunityWeightPrivacy(data, { viewerId, privateIds, trends }), {
+      headers,
+    })
   } catch (err) {
     if (err instanceof UserError)
       return NextResponse.json({ error: err.message }, { status: err.status, headers })

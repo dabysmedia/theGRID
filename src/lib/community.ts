@@ -13,12 +13,30 @@ export interface CommunityWeight {
   unit: string
 }
 
+/** Change between the first and last weigh-in day of a trailing window (no absolute weight). */
+export interface CommunityWeightTrend {
+  /** Signed change rounded to 0.1, in `unit`. */
+  change: number
+  unit: string
+  /** yyyy-MM-dd of the first and last weigh-in day the change spans. */
+  from: string
+  to: string
+  windowDays: number
+}
+
 export interface CommunityMember {
   id: string
   name: string
   avatarColor: string
   avatarUrl: string | null
   previousWeights: CommunityWeight[]
+  /**
+   * Set only for a member (other than the viewer) with weight privacy on: their weigh-in
+   * values are stripped from the payload and this trend is shown instead.
+   */
+  weightPrivate?: true
+  /** 30-day weight change for a weight-private member; null with < 2 weigh-in days. */
+  weightTrend?: CommunityWeightTrend | null
   wearable: {
     provider: "Garmin" | "Google Health" | "Strava" | "Whoop"
     lastSyncAt: string | null
