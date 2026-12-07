@@ -7,7 +7,7 @@ import { addDaysToYmd, localTimeToUtc, resolveStepsTimezone, stepsRefDayKey } fr
 import { considerBodyweightRecordLow } from "@/lib/weight-record-low"
 import { assertNotVacationBlocked } from "@/lib/vacation-block-server"
 import { WATER_LOG_MAX_OZ } from "@/lib/water"
-import { isCardioActivity } from "@/lib/cardio"
+import { isCardioActivity, withoutWalkingCardio } from "@/lib/cardio"
 import { qualityToScore, scoreToLegacyQuality } from "@/lib/sleep-score"
 import { pickPrimarySleepEntry, sleepDurationHours } from "@/lib/sleepDuration"
 import { INJECTION_SITE_IDS, normalizeSideEffects } from "@/lib/peptides"
@@ -116,10 +116,13 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
       where: { userId, date: range },
       select: { id: true, distance: true, duration: true, environment: true },
     }),
-    prisma.cardioEntry.findMany({
-      where: { userId, date: range, deletedAt: null },
-      select: { id: true, activityType: true, minutes: true },
-    }),
+    prisma.cardioEntry
+      .findMany({
+        where: { userId, date: range, deletedAt: null },
+        select: { id: true, activityType: true, minutes: true, source: true, displayName: true },
+      })
+      // Walks synced as cardio before Dec 7 are not cardio.
+      .then(withoutWalkingCardio),
     prisma.alcoholEntry.findMany({
       where: { userId, date: range },
       select: { id: true, drinkType: true, quantity: true, units: true },

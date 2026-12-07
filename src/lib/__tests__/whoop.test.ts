@@ -91,7 +91,7 @@ describe("mapWhoopWorkout", () => {
     ).toMatchObject({ kind: "workout", data: { type: "yoga" } })
   })
 
-  it("files walks and hikes as cardio sessions with duration and calories", () => {
+  it("files hikes and rucks as cardio sessions with duration and calories; skips plain walks", () => {
     const base = {
       id: "x",
       start: "2026-11-10T14:00:00Z",
@@ -99,7 +99,7 @@ describe("mapWhoopWorkout", () => {
       score_state: "SCORED",
       score: { kilojoule: 836.8, average_heart_rate: 104.6, distance_meter: 4000 },
     }
-    expect(mapWhoopWorkout({ ...base, sport_name: "Walking" }, NY)).toEqual({
+    expect(mapWhoopWorkout({ ...base, sport_name: "Hiking/Rucking" }, NY)).toEqual({
       kind: "cardio",
       externalId: "whoop:workout:x",
       dateYmd: "2026-11-10",
@@ -107,23 +107,31 @@ describe("mapWhoopWorkout", () => {
         startTime: new Date("2026-11-10T14:00:00Z"),
         endTime: new Date("2026-11-10T14:45:00Z"),
         activityType: "cardio",
-        displayName: "Walking",
+        displayName: "Hiking/Rucking",
         minutes: 45,
         calories: 200,
         distanceMeters: 4000,
         avgHeartRate: 105,
       },
     })
-    for (const sport of ["Hiking", "Hiking/Rucking", "Rucking", "walking"]) {
+    for (const sport of ["Hiking", "Rucking", "hiking"]) {
       expect(mapWhoopWorkout({ ...base, sport_name: sport }, NY)).toMatchObject({
         kind: "cardio",
         data: { activityType: "cardio", displayName: sport.charAt(0).toUpperCase() + sport.slice(1), minutes: 45, calories: 200 },
       })
     }
+    // Steps already capture walking: never cardio, never a workout.
+    for (const sport of ["Walking", "walking"]) {
+      expect(mapWhoopWorkout({ ...base, sport_name: sport }, NY)).toEqual({
+        kind: "skip",
+        reason: "walking",
+        sport: "walking",
+      })
+    }
     // Same 3-minute floor as other cardio.
     expect(
-      mapWhoopWorkout({ ...base, sport_name: "Walking", end: "2026-11-10T14:02:00Z" }, NY),
-    ).toMatchObject({ kind: "skip", reason: "short", sport: "walking" })
+      mapWhoopWorkout({ ...base, sport_name: "Hiking", end: "2026-11-10T14:02:00Z" }, NY),
+    ).toMatchObject({ kind: "skip", reason: "short", sport: "hiking" })
   })
 
   it("lands other unrecognised sports (recovery activities, unknown) as generic workouts", () => {

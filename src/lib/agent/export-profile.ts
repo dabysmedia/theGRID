@@ -13,6 +13,7 @@ import { shouldIncludeHeartRateSamples, type AgentRange } from "@/lib/agent/rang
 import { resolveAgentTimezone } from "@/lib/agent/timezone"
 import { toAgentJson } from "@/lib/agent/serialize"
 import { mergeVitalRowsByDay } from "@/lib/vitals-merge"
+import { withoutWalkingCardio } from "@/lib/cardio"
 
 export interface AgentProfileExport {
   exportedAt: string
@@ -164,10 +165,13 @@ async function loadAgentProfileData(userId: string, hrSampleWindow: HrSampleWind
       where: { userId },
       orderBy: { date: "desc" },
     }),
-    prisma.cardioEntry.findMany({
-      where: { userId, deletedAt: null },
-      orderBy: { date: "desc" },
-    }),
+    // Walks synced as cardio before Dec 7 are not cardio in the export or its rollups.
+    prisma.cardioEntry
+      .findMany({
+        where: { userId, deletedAt: null },
+        orderBy: { date: "desc" },
+      })
+      .then(withoutWalkingCardio),
     // One merged row per day: a day can hold rows from more than one wearable
     // (see vitals-merge), and the agent views list vitals day by day.
     prisma.vitalDailyEntry

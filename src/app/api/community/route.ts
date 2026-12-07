@@ -6,6 +6,7 @@ import { addDaysToYmd, localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
 import { loadCommunityStandings } from "@/lib/community-rankings"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
+import { withoutWalkingCardio } from "@/lib/cardio"
 import {
   communityCardioFromEntry,
   communityRecords,
@@ -86,18 +87,22 @@ export async function GET(req: NextRequest) {
         where: owned,
         select: { userId: true, date: true, name: true, duration: true },
       }),
-      prisma.cardioEntry.findMany({
-        where: { ...owned, deletedAt: null },
-        select: {
-          userId: true,
-          date: true,
-          displayName: true,
-          activityType: true,
-          minutes: true,
-          distanceMeters: true,
-          avgHeartRate: true,
-        },
-      }),
+      // Walks synced as cardio before Dec 7 never show as cardio on member cards.
+      prisma.cardioEntry
+        .findMany({
+          where: { ...owned, deletedAt: null },
+          select: {
+            userId: true,
+            date: true,
+            source: true,
+            displayName: true,
+            activityType: true,
+            minutes: true,
+            distanceMeters: true,
+            avgHeartRate: true,
+          },
+        })
+        .then(withoutWalkingCardio),
       prisma.runEntry.findMany({
         where: owned,
         select: { userId: true, date: true, duration: true, distance: true },

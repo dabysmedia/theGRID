@@ -112,7 +112,9 @@ it.skipIf(!enabled)(
     let workoutPages: Array<Array<Record<string, unknown>>> = [
       [
         { id: "wk-run", sport_name: "running", start: iso(day, "12:00"), end: iso(day, "12:40"), score_state: "SCORED", score: { kilojoule: 1674, average_heart_rate: 150, distance_meter: 7000 } },
-        { id: "wk-walk", sport_name: "walking", start: iso(day, "15:00"), end: iso(day, "16:00"), score_state: "SCORED", score: { kilojoule: 1046, average_heart_rate: 98 } },
+        { id: "wk-ruck", sport_name: "Hiking/Rucking", start: iso(day, "15:00"), end: iso(day, "16:00"), score_state: "SCORED", score: { kilojoule: 1046, average_heart_rate: 98 } },
+        // Plain walks are already in steps: never imported, as cardio or as a workout.
+        { id: "wk-walk", sport_name: "walking", start: iso(day, "17:00"), end: iso(day, "17:45"), score_state: "SCORED", score: { kilojoule: 600, average_heart_rate: 95 } },
         { id: "wk-sauna", sport_name: "Sauna", start: iso(day, "20:00"), end: iso(day, "20:30") },
       ],
       [
@@ -222,11 +224,11 @@ it.skipIf(!enabled)(
     ])
     expect(await prisma.cardioEntry.findMany({ where, orderBy: { startTime: "asc" } })).toEqual([
       expect.objectContaining({ date: storedDay, activityType: "running", minutes: 40, calories: 400 }),
-      // Walks are cardio sessions, keeping duration and calories.
+      // Hikes/rucks are cardio sessions, keeping duration and calories; the walk is gone.
       expect.objectContaining({
         date: storedDay,
         activityType: "cardio",
-        displayName: "Walking",
+        displayName: "Hiking/Rucking",
         minutes: 60,
         calories: 250,
         avgHeartRate: 98,
@@ -285,7 +287,7 @@ it.skipIf(!enabled)(
     // --- A workout deleted on Whoop disappears from the synced window.
     workoutPages = [workoutPages[0].filter((w) => w.id !== "wk-run")]
     expect((await sync(req("/api/whoop/sync", ca, { method: "POST", body: { days: 7 } }))).status).toBe(200)
-    expect(await prisma.cardioEntry.findMany({ where, select: { displayName: true } })).toEqual([{ displayName: "Walking" }])
+    expect(await prisma.cardioEntry.findMany({ where, select: { displayName: true } })).toEqual([{ displayName: "Hiking/Rucking" }])
     expect(await prisma.workoutEntry.findMany({ where, select: { name: true } })).toEqual([{ name: "Sauna" }])
     expect(await prisma.sleepEntry.count({ where })).toBe(1)
 

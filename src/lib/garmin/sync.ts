@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { accessToken, decryptKey, garminGet, GarminError } from "./client"
 import { addDaysToYmd, localCalendarDayKey } from "@/lib/steps-day"
 import { parseYyyyMmDdToStoredDate } from "@/lib/dateStorage"
+import { isPlainWalkingActivity } from "@/lib/cardio"
 
 type Row = Record<string, unknown>
 function obj(v: unknown): Row {
@@ -204,6 +205,13 @@ export async function syncGarmin(userId: string) {
         if (!startTime || seconds == null || seconds <= 0 || r.activityId == null) return
         const externalId = "garmin:activity:" + r.activityId
         const type = String(obj(r.activityType).typeKey ?? "activity")
+        // Plain walks (walking, casual_walking, speed_walking, …) are already in steps:
+        // never cardio, and never a workout (that would floor the day at B). Clear any
+        // copy an earlier sync filed as a workout.
+        if (isPlainWalkingActivity(type)) {
+          await tx.workoutEntry.deleteMany({ where: { userId, source, externalId } })
+          return
+        }
         const name = String(r.activityName || type.replaceAll("_", " "))
         const cardio = /running|cycling|swimming|rowing|elliptical|hiit|cardio|stair/.exec(
           type,

@@ -12,6 +12,7 @@ import { assertNotVacationBlocked } from "@/lib/vacation-block-server"
 import { normalizeDayKey } from "@/lib/vacation-mode"
 import { addDaysToYmd, localCalendarDayKey } from "@/lib/steps-day"
 import { runKmToStepsFromRun } from "@/lib/units"
+import { withoutWalkingCardio } from "@/lib/cardio"
 import {
   considerBodyweightRecordLow,
   ensureBodyweightRecordLow,
@@ -99,10 +100,13 @@ async function buildWeightAnalytics(
 
   let cardioRows: { date: Date; calories: number | null }[] = []
   try {
-    cardioRows = await prisma.cardioEntry.findMany({
-      where: { userId, date: range, deletedAt: null },
-      select: { date: true, calories: true },
-    })
+    // Walks synced as cardio before Dec 7 don't add cardio burn.
+    cardioRows = withoutWalkingCardio(
+      await prisma.cardioEntry.findMany({
+        where: { userId, date: range, deletedAt: null },
+        select: { date: true, calories: true, source: true, displayName: true },
+      }),
+    )
   } catch {
     // Older DBs without the cardio table just lose the cardio context line.
   }

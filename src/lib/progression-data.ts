@@ -5,6 +5,7 @@ import { utcCalendarDayKeyFromIso, utcCalendarDayRangeInclusive } from "@/lib/da
 import { localCalendarDayKey } from "@/lib/steps-day"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { runKmToStepsFromRun } from "@/lib/units"
+import { withoutWalkingCardio } from "@/lib/cardio"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { loadCalorieGoalModes } from "@/lib/calorie-goal-mode-server"
 import { resolveCalorieGoalMode } from "@/lib/calorie-goal-mode"
@@ -59,10 +60,20 @@ export async function loadProgression(profiles: Profile[], from: string, through
       _count: { date: true },
     }),
     // Per session, not summed: each session's average HR weights its cardio points.
-    prisma.cardioEntry.findMany({
-      where: { ...where, deletedAt: null },
-      select: { userId: true, date: true, source: true, minutes: true, avgHeartRate: true },
-    }),
+    // Walks synced as cardio before Dec 7 earn no cardio minutes, points or floors.
+    prisma.cardioEntry
+      .findMany({
+        where: { ...where, deletedAt: null },
+        select: {
+          userId: true,
+          date: true,
+          source: true,
+          displayName: true,
+          minutes: true,
+          avgHeartRate: true,
+        },
+      })
+      .then(withoutWalkingCardio),
     prisma.sleepEntry.findMany({
       where,
       select: {

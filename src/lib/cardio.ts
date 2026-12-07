@@ -1,8 +1,9 @@
 /**
  * Cardio = intentional conditioning sessions (cycling, running, stair stepper, …).
  *
- * Walking-type activity is deliberately NOT cardio here: it is already counted by
- * `StepEntry`, and folding it in would double-count a normal day of movement.
+ * Plain walking is deliberately NOT cardio anywhere (any sync source, any display): it
+ * is already counted by `StepEntry`, and folding it in would double-count a normal day
+ * of movement. Hiking and rucking are not plain walks (see `isPlainWalkingActivity`).
  * Strength/mobility work belongs to the workouts tracker instead.
  *
  * Google's `exerciseType` enum is an open set that gains new values over time, so
@@ -173,6 +174,47 @@ export function isCardioActivity(value: unknown): value is CardioActivity {
 
 export function cardioActivityLabel(activity: string): string {
   return isCardioActivity(activity) ? CARDIO_ACTIVITY_LABELS[activity] : "Cardio"
+}
+
+/** "Hiking/Rucking" → "hiking_rucking", "Dog Walking" → "dog_walking". */
+function normalizeActivityName(name: string | null | undefined): string {
+  return (name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+}
+
+/**
+ * True for a plain walk ("walking", "walk", "dog_walking", "casual_walking", …): steps
+ * already capture it, so it is never cardio and never a workout. Hiking and rucking are
+ * NOT plain walks — they stay cardio wherever a source maps them.
+ */
+export function isPlainWalkingActivity(name: string | null | undefined): boolean {
+  const key = normalizeActivityName(name)
+  if (!key || /hik(e|ing)|ruck/.test(key)) return false
+  return /(^|_)walk(s|ing)?($|_)/.test(key)
+}
+
+/**
+ * True for a stored cardio row that is really a plain walk. Until Dec 7 the Whoop sync
+ * filed Whoop "Walking" as generic cardio (displayName = the Whoop sport name); those
+ * rows must not count toward cardio minutes, points, floors, lists or totals. Scoped to
+ * Whoop rows because other sources put the member's own activity title in
+ * `displayName` (a Strava ride named "Walk to work" is still a ride), and manual logs
+ * can only pick an allow-listed activity.
+ */
+export function isWalkingCardioEntry(entry: {
+  source?: string | null
+  displayName?: string | null
+}): boolean {
+  return entry.source === "whoop" && isPlainWalkingActivity(entry.displayName)
+}
+
+/** Drops walk rows (see `isWalkingCardioEntry`) from a list of cardio entries. */
+export function withoutWalkingCardio<
+  T extends { source?: string | null; displayName?: string | null },
+>(entries: T[]): T[] {
+  return entries.filter((entry) => !isWalkingCardioEntry(entry))
 }
 
 /**

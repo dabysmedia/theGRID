@@ -6,7 +6,7 @@ import {
 } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
-import { isCardioActivity } from "@/lib/cardio"
+import { isCardioActivity, withoutWalkingCardio } from "@/lib/cardio"
 import {
   profileCardioHeartRateZones,
   resolveCardioAgeYears,
@@ -64,7 +64,9 @@ export async function GET(req: NextRequest) {
           endTime: true,
           source: true,
         },
-      }),
+      })
+      // Walks synced as cardio before Dec 7 stay out of the day's cardio list and totals.
+      .then(withoutWalkingCardio),
       prisma.goal.findFirst({
         where: { userId, category: "cardio", goalType: "daily", active: true },
         orderBy: { createdAt: "desc" },

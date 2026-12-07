@@ -9,7 +9,11 @@
  * HR / HRV summaries. Every row is keyed by a stable
  * `whoop:*` external id, so re-syncs update in place and never double count.
  */
-import { MIN_CARDIO_SESSION_MINUTES, type CardioActivity } from "@/lib/cardio"
+import {
+  isPlainWalkingActivity,
+  MIN_CARDIO_SESSION_MINUTES,
+  type CardioActivity,
+} from "@/lib/cardio"
 import { computeSleepEfficiency, deriveSleepScore } from "@/lib/sleep-score"
 import { localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
 
@@ -386,9 +390,10 @@ export function mapWhoopSleep(
 
 /**
  * Whoop sport_name → cardio activity. Strength and mobility go to the workouts
- * tracker (WHOOP_WORKOUT_SPORTS). Walks and hikes are cardio sessions here, with
- * their duration and calories: Whoop records no steps, so this is the only place
- * a Whoop walk shows up. Anything in neither list — Whoop's recovery activities
+ * tracker (WHOOP_WORKOUT_SPORTS). Hiking and rucking are cardio sessions here, with
+ * their duration and calories. Plain walks are not imported at all (see
+ * `mapWhoopWorkout`): steps already capture walking, so a walk is neither cardio nor
+ * a workout (a workout would floor the day at B). Anything in neither list — Whoop's recovery activities
  * (sauna, ice bath, meditation…) and sports Whoop adds later — still lands as a
  * generic "workout" entry so no session silently vanishes.
  */
@@ -460,8 +465,6 @@ const WHOOP_CARDIO_SPORTS: Record<string, CardioActivity> = {
   duathlon: "cardio",
   wheelchair_pushing: "cardio",
 
-  walking: "cardio",
-  walk: "cardio",
   hiking: "cardio",
   hike: "cardio",
   hiking_rucking: "cardio",
@@ -521,7 +524,7 @@ export type MappedWhoopWorkout =
       /** True when the sport wasn't recognised and landed as a generic workout. */
       generic: boolean
     }
-  | { kind: "skip"; reason: "short" | "invalid"; sport: string }
+  | { kind: "skip"; reason: "short" | "invalid" | "walking"; sport: string }
 
 /** kJ of energy expended → kcal. (Whoop's kilojoule is metabolic, not mechanical work like Strava's.) */
 const KJ_PER_KCAL = 4.184
@@ -536,6 +539,9 @@ export function mapWhoopWorkout(
   if (!workout.id || !start || !end || end <= start) {
     return { kind: "skip", reason: "invalid", sport }
   }
+
+  // Plain walks never land — not as cardio, and not as a generic workout either.
+  if (isPlainWalkingActivity(sport)) return { kind: "skip", reason: "walking", sport }
 
   const externalId = whoopWorkoutExternalId(workout.id)
   const dateYmd = stepsDayKey(start, timeZone)

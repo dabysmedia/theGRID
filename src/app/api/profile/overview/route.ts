@@ -9,6 +9,7 @@ import { dailySleepDurationHours, type SleepTimingLike } from "@/lib/sleepDurati
 import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
 import { parseLocalDate } from "@/lib/utils"
+import { withoutWalkingCardio } from "@/lib/cardio"
 
 const headers = { "Cache-Control": "private, no-store" }
 
@@ -37,10 +38,13 @@ export async function GET(req: NextRequest) {
       prisma.runEntry.findMany({ where, select: { distance: true, duration: true } }),
       prisma.workoutEntry.count({ where }),
       prisma.workoutSession.count({ where: { ...where, status: "completed" } }),
-      prisma.cardioEntry.aggregate({
-        where: { ...where, deletedAt: null },
-        _sum: { minutes: true },
-      }),
+      // Rows, not a SQL sum: walks synced as cardio before Dec 7 must stay out of the total.
+      prisma.cardioEntry
+        .findMany({
+          where: { ...where, deletedAt: null },
+          select: { minutes: true, source: true, displayName: true },
+        })
+        .then(withoutWalkingCardio),
       prisma.sleepEntry.findMany({
         where,
         select: { date: true, bedtime: true, wakeTime: true, minutesAsleep: true, source: true },
@@ -80,7 +84,7 @@ export async function GET(req: NextRequest) {
             runs.reduce((sum, run) => sum + runKmToStepsFromRun(run.distance), 0),
           workouts: workouts + completed,
           cardioMinutes: Math.round(
-            (cardio._sum.minutes ?? 0) + runs.reduce((sum, run) => sum + run.duration, 0),
+            cardio.reduce((sum, row) => sum + row.minutes, 0) + runs.reduce((sum, run) => sum + run.duration, 0),
           ),
           runMiles: kmToMiles(runs.reduce((sum, run) => sum + run.distance, 0)),
           sleepAverage: sleepHours.length

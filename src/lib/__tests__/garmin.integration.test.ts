@@ -65,7 +65,8 @@ it.skipIf(!enabled)(
         return Response.json([{ calendarDate: day, weight: 70 }])
       if (pathname.includes("activitylist"))
         return Response.json(
-          ["cycling", "strength_training"].map((typeKey, i) => ({
+          // The walk is already in steps: dropped, neither cardio nor a workout.
+          ["cycling", "strength_training", "walking"].map((typeKey, i) => ({
             activityId: 10 + i,
             activityType: { typeKey },
             startTimeLocal: day + " 09:00:00",
