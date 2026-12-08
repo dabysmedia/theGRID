@@ -86,14 +86,14 @@ for (const { label, now } of OVERNIGHT) {
 
     it("yesterday's unstarted plans stay editable; the new date is still the future", () => {
       // isPlannableDay backs the "This day has passed" guard in the planner modal and
-      // the Community "Today's plan" panel.
+      // the Community "Edit plan" button on the viewer's own card.
       expect(isPlannableDay(YESTERDAY, now, TZ)).toBe(true)
       expect(isFuturePlanDay(YESTERDAY, now, TZ)).toBe(false)
       expect(isFuturePlanDay(CALENDAR_TODAY, now, TZ)).toBe(true)
       expect(isPlannableDay("2026-12-06", now, TZ)).toBe(false)
     })
 
-    it("the Community calendar shows yesterday as today, with the Today's plan panel", () => {
+    it("the Community calendar shows yesterday as today, with today's Edit plan controls", () => {
       expect(communityDayView(YESTERDAY, now, TZ)).toEqual({
         today: YESTERDAY,
         planning: false,

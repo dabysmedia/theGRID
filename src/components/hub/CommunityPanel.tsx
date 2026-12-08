@@ -14,6 +14,7 @@ import {
   Footprints,
   HeartPulse,
   Moon,
+  Pencil,
   Scale,
   Sparkles,
   Trophy,
@@ -48,7 +49,13 @@ import type { CommunityPrsResponse } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
-import { communityDayView, isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
+import {
+  communityDayView,
+  isFuturePlanDay,
+  plannedDayLabel,
+  todayPlanEditTarget,
+  type TodayPlanEditTarget,
+} from "@/lib/workouts/plan-day"
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { cardioLineDetails } from "@/lib/cardio"
 import {
@@ -84,6 +91,42 @@ function settledOffsetTop(el: HTMLElement, scroller: HTMLElement) {
   return offset
 }
 
+/**
+ * Small, subtle "Edit plan" toggle shown next to the viewer's own planned item today.
+ * Only rendered when something is still just a plan (see `todayPlanEditTarget`).
+ */
+function EditPlanButton({
+  open,
+  controlsId,
+  onToggle,
+}: {
+  open: boolean
+  controlsId: string
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controlsId}
+      onClick={onToggle}
+      className="ml-auto inline-flex shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground/70 transition-colors hover:bg-white/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <Pencil className="size-3" aria-hidden />
+      {open ? "Done" : "Edit plan"}
+    </button>
+  )
+}
+
+/** Planner controls for today, shown in the viewer's own card when "Edit plan" is open. */
+interface TodayPlanEditor {
+  target: TodayPlanEditTarget
+  date: string
+  userId: string
+  trainingSplit?: string | null
+  timeZone?: string | null
+}
+
 function MemberActivityCard({
   member,
   entry,
@@ -94,6 +137,7 @@ function MemberActivityCard({
   weightDates,
   index,
   suggestion,
+  planEditor,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
@@ -105,8 +149,28 @@ function MemberActivityCard({
   days: CommunityMonth["days"]
   weightDates: string[]
   index: number
+  /** Only for the signed-in user's own card on their today, when a plan is still editable. */
+  planEditor?: TodayPlanEditor | null
 }) {
   const wearable = member.wearable
+  const [editOpen, setEditOpen] = useState(false)
+  // Nothing left to edit (cleared, started, or logged): close, so it doesn't reopen later.
+  if (editOpen && !planEditor) setEditOpen(false)
+  const editing = editOpen && planEditor != null
+  const controlsId = `community-plan-edit-${member.id}`
+  const editTargetKey = !planEditor
+    ? null
+    : planEditor.target.kind === "workout"
+      ? "workout:" + planEditor.target.index
+      : "cardio"
+  const editButton = (key: string) =>
+    editTargetKey === key ? (
+      <EditPlanButton
+        open={editing}
+        controlsId={controlsId}
+        onToggle={() => setEditOpen((value) => !value)}
+      />
+    ) : null
   return (
     <li
       className={cn(
@@ -150,17 +214,19 @@ function MemberActivityCard({
         {entry?.training.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
             <Dumbbell className="mt-0.5 size-4 shrink-0 text-amber-300" />
-            <span>
+            <span className="min-w-0">
               {w.name}
               {w.planned ? " · Planned" : ""}
               {w.minutes != null ? " · " + w.minutes + " min" : ""}
             </span>
+            {editButton("workout:" + i)}
           </li>
         ))}
         {entry?.plannedCardioMinutes != null && (
           <li className="flex items-start gap-2">
             <Activity className="mt-0.5 size-4 shrink-0 text-teal-300/60" />
-            <span>Cardio · Planned · {entry.plannedCardioMinutes} min</span>
+            <span className="min-w-0">Cardio · Planned · {entry.plannedCardioMinutes} min</span>
+            {editButton("cardio")}
           </li>
         )}
         {entry?.cardio.map((c, i) => {
@@ -207,6 +273,25 @@ function MemberActivityCard({
         )}
         {suggestion && <SuggestedActivityRow suggestion={suggestion} />}
       </ul>
+      {editing ? (
+        <div
+          id={controlsId}
+          className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3"
+        >
+          <p className="text-[11px] leading-snug text-muted-foreground/65">
+            Swap or clear what’s still just a plan. Workouts you’ve started or finished and
+            cardio you’ve logged stay as they are.
+          </p>
+          <CommunityPlanDay
+            key={planEditor.userId + planEditor.date}
+            date={planEditor.date}
+            userId={planEditor.userId}
+            trainingSplit={normalizeTrainingSplit(planEditor.trainingSplit)}
+            timeZone={planEditor.timeZone}
+            inline
+          />
+        </div>
+      ) : null}
       <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
     </li>
   )
@@ -1142,18 +1227,6 @@ function CommunityBoard({
                 </h3>
                 {!planning && <GradeRulesInfo />}
               </div>
-              {planningToday ? (
-                <div className="mb-3">
-                  <CommunityPlanDay
-                    key={userId + activeDate}
-                    date={activeDate}
-                    userId={userId}
-                    trainingSplit={user?.trainingSplit}
-                    timeZone={viewerTimeZone}
-                    collapsible
-                  />
-                </div>
-              ) : null}
               {planning ? (
                 <CommunityPlanDay
                   key={userId + activeDate}
@@ -1165,25 +1238,45 @@ function CommunityBoard({
               ) : data ? (
                 dayMembers.length ? (
                   <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    {dayMembers.map((m, index) => (
-                      <MemberActivityCard
-                        key={m.id}
-                        index={index}
-                        member={m}
-                        entry={data.days[activeDate]?.[m.id]}
-                        today={activeDate === today}
-                        result={results?.[m.id]}
-                        week={week}
-                        days={data.days}
-                        weightDates={weightDates}
-                        suggestion={suggestionForMemberCard({
-                          memberId: m.id,
-                          viewerId: userId,
-                          viewedDay: activeDate,
-                          response: suggestion,
-                        })}
-                      />
-                    ))}
+                    {dayMembers.map((m, index) => {
+                      const entry = data.days[activeDate]?.[m.id]
+                      const target = todayPlanEditTarget({
+                        planningToday,
+                        memberId: m.id,
+                        viewerId: userId,
+                        entry,
+                      })
+                      return (
+                        <MemberActivityCard
+                          key={m.id}
+                          index={index}
+                          member={m}
+                          entry={entry}
+                          today={activeDate === today}
+                          result={results?.[m.id]}
+                          week={week}
+                          days={data.days}
+                          weightDates={weightDates}
+                          suggestion={suggestionForMemberCard({
+                            memberId: m.id,
+                            viewerId: userId,
+                            viewedDay: activeDate,
+                            response: suggestion,
+                          })}
+                          planEditor={
+                            target
+                              ? {
+                                  target,
+                                  date: activeDate,
+                                  userId,
+                                  trainingSplit: user?.trainingSplit,
+                                  timeZone: viewerTimeZone,
+                                }
+                              : null
+                          }
+                        />
+                      )
+                    })}
                   </ul>
                 ) : (
                   <p className="text-sm text-muted-foreground">No members match this selection.</p>

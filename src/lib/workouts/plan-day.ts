@@ -96,7 +96,10 @@ export interface CommunityDayView {
   today: string
   /** The viewed day is after today: the Community panel shows only the planning panel. */
   planning: boolean
-  /** The viewed day is today: activity cards plus the collapsible "Today's plan" panel. */
+  /**
+   * The viewed day is today: activity cards, where the viewer's own still-unstarted plan
+   * gets a small "Edit plan" button (see `todayPlanEditTarget`).
+   */
   planningToday: boolean
 }
 
@@ -112,6 +115,40 @@ export function communityDayView(
     planning,
     planningToday: !planning && isPlannableDay(day, now, timeZone),
   }
+}
+
+/** Which planned item on the activity card today's "Edit plan" button sits next to. */
+export type TodayPlanEditTarget = { kind: "workout"; index: number } | { kind: "cardio" }
+
+/**
+ * Where today's "Edit plan" button goes on a Community activity card: next to the first
+ * planned (not yet started) workout, else next to the planned cardio. `null` = no button.
+ * Only the viewer's own card on their current tracking day qualifies. Started/completed
+ * workouts aren't `planned`, and logged cardio is no longer a PlannedCardio row, so once
+ * nothing is still just a plan the button disappears.
+ */
+export function todayPlanEditTarget({
+  planningToday,
+  memberId,
+  viewerId,
+  entry,
+}: {
+  planningToday: boolean
+  memberId: string
+  viewerId: string | null | undefined
+  entry:
+    | {
+        training: readonly { planned: boolean }[]
+        plannedCardioMinutes?: number | null
+      }
+    | null
+    | undefined
+}): TodayPlanEditTarget | null {
+  if (!planningToday || !viewerId || memberId !== viewerId || !entry) return null
+  const index = entry.training.findIndex((session) => session.planned)
+  if (index >= 0) return { kind: "workout", index }
+  if (entry.plannedCardioMinutes != null) return { kind: "cardio" }
+  return null
 }
 
 /**
