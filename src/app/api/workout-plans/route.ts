@@ -5,6 +5,7 @@ import {
   utcCalendarDayRangeInclusive,
 } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
+import { isWorkoutPlanEditable, WORKOUT_PLAN_LOCKED_MESSAGE } from "@/lib/workouts/plan-day"
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -108,10 +109,22 @@ export async function DELETE(req: NextRequest) {
     const id = new URL(req.url).searchParams.get("id")?.trim()
     if (!id) return noStore({ error: "Plan ID is required." }, { status: 400 })
 
+    // Only a row that is still a plan can be un-planned or swapped (today or any day).
+    // A started or completed workout is history: refuse with 409 instead of deleting it.
+    const existing = await prisma.workoutSession.findFirst({
+      where: { id, userId },
+      select: { status: true },
+    })
+    if (!existing) return noStore({ error: "Workout plan not found." }, { status: 404 })
+    if (!isWorkoutPlanEditable(existing.status)) {
+      return noStore({ error: WORKOUT_PLAN_LOCKED_MESSAGE }, { status: 409 })
+    }
+    // Status stays in the filter so a start landing between the read and the delete
+    // still can't remove the real workout.
     const { count } = await prisma.workoutSession.deleteMany({
       where: { id, userId, status: "planned" },
     })
-    if (!count) return noStore({ error: "Workout plan not found." }, { status: 404 })
+    if (!count) return noStore({ error: WORKOUT_PLAN_LOCKED_MESSAGE }, { status: 409 })
     return noStore({ success: true })
   } catch (error) {
     if (error instanceof UserError) {

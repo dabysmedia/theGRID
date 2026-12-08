@@ -75,6 +75,34 @@ export function isFuturePlanDay(
   return day > localCalendarDayKey(now, timeZone)
 }
 
+/**
+ * True when `day` is today or later on the user's wall-clock calendar — the days whose
+ * plan can still be set, swapped or cleared. Today is included so a plan made for today
+ * isn't stuck once the day arrives; only rows that are still plans are ever touched
+ * (see `isWorkoutPlanEditable`), so started/completed workouts and logged cardio stay put.
+ */
+export function isPlannableDay(
+  day: string,
+  now: Date = new Date(),
+  timeZone?: string | null,
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
+  return day >= localCalendarDayKey(now, timeZone)
+}
+
+/**
+ * Whether a WorkoutSession row may still be swapped or un-planned through the planner.
+ * Only `planned` rows qualify: once started (`active`) or finished (`completed`, or a
+ * `superseded` start) it is history, and `/api/workout-plans` refuses to delete it.
+ */
+export function isWorkoutPlanEditable(status: string | null | undefined): boolean {
+  return String(status ?? "").trim().toLowerCase() === "planned"
+}
+
+/** Message for a plan that turned into a real workout (started or completed). */
+export const WORKOUT_PLAN_LOCKED_MESSAGE =
+  "That workout has already been started, so it can't be changed or removed here."
+
 /** Whether a choice is already the day's only plan (picking it again toggles it off). */
 export function choiceMatchesPlans(
   choice: Exclude<PlanDayChoice, null>,
@@ -111,7 +139,14 @@ export async function replacePlannedDay({
       method: "DELETE",
     })
     const data = (await response.json().catch(() => ({}))) as { error?: string }
-    if (!response.ok) throw new Error(data.error ?? "Could not update this day.")
+    // Already removed (another tab) is fine: the plan is gone either way. A 409 means it
+    // was started or completed meanwhile — stop, so nothing is swapped in on top of it.
+    if (!response.ok && response.status !== 404) {
+      throw new Error(
+        data.error ??
+          (response.status === 409 ? WORKOUT_PLAN_LOCKED_MESSAGE : "Could not update this day."),
+      )
+    }
   }
   if (!choice || togglingOff) return null
 

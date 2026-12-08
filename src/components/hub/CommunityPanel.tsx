@@ -48,7 +48,7 @@ import type { CommunityPrsResponse } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
-import { isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
+import { isFuturePlanDay, isPlannableDay, plannedDayLabel } from "@/lib/workouts/plan-day"
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { cardioLineDetails } from "@/lib/cardio"
 import { gradeSuggestionLabel, type GradeSuggestion } from "@/lib/grade-suggestion"
@@ -837,6 +837,9 @@ function CommunityBoard({
   const viewerTimeZone = data?.viewerTimeZone
   const now = new Date()
   const planning = isFuturePlanDay(activeDate, now, viewerTimeZone)
+  // Today keeps the activity view, with the same planning panel (collapsed) above it so a
+  // plan made for today can still be swapped or cleared once the day arrives.
+  const planningToday = !planning && isPlannableDay(activeDate, now, viewerTimeZone)
   const focuses = trainingSplitFocuses(normalizeTrainingSplit(user?.trainingSplit))
   const results = data?.standings?.daily[activeDate]
   const dayMembers = [...members].sort(
@@ -1119,6 +1122,18 @@ function CommunityBoard({
                 </h3>
                 {!planning && <GradeRulesInfo />}
               </div>
+              {planningToday ? (
+                <div className="mb-3">
+                  <CommunityPlanDay
+                    key={userId + activeDate}
+                    date={activeDate}
+                    userId={userId}
+                    trainingSplit={user?.trainingSplit}
+                    timeZone={viewerTimeZone}
+                    collapsible
+                  />
+                </div>
+              ) : null}
               {planning ? (
                 <CommunityPlanDay
                   key={userId + activeDate}
