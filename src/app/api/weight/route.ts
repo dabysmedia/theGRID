@@ -10,7 +10,7 @@ import {
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { assertNotVacationBlocked } from "@/lib/vacation-block-server"
 import { normalizeDayKey } from "@/lib/vacation-mode"
-import { addDaysToYmd, localCalendarDayKey } from "@/lib/steps-day"
+import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
 import { runKmToStepsFromRun } from "@/lib/units"
 import { withoutWalkingCardio } from "@/lib/cardio"
 import {
@@ -77,7 +77,8 @@ async function buildWeightAnalytics(
   trendPoints: ReturnType<typeof buildWeightTrendSeries>,
   opts: { timeZone: string | null; vacationResumeDate: string | null; goalTarget: number | null },
 ) {
-  const today = localCalendarDayKey(new Date(), opts.timeZone)
+  // The current 5am tracking day: its food log is still open.
+  const today = stepsDayKey(new Date(), opts.timeZone)
   // Today's food log is still open, so every intake average stops at yesterday.
   const throughDate = addDaysToYmd(today, -1)
   const analysisStart = addDaysToYmd(today, -(ANALYTICS_LOOKBACK_DAYS - 1))

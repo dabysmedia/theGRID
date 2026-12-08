@@ -79,22 +79,3 @@ export function plannedWorkoutMatchesTemplate(
 ): boolean {
   return findTemplateForPlannedWorkout(plan, templates)?.id === template.id
 }
-
-/**
- * Workouts follow the wall-clock calendar. During the app's midnight-to-5am
- * steps window, both the active tracking key and calendar key mean "today";
- * either must surface the real calendar-today workout plan.
- */
-export function resolveWorkoutPlanDayKey({
-  requestedDay,
-  trackingDay,
-  calendarDay,
-}: {
-  requestedDay: string
-  trackingDay: string
-  calendarDay: string
-}): string {
-  return requestedDay === trackingDay || requestedDay === calendarDay
-    ? calendarDay
-    : requestedDay
-}

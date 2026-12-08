@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
-import { addDaysToYmd, localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
+import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
 import { loadCommunityStandings } from "@/lib/community-rankings"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
@@ -224,6 +224,10 @@ export async function GET(req: NextRequest) {
       : []
 
     const viewerTimeZone = profiles.find((p) => p.id === viewerId)?.timeZone ?? null
+    // The viewer's current 5am tracking day in their own timezone (not the server's,
+    // which is UTC in production): the same "today" as the panel, the Crew Board teaser
+    // and the grade suggestion.
+    const today = stepsDayKey(new Date(), viewerTimeZone)
     const lastDay = utcCalendarDayKeyFromIso(new Date(Date.UTC(year, monthNumber, 0)))
     // Weight privacy: other members who opted in get a 30-day trend (ending today, or the
     // viewed month's last day for past months) instead of their weigh-in values.
@@ -232,7 +236,6 @@ export async function GET(req: NextRequest) {
     )
     const trends = new Map<string, CommunityWeightTrend | null>()
     if (privateIds.size) {
-      const today = localCalendarDayKey(new Date(), viewerTimeZone)
       const trendEnd = lastDay < today ? lastDay : today
       const trendStart = addDaysToYmd(trendEnd, -(WEIGHT_TREND_WINDOW_DAYS - 1))
       const rows = await prisma.longGoalEntry.findMany({
@@ -324,7 +327,7 @@ export async function GET(req: NextRequest) {
         profiles,
         firstDay,
         lastDay,
-        stepsDayKey(),
+        today,
       ),
     }
     return NextResponse.json(applyCommunityWeightPrivacy(data, { viewerId, privateIds, trends }), {

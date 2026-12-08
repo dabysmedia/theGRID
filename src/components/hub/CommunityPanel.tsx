@@ -48,10 +48,14 @@ import type { CommunityPrsResponse } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
-import { isFuturePlanDay, isPlannableDay, plannedDayLabel } from "@/lib/workouts/plan-day"
+import { communityDayView, isFuturePlanDay, plannedDayLabel } from "@/lib/workouts/plan-day"
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { cardioLineDetails } from "@/lib/cardio"
-import { gradeSuggestionLabel, type GradeSuggestion } from "@/lib/grade-suggestion"
+import {
+  gradeSuggestionLabel,
+  suggestionForMemberCard,
+  type GradeSuggestion,
+} from "@/lib/grade-suggestion"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -848,15 +852,14 @@ function CommunityBoard({
   const first = startOfMonth(selected)
   const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
-  const today = stepsDayKey()
-  // Future days (after the signed-in user's calendar today) open the planning panel
-  // instead of the activity view. Planning only ever targets the signed-in user's own days.
+  // Everything keys off the viewer's 5am tracking day in their own timezone, the same day
+  // the server grades and the grade-suggestion route scores. Future days (after it) open
+  // the planning panel instead of the activity view; today keeps the activity view with
+  // the same planning panel (collapsed) above it, so a plan made for today can still be
+  // swapped or cleared until 5am. Planning only ever targets the signed-in user's own days.
   const viewerTimeZone = data?.viewerTimeZone
   const now = new Date()
-  const planning = isFuturePlanDay(activeDate, now, viewerTimeZone)
-  // Today keeps the activity view, with the same planning panel (collapsed) above it so a
-  // plan made for today can still be swapped or cleared once the day arrives.
-  const planningToday = !planning && isPlannableDay(activeDate, now, viewerTimeZone)
+  const { today, planning, planningToday } = communityDayView(activeDate, now, viewerTimeZone)
   const focuses = trainingSplitFocuses(normalizeTrainingSplit(user?.trainingSplit))
   const results = data?.standings?.daily[activeDate]
   const dayMembers = [...members].sort(
@@ -1173,11 +1176,12 @@ function CommunityBoard({
                         week={week}
                         days={data.days}
                         weightDates={weightDates}
-                        suggestion={
-                          m.id === userId && suggestion?.day === activeDate
-                            ? suggestion.suggestion
-                            : null
-                        }
+                        suggestion={suggestionForMemberCard({
+                          memberId: m.id,
+                          viewerId: userId,
+                          viewedDay: activeDate,
+                          response: suggestion,
+                        })}
                       />
                     ))}
                   </ul>

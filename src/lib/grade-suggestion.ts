@@ -225,3 +225,24 @@ export function gradeSuggestionLabel(suggestion: GradeSuggestion): string {
     }
   }
 }
+
+/**
+ * The suggestion to render on one Community member card, or null. `/api/grade-suggestion`
+ * scores the viewer's current 5am tracking day and returns it as `day`, so the row shows
+ * only on the viewer's own card while the panel shows that same day (between midnight
+ * and 5am that is still yesterday's date, not the new calendar date).
+ */
+export function suggestionForMemberCard({
+  memberId,
+  viewerId,
+  viewedDay,
+  response,
+}: {
+  memberId: string
+  viewerId: string
+  viewedDay: string
+  response: { day: string; suggestion: GradeSuggestion | null } | null | undefined
+}): GradeSuggestion | null {
+  if (!response || memberId !== viewerId || response.day !== viewedDay) return null
+  return response.suggestion
+}

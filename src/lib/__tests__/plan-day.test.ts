@@ -57,10 +57,11 @@ describe("isFuturePlanDay", () => {
     expect(isFuturePlanDay("2026-12-06", lateEvening, "Asia/Tokyo")).toBe(false)
   })
 
-  it("treats the calendar day as today during the midnight–5am tracking window", () => {
-    // 01:30 New York on Dec 6: tracking day is still Dec 5, but Dec 6 is today, not future.
+  it("follows the 5am tracking day during the midnight–5am window", () => {
+    // 01:30 New York on Dec 6: the tracking day is still Dec 5, so Dec 6 hasn't begun.
     const earlyMorning = new Date("2026-12-06T06:30:00.000Z")
-    expect(isFuturePlanDay("2026-12-06", earlyMorning, "America/New_York")).toBe(false)
+    expect(isFuturePlanDay("2026-12-05", earlyMorning, "America/New_York")).toBe(false)
+    expect(isFuturePlanDay("2026-12-06", earlyMorning, "America/New_York")).toBe(true)
     expect(isFuturePlanDay("2026-12-07", earlyMorning, "America/New_York")).toBe(true)
   })
 

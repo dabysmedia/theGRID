@@ -5,10 +5,8 @@ import { loadCalorieGoalMode } from "@/lib/calorie-goal-mode-server"
 import { CALORIE_GOAL_MODE_LABELS } from "@/lib/calorie-goal-mode"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
 import { dailySleepDurationHours, pickPrimarySleepEntry } from "@/lib/sleepDuration"
-import {
-  isValidTimeZone,
-  localDayKey,
-} from "@/lib/notifications/server/local-time"
+import { isValidTimeZone } from "@/lib/notifications/server/local-time"
+import { stepsDayKey } from "@/lib/steps-day"
 import { differenceInMinutes, format, startOfDay, subDays } from "date-fns"
 
 /**
@@ -249,7 +247,8 @@ export async function buildUserContext(
   // "today's meals" filter returned nothing.
   const userTz =
     isValidTimeZone(opts.clientTimeZone) ? opts.clientTimeZone! : isValidTimeZone(user?.timeZone) ? user.timeZone! : "UTC"
-  const todayKey = localDayKey(now, userTz)
+  // The 5am→5am tracking day food and steps are logged under (still yesterday before 5am).
+  const todayKey = stepsDayKey(now, userTz)
   const todayLabel = new Intl.DateTimeFormat("en-US", {
     timeZone: userTz,
     weekday: "long",
@@ -329,7 +328,7 @@ export async function buildUserContext(
   }
 
   const lines: string[] = []
-  lines.push(`Today is ${todayLabel} (local date ${todayKey}, tz ${userTz}, source: ${tzSource}).`)
+  lines.push(`Today is ${todayLabel} (tracking day ${todayKey}, which runs 5am to 5am local time; tz ${userTz}, source: ${tzSource}).`)
   lines.push(`User: ${userName}.`)
   if (onVacation) lines.push("Status: VACATION MODE — calorie tracking is paused.")
 

@@ -13,8 +13,7 @@ import {
 import { CalendarDays, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react"
 import { format } from "date-fns"
 import { apiFetch } from "@/lib/api-fetch"
-import { addDaysYmd, localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
-import { resolveWorkoutPlanDayKey } from "@/lib/workouts/planned-workout-match"
+import { addDaysYmd, stepsDayKey } from "@/lib/steps-day"
 import { cn, parseLocalDate } from "@/lib/utils"
 import { getTrackingPeriod } from "@/lib/work-cycle"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
@@ -81,9 +80,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
   const { activeDate, setActiveDate } = useActiveDate()
   const { user } = useUser()
   const [open, setOpen] = useState(false)
-  const [calendarToday, setCalendarToday] = useState(() =>
-    localCalendarDayKey(new Date()),
-  )
+  const [trackingToday, setTrackingToday] = useState(() => stepsDayKey())
   const [selectedDate, setSelectedDate] = useState(activeDate)
   const [plans, setPlans] = useState<WorkoutPlan[]>([])
   const [cardioPlans, setCardioPlans] = useState<PlannedCardioRow[]>([])
@@ -167,17 +164,12 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
 
   const openPlanner = useCallback(
     (date?: string, origin?: HTMLElement | null) => {
-      const now = new Date()
-      const today = localCalendarDayKey(now)
+      // Plans follow the 5am tracking day like everything else: between midnight and
+      // 5am the still-running day (yesterday's date) is today and stays editable.
       const requestedDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : activeDate
-      const nextDate = resolveWorkoutPlanDayKey({
-        requestedDay: requestedDate,
-        trackingDay: stepsDayKey(now),
-        calendarDay: today,
-      })
-      setCalendarToday(today)
+      setTrackingToday(stepsDayKey())
       setMotionOrigin(getDialogMotionOrigin(origin ?? null))
-      setSelectedDate(nextDate)
+      setSelectedDate(requestedDate)
       setError("")
       setOpen(true)
     },
@@ -222,7 +214,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
 
   const selectedPlans = plansByDate.get(selectedDate) ?? []
   const selectedCardio = cardioByDate.get(selectedDate) ?? null
-  const isPast = selectedDate < calendarToday
+  const isPast = selectedDate < trackingToday
   const selectedLabel = format(parseLocalDate(selectedDate), "EEEE, MMMM d")
   const split = normalizeTrainingSplit(user?.trainingSplit)
   const focuses = trainingSplitFocuses(split)
@@ -232,7 +224,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
 
   const replaceDay = useCallback(
     async (focus: TrainingSplitFocus | null) => {
-      if (selectedDate < calendarToday) return
+      if (selectedDate < trackingToday) return
       setSavingKey(focus?.id ?? "clear")
       setError("")
       const existing = plansByDate.get(selectedDate) ?? []
@@ -256,13 +248,13 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
         setSavingKey(null)
       }
     },
-    [calendarToday, loadPlans, plansByDate, rotation.endDate, rotation.startDate, selectedDate, templates],
+    [trackingToday, loadPlans, plansByDate, rotation.endDate, rotation.startDate, selectedDate, templates],
   )
 
   // Independent of the workout plan: never touches `plans`, and replaceDay never touches cardio.
   const pickCardio = useCallback(
     async (minutes: number | null) => {
-      if (selectedDate < calendarToday) return
+      if (selectedDate < trackingToday) return
       setSavingKey(minutes == null ? "cardio:clear" : "cardio:" + minutes)
       setError("")
       try {
@@ -284,7 +276,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
         setSavingKey(null)
       }
     },
-    [calendarToday, cardioByDate, loadPlans, rotation.endDate, rotation.startDate, selectedDate],
+    [trackingToday, cardioByDate, loadPlans, rotation.endDate, rotation.startDate, selectedDate],
   )
 
   return (
@@ -362,7 +354,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                         variant="ghost"
                         size="sm"
                         className="h-8 gap-1 px-2 text-[10px] uppercase tracking-wider transition-[background-color,color,scale] active:scale-[0.94]"
-                        onClick={() => selectDate(calendarToday)}
+                        onClick={() => selectDate(trackingToday)}
                       >
                         <RotateCcw className="size-3" />
                         Today
@@ -409,7 +401,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                     {rotation.dates.map((date, index) => {
                       const datePlans = plansByDate.get(date) ?? []
                       const chosen = date === selectedDate
-                      const past = date < calendarToday
+                      const past = date < trackingToday
                       const dateObject = parseLocalDate(date)
                       const dayLabel = plannedDayLabel(
                         datePlans.map((plan) => plan.name),
@@ -452,7 +444,7 @@ export function WorkoutPlannerProvider({ children }: { children: ReactNode }) {
                               +{dateCardio.minutes}m cardio
                             </span>
                           ) : null}
-                          {date === calendarToday && !chosen ? (
+                          {date === trackingToday && !chosen ? (
                             <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary" aria-hidden />
                           ) : null}
                         </button>

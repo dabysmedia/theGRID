@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import {
   findTemplateForPlannedWorkout,
   plannedWorkoutMatchesTemplate,
-  resolveWorkoutPlanDayKey,
 } from "@/lib/workouts/planned-workout-match"
 
 describe("planned workout matching", () => {
@@ -46,34 +45,5 @@ describe("planned workout matching", () => {
       { id: "two", name: "test", exercises: "[]" },
     ]
     expect(findTemplateForPlannedWorkout(plan, templates)).toBeNull()
-  })
-})
-
-describe("resolveWorkoutPlanDayKey", () => {
-  it("surfaces calendar-today plans during the overnight tracking window", () => {
-    expect(
-      resolveWorkoutPlanDayKey({
-        requestedDay: "2026-08-04",
-        trackingDay: "2026-08-04",
-        calendarDay: "2026-08-05",
-      }),
-    ).toBe("2026-08-05")
-    expect(
-      resolveWorkoutPlanDayKey({
-        requestedDay: "2026-08-05",
-        trackingDay: "2026-08-04",
-        calendarDay: "2026-08-05",
-      }),
-    ).toBe("2026-08-05")
-  })
-
-  it("leaves historical workout dates unchanged", () => {
-    expect(
-      resolveWorkoutPlanDayKey({
-        requestedDay: "2026-08-03",
-        trackingDay: "2026-08-04",
-        calendarDay: "2026-08-05",
-      }),
-    ).toBe("2026-08-03")
   })
 })

@@ -1,4 +1,4 @@
-import { localCalendarDayKey } from "@/lib/steps-day"
+import { stepsDayKey } from "@/lib/steps-day"
 import type { TrainingSplitFocus } from "@/lib/workouts/training-split"
 
 /**
@@ -62,9 +62,9 @@ export function plannedDayLabel(
 }
 
 /**
- * True when `day` (yyyy-MM-dd) is strictly after today's wall-clock calendar day in
- * `timeZone`. Workout plans follow the calendar (not the 5am tracking day), so during
- * the midnight–5am window the calendar day itself still counts as today, not the future.
+ * True when `day` (yyyy-MM-dd) is strictly after the user's current 5am→5am tracking day
+ * in `timeZone`, the same "today" as food, steps and live workouts. Between midnight and
+ * 5am the tracking day is still yesterday, so the new calendar date is still the future.
  */
 export function isFuturePlanDay(
   day: string,
@@ -72,12 +72,13 @@ export function isFuturePlanDay(
   timeZone?: string | null,
 ): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
-  return day > localCalendarDayKey(now, timeZone)
+  return day > stepsDayKey(now, timeZone)
 }
 
 /**
- * True when `day` is today or later on the user's wall-clock calendar — the days whose
- * plan can still be set, swapped or cleared. Today is included so a plan made for today
+ * True when `day` is the user's current tracking day or later: the days whose plan can
+ * still be set, swapped or cleared. Between midnight and 5am the still-running tracking
+ * day (yesterday's date) stays plannable. Today is included so a plan made for today
  * isn't stuck once the day arrives; only rows that are still plans are ever touched
  * (see `isWorkoutPlanEditable`), so started/completed workouts and logged cardio stay put.
  */
@@ -87,7 +88,30 @@ export function isPlannableDay(
   timeZone?: string | null,
 ): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
-  return day >= localCalendarDayKey(now, timeZone)
+  return day >= stepsDayKey(now, timeZone)
+}
+
+export interface CommunityDayView {
+  /** The viewer's current tracking day (5am→5am in their timezone). */
+  today: string
+  /** The viewed day is after today: the Community panel shows only the planning panel. */
+  planning: boolean
+  /** The viewed day is today: activity cards plus the collapsible "Today's plan" panel. */
+  planningToday: boolean
+}
+
+/** How the Community panel treats the viewed `day` for the signed-in viewer. */
+export function communityDayView(
+  day: string,
+  now: Date = new Date(),
+  timeZone?: string | null,
+): CommunityDayView {
+  const planning = isFuturePlanDay(day, now, timeZone)
+  return {
+    today: stepsDayKey(now, timeZone),
+    planning,
+    planningToday: !planning && isPlannableDay(day, now, timeZone),
+  }
 }
 
 /**

@@ -1,7 +1,8 @@
 import "server-only"
 
-import { isValidTimeZone, localDayKey } from "@/lib/notifications/server/local-time"
+import { isValidTimeZone } from "@/lib/notifications/server/local-time"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
+import { stepsDayKey } from "@/lib/steps-day"
 
 /** Fallback when profile has no IANA zone (UTC makes "today" wrong for US evenings). */
 const DEFAULT_AGENT_TIMEZONE = "America/New_York"
@@ -17,9 +18,12 @@ export function resolveAgentTimezone(profileTz: string | null | undefined): stri
   return DEFAULT_AGENT_TIMEZONE
 }
 
-/** Calendar day the user considers "right now" in their timezone. */
+/**
+ * The user's current 5am→5am tracking day in their timezone: the same "today" the app
+ * uses for food, steps and workouts (between midnight and 5am it is still yesterday).
+ */
 export function agentTodayKey(now: Date, profileTz: string | null | undefined): string {
-  return localDayKey(now, resolveAgentTimezone(profileTz))
+  return stepsDayKey(now, resolveAgentTimezone(profileTz))
 }
 
 /**

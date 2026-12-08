@@ -10,7 +10,6 @@ import {
   useEffect,
   type ReactNode,
 } from "react"
-import { formatDate } from "@/lib/utils"
 import { stepsDayKey } from "@/lib/steps-day"
 import {
   canScrubForward,
@@ -50,9 +49,11 @@ function readStoredDate(): string | null {
 }
 
 export function DateProvider({ children }: { children: ReactNode }) {
-  // Use a server/client-stable calendar key for hydration, then switch to the
-  // browser's local 5am tracking day immediately after mount.
-  const [todayStr, setTodayStr] = useState(() => formatDate(new Date()))
+  // Start on the 5am tracking day, never the midnight calendar date: between
+  // midnight and 5am a calendar default would point every screen at a day that
+  // hasn't started yet. (The initial value is already client-specific via the
+  // sessionStorage read below; the refresh effect keeps it current after mount.)
+  const [todayStr, setTodayStr] = useState(() => stepsDayKey())
   const todayRef = useRef(todayStr)
 
   const [activeDate, setActiveDateRaw] = useState(() => {

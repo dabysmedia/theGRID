@@ -56,7 +56,7 @@ import {
   type PlannedWorkoutRow,
 } from "@/lib/workouts/plan-day"
 import { trainingSplitFocuses } from "@/lib/workouts/training-split"
-import { addDaysToYmd, localCalendarDayKey } from "@/lib/steps-day"
+import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
 import { DELETE as deleteWorkoutPlan } from "@/app/api/workout-plans/route"
 import { DELETE as deleteCardioPlan } from "@/app/api/cardio-plans/route"
 
@@ -64,7 +64,7 @@ const bro = trainingSplitFocuses("bro_split")
 const back = bro.find((focus) => focus.id === "back")!
 const legs = bro.find((focus) => focus.id === "legs")!
 
-const TODAY = localCalendarDayKey(new Date())
+const TODAY = stepsDayKey(new Date())
 const TOMORROW = addDaysToYmd(TODAY, 1)
 
 type Call = { url: string; method: string; body: Record<string, unknown> | null }
@@ -132,11 +132,12 @@ describe("isPlannableDay", () => {
     expect(isFuturePlanDay("2026-12-05", now, "America/New_York")).toBe(false)
   })
 
-  it("follows the calendar day, so midnight–5am still re-plans the new day", () => {
-    // 01:30 New York on Dec 6: the 5am tracking day is still Dec 5, but Dec 6 is today.
+  it("follows the 5am tracking day, so midnight–5am still re-plans the running day", () => {
+    // 01:30 New York on Dec 6: the 5am tracking day is still Dec 5, so Dec 5 is today.
     const earlyMorning = new Date("2026-12-06T06:30:00.000Z")
+    expect(isPlannableDay("2026-12-05", earlyMorning, "America/New_York")).toBe(true)
     expect(isPlannableDay("2026-12-06", earlyMorning, "America/New_York")).toBe(true)
-    expect(isPlannableDay("2026-12-05", earlyMorning, "America/New_York")).toBe(false)
+    expect(isPlannableDay("2026-12-04", earlyMorning, "America/New_York")).toBe(false)
   })
 
   it("rejects malformed keys", () => {
