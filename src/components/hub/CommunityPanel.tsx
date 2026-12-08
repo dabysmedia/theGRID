@@ -208,20 +208,37 @@ function MemberActivityCard({
   )
 }
 
+function SuggestionIcon({ suggestion }: { suggestion: GradeSuggestion }) {
+  const className = "mt-0.5 size-4 shrink-0 text-muted-foreground"
+  const kind =
+    suggestion.kind !== "combo"
+      ? suggestion.kind
+      : suggestion.workout
+        ? "workout"
+        : suggestion.cardioMinutes > 0
+          ? "cardio"
+          : suggestion.steps > 0
+            ? "steps"
+            : "food"
+  if (kind === "steps") return <Footprints className={className} aria-hidden />
+  if (kind === "cardio") return <Activity className={className} aria-hidden />
+  if (kind === "food") return <Flame className={className} aria-hidden />
+  return <Dumbbell className={className} aria-hidden />
+}
+
 /**
- * Greyed-out hypothetical row: what one more activity would grade the day at. Pure
+ * Greyed-out hypothetical row: the cheapest addition (or combo)
+ * that lifts the day into the next grade band. Pure
  * preview, visible only to the day owner; it never touches the real grade or data.
  */
 function SuggestedActivityRow({ suggestion }: { suggestion: GradeSuggestion }) {
-  const Icon =
-    suggestion.kind === "steps" ? Footprints : suggestion.kind === "cardio" ? Activity : Dumbbell
   const label = gradeSuggestionLabel(suggestion)
   return (
     <li
       className="flex items-start gap-2 rounded-md border border-dashed border-white/15 px-1.5 py-1 text-muted-foreground opacity-70"
       aria-label={`Suggested: ${label}, grade ${suggestion.grade}`}
     >
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <SuggestionIcon suggestion={suggestion} />
       <span className="min-w-0 flex-1">
         {label} ·{" "}
         <span className="inline-flex items-center gap-0.5 rounded bg-white/10 px-1 text-[10px] font-semibold uppercase tracking-wide">

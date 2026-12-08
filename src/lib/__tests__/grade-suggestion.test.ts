@@ -62,20 +62,85 @@ describe("suggestGradeBoost", () => {
     expect(suggest(values)).toMatchObject({ kind: "cardio", cardioMinutes: 30, grade: "B" })
   })
 
-  it("never suggests anything that doesn't lift the band and never suggests food", () => {
+  it("never suggests anything that doesn't lift the band and never suggests food below S", () => {
     for (const values of [day({ steps: 4000 }), day({ steps: 6000 }), day({ steps: 9000 }), day({})]) {
       const suggestion = suggest(values)!
       expect(["steps", "cardio", "workout", "workoutCardio"]).toContain(suggestion.kind)
+      expect(suggestion.grade).not.toBe("S")
       expect(["F", "C", "B", "A", "S"].indexOf(suggestion.grade)).toBeGreaterThan(
         ["F", "C", "B", "A", "S"].indexOf(gradeOf(values)),
       )
     }
   })
 
-  it("an A day with no reachable S (food not on goal) shows nothing", () => {
-    const values = day({ workouts: 1, cardioMinutes: 20, steps: 5000 })
+  it("an A day over a cut calorie target can't reach S by logging more and shows nothing", () => {
+    const values = day({ workouts: 1, cardioMinutes: 20, steps: 5000, calories: 2500 })
     expect(gradeOf(values)).toBe("A")
     expect(suggest(values)).toBeNull()
+  })
+
+  it("an A day suggests the cheapest full combo to S, food included", () => {
+    const values = day({ workouts: 1, cardioMinutes: 20, steps: 5000 })
+    expect(gradeOf(values)).toBe("A")
+    const suggestion = suggest(values)!
+    expect(suggestion).toMatchObject({
+      kind: "combo",
+      workout: null,
+      cardioMinutes: 10,
+      steps: 5000,
+      food: true,
+      grade: "S",
+    })
+    expect(gradeSuggestionLabel(suggestion)).toBe("Cardio · 10 min + 5,000 steps + food on goal")
+    expect(gradeOf(day({ workouts: 1, cardioMinutes: 30, steps: 10000, calories: 2000 }))).toBe("S")
+  })
+
+  it("an A day missing only food suggests food on goal", () => {
+    const values = day({ workouts: 1, cardioMinutes: 30, steps: 10000 })
+    expect(gradeOf(values)).toBe("A")
+    const suggestion = suggest(values)!
+    expect(suggestion).toMatchObject({ kind: "combo", food: true, grade: "S" })
+    expect(gradeSuggestionLabel(suggestion)).toBe("Food on goal")
+  })
+
+  it("an A day from cardio alone suggests the workout that completes S", () => {
+    const values = day({ cardioMinutes: 60, steps: 10000, calories: 1800 })
+    expect(gradeOf(values)).toBe("A")
+    expect(suggest(values)).toMatchObject({ kind: "workout", grade: "S" })
+  })
+
+  it("a B day with nothing logged (steps only) suggests the cheapest path to the A floor", () => {
+    const values = day({ steps: 10000 })
+    expect(gradeOf(values)).toBe("B")
+    // 60 min of cardio alone and a workout + 15 min both floor it at A for 60 min of
+    // effort; the single piece wins the tie.
+    const suggestion = suggest(values)!
+    expect(suggestion).toMatchObject({ kind: "cardio", cardioMinutes: 60, grade: "A" })
+    expect(suggestion.effortMinutes).toBe(60)
+  })
+
+  it("a B day from one real cardio session reaches A", () => {
+    const values = day({ cardioMinutes: 30 })
+    expect(gradeOf(values)).toBe("B")
+    expect(suggest(values)).toMatchObject({ grade: "A" })
+  })
+
+  it("every non-S day gets a suggestion that lifts it a band when one is reachable", () => {
+    const rank = ["F", "C", "B", "A", "S"]
+    for (const workouts of [0, 1])
+      for (const cardioMinutes of [0, 5, 15, 30, 45, 59])
+        for (const steps of [0, 3000, 5000, 8000, 10000])
+          for (const calories of [0, 1800]) {
+            const values = day({ workouts, cardioMinutes, steps, calories })
+            const current = gradeOf(values)
+            const suggestion = suggest(values)
+            if (current === "S") {
+              expect(suggestion).toBeNull()
+              continue
+            }
+            expect(suggestion, JSON.stringify(values)).not.toBeNull()
+            expect(rank.indexOf(suggestion!.grade)).toBeGreaterThan(rank.indexOf(current))
+          }
   })
 
   it("an A day missing only activity parts of S suggests the activity that completes it", () => {

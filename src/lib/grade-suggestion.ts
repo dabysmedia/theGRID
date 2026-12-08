@@ -1,4 +1,5 @@
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
+import { isCalorieGoalHit } from "@/lib/calorie-goal-mode"
 import {
   scoreDay,
   type DailyGrade,
@@ -8,13 +9,16 @@ import {
 } from "@/lib/grid-progress"
 
 /**
- * Private "Suggested" preview for the signed-in user's own day: the lowest-effort single
- * addition (a workout, a cardio session, the steps left to the step goal, or — only when
- * neither alone gets there — a workout plus cardio) that lifts the day into the next grade
- * band. Pure: it simulates the day through the real `scoreDay` and changes nothing.
+ * Private "Suggested" preview for the signed-in user's own day: the lowest-effort way to
+ * lift the day into the next grade band, whatever band it is in now. Every combination of
+ * the pieces a member can still add by logging more is tried — a workout, cardio minutes,
+ * the steps left to the step goal and, for S only, food on goal — so multi-part floors
+ * (workout + 15 min cardio, 60 min cardio alone) and the full S combo are always found.
+ * Pure: it simulates the day through the real `scoreDay` and changes nothing.
  *
- * Never suggests food. Never shown to anyone but the day owner (see the owner-only
- * `/api/grade-suggestion` route).
+ * Food is only ever suggested as part of the S combo (S requires it); lower bands are
+ * reached through activity alone. Never shown to anyone but the day owner (see the
+ * owner-only `/api/grade-suggestion` route).
  */
 
 export type GradeSuggestion =
@@ -28,11 +32,27 @@ export type GradeSuggestion =
       grade: DailyGrade
       effortMinutes: number
     }
+  | {
+      /** Any other combination (steps and/or food alongside activity, or several pieces). */
+      kind: "combo"
+      /** Present when the combo includes a workout. */
+      workout: { planned: boolean } | null
+      /** Added cardio minutes, 0 when none. */
+      cardioMinutes: number
+      /** Added steps, 0 when none. */
+      steps: number
+      /** True when the combo includes bringing food onto the calorie goal (S only). */
+      food: boolean
+      grade: DailyGrade
+      effortMinutes: number
+    }
 
 /** Real-effort model, in minutes. A brisk walk covers about this many steps a minute. */
 export const SUGGESTION_STEPS_PER_MINUTE = 100
 /** Real-effort cost of a completed workout, in minutes. */
 export const SUGGESTION_WORKOUT_MINUTES = 45
+/** Real-effort cost of logging the day's food onto the calorie goal, in minutes. */
+export const SUGGESTION_FOOD_MINUTES = 10
 /** Most cardio minutes a suggestion will ask for on top of the day. */
 export const SUGGESTION_CARDIO_CAP = 60
 /** A brand-new cardio session is never suggested shorter than this. */
@@ -70,18 +90,55 @@ function withCardio(day: DayValues, minutes: number): DayValues {
   return { ...day, cardioMinutes: day.cardioMinutes + minutes }
 }
 
-/** Smallest added cardio minutes (within the cap) that reach `target`, with its grade. */
+/** Smallest added cardio minutes (0, or within the cap) that reach `target`, with its grade. */
 function cheapestCardio(
   base: DayValues,
   target: DailyGrade,
   grade: (day: DayValues) => DailyGrade,
 ): { minutes: number; grade: DailyGrade } | null {
+  const reaches = (g: DailyGrade) => GRADE_RANK[g] >= GRADE_RANK[target]
+  const without = grade(base)
+  if (reaches(without)) return { minutes: 0, grade: without }
   const start = base.cardioMinutes > 0 ? 1 : SUGGESTION_MIN_NEW_CARDIO
   for (let minutes = start; minutes <= SUGGESTION_CARDIO_CAP; minutes++) {
     const result = grade(withCardio(base, minutes))
-    if (GRADE_RANK[result] >= GRADE_RANK[target]) return { minutes, grade: result }
+    if (reaches(result)) return { minutes, grade: result }
   }
   return null
+}
+
+type Candidate = {
+  workout: boolean
+  cardioMinutes: number
+  steps: number
+  food: boolean
+  grade: DailyGrade
+  effortMinutes: number
+}
+
+function partCount(c: Candidate): number {
+  return Number(c.workout) + Number(c.cardioMinutes > 0) + Number(c.steps > 0) + Number(c.food)
+}
+
+function toSuggestion(c: Candidate, planned: boolean): GradeSuggestion {
+  const base = { grade: c.grade, effortMinutes: c.effortMinutes }
+  const cardio = c.cardioMinutes > 0
+  if (!c.food) {
+    if (c.steps > 0 && !c.workout && !cardio) return { kind: "steps", steps: c.steps, ...base }
+    if (c.steps === 0 && !c.workout && cardio)
+      return { kind: "cardio", cardioMinutes: c.cardioMinutes, ...base }
+    if (c.steps === 0 && c.workout && !cardio) return { kind: "workout", planned, ...base }
+    if (c.steps === 0 && c.workout && cardio)
+      return { kind: "workoutCardio", planned, cardioMinutes: c.cardioMinutes, ...base }
+  }
+  return {
+    kind: "combo",
+    workout: c.workout ? { planned } : null,
+    cardioMinutes: c.cardioMinutes,
+    steps: c.steps,
+    food: c.food,
+    ...base,
+  }
 }
 
 export function suggestGradeBoost(
@@ -94,65 +151,53 @@ export function suggestGradeBoost(
   const current = grade(day)
   const target = nextGradeBand(current)
   if (!target) return null
-  const reaches = (g: DailyGrade) => GRADE_RANK[g] >= GRADE_RANK[target]
   const planned = (day.plannedWorkouts ?? 0) > 0
 
-  const options: GradeSuggestion[] = []
-
   const stepsTarget = goals.steps.target || TRACKING_TARGET_DEFAULTS.steps
-  const stepsGap = Math.ceil(stepsTarget - day.steps)
-  if (stepsGap > 0) {
-    const g = grade({ ...day, steps: day.steps + stepsGap })
-    if (reaches(g))
-      options.push({
-        kind: "steps",
-        steps: stepsGap,
-        grade: g,
-        effortMinutes: stepsGap / SUGGESTION_STEPS_PER_MINUTE,
-      })
-  }
+  const stepsGap = Math.max(0, Math.ceil(stepsTarget - day.steps))
 
-  const cardio = cheapestCardio(day, target, grade)
-  if (cardio)
-    options.push({
-      kind: "cardio",
-      cardioMinutes: cardio.minutes,
-      grade: cardio.grade,
-      effortMinutes: cardio.minutes,
-    })
+  // Food is only a piece of the S combo, and only when logging more food can still put
+  // the day on goal (nothing logged yet, or under the target on a bulk/maintain goal).
+  // A cut day already over its target can't be fixed by logging more, so S is out of reach.
+  const calorieTarget = goals.calories.target || 2000
+  const foodOnGoal = isCalorieGoalHit(day.calories, calorieTarget, goals.calories.mode)
+  const foodAddable = target === "S" && !foodOnGoal && day.calories < calorieTarget
 
-  const trained = withWorkout(day)
-  const workoutGrade = grade(trained)
-  if (reaches(workoutGrade))
-    options.push({
-      kind: "workout",
-      planned,
-      grade: workoutGrade,
-      effortMinutes: SUGGESTION_WORKOUT_MINUTES,
-    })
+  const candidates: Candidate[] = []
+  for (const addWorkout of [false, true])
+    for (const addSteps of stepsGap > 0 ? [false, true] : [false])
+      for (const addFood of foodAddable ? [false, true] : [false]) {
+        let base = day
+        if (addWorkout) base = withWorkout(base)
+        if (addSteps) base = { ...base, steps: base.steps + stepsGap }
+        if (addFood) base = { ...base, calories: calorieTarget }
+        const cardio = cheapestCardio(base, target, grade)
+        if (!cardio) continue
+        const candidate: Candidate = {
+          workout: addWorkout,
+          cardioMinutes: cardio.minutes,
+          steps: addSteps ? stepsGap : 0,
+          food: addFood,
+          grade: cardio.grade,
+          effortMinutes:
+            (addWorkout ? SUGGESTION_WORKOUT_MINUTES : 0) +
+            cardio.minutes +
+            (addSteps ? stepsGap / SUGGESTION_STEPS_PER_MINUTE : 0) +
+            (addFood ? SUGGESTION_FOOD_MINUTES : 0),
+        }
+        if (partCount(candidate) > 0) candidates.push(candidate)
+      }
 
-  if (!cardio && !reaches(workoutGrade)) {
-    const combo = cheapestCardio(trained, target, grade)
-    if (combo)
-      options.push({
-        kind: "workoutCardio",
-        planned,
-        cardioMinutes: combo.minutes,
-        grade: combo.grade,
-        effortMinutes: SUGGESTION_WORKOUT_MINUTES + combo.minutes,
-      })
-  }
-
-  if (options.length === 0) return null
-  // Least real effort first; ties go to the bigger grade, then the listed order
-  // (steps, cardio, workout, workout + cardio).
-  return options.reduce((best, option) =>
-    option.effortMinutes < best.effortMinutes ||
-    (option.effortMinutes === best.effortMinutes &&
-      GRADE_RANK[option.grade] > GRADE_RANK[best.grade])
-      ? option
-      : best,
-  )
+  if (candidates.length === 0) return null
+  // Least real effort first; ties go to the bigger grade, then the fewest pieces, then
+  // the order tried (no workout before workout, no steps before steps).
+  const best = candidates.reduce((a, b) => {
+    if (b.effortMinutes !== a.effortMinutes) return b.effortMinutes < a.effortMinutes ? b : a
+    if (GRADE_RANK[b.grade] !== GRADE_RANK[a.grade])
+      return GRADE_RANK[b.grade] > GRADE_RANK[a.grade] ? b : a
+    return partCount(b) < partCount(a) ? b : a
+  })
+  return toSuggestion(best, planned)
 }
 
 /** Row text for the suggestion, e.g. "Cardio · 10 min" or "1,000 steps". */
@@ -169,5 +214,14 @@ export function gradeSuggestionLabel(suggestion: GradeSuggestion): string {
         (suggestion.planned ? "Planned workout" : "Workout") +
         ` + cardio · ${suggestion.cardioMinutes} min`
       )
+    case "combo": {
+      const parts: string[] = []
+      if (suggestion.workout) parts.push(suggestion.workout.planned ? "Planned workout" : "Workout")
+      if (suggestion.cardioMinutes > 0) parts.push(`cardio · ${suggestion.cardioMinutes} min`)
+      if (suggestion.steps > 0) parts.push(`${suggestion.steps.toLocaleString("en-US")} steps`)
+      if (suggestion.food) parts.push("food on goal")
+      const text = parts.join(" + ")
+      return text.charAt(0).toUpperCase() + text.slice(1)
+    }
   }
 }
