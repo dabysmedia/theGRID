@@ -534,7 +534,8 @@ export function scoreDay(
     W.sleep * ratio(day.sleepHrs, goals.sleep.target || 8),
   )
 
-  const trainingTarget = Math.max(1, day.workouts + (day.plannedWorkouts ?? 0))
+  // Completed workouts only: a planned session left unstarted never dilutes training points.
+  const trainingTarget = Math.max(1, day.workouts)
   const trainingPoints = W.training * ratio(day.workouts, trainingTarget)
   push("training", day.workouts > 0, day.workouts >= trainingTarget, day.workouts, trainingPoints)
   const cardioTarget = goals.cardio?.target || 30
@@ -601,8 +602,8 @@ export function scoreDay(
 
   // XP follows the final total, food bonus included, so logging food still earns XP.
   const xp = Math.round(performance * (checkIn ? 1 : SYNCED_ONLY_XP_FACTOR))
+  // A leftover planned workout does not block the goal streak.
   const metDailyGoals =
-    (day.plannedWorkouts ?? 0) === 0 &&
     (["calories", "steps", "sleep"] as const).every((key) =>
       tracks.some((track) => track.key === key && track.goalHit),
     )
@@ -752,12 +753,33 @@ export function buildHeatmap(
   return result
 }
 
-function rate30(scores: DayScore[], asOf: string, predicate: (row: DayScore) => boolean): number {
-  const from = addDaysYmdSafe(asOf, -29)
-  const window = scores.filter((s) => s.date >= from && s.date <= asOf)
-  if (window.length === 0) return 0
+/** Minimum days in the consistency denominator before the 80% milestone can unlock. */
+export const CONSISTENCY_MILESTONE_MIN_DAYS = 7
+
+/**
+ * Scored days in the 30-day window ending `asOf`, on or after the member's start.
+ * Days before the member joined are not misses, so they never enter the denominator.
+ */
+export function consistencyWindow(
+  scores: DayScore[],
+  asOf: string,
+  memberStart?: string,
+): DayScore[] {
+  const windowStart = addDaysYmdSafe(asOf, -29)
+  const from = memberStart && memberStart > windowStart ? memberStart : windowStart
+  return scores.filter((s) => s.date >= from && s.date <= asOf)
+}
+
+function rate30(
+  scores: DayScore[],
+  asOf: string,
+  predicate: (row: DayScore) => boolean,
+  memberStart?: string,
+): { rate: number; days: number } {
+  const window = consistencyWindow(scores, asOf, memberStart)
+  if (window.length === 0) return { rate: 0, days: 0 }
   const hits = window.filter(predicate).length
-  return Math.round((hits / window.length) * 100)
+  return { rate: Math.round((hits / window.length) * 100), days: window.length }
 }
 
 /**
@@ -815,9 +837,11 @@ export function summarizeTracks(
   asOf: string,
   enabled: TrackKey[],
   workCycle?: WorkCycleConfig,
+  memberStart?: string,
 ): TrackSummary[] {
   const from = addDaysYmdSafe(asOf, -29)
-  const window = scores.filter((s) => s.date >= from && s.date <= asOf)
+  // Same denominator as overall consistency: window days on or after the member's start.
+  const window = consistencyWindow(scores, asOf, memberStart)
   return TRACK_ORDER.filter((key) => enabled.includes(key)).map((key) => {
     const meta = TRACK_META[key]
     const loggedDays = window.filter((s) => s.tracks.find((t) => t.key === key)?.logged).length
@@ -871,6 +895,8 @@ export function evaluateMilestones(
   level: LevelProgress,
   streak: StreakSummary,
   consistency30: number,
+  /** Days in the consistency denominator; the 80% milestone needs at least a week. */
+  consistencyDays: number = CONSISTENCY_MILESTONE_MIN_DAYS,
 ): Milestone[] {
   const through = scores.filter((s) => s.date <= asOf)
   const checkIns = through.filter((s) => s.checkIn).length
@@ -920,8 +946,11 @@ export function evaluateMilestones(
       id: "consistency_80",
       name: "Signal lock",
       description: "Check in on 80% of the last 30 days",
-      earned: consistency30 >= 80,
-      progress: pct(consistency30, 80),
+      earned: consistency30 >= 80 && consistencyDays >= CONSISTENCY_MILESTONE_MIN_DAYS,
+      progress: Math.min(
+        pct(consistency30, 80),
+        pct(consistencyDays, CONSISTENCY_MILESTONE_MIN_DAYS),
+      ),
     },
     {
       id: "level_5",
@@ -951,6 +980,11 @@ export function assembleProgressSnapshot(input: {
   enabledTracks: TrackKey[]
   /** Workout goal per week/rotation; drives training goal consistency. */
   workCycle?: WorkCycleConfig
+  /**
+   * The member's join day (YYYY-MM-DD, local). Consistency only counts days on or after
+   * it (and on or after `rangeStart`); omitted → `rangeStart`.
+   */
+  memberStart?: string
 }): ProgressSnapshot {
   const through = input.through ?? input.asOf
   const currentDay = input.currentDay ?? through
@@ -974,10 +1008,26 @@ export function assembleProgressSnapshot(input: {
   )
   const level = levelFromXp(totalXp)
   const streak = computeStreaks(scores, input.asOf, input.isCurrent)
-  const consistency30 = rate30(scores, input.asOf, (row) => row.checkIn)
-  const tracks = summarizeTracks(scores, input.asOf, input.enabledTracks, input.workCycle)
+  const memberStart =
+    input.memberStart && input.memberStart > input.rangeStart ? input.memberStart : input.rangeStart
+  const consistency = rate30(scores, input.asOf, (row) => row.checkIn, memberStart)
+  const consistency30 = consistency.rate
+  const tracks = summarizeTracks(
+    scores,
+    input.asOf,
+    input.enabledTracks,
+    input.workCycle,
+    memberStart,
+  )
   const heatmap = buildHeatmap(scores, input.asOf)
-  const milestones = evaluateMilestones(scores, input.asOf, level, streak, consistency30)
+  const milestones = evaluateMilestones(
+    scores,
+    input.asOf,
+    level,
+    streak,
+    consistency30,
+    consistency.days,
+  )
 
   return {
     asOf: input.asOf,

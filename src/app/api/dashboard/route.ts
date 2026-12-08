@@ -11,7 +11,7 @@ import {
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { dailySleepDurationHours, pickPrimarySleepEntry } from "@/lib/sleepDuration"
 import { computeReadinessScore } from "@/lib/readiness-score"
-import { deriveSleepScore, qualityToScore } from "@/lib/sleep-score"
+import { storedSleepScore } from "@/lib/sleep-score"
 import {
   DEFAULT_STEPS_TIMEZONE,
   STEPS_DAY_BOUNDARY_HOUR,
@@ -425,16 +425,9 @@ export async function GET(req: NextRequest) {
     const sleepScoreLast7 = dailyTotals(sleepEntries, (items) => {
       if (!items.length) return 0
       const primary = pickPrimarySleepEntry(items) ?? items[0]
-      if (primary.score != null && Number.isFinite(primary.score)) return primary.score
-      const derived = deriveSleepScore({
-        remMinutes: primary.remMinutes,
-        lightMinutes: primary.lightMinutes,
-        deepMinutes: primary.deepMinutes,
-        awakeMinutes: primary.awakeMinutes,
-        efficiency: primary.efficiency,
-      })
-      if (derived != null) return derived
-      return qualityToScore(primary.quality)
+      // Unscored nights (score null) contribute no sleep term; readiness renormalises
+      // over HRV/RHR. Never fall back to the placeholder quality (3 → 60).
+      return storedSleepScore(primary) ?? 0
     })
 
     const hrvBaselineSamples = vitalBaselineEntries

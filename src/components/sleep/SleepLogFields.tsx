@@ -14,7 +14,7 @@ const SCORE_BAND_COLOR: Record<string, string> = {
   poor: "#ef4444",
 }
 
-/** Optional 0–100 sleep score input. Leave blank to let the server derive a score from duration. */
+/** Optional 0–100 sleep score input. Leave blank to log the night without a score. */
 export function SleepScoreInput({
   value,
   onChange,
@@ -55,7 +55,7 @@ export function SleepScoreInput({
             value == null ? "text-primary" : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {value == null ? "Auto-derive from duration" : "Clear (auto-derive)"}
+          {value == null ? "No score (optional)" : "Clear score"}
         </button>
         {band && (
           <span className="type-hud-caption normal-case" style={{ color }}>

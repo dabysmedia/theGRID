@@ -97,3 +97,14 @@ export function qualityToScore(quality: number): number {
 export function scoreToLegacyQuality(score: number): number {
   return Math.max(1, Math.min(5, Math.round(score / 20)))
 }
+
+/**
+ * The score to surface for a sleep entry: its stored score, or null when unscored.
+ * Never falls back to the legacy `quality` column — unscored entries (a blank manual
+ * log, a Whoop sleep still pending score) carry a placeholder quality of 3 that would
+ * otherwise masquerade as a score of 60.
+ */
+export function storedSleepScore(entry: { score?: number | null } | null | undefined): number | null {
+  const score = entry?.score
+  return score != null && Number.isFinite(score) ? score : null
+}

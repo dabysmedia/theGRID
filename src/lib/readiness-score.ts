@@ -27,11 +27,11 @@ function hrvSubScore(today: number, baseline: number): number {
   return clamp01((today / baseline - 0.65) / (1.35 - 0.65))
 }
 
-/** RHR sub-score: lower than baseline is better. */
-function rhrSubScore(today: number, baseline: number): number {
+/** RHR sub-score: lower than baseline is better. 0.5 at baseline, centred like HRV. */
+export function rhrSubScore(today: number, baseline: number): number {
   if (baseline <= 0) return 0.7
-  // ~8 bpm below baseline → full; ~8 bpm above → zero.
-  return clamp01(1 - (today - baseline) / 8)
+  // ~8 bpm below baseline → full; ~8 bpm above → zero (16 bpm span).
+  return clamp01(0.5 - (today - baseline) / 16)
 }
 
 export type ReadinessInputs = {

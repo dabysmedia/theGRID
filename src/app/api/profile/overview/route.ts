@@ -16,7 +16,12 @@ const headers = { "Cache-Control": "private, no-store" }
 export async function GET(req: NextRequest) {
   try {
     const userId = await resolveUserId(req)
-    const today = stepsDayKey()
+    // The member's own 5 AM tracking day, not the server clock's.
+    const viewer = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { timeZone: true },
+    })
+    const today = stepsDayKey(new Date(), viewer?.timeZone)
     const where = { userId, date: { lte: utcRangeWhereForCalendarDay(today).lte } }
     const date = parseLocalDate(today)
     const [

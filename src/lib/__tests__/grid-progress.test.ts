@@ -694,7 +694,7 @@ describe("computeStreaks", () => {
 })
 
 describe("heatmap + snapshot", () => {
-  it("keeps the current goal streak while browsing history and excludes days with unfinished plans", () => {
+  it("keeps the current goal streak while browsing history; a leftover planned workout does not break it", () => {
     const hit = day({ calories: 2000, steps: 10000, sleepHrs: 8 })
     const days = new Map([
       ["2026-11-30", hit],
@@ -710,7 +710,7 @@ describe("heatmap + snapshot", () => {
       goals,
       enabledTracks: allTracks,
     })
-    expect(snap.goalStreak).toEqual({ current: 2, best: 2, atRisk: true })
+    expect(snap.goalStreak).toEqual({ current: 3, best: 3, atRisk: false })
     expect(snap.streak.current).toBe(1)
   })
 
@@ -865,5 +865,99 @@ describe("GRADE_POINT_WEIGHTS (community grade explainer)", () => {
     })
     const total = Object.values(GRADE_POINT_WEIGHTS).reduce((sum, n) => sum + n, 0)
     expect(total).toBe(BASE_MAX_POINTS)
+  })
+})
+
+describe("planned-but-unstarted workouts (audit E4)", () => {
+  const base = { calories: 2000, steps: 10000, sleepHrs: 8, workouts: 1 }
+
+  it("does not dilute training points: the target counts completed workouts only", () => {
+    const done = scoreDay("2026-12-08", day(base), goals, allTracks)
+    const leftover = scoreDay("2026-12-08", day({ ...base, plannedWorkouts: 1 }), goals, allTracks)
+    const training = (s: typeof done) => s.tracks.find((t) => t.key === "training")
+    expect(training(leftover)?.points).toBe(training(done)?.points)
+    expect(training(leftover)?.goalHit).toBe(true)
+    expect(leftover.performance).toBe(done.performance)
+    expect(leftover.grade).toBe(done.grade)
+  })
+
+  it("does not block metDailyGoals", () => {
+    const hit = { calories: 2000, steps: 10000, sleepHrs: 8 }
+    expect(scoreDay("2026-12-08", day({ ...hit, plannedWorkouts: 2 }), goals, allTracks).metDailyGoals).toBe(true)
+    expect(scoreDay("2026-12-08", day({ ...hit, steps: 4000, plannedWorkouts: 1 }), goals, allTracks).metDailyGoals).toBe(false)
+  })
+})
+
+describe("30-day consistency denominator (audit W5)", () => {
+  const checkIn = day({ manualCheckIn: true, steps: 10000 })
+
+  function daysFrom(from: string, to: string, value: DayValues = checkIn) {
+    const days = new Map<string, DayValues>()
+    for (let d = from; d <= to; d = addDaysYmdSafe(d, 1)) days.set(d, value)
+    return days
+  }
+
+  function snap(input: { asOf: string; rangeStart: string; memberStart?: string; days: Map<string, DayValues> }) {
+    return assembleProgressSnapshot({ ...input, isCurrent: true, goals, enabledTracks: allTracks })
+  }
+
+  const milestone = (s: ReturnType<typeof snap>) => s.milestones.find((m) => m.id === "consistency_80")
+  const stepsRate = (s: ReturnType<typeof snap>) => s.tracks.find((t) => t.key === "steps")?.rate30
+
+  it("does not count days before the member joined as misses", () => {
+    // Community starts Nov 30; the member joins Dec 5 and checks in every day through Dec 9.
+    const s = snap({
+      asOf: "2026-12-09",
+      rangeStart: "2026-11-30",
+      memberStart: "2026-12-05",
+      days: daysFrom("2026-12-05", "2026-12-09"),
+    })
+    expect(s.consistency30).toBe(100)
+    expect(stepsRate(s)).toBe(100)
+  })
+
+  it("uses the full 30-day window for a member who joined before it", () => {
+    const s = snap({
+      asOf: "2026-12-30",
+      rangeStart: "2026-11-30",
+      memberStart: "2026-11-01",
+      days: daysFrom("2026-12-16", "2026-12-30"),
+    })
+    // 15 check-ins over the 30 days Dec 1–Dec 30.
+    expect(s.consistency30).toBe(50)
+    expect(stepsRate(s)).toBe(50)
+  })
+
+  it("falls back to the community start when no member start is given", () => {
+    const s = snap({ asOf: "2026-12-09", rangeStart: "2026-11-30", days: daysFrom("2026-12-05", "2026-12-09") })
+    expect(s.consistency30).toBe(50)
+  })
+
+  it("does not unlock the 80% milestone on day one", () => {
+    const s = snap({ asOf: "2026-11-30", rangeStart: "2026-11-30", days: daysFrom("2026-11-30", "2026-11-30") })
+    expect(s.consistency30).toBe(100)
+    expect(milestone(s)?.earned).toBe(false)
+    expect(milestone(s)?.progress).toBeLessThan(1)
+  })
+
+  it("needs at least 7 days in the denominator before the 80% milestone unlocks", () => {
+    const six = snap({
+      asOf: "2026-12-10",
+      rangeStart: "2026-11-30",
+      memberStart: "2026-12-05",
+      days: daysFrom("2026-12-05", "2026-12-10"),
+    })
+    expect(six.consistency30).toBe(100)
+    expect(milestone(six)?.earned).toBe(false)
+
+    const seven = snap({
+      asOf: "2026-12-11",
+      rangeStart: "2026-11-30",
+      memberStart: "2026-12-05",
+      days: daysFrom("2026-12-05", "2026-12-11"),
+    })
+    expect(seven.consistency30).toBe(100)
+    expect(milestone(seven)?.earned).toBe(true)
+    expect(milestone(seven)?.progress).toBe(1)
   })
 })

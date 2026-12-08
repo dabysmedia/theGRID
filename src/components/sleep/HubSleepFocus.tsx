@@ -16,7 +16,7 @@ import {
 import { useActiveDate } from "@/context/DateContext"
 import { useQuickLog } from "@/context/QuickLogContext"
 import { apiFetch } from "@/lib/api-fetch"
-import { displaySleepScore, qualityToScore } from "@/lib/sleep-score"
+import { displaySleepScore, storedSleepScore } from "@/lib/sleep-score"
 import { dailySleepDurationHours, resolveSleepNightEntry } from "@/lib/sleepDuration"
 import { cn, formatDate } from "@/lib/utils"
 
@@ -265,7 +265,7 @@ export function HubSleepFocus({
   )
 
   const duration = entry ? dailySleepDurationHours([entry]) : hours
-  const score = entry ? entry.score ?? qualityToScore(entry.quality) : null
+  const score = storedSleepScore(entry)
   const efficiency = entry?.efficiency ?? null
   const hasStageMinutes =
     entry != null &&

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
-import { stepsDayKey } from "@/lib/steps-day"
+import { localCalendarDayKey, stepsDayKey } from "@/lib/steps-day"
 import {
   assembleProgressSnapshot,
   COMMUNITY_START,
@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
       where: { id },
       select: {
         timeZone: true,
+        createdAt: true,
         workCycleEnabled: true,
         workCycleAnchorDate: true,
         workCycleLength: true,
@@ -28,7 +29,8 @@ export async function GET(req: NextRequest) {
       },
     })
     const { timeZone } = user
-    const currentDay = stepsDayKey()
+    // The member's own 5 AM tracking day, not the server clock's.
+    const currentDay = stepsDayKey(new Date(), timeZone)
     const requested = req.nextUrl.searchParams.get("d") ?? currentDay
     const parsed = new Date(requested + "T12:00:00Z")
     if (utcCalendarDayKeyFromIso(parsed) !== requested) {
@@ -46,6 +48,7 @@ export async function GET(req: NextRequest) {
       currentDay,
       isCurrent: asOf === currentDay,
       rangeStart: COMMUNITY_START,
+      memberStart: localCalendarDayKey(user.createdAt, timeZone),
       days: log?.days ?? new Map(),
       goals: log?.goalsOn ?? DEFAULT_PROGRESS_GOALS,
       enabledTracks: log?.enabledTracks ?? TRACK_ORDER,

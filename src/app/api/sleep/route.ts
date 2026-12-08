@@ -8,12 +8,9 @@ import {
 } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import {
-  computeSleepEfficiency,
-  deriveSleepScore,
   qualityToScore,
   scoreToLegacyQuality,
 } from "@/lib/sleep-score"
-import { sleepDurationHours } from "@/lib/sleepDuration"
 import { formatDate, parseLocalDate } from "@/lib/utils"
 
 export async function GET(req: NextRequest) {
@@ -69,12 +66,9 @@ export async function POST(req: NextRequest) {
       quality = scoreToLegacyQuality(score)
     } else if (body.quality != null) {
       score = qualityToScore(quality)
-    } else {
-      // Manual log with no explicit score/quality: derive from duration-based efficiency alone.
-      const minutes = sleepDurationHours(bedtime, wakeTime) * 60
-      const efficiency = computeSleepEfficiency(minutes, minutes)
-      score = deriveSleepScore({ efficiency }) ?? qualityToScore(quality)
     }
+    // Neither score nor quality: the entry stays unscored (score null). Quality keeps its
+    // placeholder 3 only because the column is required; readers must not treat it as a score.
 
     const entry = await prisma.sleepEntry.create({
       data: {

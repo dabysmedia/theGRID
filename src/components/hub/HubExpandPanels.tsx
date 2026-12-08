@@ -53,7 +53,7 @@ import {
   READINESS_BAND_LABEL,
   readinessBand,
 } from "@/lib/readiness-score"
-import { displaySleepScore, qualityToScore } from "@/lib/sleep-score"
+import { displaySleepScore, storedSleepScore } from "@/lib/sleep-score"
 import { dailySleepDurationHours, resolveSleepNightEntry } from "@/lib/sleepDuration"
 import {
   aggregateMuscleStats,
@@ -174,10 +174,7 @@ export function HubSleepExpand({
       (entry.deepMinutes ?? 0) +
       (entry.awakeMinutes ?? 0) >
       0)
-  const score =
-    entry != null
-      ? entry.score ?? (entry.quality != null ? qualityToScore(entry.quality) : null)
-      : null
+  const score = storedSleepScore(entry)
   const durationLabel =
     entry != null
       ? `${dailySleepDurationHours([entry])}h`
