@@ -26,8 +26,10 @@ import {
  * serializer), standings, and weight privacy applied for `viewerId`.
  *
  * This is the single serializer behind both `/api/community` (all members) and
- * `/api/community/member-month` (`memberId` set: only that member's profile, activity and
- * standings), so the member month view can never expose more than today's cards do.
+ * `/api/community/member-month` (`memberId` set: only that member's profile and activity),
+ * so the member month view can never expose more than today's cards do. Standings are always
+ * ranked across every member (the Leaderboard's ranks), even for a single member's month;
+ * `memberMonthFromCommunity` then picks out just that member's grades and standing.
  * Returns null when `memberId` names no profile.
  */
 export async function loadCommunityMonth(
@@ -44,8 +46,19 @@ export async function loadCommunityMonth(
     lt: new Date(Date.UTC(year, monthNumber, 1)),
   }
   const owned = { date, userId: memberId ?? { not: null } }
-  const [allProfiles, sessions, legacy, cardio, runs, steps, weights, sleep, calories, cardioPlans] =
-    await Promise.all([
+  const [
+    allProfiles,
+    sessions,
+    legacy,
+    cardio,
+    runs,
+    steps,
+    weights,
+    sleep,
+    calories,
+    cardioPlans,
+    rankingProfiles,
+  ] = await Promise.all([
       prisma.user.findMany({
         // A single member's month still loads the viewer, for their timezone ("today").
         where: memberId ? { id: { in: [memberId, viewerId] } } : undefined,
@@ -139,6 +152,11 @@ export async function loadCommunityMonth(
         where: owned,
         select: { userId: true, date: true, minutes: true },
       }),
+      // A single member's rank is still against everyone: the Leaderboard's own ranking set.
+      // Only id / timezone / join date (what scoring needs), never another member's profile.
+      memberId
+        ? prisma.user.findMany({ select: { id: true, timeZone: true, createdAt: true } })
+        : null,
     ])
 
   const profiles = memberId ? allProfiles.filter((p) => p.id === memberId) : allProfiles
@@ -326,7 +344,12 @@ export async function loadCommunityMonth(
     ),
     viewerTimeZone,
     days,
-    standings: await loadCommunityStandings(profiles, firstDay, lastDay, today),
+    standings: await loadCommunityStandings(
+      rankingProfiles ?? profiles,
+      firstDay,
+      lastDay,
+      today,
+    ),
   }
   return applyCommunityWeightPrivacy(data, { viewerId, privateIds, trends })
 }

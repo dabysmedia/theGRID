@@ -173,3 +173,21 @@ export function rankPrLifts(records: CommunityRecord[]): PrLiftBoard[] {
     return { id, label, podium }
   })
 }
+
+/** One of a member's spots on the group PR board (for the member month view). */
+export interface MemberPrPlacement extends PrPodiumEntry {
+  liftId: PrLiftId
+  label: string
+}
+
+/**
+ * A member's placements on the PR board: the podium entries `rankPrLifts` already shows for
+ * them, nothing below the podium. In `PR_LIFTS` order.
+ */
+export function memberPrPlacements(lifts: PrLiftBoard[], userId: string): MemberPrPlacement[] {
+  return lifts.flatMap((lift) =>
+    lift.podium
+      .filter((entry) => entry.userId === userId)
+      .map((entry) => ({ ...entry, liftId: lift.id, label: lift.label })),
+  )
+}

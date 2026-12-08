@@ -1,6 +1,13 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
@@ -20,9 +27,18 @@ import {
   TrendingDown,
   TrendingUp,
   Minus,
+  X,
 } from "lucide-react"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
 import { CommunityPlanDay } from "@/components/hub/CommunityPlanDay"
+import {
+  HUB_MOTION_EASING,
+  HUB_MOTION_MS,
+  HubCollapse,
+  readHubMotionRect,
+  useHubOriginMorph,
+  type HubMotionRect,
+} from "@/components/hub/HubMotion"
 import { GradeRulesInfo } from "@/components/hub/GradeRulesInfo"
 import {
   DailyGradeBadge,
@@ -43,8 +59,8 @@ import type {
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { gradeFromPoints, trainingTotals } from "@/lib/community"
-import type { CommunityMemberMonth } from "@/lib/community"
-import type { CommunityPrsResponse } from "@/lib/community-prs"
+import type { CommunityMemberMonth, MemberStandingPeriod } from "@/lib/community"
+import type { CommunityPrsResponse, MemberPrPlacement } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
@@ -137,7 +153,9 @@ function MemberActivityCard({
   index,
   suggestion,
   planEditor,
-  onOpenMonth,
+  expanded,
+  dimmed,
+  onToggleExpand,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
@@ -151,8 +169,15 @@ function MemberActivityCard({
   index: number
   /** Only for the signed-in user's own card on their today, when a plan is still editable. */
   planEditor?: TodayPlanEditor | null
-  /** Opens this member's read-only month view. */
-  onOpenMonth: () => void
+  /**
+   * This member is selected: their month is expanded in the calendar panel above, so the
+   * card folds down to its header row (the expanded area's header carries the rest).
+   */
+  expanded: boolean
+  /** Another member is selected: this card fades back (still tappable to switch). */
+  dimmed: boolean
+  /** Select (or, when expanded, deselect) this member; `from` is the tapped row's rect. */
+  onToggleExpand: (from: HubMotionRect | null) => void
 }) {
   const wearable = member.wearable
   const [editOpen, setEditOpen] = useState(false)
@@ -173,83 +198,108 @@ function MemberActivityCard({
         onToggle={() => setEditOpen((value) => !value)}
       />
     ) : null
+  const headerRow = useRef<HTMLButtonElement>(null)
   return (
-    <li
-      className={cn(
-        "animate-fade-up min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4",
-        stagger(index + 3),
-      )}
-    >
-      <div className="flex items-start gap-2">
-        <button
-          type="button"
-          onClick={onOpenMonth}
-          aria-label={`View ${member.name}’s month`}
-          className="-m-1 flex min-w-0 flex-1 items-start gap-2 rounded-lg p-1 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
-        >
-          <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-          <div className="min-w-0 flex-1">
-            <h4 className="flex items-center gap-1 break-words text-sm font-semibold">
-              {member.name}
-              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            </h4>
-            {today && (
-              <p className="text-xs text-muted-foreground">
-                {wearable
-                  ? wearable.provider +
-                    (wearable.needsAttention
-                      ? " · Sync needs attention"
-                      : wearable.lastSyncAt
-                        ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
-                        : " · Waiting for first sync")
-                  : "No wearable connected"}
-              </p>
-            )}
-          </div>
-        </button>
-        {result && (
-          <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5">
-            <span
-              className="font-semibold tabular-nums text-muted-foreground"
-              aria-label={`Daily rank ${result.rank}`}
-            >
-              #{result.rank}
-            </span>
-            <DailyGradeBadge grade={result.grade} />
-          </div>
+    // The entrance (`animate-fade-up`) stays on the <li>; the select/dim motion lives on the
+    // inner wrapper so the two transforms never fight.
+    <li className={cn("animate-fade-up min-w-0", stagger(index + 3))}>
+      <div
+        className={cn(
+          "min-w-0 rounded-xl border bg-white/[0.025] p-3 motion-reduce:transition-none sm:p-4",
+          expanded ? "border-primary/45 bg-primary/[0.04]" : "border-white/10",
+          dimmed && "scale-[0.97] opacity-40 hover:opacity-70 focus-within:opacity-70",
         )}
-      </div>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {today ? "Today’s activity" : "Activity for this day"}
-      </p>
-      <MemberDayActivityList entry={entry} suggestion={suggestion} editButton={editButton} />
-      {editing ? (
-        <div
-          id={controlsId}
-          className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3"
-        >
-          <p className="text-[11px] leading-snug text-muted-foreground/65">
-            Swap or clear what’s still just a plan. Workouts you’ve started or finished and
-            cardio you’ve logged stay as they are.
-          </p>
-          <CommunityPlanDay
-            key={planEditor.userId + planEditor.date}
-            date={planEditor.date}
-            userId={planEditor.userId}
-            trainingSplit={normalizeTrainingSplit(planEditor.trainingSplit)}
-            timeZone={planEditor.timeZone}
-            inline
-          />
+        style={memberMotionStyle("opacity, transform, border-color, background-color")}
+      >
+        <div className="flex items-start gap-2">
+          <button
+            ref={headerRow}
+            type="button"
+            onClick={() => onToggleExpand(readHubMotionRect(headerRow.current))}
+            aria-expanded={expanded}
+            aria-controls={MEMBER_EXPAND_ID}
+            aria-label={
+              expanded ? `Close ${member.name}’s month` : `Show ${member.name}’s month`
+            }
+            className="-m-1 flex min-w-0 flex-1 items-start gap-2 rounded-lg p-1 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+            <div className="min-w-0 flex-1">
+              <h4 className="flex items-center gap-1 break-words text-sm font-semibold">
+                {member.name}
+                <ChevronRight
+                  className={cn(
+                    "size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none",
+                    expanded && "-rotate-90 text-primary",
+                  )}
+                  aria-hidden
+                />
+              </h4>
+              {expanded ? (
+                <p className="text-xs text-primary/80">Month open above · tap to close</p>
+              ) : today ? (
+                <p className="text-xs text-muted-foreground">
+                  {wearable
+                    ? wearable.provider +
+                      (wearable.needsAttention
+                        ? " · Sync needs attention"
+                        : wearable.lastSyncAt
+                          ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                          : " · Waiting for first sync")
+                    : "No wearable connected"}
+                </p>
+              ) : null}
+            </div>
+          </button>
+          {result && (
+            <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5">
+              <span
+                className="font-semibold tabular-nums text-muted-foreground"
+                aria-label={`Daily rank ${result.rank}`}
+              >
+                #{result.rank}
+              </span>
+              <DailyGradeBadge grade={result.grade} />
+            </div>
+          )}
         </div>
-      ) : null}
-      <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
+        {/* Folds away (kept mounted) while this member's month is open above. */}
+        <HubCollapse open={!expanded}>
+          <div className="space-y-3 pt-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {today ? "Today’s activity" : "Activity for this day"}
+            </p>
+            <MemberDayActivityList entry={entry} suggestion={suggestion} editButton={editButton} />
+            {editing ? (
+              <div
+                id={controlsId}
+                className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3"
+              >
+                <p className="text-[11px] leading-snug text-muted-foreground/65">
+                  Swap or clear what’s still just a plan. Workouts you’ve started or finished and
+                  cardio you’ve logged stay as they are.
+                </p>
+                <CommunityPlanDay
+                  key={planEditor.userId + planEditor.date}
+                  date={planEditor.date}
+                  userId={planEditor.userId}
+                  trainingSplit={normalizeTrainingSplit(planEditor.trainingSplit)}
+                  timeZone={planEditor.timeZone}
+                  inline
+                />
+              </div>
+            ) : null}
+            <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
+          </div>
+        </HubCollapse>
+      </div>
     </li>
   )
 }
 
 /**
  * One member's activity for a day: the day-detail list on Community member cards and in
- * the read-only member month. `suggestion` and `editButton` are only ever passed for the
+ * the expanded member month. `suggestion` and `editButton` are only ever passed for the
  * signed-in user's own card; without them the list is purely read-only.
  */
 function MemberDayActivityList({
@@ -991,7 +1041,7 @@ function CommunityMonthGrid({
               }
               onClick={() => onSelect(day)}
               className={cn(
-                "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:z-10 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color,background-color,color] duration-500 motion-reduce:transition-none hover:z-10 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
                 className,
                 day === activeDate && "border-primary ring-1 ring-primary/60",
                 day === today && "font-bold underline decoration-primary/65 underline-offset-2",
@@ -1046,31 +1096,32 @@ function CommunityMonthGrid({
 
 const monthGradeOrder: DailyGrade[] = ["S", "A", "B", "C", "F"]
 
+/** `id` of the expanded member area (the member cards' `aria-controls`). */
+const MEMBER_EXPAND_ID = "community-member-expand"
+
+/** Hub motion timing (HubMotion's duration and easing) for CSS transitions in this panel. */
+function memberMotionStyle(properties: string): CSSProperties {
+  return {
+    transitionProperty: properties,
+    transitionDuration: `${HUB_MOTION_MS}ms`,
+    transitionTimingFunction: HUB_MOTION_EASING,
+  }
+}
+
 /**
- * Read-only month for one member, opened by tapping their card. No planner, no plan
- * editing and no grade suggestion: those stay on the signed-in user's own calendar. Month
- * and day selection use the shared active date, exactly like the Community calendar.
+ * A selected member's read-only month from `/api/community/member-month` (days, grades,
+ * standing, PR placements, plans). Null while loading or when no member is selected.
  */
-function MemberMonthView({
-  memberId,
-  month,
-  onBack,
-  onChangeMonth,
-  onToday,
-  onSelectDay,
-}: {
-  memberId: string
-  month: string
-  onBack: () => void
-  onChangeMonth: (n: number) => void
-  onToday: () => void
-  onSelectDay: (day: string) => void
-}) {
-  const { activeDate } = useActiveDate()
-  const [data, setData] = useState<CommunityMemberMonth | null>(null)
-  const [error, setError] = useState<string | null>(null)
+function useMemberMonth(memberId: string | null, month: string) {
+  const [state, setState] = useState<{
+    key: string
+    data: CommunityMemberMonth | null
+    error: string | null
+  } | null>(null)
   const [retry, setRetry] = useState(0)
+  const key = memberId ? memberId + "|" + month : null
   useEffect(() => {
+    if (!memberId || !key) return
     const request = new AbortController()
     apiFetch(
       "/api/community/member-month?userId=" + encodeURIComponent(memberId) + "&month=" + month,
@@ -1083,136 +1134,381 @@ function MemberMonthView({
         }
         return res.json() as Promise<CommunityMemberMonth>
       })
-      .then((result) => {
-        if (request.signal.aborted) return
-        setData(result)
-        setError(null)
+      .then((data) => {
+        if (!request.signal.aborted) setState({ key, data, error: null })
       })
       .catch((err: unknown) => {
-        if (!request.signal.aborted)
-          setError(err instanceof Error ? err.message : "Could not load this member’s month.")
+        if (request.signal.aborted) return
+        const error = err instanceof Error ? err.message : "Could not load this member’s month."
+        // Keep the last good month for this member on a failed refresh.
+        setState((prev) => (prev?.key === key && prev.data ? prev : { key, data: null, error }))
       })
     return () => request.abort()
-  }, [memberId, month, retry])
-
-  const first = startOfMonth(parseLocalDate(month + "-01"))
-  const today = stepsDayKey(new Date(), data?.viewerTimeZone)
-  const member = data?.member
-  const summary = data?.summary
-  const selected = parseLocalDate(activeDate)
-  const dayHeading = useRef<HTMLHeadingElement>(null)
-  /** Select a day and bring its activity into view (same behaviour as the Community calendar). */
-  function openDay(day: string) {
-    onSelectDay(day)
-    const heading = dayHeading.current
-    const scroller = heading?.closest<HTMLElement>("[data-community-scroll]")
-    if (!heading || !scroller) return
-    requestAnimationFrame(() => {
-      const offset = settledOffsetTop(heading, scroller)
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      scroller.scrollTo({
-        top: scroller.scrollTop + offset - 8,
-        behavior: reduceMotion ? "auto" : "smooth",
-      })
-      heading.focus({ preventScroll: true })
-    })
+  }, [memberId, month, key, retry])
+  const current = state && state.key === key ? state : null
+  return {
+    data: current?.data ?? null,
+    error: current?.error ?? null,
+    retry: () => setRetry((n) => n + 1),
   }
+}
+
+/**
+ * Height + opacity reveal for the expanded member header (the HubCollapse grid-rows
+ * technique). While open its content may overflow, so the header can travel in from the
+ * tapped member card (`useHubOriginMorph`) instead of being clipped by the growing row.
+ */
+function MemberExpandReveal({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div className="space-y-4 motion-safe:animate-fade-up">
+    <div
+      className="grid motion-reduce:transition-none"
+      style={{
+        gridTemplateRows: open ? "1fr" : "0fr",
+        opacity: open ? 1 : 0,
+        transitionProperty: "grid-template-rows, opacity",
+        // Fade in quickly (the header is already travelling); fade out with the collapse.
+        transitionDuration: `${HUB_MOTION_MS}ms, ${open ? 240 : HUB_MOTION_MS}ms`,
+        transitionTimingFunction: HUB_MOTION_EASING,
+      }}
+      aria-hidden={!open}
+      inert={!open}
+    >
+      <div className={cn("min-h-0", !open && "overflow-hidden")}>{children}</div>
+    </div>
+  )
+}
+
+function formatGradeAverage(points: number | null) {
+  return points == null
+    ? "—"
+    : `${gradeFromPoints(points)} · ${points.toLocaleString(undefined, { maximumFractionDigits: 1 })}`
+}
+
+/** One leaderboard period (This Month / All Time): rank of N, XP and average day grade. */
+function MemberStandingTile({
+  label,
+  period,
+  memberCount,
+  index,
+}: {
+  label: string
+  period: MemberStandingPeriod
+  memberCount: number
+  index: number
+}) {
+  return (
+    <div
+      className={cn(
+        "animate-scale-in min-w-0 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2",
+        stagger(index + 1),
+      )}
+    >
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-0.5 flex items-baseline gap-1.5">
+        <span
+          className={cn(
+            "font-kelly-slab text-xl tabular-nums",
+            period.rank === 1 ? "text-primary" : "text-foreground",
+          )}
+        >
+          {period.rank == null ? <span aria-label="Unranked">—</span> : `#${period.rank}`}
+        </span>
+        {period.rank != null && memberCount > 1 && (
+          <span className="text-[11px] text-muted-foreground">of {memberCount}</span>
+        )}
+        <span className="ml-auto text-xs font-medium tabular-nums text-foreground/85">
+          {period.xp.toLocaleString()}{" "}
+          <span className="text-[10px] text-muted-foreground">XP</span>
+        </span>
+      </p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        Avg day grade{" "}
+        <span className="font-medium tabular-nums text-violet-200">
+          {formatGradeAverage(period.grades.averagePoints)}
+        </span>
+      </p>
+    </div>
+  )
+}
+
+/**
+ * Header of the expanded member area: who's selected, their Leaderboard standing, and the
+ * ways back. It travels in from the tapped card's header row (`origin`), the hub's
+ * shared-element morph, and collapses in place on close.
+ */
+function MemberExpandHeader({
+  member,
+  data,
+  error,
+  origin,
+  motionKey,
+  onClose,
+  onRetry,
+}: {
+  member: CommunityMember
+  data: CommunityMemberMonth | null
+  error: string | null
+  origin: HubMotionRect | null
+  motionKey: string
+  onClose: () => void
+  onRetry: () => void
+}) {
+  const ref = useHubOriginMorph<HTMLDivElement>(origin, motionKey, {
+    durationMs: HUB_MOTION_MS,
+    scale: false,
+  })
+  const standing = data?.standing
+  const xpMonthLabel = standing
+    ? format(parseLocalDate(standing.xpMonth + "-01"), "MMMM")
+    : "This month"
+  return (
+    <div ref={ref} className="relative z-20 mb-4 border-b border-white/10 pb-4">
       <button
         type="button"
-        onClick={onBack}
-        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+        onClick={onClose}
+        className="mb-2 inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
       >
         <ChevronLeft className="size-3.5" aria-hidden /> Back to Community
       </button>
-      {error && !data ? (
-        <div role="alert" className="glass flex items-center justify-between gap-3 rounded-xl p-3 text-sm">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={`Close ${member.name}’s month`}
+          className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <UserProfileAvatar user={member} size="md" noPhotoStyle="color" />
+          <div className="min-w-0">
+            <h3 id="member-expand-title" className="break-words text-lg font-semibold leading-tight">
+              {member.name}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {standing ? `Level ${standing.level} · read-only month` : "Read-only month"}
+            </p>
+          </div>
+        </button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Close member month"
+          onClick={onClose}
+          className="shrink-0"
+        >
+          <X />
+        </Button>
+      </div>
+      {standing ? (
+        <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Leaderboard standing">
+          <MemberStandingTile
+            label={xpMonthLabel}
+            period={standing.month}
+            memberCount={standing.memberCount}
+            index={0}
+          />
+          <MemberStandingTile
+            label="All time"
+            period={standing.allTime}
+            memberCount={standing.memberCount}
+            index={1}
+          />
+        </div>
+      ) : error ? (
+        <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm">
           {error}
-          <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>
+          <Button size="sm" variant="outline" onClick={onRetry}>
             Retry
           </Button>
         </div>
-      ) : null}
-      <section
-        aria-labelledby="member-month-title"
-        className="animate-fade-up stagger-1 glass-panel overflow-hidden"
-      >
-        <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
-          <header className="mb-4 flex items-center gap-3 border-b border-white/10 pb-3">
-            {member ? (
-              <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-            ) : null}
-            <div className="min-w-0 flex-1">
-              <h3 id="member-month-title" className="break-words text-base font-semibold">
-                {member?.name ?? (error ? "Member" : "Loading…")}
-              </h3>
-              {summary && (
-                <p className="text-xs text-muted-foreground">
-                  Avg day grade{" "}
-                  <span className="font-medium tabular-nums text-violet-200">
-                    {summary.averagePoints == null
-                      ? "—"
-                      : `${gradeFromPoints(summary.averagePoints)} · ${summary.averagePoints.toLocaleString(undefined, { maximumFractionDigits: 1 })}`}
+      ) : (
+        <p role="status" className="mt-3 text-xs text-muted-foreground">
+          Loading standing…
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The member's spots on the group PR board (top three per curated lift). */
+function MemberPrPlacements({ prs }: { prs: MemberPrPlacement[] }) {
+  return (
+    <div className="animate-fade-up stagger-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
+        <Trophy className="size-4 shrink-0 text-amber-300" aria-hidden /> PR board
+      </h4>
+      {prs.length ? (
+        <ul className="mt-2 divide-y divide-white/10">
+          {prs.map((pr) => (
+            <li key={pr.liftId} className="flex items-center gap-2 py-2 text-sm">
+              <span
+                className={cn(
+                  "w-8 shrink-0 text-center font-kelly-slab text-base tabular-nums text-muted-foreground",
+                  pr.rank === 1 && "text-primary",
+                )}
+              >
+                #{pr.rank}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{pr.label}</p>
+                {pr.machine && (
+                  <p className="truncate text-xs text-muted-foreground">{pr.machine}</p>
+                )}
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-semibold tabular-nums text-amber-200">
+                  {pr.weight.toLocaleString()}{" "}
+                  <span className="text-[10px] font-medium text-muted-foreground">
+                    lb × {pr.reps}
                   </span>
-                  {" · "}
-                  {summary.gradedDays} graded {summary.gradedDays === 1 ? "day" : "days"}
                 </p>
-              )}
-              {summary && (
-                <div
-                  role="group"
-                  aria-label={`Grades in ${format(first, "MMMM yyyy")}`}
-                  className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                <p className="text-[11px] tabular-nums text-muted-foreground">
+                  <time dateTime={pr.day}>{format(parseLocalDate(pr.day), "MMM d, yyyy")}</time>
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">Not on the PR board yet.</p>
+      )}
+    </div>
+  )
+}
+
+/** Upcoming planned days in the viewed month (read-only; planning stays on your own calendar). */
+function MemberUpcomingPlans({
+  plans,
+  today,
+  onSelectDay,
+}: {
+  plans: CommunityMemberMonth["plans"]
+  today: string
+  onSelectDay: (day: string) => void
+}) {
+  const upcoming = Object.entries(plans)
+    .filter(([day]) => day >= today)
+    .sort(([a], [b]) => a.localeCompare(b))
+  return (
+    <div className="animate-fade-up stagger-2 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
+        <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden /> Plans
+      </h4>
+      {upcoming.length ? (
+        <ul className="mt-2 space-y-1">
+          {upcoming.map(([day, plan]) => (
+            <li key={day}>
+              <button
+                type="button"
+                onClick={() => onSelectDay(day)}
+                className="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left text-sm transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <time
+                  dateTime={day}
+                  className="w-16 shrink-0 text-xs tabular-nums text-muted-foreground"
                 >
-                  {monthGradeOrder.map((grade) => (
-                    <GradeCountBadge
-                      key={grade}
-                      grade={grade}
-                      count={summary.counts[grade]}
-                      period="this month"
-                      className={cn(summary.counts[grade] === 0 && "opacity-45")}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          </header>
-          <CommunityMonthNav
-            eyebrow="Member calendar"
-            first={first}
-            onChangeMonth={onChangeMonth}
-            onToday={onToday}
-          />
-          <CommunityMonthGrid
-            first={first}
-            activeDate={activeDate}
-            today={today}
-            onSelect={openDay}
-            // Read-only: no planned labels or "tap to plan" (planning is the viewer's own).
-            dayInfo={(day) => ({ entry: data?.days[day], grade: data?.grades[day] })}
-          />
-        </div>
-      </section>
-      {/* The month always follows the active date, so the selected day is in this month. */}
-      <section className="min-w-0 animate-fade-up stagger-2 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+                  {format(parseLocalDate(day), "EEE MMM d")}
+                </time>
+                <span className="min-w-0 text-foreground/85">
+                  {[
+                    ...plan.workouts,
+                    ...(plan.cardioMinutes != null ? [plannedCardioText(plan.cardioMinutes)] : []),
+                  ].join(" · ")}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">Nothing planned for the rest of this month.</p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Below the grid while a member is expanded: the selected day's detail (same read-only list
+ * as the cards), the month's grade counts, upcoming plans and PR board placements.
+ */
+function MemberExpandDetail({
+  data,
+  error,
+  fallbackEntry,
+  fallbackGrade,
+  activeDate,
+  today,
+  first,
+  dayHeading,
+  onSelectDay,
+}: {
+  data: CommunityMemberMonth | null
+  error: string | null
+  /** The member's day from the Community payload (same serializer) until `data` loads. */
+  fallbackEntry?: CommunityActivity
+  fallbackGrade?: DailyGrade
+  activeDate: string
+  today: string
+  first: Date
+  dayHeading: RefObject<HTMLHeadingElement | null>
+  onSelectDay: (day: string) => void
+}) {
+  const entry = data ? data.days[activeDate] : fallbackEntry
+  const grade = data ? data.grades[activeDate] : fallbackGrade
+  const summary = data?.summary
+  const future = activeDate > today
+  return (
+    <div className="space-y-3 pt-4">
+      <section className="animate-fade-up stagger-1 min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
         <div className="flex items-start justify-between gap-2">
-          <h3 ref={dayHeading} tabIndex={-1} className="min-w-0 scroll-mt-2 text-sm font-semibold">
-            {activeDate === today ? "Today’s activity" : "Activity for this day"}
+          <h4 ref={dayHeading} tabIndex={-1} className="min-w-0 scroll-mt-2 text-sm font-semibold">
+            {future ? "Planned for this day" : activeDate === today ? "Today’s activity" : "Activity for this day"}
             <span className="block text-xs font-normal text-muted-foreground">
-              {format(selected, "EEEE, MMM d")}
+              {format(parseLocalDate(activeDate), "EEEE, MMM d")}
             </span>
-          </h3>
-          {data?.grades[activeDate] && <DailyGradeBadge grade={data.grades[activeDate]} />}
+          </h4>
+          {grade && <DailyGradeBadge grade={grade} />}
         </div>
-        {data ? (
-          <MemberDayActivityList entry={data.days[activeDate]} />
+        {data || fallbackEntry ? (
+          future && !entry ? (
+            <p className="text-sm text-muted-foreground">Nothing planned yet.</p>
+          ) : (
+            <MemberDayActivityList entry={entry} />
+          )
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             {error ? "Activity unavailable." : "Loading activity…"}
           </p>
         )}
       </section>
+      {summary && (
+        <div className="animate-fade-up stagger-2 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+          <p className="text-xs text-muted-foreground">
+            {format(first, "MMMM")} avg day grade{" "}
+            <span className="font-medium tabular-nums text-violet-200">
+              {formatGradeAverage(summary.averagePoints)}
+            </span>
+            {" · "}
+            {summary.gradedDays} graded {summary.gradedDays === 1 ? "day" : "days"}
+          </p>
+          <div
+            role="group"
+            aria-label={`Grades in ${format(first, "MMMM yyyy")}`}
+            className="mt-1.5 flex flex-wrap items-center gap-1.5"
+          >
+            {monthGradeOrder.map((letter) => (
+              <GradeCountBadge
+                key={letter}
+                grade={letter}
+                count={summary.counts[letter]}
+                period="this month"
+                className={cn(summary.counts[letter] === 0 && "opacity-45")}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {data && <MemberUpcomingPlans plans={data.plans} today={today} onSelectDay={onSelectDay} />}
+      {data && <MemberPrPlacements prs={data.prs} />}
     </div>
   )
 }
@@ -1224,8 +1520,8 @@ function CommunityBoard({
   setView,
   memberId,
   setMemberId,
-  monthMemberId,
-  setMonthMemberId,
+  expandedMemberId,
+  setExpandedMemberId,
 }: {
   month: string
   userId: string
@@ -1233,9 +1529,9 @@ function CommunityBoard({
   setView: (view: "calendar" | "leaderboard") => void
   memberId: string
   setMemberId: (id: string) => void
-  /** Member whose read-only month is open (tapped card); null shows the Community calendar. */
-  monthMemberId: string | null
-  setMonthMemberId: (id: string | null) => void
+  /** Member expanded in place (tapped card); null shows the Community calendar. */
+  expandedMemberId: string | null
+  setExpandedMemberId: (id: string | null) => void
 }) {
   const { activeDate, setActiveDate, goToday } = useActiveDate()
   const { user } = useUser()
@@ -1298,6 +1594,18 @@ function CommunityBoard({
     return () => request.abort()
   }, [data])
 
+  // In-place member expansion. `shownMemberId` outlives the selection so the expanded area
+  // keeps its content while it collapses; `origin` is the tapped card row the header
+  // travels from (null after a month change remounts the board: no replayed flight).
+  const [shownMemberId, setShownMemberId] = useState(expandedMemberId)
+  if (expandedMemberId && expandedMemberId !== shownMemberId) setShownMemberId(expandedMemberId)
+  const [origin, setOrigin] = useState<{ rect: HubMotionRect | null; key: number } | null>(null)
+  const expanded = expandedMemberId != null
+  const memberMonth = useMemberMonth(expandedMemberId, month)
+  const shownMember =
+    data?.members.find((m) => m.id === shownMemberId) ??
+    (memberMonth.data?.member.id === shownMemberId ? memberMonth.data.member : null)
+
   const selected = parseLocalDate(activeDate)
   const first = startOfMonth(selected)
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
@@ -1305,10 +1613,13 @@ function CommunityBoard({
   // the server grades and the grade-suggestion route scores. Future days (after it) open
   // the planning panel instead of the activity view; today keeps the activity view with
   // the same planning panel (collapsed) above it, so a plan made for today can still be
-  // swapped or cleared until 5am. Planning only ever targets the signed-in user's own days.
+  // swapped or cleared until 5am. Planning only ever targets the signed-in user's own days,
+  // so it's off while another member's month is expanded.
   const viewerTimeZone = data?.viewerTimeZone
   const now = new Date()
-  const { today, planning, planningToday } = communityDayView(activeDate, now, viewerTimeZone)
+  const dayView = communityDayView(activeDate, now, viewerTimeZone)
+  const { today, planningToday } = dayView
+  const planning = dayView.planning && !expanded
   const focuses = trainingSplitFocuses(normalizeTrainingSplit(user?.trainingSplit))
   const results = data?.standings?.daily[activeDate]
   const dayMembers = [...members].sort(
@@ -1322,33 +1633,62 @@ function CommunityBoard({
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
   const scrollBody = useRef<HTMLDivElement>(null)
   const dayHeading = useRef<HTMLHeadingElement>(null)
-  /** Select a calendar date and bring that day's member activity into view. */
+  const memberDayHeading = useRef<HTMLHeadingElement>(null)
+  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  /** Select a calendar date and bring that day's activity (or the expanded member's) into view. */
   function openDay(day: string) {
     setActiveDate(day)
-    const heading = dayHeading.current
+    const heading = expanded ? memberDayHeading.current : dayHeading.current
     const scroller = scrollBody.current
     if (!heading || !scroller) return
     requestAnimationFrame(() => {
       const offset = settledOffsetTop(heading, scroller)
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       scroller.scrollTo({
         top: scroller.scrollTop + offset - 8,
-        behavior: reduceMotion ? "auto" : "smooth",
+        behavior: reduceMotion() ? "auto" : "smooth",
       })
       heading.focus({ preventScroll: true })
     })
   }
+  /**
+   * Expand a member in place (from their card's header row), or collapse back to the
+   * board with null. Expanding glides the board up to the expanded header.
+   */
+  function expandMember(id: string | null, from: HubMotionRect | null = null) {
+    setExpandedMemberId(id)
+    setOrigin(id ? { rect: from, key: (origin?.key ?? 0) + 1 } : null)
+    if (id) scrollBody.current?.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" })
+  }
   function changeView(next: typeof view) {
-    // "Calendar" also leaves an open member month, back to the Community calendar.
-    if (next === "calendar" && monthMemberId) openMemberMonth(null)
+    // "Calendar" also collapses an expanded member, back to the Community calendar.
+    if (next === "calendar" && expanded) expandMember(null)
     if (next === view) return
     if (scrollBody.current) scrollBody.current.scrollTop = 0
     setView(next)
   }
-  /** Open (or, with null, close) a member's read-only month, starting at the top. */
-  function openMemberMonth(id: string | null) {
-    if (scrollBody.current) scrollBody.current.scrollTop = 0
-    setMonthMemberId(id)
+  // Escape collapses an expanded member, like the close control.
+  useEffect(() => {
+    if (!expanded) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpandedMemberId(null)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [expanded, setExpandedMemberId])
+
+  const memberData = memberMonth.data
+  /** The expanded member's day: their month payload once loaded, the same Community data until then. */
+  function memberDayInfo(id: string, day: string): MonthGridDay {
+    if (memberData) {
+      const plan = memberData.plans[day]
+      return {
+        entry: memberData.days[day],
+        grade: memberData.grades[day],
+        planLabel: plan?.label,
+        plannedCardio: plan?.cardioMinutes ?? undefined,
+      }
+    }
+    return { entry: data?.days[day]?.[id], grade: data?.standings?.daily[day]?.[id]?.grade }
   }
   const viewButton =
     "inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
@@ -1419,22 +1759,34 @@ function CommunityBoard({
               </p>
             )}
           </div>
-        ) : monthMemberId ? (
-          <MemberMonthView
-            key={"member-" + monthMemberId}
-            memberId={monthMemberId}
-            month={month}
-            onBack={() => openMemberMonth(null)}
-            onChangeMonth={changeMonth}
-            onToday={goToday}
-            onSelectDay={setActiveDate}
-          />
         ) : (
           <div key="calendar" className="space-y-4 motion-safe:animate-fade-up">
-            <section className="animate-fade-up stagger-1 glass-panel overflow-hidden">
-              <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
+            <section
+              id={MEMBER_EXPAND_ID}
+              aria-labelledby={expanded ? "member-expand-title" : undefined}
+              className="animate-fade-up stagger-1 glass-panel"
+              // While a member is expanded the header travels in from their card below, so
+              // the panel must not clip it (and paints above the cards it passes over).
+              style={expanded ? { overflow: "visible", zIndex: 10 } : undefined}
+            >
+              <div className="rounded-[inherit] bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
+                <MemberExpandReveal open={expanded && shownMember != null}>
+                  {shownMember && (
+                    <MemberExpandHeader
+                      member={shownMember}
+                      data={memberData}
+                      error={memberMonth.error}
+                      origin={origin?.rect ?? null}
+                      motionKey={shownMember.id + ":" + (origin?.key ?? 0)}
+                      onClose={() => expandMember(null)}
+                      onRetry={memberMonth.retry}
+                    />
+                  )}
+                </MemberExpandReveal>
                 <CommunityMonthNav
-                  eyebrow="Activity calendar"
+                  eyebrow={
+                    expanded && shownMember ? `${shownMember.name}’s calendar` : "Activity calendar"
+                  }
                   first={first}
                   onChangeMonth={changeMonth}
                   onToday={goToday}
@@ -1445,6 +1797,9 @@ function CommunityBoard({
                   today={today}
                   onSelect={openDay}
                   dayInfo={(day) => {
+                    // The same grid instance switches to the expanded member's days (read-only:
+                    // their planned labels, never "tap to plan"); cells cross-fade colours.
+                    if (expandedMemberId) return memberDayInfo(expandedMemberId, day)
                     const entry = data?.days[day]?.[userId]
                     // Planned cardio (display only; never counted in the cell color).
                     return {
@@ -1465,20 +1820,38 @@ function CommunityBoard({
                     }
                   }}
                 />
-                <select
-                  aria-label="Filter by member"
-                  value={memberId}
-                  onChange={(e) => setMemberId(e.target.value)}
-                  disabled={!data}
-                  className="mt-3 min-h-9 max-w-full rounded-lg border border-white/15 bg-background px-2 text-xs text-foreground"
-                >
-                  <option value="">All members</option>
-                  {data?.members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+                <HubCollapse open={!expanded}>
+                  <select
+                    aria-label="Filter by member"
+                    value={memberId}
+                    onChange={(e) => setMemberId(e.target.value)}
+                    disabled={!data || expanded}
+                    className="mt-3 min-h-9 max-w-full rounded-lg border border-white/15 bg-background px-2 text-xs text-foreground"
+                  >
+                    <option value="">All members</option>
+                    {data?.members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </HubCollapse>
+                <HubCollapse open={expanded && shownMember != null}>
+                  {shownMemberId && (
+                    <MemberExpandDetail
+                      key={shownMemberId}
+                      data={memberData}
+                      error={memberMonth.error}
+                      fallbackEntry={data?.days[activeDate]?.[shownMemberId]}
+                      fallbackGrade={data?.standings?.daily[activeDate]?.[shownMemberId]?.grade}
+                      activeDate={activeDate}
+                      today={today}
+                      first={first}
+                      dayHeading={memberDayHeading}
+                      onSelectDay={openDay}
+                    />
+                  )}
+                </HubCollapse>
               </div>
             </section>
             <section className="min-w-0">
@@ -1518,6 +1891,7 @@ function CommunityBoard({
                         viewerId: userId,
                         entry,
                       })
+                      const isExpanded = expandedMemberId === m.id
                       return (
                         <MemberActivityCard
                           key={m.id}
@@ -1536,7 +1910,7 @@ function CommunityBoard({
                             response: suggestion,
                           })}
                           planEditor={
-                            target
+                            target && !expanded
                               ? {
                                   target,
                                   date: activeDate,
@@ -1546,7 +1920,9 @@ function CommunityBoard({
                                 }
                               : null
                           }
-                          onOpenMonth={() => openMemberMonth(m.id)}
+                          expanded={isExpanded}
+                          dimmed={expanded && !isExpanded}
+                          onToggleExpand={(from) => expandMember(isExpanded ? null : m.id, from)}
                         />
                       )
                     })}
@@ -1572,8 +1948,8 @@ export function CommunityPanel() {
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
   const [view, setView] = useState<"calendar" | "leaderboard">("calendar")
-  // Lives here, above the per-month board, so it survives month navigation.
-  const [monthMemberId, setMonthMemberId] = useState<string | null>(null)
+  // Lives here, above the per-month board, so an expanded member survives month navigation.
+  const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null)
   const month = activeDate.slice(0, 7)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1586,8 +1962,8 @@ export function CommunityPanel() {
           setView={setView}
           memberId={memberId}
           setMemberId={setMemberId}
-          monthMemberId={monthMemberId}
-          setMonthMemberId={setMonthMemberId}
+          expandedMemberId={expandedMemberId}
+          setExpandedMemberId={setExpandedMemberId}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Choose a profile to view Community.</p>

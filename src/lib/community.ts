@@ -6,6 +6,9 @@ import { exerciseMachineKey } from "@/lib/workouts/machine-selection"
 import { inferEquipment, inferLoadBasis, type LoadBasis } from "@/lib/workouts/progressive-overload"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
 import type { DailyGrade } from "@/lib/grid-progress"
+import { plannedDayLabel } from "@/lib/workouts/plan-day"
+import type { TrainingSplitFocus } from "@/lib/workouts/training-split"
+import type { MemberPrPlacement } from "@/lib/community-prs"
 
 export interface CommunityWeight {
   date: string
@@ -207,17 +210,98 @@ export interface CommunityMemberMonth {
   /** yyyy-MM-dd → day grade, for graded days up to the viewer's today (no entry = no badge). */
   grades: Record<string, DailyGrade>
   summary: MonthGradeSummary
+  /** Leaderboard standing, read from the same standings the Leaderboard renders. */
+  standing: CommunityMemberStanding
+  /**
+   * yyyy-MM-dd (within `month`) → what the member has planned that day, read-only. Derived
+   * from the planned entries already in `days`, so it exposes nothing those don't.
+   */
+  plans: Record<string, CommunityMemberDayPlan>
+  /** The member's spots on the group PR board (top three per curated lift), in lift order. */
+  prs: MemberPrPlacement[]
+}
+
+/** One leaderboard period (This Month or All Time) for a single member. */
+export interface MemberStandingPeriod {
+  /** Competition rank by XP; null when the member has no XP in the period (unranked). */
+  rank: number | null
+  xp: number
+  /** Graded days and average day grade over the period (`gradeFromPoints` to read). */
+  grades: GradeSummary
+}
+
+export interface CommunityMemberStanding {
+  /** The current calendar month ("yyyy-MM") that `month` covers, as on the Leaderboard. */
+  xpMonth: string
+  /** Members on the board (the "of N" in a rank). */
+  memberCount: number
+  level: number
+  month: MemberStandingPeriod
+  allTime: MemberStandingPeriod
+}
+
+/** A member's plan for one day: planned workout names and planned cardio minutes only. */
+export interface CommunityMemberDayPlan {
+  /** Short calendar label (e.g. "Push"), as on the owner's own calendar; null for cardio only. */
+  label: string | null
+  workouts: string[]
+  cardioMinutes: number | null
+}
+
+const NO_GRADES: GradeSummary = { gradedDays: 0, averagePoints: null, aDays: 0, sDays: 0 }
+
+/** One member's leaderboard standing, picked out of the full (all-member) standings. */
+export function memberStanding(
+  standings: CommunityStandings,
+  memberId: string,
+): CommunityMemberStanding {
+  return {
+    xpMonth: standings.xpMonth,
+    memberCount: Object.keys(standings.levels ?? {}).length,
+    level: standings.levels?.[memberId] ?? 0,
+    month: {
+      rank: standings.monthRanks?.[memberId] ?? null,
+      xp: standings.monthXp?.[memberId] ?? 0,
+      grades: { ...(standings.monthGrades?.[memberId] ?? NO_GRADES) },
+    },
+    allTime: {
+      rank: standings.accountRanks?.[memberId] ?? null,
+      xp: standings.accountXp?.[memberId] ?? 0,
+      grades: { ...(standings.accountAverages?.[memberId]?.grades ?? NO_GRADES) },
+    },
+  }
 }
 
 /**
- * Narrow an already-serialized (and privacy-filtered) Community month to one member. Only
- * re-keys what's there, never adds fields, so a day here is byte-for-byte that member's
- * entry on the Community payload. Null when the member isn't in `data`.
+ * Read-only plans for a member's days: only the planned workout names and planned cardio
+ * minutes already present on each day's activity (explicit fields, nothing copied wholesale).
+ */
+export function memberDayPlans(
+  days: Record<string, CommunityActivity>,
+  focuses: readonly TrainingSplitFocus[] = [],
+): Record<string, CommunityMemberDayPlan> {
+  const plans: Record<string, CommunityMemberDayPlan> = {}
+  for (const [day, entry] of Object.entries(days)) {
+    const workouts = entry.training.filter((s) => s.planned).map((s) => s.name)
+    const cardioMinutes = entry.plannedCardioMinutes ?? null
+    if (!workouts.length && cardioMinutes == null) continue
+    plans[day] = { label: plannedDayLabel(workouts, focuses), workouts, cardioMinutes }
+  }
+  return plans
+}
+
+/**
+ * Narrow an already-serialized (and privacy-filtered) Community month to one member. Days
+ * and grades are only re-keyed, never extended, so a day here is byte-for-byte that member's
+ * entry on the Community payload; `plans` and `standing` are explicit field picks from those
+ * same structures, and `prs` are the member's placements from the group PR board. Null when
+ * the member isn't in `data`.
  */
 export function memberMonthFromCommunity(
   data: CommunityMonth,
   memberId: string,
   month: string,
+  options: { focuses?: readonly TrainingSplitFocus[]; prs?: MemberPrPlacement[] } = {},
 ): CommunityMemberMonth | null {
   const member = data.members.find((m) => m.id === memberId)
   if (!member) return null
@@ -240,6 +324,9 @@ export function memberMonthFromCommunity(
     days,
     grades,
     summary: summarizeMonthGrades(Object.values(grades)),
+    standing: memberStanding(data.standings, memberId),
+    plans: memberDayPlans(days, options.focuses),
+    prs: (options.prs ?? []).filter((placement) => placement.userId === memberId),
   }
 }
 
@@ -325,6 +412,8 @@ export interface CommunityStandings {
   monthXp: Record<string, number>
   /** All-time per-member stats; independent of the leaderboard's month/all-time toggle. */
   accountAverages: Record<string, LeaderboardAverages>
+  /** Per-member graded days in the current calendar month (`xpMonth`), same rules as `grades`. */
+  monthGrades: Record<string, GradeSummary>
 }
 
 interface RecordSession {

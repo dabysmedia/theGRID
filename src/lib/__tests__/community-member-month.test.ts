@@ -47,10 +47,16 @@ vi.mock("@/lib/current-user", async (importOriginal) => ({
 import { GET as getCommunity } from "@/app/api/community/route"
 import { GET as getMemberMonth } from "@/app/api/community/member-month/route"
 import type { CommunityMemberMonth, CommunityMonth } from "@/lib/community"
-import { summarizeMonthGrades } from "@/lib/community"
+import { memberDayPlans, memberStanding, summarizeMonthGrades } from "@/lib/community"
+import { memberPrPlacements, type PrLiftBoard } from "@/lib/community-prs"
 
 const MONTH = "2026-12"
 const DAY = "2026-12-03"
+// Future days (the fake clock's today is Dec 10) the member has planned.
+const PLAN_DAY = "2026-12-15"
+const CARDIO_PLAN_DAY = "2026-12-16"
+// Logged bench set: a lift load (PR board), never a body weight.
+const BENCH = { weight: 185, reps: 5 }
 const noon = (day: string) => new Date(`${day}T12:00:00.000Z`)
 // Distinctive values so a leak is easy to spot anywhere in the serialized payload.
 const DAY_WEIGHT = 201.7
@@ -99,7 +105,11 @@ function seed({ memberPrivate = false, users = ["viewer", "member"] } = {}) {
     endTime: noon(DAY),
   })
   db.state.results = {
-    user: { findMany: profiles },
+    user: {
+      findMany: profiles,
+      // The member's split: only used server-side to label planned days.
+      findUnique: { trainingSplit: "push_pull_legs" },
+    },
     workoutSession: {
       findMany: [
         {
@@ -108,9 +118,22 @@ function seed({ memberPrivate = false, users = ["viewer", "member"] } = {}) {
           name: "Push Day",
           duration: 55,
           status: "completed",
+          exercises: JSON.stringify([
+            { name: "Bench Press", sets: [{ ...BENCH, type: "working", completed: true }] },
+          ]),
+        },
+        {
+          userId: "member",
+          date: noon(PLAN_DAY),
+          name: "Push",
+          duration: null,
+          status: "planned",
           exercises: "[]",
         },
       ],
+    },
+    plannedCardio: {
+      findMany: [{ userId: "member", date: noon(CARDIO_PLAN_DAY), minutes: 25 }],
     },
     // A walk synced as cardio must never show up as cardio.
     cardioEntry: { findMany: [cardio("Walk", 40), cardio("Cycling", 30)] },
@@ -131,7 +154,11 @@ function seed({ memberPrivate = false, users = ["viewer", "member"] } = {}) {
       ],
     },
     longGoalEntry: {
-      findMany: [{ date: noon(DAY), value: DAY_WEIGHT, goal: { userId: "member", unit: "lbs" } }],
+      findMany: [
+        { date: noon(DAY), value: DAY_WEIGHT, goal: { userId: "member", unit: "lbs" } },
+        // A weigh-in on a planned day: the plan must never carry it.
+        { date: noon(PLAN_DAY), value: DAY_WEIGHT, goal: { userId: "member", unit: "lbs" } },
+      ],
     },
   }
 }
@@ -229,6 +256,135 @@ describe("GET /api/community/member-month", () => {
     expect(result.grades).toEqual(expected)
     expect(Object.keys(result.grades).length).toBeGreaterThan(0)
     expect(result.summary).toEqual(summarizeMonthGrades(Object.values(expected)))
+  })
+
+  it("reads the member's standing from the full Leaderboard, ranked against everyone", async () => {
+    const community = (await (
+      await getCommunity(request("/api/community?month=" + MONTH))
+    ).json()) as CommunityMonth
+    const { standing } = (await memberMonth(`userId=member&month=${MONTH}`))
+      .json as CommunityMemberMonth
+    // Same numbers the Leaderboard shows for this member (all members ranked, not just one).
+    expect(standing).toEqual(memberStanding(community.standings, "member"))
+    expect(standing.memberCount).toBe(2)
+    expect(standing.xpMonth).toBe(MONTH)
+    expect(standing.allTime.rank).toBe(community.standings.accountRanks.member)
+    expect(standing.month.rank).toBe(community.standings.monthRanks.member)
+    expect(standing.allTime.grades).toEqual(community.standings.accountAverages.member.grades)
+    expect(standing.month.grades).toEqual(community.standings.monthGrades.member)
+    expect(standing.month.grades.gradedDays).toBeGreaterThan(0)
+  })
+
+  it("lists the member's planned workouts and cardio, read-only and labelled", async () => {
+    const { plans, days } = (await memberMonth(`userId=member&month=${MONTH}`))
+      .json as CommunityMemberMonth
+    expect(plans).toEqual({
+      [PLAN_DAY]: { label: "Push", workouts: ["Push"], cardioMinutes: null },
+      [CARDIO_PLAN_DAY]: { label: null, workouts: [], cardioMinutes: 25 },
+    })
+    // Derived from the day payload itself, so it can't drift from the cards.
+    expect(memberDayPlans(days)).toEqual({
+      [PLAN_DAY]: { label: "Push", workouts: ["Push"], cardioMinutes: null },
+      [CARDIO_PLAN_DAY]: { label: null, workouts: [], cardioMinutes: 25 },
+    })
+    // Planned cardio is display only: never cardio minutes.
+    expect(days[CARDIO_PLAN_DAY].cardio).toEqual([])
+  })
+
+  it("returns the member's PR board placements, nothing below the podium", async () => {
+    const { prs } = (await memberMonth(`userId=member&month=${MONTH}`))
+      .json as CommunityMemberMonth
+    expect(prs).toEqual([
+      {
+        liftId: "bench",
+        label: "Bench Press",
+        rank: 1,
+        userId: "member",
+        ...BENCH,
+        day: DAY,
+        exercise: "Bench Press",
+        machine: null,
+      },
+    ])
+    const lifts: PrLiftBoard[] = [
+      {
+        id: "squat",
+        label: "Squat",
+        podium: [
+          { rank: 1, userId: "other", weight: 300, reps: 3, day: DAY, exercise: "Squat", machine: null },
+        ],
+      },
+    ]
+    expect(memberPrPlacements(lifts, "member")).toEqual([])
+  })
+
+  it("never leaks a weight-private member's weight through plans, standing or PRs", async () => {
+    seed({ memberPrivate: true })
+    const result = await memberMonth(`userId=member&month=${MONTH}`)
+    expect(result.status).toBe(200)
+    const data = result.json as CommunityMemberMonth
+    for (const field of [data.plans, data.standing, data.prs]) {
+      const text = JSON.stringify(field)
+      expect(text).not.toContain(String(DAY_WEIGHT))
+      expect(text).not.toContain(String(PREVIOUS_WEIGHT))
+    }
+    // Plans and standing carry no weight or food fields at all.
+    expect(JSON.stringify([data.plans, data.standing])).not.toMatch(/weigh|lbs|calor|food/i)
+    // Plans: exactly label / workouts / cardio minutes, even on a day with a weigh-in.
+    expect(data.days[PLAN_DAY].weights).toEqual([])
+    for (const plan of Object.values(data.plans))
+      expect(Object.keys(plan).sort()).toEqual(["cardioMinutes", "label", "workouts"])
+    // Standing: ranks, XP, level and grade summaries only.
+    expect(Object.keys(data.standing).sort()).toEqual([
+      "allTime",
+      "level",
+      "memberCount",
+      "month",
+      "xpMonth",
+    ])
+    for (const period of [data.standing.month, data.standing.allTime]) {
+      expect(Object.keys(period).sort()).toEqual(["grades", "rank", "xp"])
+      expect(Object.keys(period.grades).sort()).toEqual([
+        "aDays",
+        "averagePoints",
+        "gradedDays",
+        "sDays",
+      ])
+    }
+    // PRs: lift loads (bench 185) only — no body weight, no food.
+    for (const pr of data.prs)
+      expect(Object.keys(pr).sort()).toEqual(
+        ["day", "exercise", "label", "liftId", "machine", "rank", "reps", "userId", "weight"].sort(),
+      )
+    // And nowhere else in the whole payload either.
+    expect(result.text).not.toContain(String(DAY_WEIGHT))
+    expect(result.text).not.toContain(String(PREVIOUS_WEIGHT))
+  })
+})
+
+describe("memberStanding", () => {
+  it("leaves a member with no XP unranked, with empty grade summaries", () => {
+    const standings = {
+      daily: {},
+      weeks: {},
+      month: {},
+      levels: { a: 3, b: 0 },
+      accountRanks: { a: 1 },
+      accountXp: { a: 500, b: 0 },
+      monthRanks: { a: 1 },
+      monthXp: { a: 120, b: 0 },
+      xpMonth: MONTH,
+      accountAverages: {},
+      monthGrades: {},
+    } as CommunityMonth["standings"]
+    expect(memberStanding(standings, "b")).toEqual({
+      xpMonth: MONTH,
+      memberCount: 2,
+      level: 0,
+      month: { rank: null, xp: 0, grades: { gradedDays: 0, averagePoints: null, aDays: 0, sDays: 0 } },
+      allTime: { rank: null, xp: 0, grades: { gradedDays: 0, averagePoints: null, aDays: 0, sDays: 0 } },
+    })
+    expect(memberStanding(standings, "a").allTime).toMatchObject({ rank: 1, xp: 500 })
   })
 })
 
