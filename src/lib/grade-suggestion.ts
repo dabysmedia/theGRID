@@ -13,7 +13,8 @@ import {
  * lift the day into the next grade band, whatever band it is in now. Every combination of
  * the pieces a member can still add by logging more is tried — a workout, cardio minutes,
  * the steps left to the step goal and, for S only, food on goal — so multi-part floors
- * (workout + 15 min cardio, 60 min cardio alone) and the full S combo are always found.
+ * (workout + 15 min cardio, 60 min cardio alone, step goal + 30 min cardio) and the full
+ * S combo are always found.
  * Pure: it simulates the day through the real `scoreDay` and changes nothing.
  *
  * Food is only ever suggested as part of the S combo (S requires it); lower bands are

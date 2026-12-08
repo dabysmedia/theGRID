@@ -283,6 +283,8 @@ export const REAL_CARDIO_MINUTES = 30
 export const A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES = 15
 /** Raw cardio minutes that floor a day at A on their own, with no workout. */
 export const A_FLOOR_CARDIO_ONLY_MINUTES = 60
+/** Raw cardio minutes that floor a day at A when steps are at or over the steps goal. */
+export const A_FLOOR_CARDIO_WITH_STEPS_MINUTES = 30
 /**
  * A rubric floor lifts a day to `floor + FLOOR_SPREAD × points` (or its own points if
  * higher), so lifted days still rank against each other. 0.1 × (at most 110) stays inside
@@ -356,6 +358,7 @@ export function isInactiveDay(day: Pick<DayValues, "steps" | "cardioMinutes" | "
  * HR-weighted):
  * - completed workout + 15+ min of cardio → A, even with low steps;
  * - 60+ min of cardio without a workout → A, even with low steps;
+ * - steps at or over the steps goal + 30+ min of cardio → A, even without a workout;
  * - completed workout on its own → B;
  * - real cardio session (30+ min) without a workout → B, even with low steps;
  * - steps at or over the steps goal → B.
@@ -365,6 +368,8 @@ function rubricFloor(day: DayValues, stepsTarget: number): number {
   const realCardio = day.cardioMinutes >= REAL_CARDIO_MINUTES
   if (trained && day.cardioMinutes >= A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES) return A_LINE
   if (day.cardioMinutes >= A_FLOOR_CARDIO_ONLY_MINUTES) return A_LINE
+  if (day.steps >= stepsTarget && day.cardioMinutes >= A_FLOOR_CARDIO_WITH_STEPS_MINUTES)
+    return A_LINE
   if (trained || realCardio || day.steps >= stepsTarget) return B_LINE
   return 0
 }

@@ -34,6 +34,7 @@ import {
 import { GRADE_POINTS } from "@/lib/community"
 import {
   A_FLOOR_CARDIO_ONLY_MINUTES,
+  A_FLOOR_CARDIO_WITH_STEPS_MINUTES,
   A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES,
   A_LINE,
   B_LINE,
@@ -305,6 +306,11 @@ export function GradeRulesInfo({ label }: { label?: string } = {}) {
                 {cardio(A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES)}
               </Recipe>
               <Recipe result={<Badge grade="A" />}>{cardio(A_FLOOR_CARDIO_ONLY_MINUTES)}</Recipe>
+              <Recipe result={<Badge grade="A" />}>
+                {stepGoal}
+                <Plus />
+                {cardio(A_FLOOR_CARDIO_WITH_STEPS_MINUTES)}
+              </Recipe>
               <Recipe result={<Badge grade="B" />}>{workout}</Recipe>
               <Recipe result={<Badge grade="B" />}>{cardio(REAL_CARDIO_MINUTES)}</Recipe>
               <Recipe result={<Badge grade="B" />}>{stepGoal}</Recipe>

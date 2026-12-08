@@ -112,11 +112,26 @@ describe("suggestGradeBoost", () => {
   it("a B day with nothing logged (steps only) suggests the cheapest path to the A floor", () => {
     const values = day({ steps: 10000 })
     expect(gradeOf(values)).toBe("B")
-    // 60 min of cardio alone and a workout + 15 min both floor it at A for 60 min of
-    // effort; the single piece wins the tie.
+    // With the step goal met, 30 min of cardio floors it at A — cheaper than 60 min of
+    // cardio alone or a workout + 15 min.
     const suggestion = suggest(values)!
-    expect(suggestion).toMatchObject({ kind: "cardio", cardioMinutes: 60, grade: "A" })
-    expect(suggestion.effortMinutes).toBe(60)
+    expect(suggestion).toMatchObject({ kind: "cardio", cardioMinutes: 30, grade: "A" })
+    expect(suggestion.effortMinutes).toBe(30)
+  })
+
+  it("steps at goal + 25 cardio min with no workout suggests the 5 more minutes for A", () => {
+    const values = day({ steps: 10000, cardioMinutes: 25 })
+    expect(gradeOf(values)).toBe("B")
+    const suggestion = suggest(values)!
+    expect(suggestion).toMatchObject({ kind: "cardio", cardioMinutes: 5, grade: "A" })
+    expect(gradeSuggestionLabel(suggestion)).toBe("Cardio · 5 min")
+  })
+
+  it("near the step goal with 30 cardio min, the missing steps can be the path to A", () => {
+    const values = day({ steps: 9800, cardioMinutes: 30 })
+    expect(gradeOf(values)).toBe("B")
+    // 200 steps (~2 min walking) beats a workout or 30 more cardio minutes.
+    expect(suggest(values)).toMatchObject({ kind: "steps", steps: 200, grade: "A" })
   })
 
   it("a B day from one real cardio session reaches A", () => {

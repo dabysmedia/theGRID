@@ -493,6 +493,41 @@ describe("scoreDay", () => {
       expect(at59.performance).toBeLessThan(85)
     })
 
+    it("steps at goal plus 30 min of cardio without a workout floors at A", () => {
+      const atGoal = score({ cardioMinutes: 30, steps: 10000 })
+      expect(atGoal.grade).toBe("A")
+      expect(atGoal.performance).toBeGreaterThanOrEqual(85)
+      expect(score({ cardioMinutes: 30, steps: 15000 }).grade).toBe("A")
+    })
+
+    it("steps at goal plus 29 min of cardio without a workout does not floor at A", () => {
+      const at29 = score({ cardioMinutes: 29, steps: 10000 })
+      expect(at29.grade).toBe("B")
+      expect(at29.performance).toBeLessThan(85)
+    })
+
+    it("steps under goal plus 30 min of cardio without a workout does not floor at A", () => {
+      const underGoal = score({ cardioMinutes: 30, steps: 9999 })
+      expect(underGoal.grade).toBe("B")
+      expect(underGoal.performance).toBeLessThan(85)
+    })
+
+    it("the step-goal A floor uses raw cardio minutes, not HR-weighted ones", () => {
+      const hrGoals: ProgressGoals = { ...defaultGoals, maxHeartRate: 190 }
+      // An easy 30-min session (low HR) still counts as 30 raw minutes for the floor.
+      const easy = scoreDay(
+        "2026-12-03",
+        day({
+          cardioMinutes: 30,
+          steps: 10000,
+          cardioSessions: [{ minutes: 30, avgHeartRate: 95 }],
+        }),
+        hrGoals,
+        allTracks,
+      )
+      expect(easy.grade).toBe("A")
+    })
+
     it("lifted days still rank by what else they did", () => {
       const bare = score({ workouts: 1, steps: 2000 })
       const fuller = score({ workouts: 1, steps: 6000, sleepHrs: 8 })
@@ -519,7 +554,9 @@ describe("scoreDay", () => {
       expect(score({ workouts: 1, cardioMinutes: 29, steps: 10500, calories: 1900 }).grade).toBe(
         "A",
       )
-      expect(score({ cardioMinutes: 35, steps: 10500, calories: 1900 }).grade).toBe("B")
+      // Minus the workout: the step goal + 30 min cardio floor still holds it at A.
+      expect(score({ cardioMinutes: 35, steps: 10500, calories: 1900 }).grade).toBe("A")
+      expect(score({ cardioMinutes: 29, steps: 10500, calories: 1900 }).grade).toBe("B")
     })
 
     it("judges the S food leg by the calorie goal mode", () => {
