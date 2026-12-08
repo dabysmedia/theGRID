@@ -79,7 +79,6 @@ function samplePayload(): CommunityMonth {
       },
       "2026-12-05": { private: activity([lb("2026-12-05", 185.4)]) },
     },
-    records: [],
     standings: {} as CommunityMonth["standings"],
     viewerTimeZone: "UTC",
   }

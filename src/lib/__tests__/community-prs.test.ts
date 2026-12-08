@@ -10,7 +10,15 @@ function record(
   day = "2026-11-01",
   basis: CommunityRecord["basis"] = "total",
 ): CommunityRecord {
-  return { userId, day, exercise, machine: null, basis, best: { weight, reps }, previous: null }
+  return {
+    userId,
+    day,
+    exercise,
+    machine: null,
+    basis,
+    best: { weight, reps },
+    previous: null,
+  }
 }
 
 function session(userId: string, day: string, name: string, weight: number, reps: number) {
@@ -26,20 +34,57 @@ describe("matchPrLift", () => {
     expect(PR_LIFTS.map((lift) => matchPrLift(lift.label))).toEqual(PR_LIFTS.map((l) => l.id))
   })
 
-  it("matches the library's standard variant of the same movement", () => {
-    expect(matchPrLift("Barbell Bench Press")).toBe("bench")
-    expect(matchPrLift("Barbell Bench Press - Medium Grip")).toBe("bench")
-    expect(matchPrLift("Back Squat")).toBe("squat")
-    expect(matchPrLift("Barbell Full Squat")).toBe("squat")
-    expect(matchPrLift("Barbell Deadlift")).toBe("deadlift")
-    expect(matchPrLift("Standing Military Press")).toBe("ohp")
-    expect(matchPrLift("OHP")).toBe("ohp")
-    expect(matchPrLift("Triceps Extension")).toBe("tricepExtension")
-    expect(matchPrLift("Lat Pull-Down")).toBe("latPulldown")
-    expect(matchPrLift("  lat   pulldown ")).toBe("latPulldown")
+  it("matches the names members actually log for each lift", () => {
+    const logged: Record<string, string[]> = {
+      bench: [
+        "Bench Press",
+        "Barbell Bench Press",
+        "Barbell Bench Press - Medium Grip",
+        "Bench Press - Powerlifting",
+        "Wide-Grip Barbell Bench Press",
+        "Smith Machine Bench Press",
+        "Machine Bench Press",
+      ],
+      squat: ["Squat", "Back Squat", "Barbell Squat", "Barbell Full Squat", "Smith Machine Squat"],
+      deadlift: ["Deadlift", "Barbell Deadlift", "Conventional Deadlift", "Sumo Deadlift"],
+      ohp: [
+        "OHP",
+        "Overhead Press",
+        "Standing Military Press",
+        "Seated Barbell Military Press",
+        "Barbell Shoulder Press",
+        "Machine Shoulder (Military) Press",
+        "Smith Machine Overhead Shoulder Press",
+        "Leverage Shoulder Press",
+      ],
+      tricepExtension: [
+        "Triceps Extension",
+        "Machine Triceps Extension",
+        "Cable Rope Overhead Triceps Extension",
+        "Triceps Overhead Extension with Rope",
+        "Standing Overhead Barbell Triceps Extension",
+        "Cable Lying Triceps Extension",
+      ],
+      latPulldown: [
+        "Pull-Down",
+        "Pull Down",
+        "Pulldown",
+        "Lat Pull-Down",
+        "  lat   pulldown ",
+        "Wide-Grip Lat Pulldown",
+        "Close-Grip Lat Pulldown",
+        "Close-Grip Front Lat Pulldown",
+        "V-Bar Pulldown",
+        "Underhand Cable Pulldowns",
+        "Full Range-Of-Motion Lat Pulldown",
+      ],
+    }
+    for (const [lift, names] of Object.entries(logged)) {
+      for (const name of names) expect(matchPrLift(name), name).toBe(lift)
+    }
   })
 
-  it("does not fold in specialty variations", () => {
+  it("leaves out movements that aren't the lift itself", () => {
     for (const name of [
       "Incline Bench Press",
       "Decline Bench Press",
@@ -48,26 +93,37 @@ describe("matchPrLift", () => {
       "Barbell Guillotine Bench Press",
       "Bench Press - With Bands",
       "Dumbbell Bench Press",
-      "Smith Machine Bench Press",
+      "Reverse Triceps Bench Press",
       "Romanian Deadlift",
-      "Sumo Deadlift",
       "Trap Bar Deadlift",
       "Stiff-Legged Barbell Deadlift",
+      "Deficit Deadlift",
       "Front Barbell Squat",
       "Split Squats",
       "Bulgarian Split Squat",
       "Box Squat",
       "Hack Squat",
       "Goblet Squat",
-      "Seated Barbell Military Press",
+      "Overhead Squat",
       "Dumbbell Shoulder Press",
-      "Machine Shoulder (Military) Press",
+      "Arnold Dumbbell Press",
+      "Push Press",
       "Lying Dumbbell Tricep Extension",
-      "Cable Rope Overhead Triceps Extension",
-      "Wide-Grip Lat Pulldown",
-      "Close-Grip Front Lat Pulldown",
+      "Cable Incline Triceps Extension",
+      "Cable One Arm Tricep Extension",
+      "Triceps Pushdown",
+      "EZ-Bar Skullcrusher",
       "Straight-Arm Pulldown",
+      "Rope Straight-Arm Pulldown",
+      "Kneeling Unilateral Lat Pulldown",
+      "Single-Arm Lat Pulldown",
+      "One Arm Lat Pulldown",
+      "Wide-Grip Pulldown Behind The Neck",
+      "Machine Pullover",
+      "Rhomboid Cable Row",
       "Leg Press",
+      "Lat",
+      "",
     ]) {
       expect(matchPrLift(name), name).toBeNull()
     }
@@ -79,6 +135,8 @@ describe("matchPrLift", () => {
     )
     expect(prLiftNameKey("Lat Pull Down")).toBe("lat pulldown")
     expect(prLiftNameKey("TRICEPS Extension")).toBe("tricep extension")
+    expect(prLiftNameKey("Pull-Down")).toBe("pulldown")
+    expect(prLiftNameKey("Underhand Cable Pulldowns")).toBe("underhand cable pulldown")
   })
 })
 
@@ -156,5 +214,126 @@ describe("rankPrLifts", () => {
       [1, "b", 405, 1, "2026-10-21"],
       [2, "a", 365, 2, "2026-10-01"],
     ])
+  })
+
+  it("puts Carlos's library-named Pull-Down on the board (regression)", () => {
+    // The live Back workout as saved: the canonical pulldown logged as the library's
+    // "Pull-Down" on a custom machine, plus a close-grip variant swapped in for it.
+    const exercises = [
+      {
+        name: "Close-Grip Lat Pulldown",
+        category: "Machine",
+        machineId: null,
+        machineName: null,
+        originalName: "Pull-Down",
+        sets: [{ weight: 120, reps: 9, type: "working", completed: true, rir: 1 }],
+      },
+      {
+        name: "Pull-Down",
+        category: "Machine",
+        machineId: "custom:Cimerian",
+        machineName: "Cimerian",
+        originalName: "Rhomboid Cable Row",
+        sets: [
+          { weight: 155, reps: 9, type: "working", completed: true, rir: 1 },
+          { weight: 155, reps: 9, type: "working", completed: true, rir: 1 },
+          { weight: 175, reps: 5, type: "warmup", completed: true },
+        ],
+      },
+    ]
+    const boards = rankPrLifts(
+      communityRecords(
+        [
+          session("carlos", "2026-08-04", "Pull-Down", 125, 10),
+          {
+            userId: "carlos",
+            date: new Date("2026-12-05T12:00:00Z"),
+            exercises: JSON.stringify(exercises),
+          },
+        ],
+        "",
+      ),
+    )
+    const pulldown = boards.find((b) => b.id === "latPulldown")!
+    expect(
+      pulldown.podium.map((e) => [
+        e.rank,
+        e.userId,
+        e.weight,
+        e.reps,
+        e.day,
+        e.exercise,
+        e.machine,
+      ]),
+    ).toEqual([[1, "carlos", 155, 9, "2026-12-05", "Pull-Down", "Cimerian"]])
+  })
+
+  it("fills all six boards, top three each, from realistic logged history", () => {
+    const sessions = [
+      session("carlos", "2026-10-01", "Barbell Bench Press - Medium Grip", 205, 5),
+      session("carlos", "2026-10-01", "Smith Machine Squat", 255, 6),
+      session("carlos", "2026-10-02", "Barbell Deadlift", 335, 3),
+      session("carlos", "2026-10-02", "Seated Barbell Military Press", 115, 6),
+      session("carlos", "2026-10-03", "Machine Triceps Extension", 90, 10),
+      session("carlos", "2026-10-03", "Pull-Down", 150, 8),
+      session("maria", "2026-10-04", "Bench Press", 135, 8),
+      session("maria", "2026-10-04", "Barbell Full Squat", 185, 5),
+      session("maria", "2026-10-05", "Sumo Deadlift", 275, 4),
+      session("maria", "2026-10-05", "Standing Military Press", 85, 5),
+      session("maria", "2026-10-06", "Cable Rope Overhead Triceps Extension", 50, 12),
+      session("maria", "2026-10-06", "Wide-Grip Lat Pulldown", 110, 10),
+      session("jay", "2026-10-07", "Smith Machine Bench Press", 225, 3),
+      session("jay", "2026-10-07", "Back Squat", 315, 2),
+      session("jay", "2026-10-08", "Deadlift", 405, 1),
+      session("jay", "2026-10-08", "OHP", 135, 3),
+      session("jay", "2026-10-09", "Triceps Overhead Extension with Rope", 70, 10),
+      session("jay", "2026-10-09", "Lat Pull-Down", 170, 6),
+      session("sam", "2026-10-10", "Barbell Bench Press", 155, 5),
+      session("sam", "2026-10-10", "Barbell Squat", 205, 5),
+      session("sam", "2026-10-11", "Conventional Deadlift", 225, 5),
+      session("sam", "2026-10-11", "Overhead Press", 95, 5),
+      session("sam", "2026-10-12", "Triceps Extension", 40, 12),
+      session("sam", "2026-10-12", "Close-Grip Lat Pulldown", 100, 10),
+      // Never on the board: different movements and per-hand loads.
+      session("sam", "2026-10-13", "Incline Bench Press", 500, 1),
+      session("sam", "2026-10-13", "Romanian Deadlift", 600, 1),
+      session("sam", "2026-10-13", "Dumbbell Shoulder Press", 300, 1),
+      session("sam", "2026-10-13", "Straight-Arm Pulldown", 400, 1),
+    ]
+    const boards = rankPrLifts(communityRecords(sessions, ""))
+    expect(
+      Object.fromEntries(boards.map((b) => [b.id, b.podium.map((e) => [e.userId, e.weight])])),
+    ).toEqual({
+      bench: [
+        ["jay", 225],
+        ["carlos", 205],
+        ["sam", 155],
+      ],
+      squat: [
+        ["jay", 315],
+        ["carlos", 255],
+        ["sam", 205],
+      ],
+      deadlift: [
+        ["jay", 405],
+        ["carlos", 335],
+        ["maria", 275],
+      ],
+      ohp: [
+        ["jay", 135],
+        ["carlos", 115],
+        ["sam", 95],
+      ],
+      tricepExtension: [
+        ["carlos", 90],
+        ["jay", 70],
+        ["maria", 50],
+      ],
+      latPulldown: [
+        ["jay", 170],
+        ["carlos", 150],
+        ["maria", 110],
+      ],
+    })
   })
 })

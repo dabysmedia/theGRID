@@ -9,7 +9,6 @@ import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
 import { withoutWalkingCardio } from "@/lib/cardio"
 import {
   communityCardioFromEntry,
-  communityRecords,
   type CommunityActivity,
   type CommunityMonth,
   type CommunityWeight,
@@ -207,22 +206,6 @@ export async function GET(req: NextRequest) {
       })
     }
 
-    const completed = sessions.filter((row) => row.status === "completed")
-    const lifters = [
-      ...new Set(
-        completed
-          .filter((row) => utcCalendarDayKeyFromIso(row.date) >= firstDay)
-          .map((row) => row.userId!),
-      ),
-    ]
-    const earlier = lifters.length
-      ? await prisma.workoutSession.findMany({
-          where: { userId: { in: lifters }, status: "completed", date: { lt: date.gte } },
-          orderBy: [{ date: "asc" }, { startedAt: "asc" }, { id: "asc" }],
-          select: { userId: true, date: true, exercises: true },
-        })
-      : []
-
     const viewerTimeZone = profiles.find((p) => p.id === viewerId)?.timeZone ?? null
     // The viewer's current 5am tracking day in their own timezone (not the server's,
     // which is UTC in production): the same "today" as the panel, the Crew Board teaser
@@ -322,7 +305,6 @@ export async function GET(req: NextRequest) {
       ),
       viewerTimeZone,
       days,
-      records: communityRecords([...earlier, ...completed], firstDay),
       standings: await loadCommunityStandings(
         profiles,
         firstDay,

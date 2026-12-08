@@ -13,60 +13,96 @@ export const PR_LIFTS = [
 export type PrLiftId = (typeof PR_LIFTS)[number]["id"]
 
 /**
- * Canonical names (after `prLiftNameKey`) for each lift: the lift itself plus the standard
- * barbell/cable entry the exercise library uses for the same movement. Specialty variations
- * (incline/decline/close-grip bench, front/box/hack/split squats, Romanian/sumo/trap-bar
- * deadlifts, seated/dumbbell/machine presses, grip-specific pulldowns, …) are deliberately
- * absent — an exact-name allowlist means anything not listed never matches.
+ * How each curated lift is recognised in the names members actually log. A name counts when,
+ * after dropping the lift's neutral qualifiers (equipment, grip width, stance, "standing", …),
+ * what's left is exactly one of the lift's core movements — so "Pull-Down", "Wide-Grip Lat
+ * Pulldown", "Smith Machine Squat" and "Machine Triceps Extension" all land on their lift.
+ *
+ * Words that change the movement are deliberately not qualifiers, so names carrying them never
+ * match: incline/decline/close-grip/guillotine bench, front/split/box/hack/goblet squats,
+ * Romanian/stiff-legged/trap-bar/deficit deadlifts, Arnold/push presses, pushdowns,
+ * straight-arm pulldowns, single-arm/unilateral work, and banded/chained loading. Dumbbell work
+ * is excluded too (and is filtered as a per-hand load in `rankPrLifts` anyway).
  */
-const LIFT_NAMES: Record<PrLiftId, readonly string[]> = {
-  bench: [
-    "bench press",
-    "barbell bench press",
-    "barbell bench press medium grip",
-    "flat bench press",
-    "flat barbell bench press",
-  ],
-  squat: ["squat", "back squat", "barbell squat", "barbell back squat", "barbell full squat"],
-  deadlift: ["deadlift", "barbell deadlift", "conventional deadlift"],
-  ohp: [
-    "overhead press",
-    "barbell overhead press",
-    "standing overhead press",
-    "ohp",
-    "military press",
-    "standing military press",
-    "barbell military press",
-    "barbell shoulder press",
-  ],
-  tricepExtension: ["tricep extension"],
-  latPulldown: [
-    "lat pulldown",
-    "cable lat pulldown",
-    "machine lat pulldown",
-    "lat pulldown machine",
-  ],
+const LIFT_RULES: Record<PrLiftId, { cores: readonly string[]; qualifiers: readonly string[] }> = {
+  bench: {
+    cores: ["bench press"],
+    qualifiers: [
+      ...["barbell", "bb", "flat", "machine", "smith", "lever", "leverage", "plate", "loaded"],
+      ...["medium", "wide", "grip", "powerlifting", "competition", "paused", "pause"],
+    ],
+  },
+  squat: {
+    cores: ["squat"],
+    qualifiers: [
+      ...["barbell", "bb", "back", "full", "high", "low", "bar", "smith", "machine"],
+      ...["olympic", "competition", "paused", "pause"],
+    ],
+  },
+  deadlift: {
+    cores: ["deadlift"],
+    qualifiers: ["barbell", "bb", "conventional", "sumo", "competition", "paused", "pause"],
+  },
+  ohp: {
+    cores: [
+      "overhead press",
+      "military press",
+      "shoulder press",
+      "shoulder military press",
+      "overhead shoulder press",
+      "strict press",
+      "ohp",
+    ],
+    qualifiers: [
+      ...["barbell", "bb", "standing", "seated", "machine", "smith", "cable"],
+      ...["lever", "leverage", "plate", "loaded"],
+    ],
+  },
+  tricepExtension: {
+    cores: ["tricep extension", "overhead tricep extension", "tricep overhead extension"],
+    qualifiers: [
+      ...["machine", "cable", "rope", "standing", "seated", "kneeling", "lying", "low"],
+      ...["barbell", "bb", "ez", "bar", "with", "attachment"],
+    ],
+  },
+  latPulldown: {
+    cores: ["lat pulldown", "pulldown"],
+    qualifiers: [
+      ...["cable", "machine", "seated", "wide", "medium", "close", "neutral", "grip", "front"],
+      ...["v", "bar", "underhand", "overhand", "reverse", "full", "range", "of", "motion"],
+      ...["lever", "leverage", "plate", "loaded"],
+    ],
+  },
 }
 
-const LIFT_BY_NAME = new Map<string, PrLiftId>(
-  Object.entries(LIFT_NAMES).flatMap(([id, names]) =>
-    names.map((name) => [name, id as PrLiftId] as const),
-  ),
-)
+const LIFT_MATCHERS = PR_LIFTS.map(({ id }) => ({
+  id,
+  cores: new Set(LIFT_RULES[id].cores),
+  qualifiers: new Set(LIFT_RULES[id].qualifiers),
+}))
 
-/** Case/punctuation-insensitive key: "Lat Pull-Down" → "lat pulldown", "Triceps" → "tricep". */
+/**
+ * Case/punctuation-insensitive key: "Lat Pull-Down" → "lat pulldown", "Triceps" → "tricep",
+ * plurals of the core words folded ("Underhand Cable Pulldowns" → "… pulldown").
+ */
 export function prLiftNameKey(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
-    .replace(/\bpull down\b/g, "pulldown")
+    .replace(/\bpull downs?\b/g, "pulldown")
     .replace(/\btriceps\b/g, "tricep")
+    .replace(/\b(pulldown|squat|deadlift|extension)s\b/g, "$1")
+    .replace(/\bpresses\b/g, "press")
 }
 
 /** Which curated lift an exercise name counts toward, or null for everything else. */
 export function matchPrLift(exerciseName: string): PrLiftId | null {
-  return LIFT_BY_NAME.get(prLiftNameKey(exerciseName)) ?? null
+  const words = prLiftNameKey(exerciseName).split(" ")
+  for (const { id, cores, qualifiers } of LIFT_MATCHERS) {
+    if (cores.has(words.filter((word) => !qualifiers.has(word)).join(" "))) return id
+  }
+  return null
 }
 
 export interface PrPodiumEntry {

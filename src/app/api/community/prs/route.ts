@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
       orderBy: [{ date: "asc" }, { startedAt: "asc" }, { id: "asc" }],
       select: { userId: true, date: true, exercises: true },
     })
-    // Same per-user record marks as Community's "Personal records"; an empty first day keeps
-    // every mark (all-time) instead of one month's.
+    // Every member's per-exercise record marks; an empty first day keeps every mark
+    // (all-time). This board replaced Community's old monthly "Personal records" list.
     const data: CommunityPrsResponse = {
       lifts: rankPrLifts(communityRecords(sessions, "")),
     }

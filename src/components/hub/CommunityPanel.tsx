@@ -6,7 +6,6 @@ import {
   Activity,
   ArrowRight,
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
@@ -38,7 +37,6 @@ import type {
   CommunityActivity,
   CommunityMember,
   CommunityMonth,
-  CommunityRecord,
   CommunityStandings,
   CommunityWeight,
   CommunityWeightTrend,
@@ -844,19 +842,6 @@ function MemberWeek({
   )
 }
 
-function recordText(mark: CommunityRecord, set: CommunityRecord["best"]) {
-  if (mark.basis === "bodyweight") return set.reps + " reps"
-  const unit =
-    mark.basis === "assisted"
-      ? "lb assist"
-      : mark.basis === "per-hand"
-        ? "lb/hand"
-        : mark.basis === "added"
-          ? "lb added"
-          : "lb"
-  return set.weight + " " + unit + " × " + set.reps
-}
-
 function CommunityBoard({
   month,
   userId,
@@ -955,8 +940,6 @@ function CommunityBoard({
     .filter((day) => day <= activeDate)
     .sort()
     .reverse()
-  const marks = data?.records.filter((mark) => !memberId || mark.userId === memberId) ?? []
-  const names = new Map(members.map((m) => [m.id, m.name]))
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
   const scrollBody = useRef<HTMLDivElement>(null)
   const dayHeading = useRef<HTMLHeadingElement>(null)
@@ -1287,59 +1270,6 @@ function CommunityBoard({
                 </p>
               )}
             </section>
-            {data && (
-              <details className="animate-fade-up stagger-3 glass-panel group overflow-hidden">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6 [&::-webkit-details-marker]:hidden">
-                  <h2 className="flex items-center gap-3 text-lg font-semibold">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-300/10">
-                      <Trophy className="size-4 text-amber-300" aria-hidden />
-                    </span>
-                    Personal records
-                  </h2>
-                  <ChevronDown
-                    className="size-5 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180"
-                    aria-hidden
-                  />
-                </summary>
-                <div className="space-y-3 border-t border-white/10 p-4 sm:px-6">
-                  <p className="text-xs text-muted-foreground">
-                    First marks and new best sets in {format(first, "MMMM yyyy")}.
-                  </p>
-                  {marks.length ? (
-                    <ul className="grid gap-3 lg:grid-cols-2">
-                      {marks.map((r, i) => (
-                        <li
-                          key={i}
-                          className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-white/[0.025] p-3"
-                        >
-                          <div className="min-w-0 flex-1 basis-32 space-y-1">
-                            <p className="break-words text-sm font-semibold">
-                              {r.exercise}
-                              {r.machine && " · " + r.machine}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {names.get(r.userId)} · {format(parseLocalDate(r.day), "MMM d")}
-                            </p>
-                          </div>
-                          <div className="ml-auto space-y-1 text-right">
-                            <p className="text-sm font-semibold tabular-nums text-amber-200">
-                              {recordText(r, r.best)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {r.previous ? "Previous " + recordText(r, r.previous) : "First mark"}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      No personal records logged this month.
-                    </p>
-                  )}
-                </div>
-              </details>
-            )}
           </div>
         )}
       </div>
