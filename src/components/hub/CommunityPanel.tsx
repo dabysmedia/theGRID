@@ -6,7 +6,6 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
-  type RefObject,
 } from "react"
 import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
@@ -59,7 +58,7 @@ import type {
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { gradeFromPoints, trainingTotals } from "@/lib/community"
-import type { CommunityMemberMonth, MemberStandingPeriod } from "@/lib/community"
+import type { CommunityMemberMonth } from "@/lib/community"
 import type { CommunityPrsResponse, MemberPrPlacement } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
@@ -1184,64 +1183,56 @@ function formatGradeAverage(points: number | null) {
     : `${gradeFromPoints(points)} · ${points.toLocaleString(undefined, { maximumFractionDigits: 1 })}`
 }
 
-/** One leaderboard period (This Month / All Time): rank of N, XP and average day grade. */
-function MemberStandingTile({
-  label,
-  period,
-  memberCount,
-  index,
+/**
+ * The expanded member's month at a glance: average day grade and the S/A/B/C/F counts for
+ * the viewed month. Deliberately no leaderboard rank here (that lives on the Leaderboard).
+ */
+function MemberMonthSummary({
+  summary,
+  first,
 }: {
-  label: string
-  period: MemberStandingPeriod
-  memberCount: number
-  index: number
+  summary: CommunityMemberMonth["summary"]
+  first: Date
 }) {
   return (
-    <div
-      className={cn(
-        "animate-scale-in min-w-0 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2",
-        stagger(index + 1),
-      )}
-    >
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-0.5 flex items-baseline gap-1.5">
-        <span
-          className={cn(
-            "font-kelly-slab text-xl tabular-nums",
-            period.rank === 1 ? "text-primary" : "text-foreground",
-          )}
-        >
-          {period.rank == null ? <span aria-label="Unranked">—</span> : `#${period.rank}`}
-        </span>
-        {period.rank != null && memberCount > 1 && (
-          <span className="text-[11px] text-muted-foreground">of {memberCount}</span>
-        )}
-        <span className="ml-auto text-xs font-medium tabular-nums text-foreground/85">
-          {period.xp.toLocaleString()}{" "}
-          <span className="text-[10px] text-muted-foreground">XP</span>
-        </span>
-      </p>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">
-        Avg day grade{" "}
+    <div className="animate-scale-in stagger-1 mt-3 min-w-0">
+      <p className="text-xs text-muted-foreground">
+        {format(first, "MMMM")} avg day grade{" "}
         <span className="font-medium tabular-nums text-violet-200">
-          {formatGradeAverage(period.grades.averagePoints)}
+          {formatGradeAverage(summary.averagePoints)}
         </span>
+        {" · "}
+        {summary.gradedDays} graded {summary.gradedDays === 1 ? "day" : "days"}
       </p>
+      <div
+        role="group"
+        aria-label={`Grades in ${format(first, "MMMM yyyy")}`}
+        className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5"
+      >
+        {monthGradeOrder.map((letter) => (
+          <GradeCountBadge
+            key={letter}
+            grade={letter}
+            count={summary.counts[letter]}
+            period="this month"
+            className={cn(summary.counts[letter] === 0 && "opacity-45")}
+          />
+        ))}
+      </div>
     </div>
   )
 }
 
 /**
- * Header of the expanded member area: who's selected, their Leaderboard standing, and the
- * ways back. It travels in from the tapped card's header row (`origin`), the hub's
- * shared-element morph, and collapses in place on close.
+ * Header of the expanded member area: who's selected, their month's average day grade and
+ * grade counts, and the ways back. It travels in from the tapped card's header row
+ * (`origin`), the hub's shared-element morph, and collapses in place on close.
  */
-function MemberExpandHeader({
+export function MemberExpandHeader({
   member,
   data,
   error,
+  first,
   origin,
   motionKey,
   onClose,
@@ -1250,6 +1241,8 @@ function MemberExpandHeader({
   member: CommunityMember
   data: CommunityMemberMonth | null
   error: string | null
+  /** First day of the viewed month (the summary covers that month). */
+  first: Date
   origin: HubMotionRect | null
   motionKey: string
   onClose: () => void
@@ -1260,9 +1253,6 @@ function MemberExpandHeader({
     scale: false,
   })
   const standing = data?.standing
-  const xpMonthLabel = standing
-    ? format(parseLocalDate(standing.xpMonth + "-01"), "MMMM")
-    : "This month"
   return (
     <div ref={ref} className="relative z-20 mb-4 border-b border-white/10 pb-4">
       <button
@@ -1299,21 +1289,8 @@ function MemberExpandHeader({
           <X />
         </Button>
       </div>
-      {standing ? (
-        <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Leaderboard standing">
-          <MemberStandingTile
-            label={xpMonthLabel}
-            period={standing.month}
-            memberCount={standing.memberCount}
-            index={0}
-          />
-          <MemberStandingTile
-            label="All time"
-            period={standing.allTime}
-            memberCount={standing.memberCount}
-            index={1}
-          />
-        </div>
+      {data ? (
+        <MemberMonthSummary summary={data.summary} first={first} />
       ) : error ? (
         <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm">
           {error}
@@ -1323,7 +1300,7 @@ function MemberExpandHeader({
         </div>
       ) : (
         <p role="status" className="mt-3 text-xs text-muted-foreground">
-          Loading standing…
+          Loading month…
         </p>
       )}
     </div>
@@ -1428,7 +1405,7 @@ function MemberUpcomingPlans({
 
 /**
  * Below the grid while a member is expanded: the selected day's detail (same read-only list
- * as the cards), the month's grade counts, upcoming plans and PR board placements.
+ * as the cards), upcoming plans and PR board placements.
  */
 function MemberExpandDetail({
   data,
@@ -1437,8 +1414,6 @@ function MemberExpandDetail({
   fallbackGrade,
   activeDate,
   today,
-  first,
-  dayHeading,
   onSelectDay,
 }: {
   data: CommunityMemberMonth | null
@@ -1448,19 +1423,16 @@ function MemberExpandDetail({
   fallbackGrade?: DailyGrade
   activeDate: string
   today: string
-  first: Date
-  dayHeading: RefObject<HTMLHeadingElement | null>
   onSelectDay: (day: string) => void
 }) {
   const entry = data ? data.days[activeDate] : fallbackEntry
   const grade = data ? data.grades[activeDate] : fallbackGrade
-  const summary = data?.summary
   const future = activeDate > today
   return (
     <div className="space-y-3 pt-4">
       <section className="animate-fade-up stagger-1 min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
         <div className="flex items-start justify-between gap-2">
-          <h4 ref={dayHeading} tabIndex={-1} className="min-w-0 scroll-mt-2 text-sm font-semibold">
+          <h4 className="min-w-0 text-sm font-semibold">
             {future ? "Planned for this day" : activeDate === today ? "Today’s activity" : "Activity for this day"}
             <span className="block text-xs font-normal text-muted-foreground">
               {format(parseLocalDate(activeDate), "EEEE, MMM d")}
@@ -1480,33 +1452,6 @@ function MemberExpandDetail({
           </p>
         )}
       </section>
-      {summary && (
-        <div className="animate-fade-up stagger-2 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
-          <p className="text-xs text-muted-foreground">
-            {format(first, "MMMM")} avg day grade{" "}
-            <span className="font-medium tabular-nums text-violet-200">
-              {formatGradeAverage(summary.averagePoints)}
-            </span>
-            {" · "}
-            {summary.gradedDays} graded {summary.gradedDays === 1 ? "day" : "days"}
-          </p>
-          <div
-            role="group"
-            aria-label={`Grades in ${format(first, "MMMM yyyy")}`}
-            className="mt-1.5 flex flex-wrap items-center gap-1.5"
-          >
-            {monthGradeOrder.map((letter) => (
-              <GradeCountBadge
-                key={letter}
-                grade={letter}
-                count={summary.counts[letter]}
-                period="this month"
-                className={cn(summary.counts[letter] === 0 && "opacity-45")}
-              />
-            ))}
-          </div>
-        </div>
-      )}
       {data && <MemberUpcomingPlans plans={data.plans} today={today} onSelectDay={onSelectDay} />}
       {data && <MemberPrPlacements prs={data.prs} />}
     </div>
@@ -1633,12 +1578,15 @@ function CommunityBoard({
   const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
   const scrollBody = useRef<HTMLDivElement>(null)
   const dayHeading = useRef<HTMLHeadingElement>(null)
-  const memberDayHeading = useRef<HTMLHeadingElement>(null)
   const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  /** Select a calendar date and bring that day's activity (or the expanded member's) into view. */
+  /**
+   * Select a calendar date. On the Community board this brings that day's activity into
+   * view; inside an expanded member it only swaps the day detail in place (no scrolling).
+   */
   function openDay(day: string) {
     setActiveDate(day)
-    const heading = expanded ? memberDayHeading.current : dayHeading.current
+    if (expanded) return
+    const heading = dayHeading.current
     const scroller = scrollBody.current
     if (!heading || !scroller) return
     requestAnimationFrame(() => {
@@ -1729,10 +1677,15 @@ function CommunityBoard({
           </button>
         </div>
       </div>
+      {/*
+        Vertical-only scroller: `overflow-y: auto` alone makes the x axis scrollable too, so
+        the in-flight member header, the shrinking dimmed cards or a grade badge poking past a
+        cell could drag the whole board sideways on a phone. Clip x here, once, for everything.
+      */}
       <div
         ref={scrollBody}
         data-community-scroll=""
-        className="-mx-1 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-1 pb-5 pt-3"
+        className="-mx-1 min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-5 pt-3"
       >
         {error && (
           <div
@@ -1766,8 +1719,10 @@ function CommunityBoard({
               aria-labelledby={expanded ? "member-expand-title" : undefined}
               className="animate-fade-up stagger-1 glass-panel"
               // While a member is expanded the header travels in from their card below, so
-              // the panel must not clip it (and paints above the cards it passes over).
-              style={expanded ? { overflow: "visible", zIndex: 10 } : undefined}
+              // the panel must not clip it vertically (and paints above the cards it passes
+              // over). Horizontally it still clips: `clip` (unlike `hidden`) leaves the y
+              // axis visible, so nothing in the panel can widen the board.
+              style={expanded ? { overflowX: "clip", overflowY: "visible", zIndex: 10 } : undefined}
             >
               <div className="rounded-[inherit] bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
                 <MemberExpandReveal open={expanded && shownMember != null}>
@@ -1776,6 +1731,7 @@ function CommunityBoard({
                       member={shownMember}
                       data={memberData}
                       error={memberMonth.error}
+                      first={first}
                       origin={origin?.rect ?? null}
                       motionKey={shownMember.id + ":" + (origin?.key ?? 0)}
                       onClose={() => expandMember(null)}
@@ -1846,8 +1802,6 @@ function CommunityBoard({
                       fallbackGrade={data?.standings?.daily[activeDate]?.[shownMemberId]?.grade}
                       activeDate={activeDate}
                       today={today}
-                      first={first}
-                      dayHeading={memberDayHeading}
                       onSelectDay={openDay}
                     />
                   )}
