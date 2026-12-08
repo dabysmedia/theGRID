@@ -74,16 +74,19 @@ export function GradeLetterBadge({
 export function GradeCountBadge({
   grade,
   count,
+  period = "all-time",
   className,
 }: {
   grade: DailyGrade
   count: number
+  /** Span the count covers, for the tooltip and screen readers (default "all-time"). */
+  period?: string
   className?: string
 }) {
   const days = count === 1 ? "day" : "days"
   return (
     <span
-      title={`${count} ${grade} ${days} all-time`}
+      title={`${count} ${grade} ${days} ${period}`}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5",
         colors[grade],
@@ -103,7 +106,7 @@ export function GradeCountBadge({
         {count.toLocaleString()}
       </span>
       <span className="sr-only">
-        {count} {grade} {days} all-time
+        {count} {grade} {days} {period}
       </span>
     </span>
   )

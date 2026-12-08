@@ -172,6 +172,77 @@ export function summarizeGrades(grades: DailyGrade[]): GradeSummary {
   }
 }
 
+/** Per-letter day counts plus the leaderboard's average-grade math, for one member's month. */
+export interface MonthGradeSummary extends GradeSummary {
+  counts: Record<DailyGrade, number>
+}
+
+/**
+ * Summarize one member's graded days for a month: S/A/B/C/F counts, and the average grade
+ * computed exactly as the leaderboard does (`summarizeGrades`; read it with `gradeFromPoints`).
+ */
+export function summarizeMonthGrades(grades: DailyGrade[]): MonthGradeSummary {
+  const counts: Record<DailyGrade, number> = { S: 0, A: 0, B: 0, C: 0, F: 0 }
+  for (const grade of grades) counts[grade]++
+  return { ...summarizeGrades(grades), counts }
+}
+
+/** True for a "yyyy-MM" calendar month the Community endpoints accept. */
+export function isCommunityMonth(month: string | null | undefined): month is string {
+  return !!month && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)
+}
+
+/**
+ * One member's read-only month (`/api/community/member-month`). Each `days` entry is the
+ * exact `CommunityActivity` today's member cards get for that member and day (same
+ * serializer, same weight privacy); `member` carries the same privacy fields.
+ */
+export interface CommunityMemberMonth {
+  month: string
+  member: CommunityMember
+  /** Signed-in user's IANA timezone (decides which calendar days are in the future). */
+  viewerTimeZone: string | null
+  /** yyyy-MM-dd (within `month`) → that member's day activity. Days with nothing logged are absent. */
+  days: Record<string, CommunityActivity>
+  /** yyyy-MM-dd → day grade, for graded days up to the viewer's today (no entry = no badge). */
+  grades: Record<string, DailyGrade>
+  summary: MonthGradeSummary
+}
+
+/**
+ * Narrow an already-serialized (and privacy-filtered) Community month to one member. Only
+ * re-keys what's there, never adds fields, so a day here is byte-for-byte that member's
+ * entry on the Community payload. Null when the member isn't in `data`.
+ */
+export function memberMonthFromCommunity(
+  data: CommunityMonth,
+  memberId: string,
+  month: string,
+): CommunityMemberMonth | null {
+  const member = data.members.find((m) => m.id === memberId)
+  if (!member) return null
+  const days: CommunityMemberMonth["days"] = {}
+  for (const [day, members] of Object.entries(data.days)) {
+    // The serializer also loads the six days before the month for the 7-day strip.
+    if (day.slice(0, 7) !== month) continue
+    const entry = members[memberId]
+    if (entry) days[day] = entry
+  }
+  const grades: CommunityMemberMonth["grades"] = {}
+  for (const [day, members] of Object.entries(data.standings.daily)) {
+    const grade = members[memberId]?.grade
+    if (grade && day.slice(0, 7) === month) grades[day] = grade
+  }
+  return {
+    month,
+    member,
+    viewerTimeZone: data.viewerTimeZone ?? null,
+    days,
+    grades,
+    summary: summarizeMonthGrades(Object.values(grades)),
+  }
+}
+
 /** XP a member earned all-time and within one calendar month (`month` is "yyyy-MM"). */
 export function xpTotals(days: { day: string; xp: number }[], month: string) {
   let allTime = 0

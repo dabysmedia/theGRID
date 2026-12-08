@@ -43,6 +43,7 @@ import type {
   LeaderboardAverages as MemberAverages,
 } from "@/lib/community"
 import { gradeFromPoints, trainingTotals } from "@/lib/community"
+import type { CommunityMemberMonth } from "@/lib/community"
 import type { CommunityPrsResponse } from "@/lib/community-prs"
 import { COMMUNITY_START, type DailyGrade } from "@/lib/grid-progress"
 import { stepsDayKey, stepsDayKeysEndingAt } from "@/lib/steps-day"
@@ -136,6 +137,7 @@ function MemberActivityCard({
   index,
   suggestion,
   planEditor,
+  onOpenMonth,
 }: {
   member: CommunityMember
   entry?: CommunityActivity
@@ -149,6 +151,8 @@ function MemberActivityCard({
   index: number
   /** Only for the signed-in user's own card on their today, when a plan is still editable. */
   planEditor?: TodayPlanEditor | null
+  /** Opens this member's read-only month view. */
+  onOpenMonth: () => void
 }) {
   const wearable = member.wearable
   const [editOpen, setEditOpen] = useState(false)
@@ -177,22 +181,32 @@ function MemberActivityCard({
       )}
     >
       <div className="flex items-start gap-2">
-        <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
-        <div className="min-w-0 flex-1">
-          <h4 className="break-words text-sm font-semibold">{member.name}</h4>
-          {today && (
-            <p className="text-xs text-muted-foreground">
-              {wearable
-                ? wearable.provider +
-                  (wearable.needsAttention
-                    ? " · Sync needs attention"
-                    : wearable.lastSyncAt
-                      ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
-                      : " · Waiting for first sync")
-                : "No wearable connected"}
-            </p>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={onOpenMonth}
+          aria-label={`View ${member.name}’s month`}
+          className="-m-1 flex min-w-0 flex-1 items-start gap-2 rounded-lg p-1 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+          <div className="min-w-0 flex-1">
+            <h4 className="flex items-center gap-1 break-words text-sm font-semibold">
+              {member.name}
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            </h4>
+            {today && (
+              <p className="text-xs text-muted-foreground">
+                {wearable
+                  ? wearable.provider +
+                    (wearable.needsAttention
+                      ? " · Sync needs attention"
+                      : wearable.lastSyncAt
+                        ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                        : " · Waiting for first sync")
+                  : "No wearable connected"}
+              </p>
+            )}
+          </div>
+        </button>
         {result && (
           <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5">
             <span
@@ -208,69 +222,7 @@ function MemberActivityCard({
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
         {today ? "Today’s activity" : "Activity for this day"}
       </p>
-      <ul className="space-y-1.5 text-sm text-foreground/85">
-        {entry?.training.map((w, i) => (
-          <li key={i} className="flex items-start gap-2">
-            <Dumbbell className="mt-0.5 size-4 shrink-0 text-amber-300" />
-            <span className="min-w-0">
-              {w.name}
-              {w.planned ? " · Planned" : ""}
-              {w.minutes != null ? " · " + w.minutes + " min" : ""}
-            </span>
-            {editButton("workout:" + i)}
-          </li>
-        ))}
-        {entry?.plannedCardioMinutes != null && (
-          <li className="flex items-start gap-2">
-            <Activity className="mt-0.5 size-4 shrink-0 text-teal-300/60" />
-            <span className="min-w-0">Cardio · Planned · {entry.plannedCardioMinutes} min</span>
-            {editButton("cardio")}
-          </li>
-        )}
-        {entry?.cardio.map((c, i) => {
-          const details = cardioLineDetails(c)
-          return (
-            <li key={i} className="flex items-start gap-2">
-              <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
-              <span>
-                {c.name} · {details.minutes}
-                {details.heartRate != null && (
-                  <>
-                    {" · "}
-                    <span className="inline-flex items-center gap-0.5 whitespace-nowrap tabular-nums">
-                      <HeartPulse className="size-3.5 text-rose-300" aria-hidden />
-                      <span aria-label={`Average heart rate ${details.heartRate}`}>
-                        {details.heartRate}
-                      </span>
-                    </span>
-                  </>
-                )}
-              </span>
-            </li>
-          )
-        })}
-        <li className="flex items-center gap-2">
-          <Footprints className="size-4 text-sky-300" />
-          {entry?.steps == null ? (
-            <span className="text-muted-foreground">No steps received</span>
-          ) : (
-            entry.steps.toLocaleString() + " steps"
-          )}
-        </li>
-        {entry?.sleepHours != null && (
-          <li className="flex items-center gap-2">
-            <Moon className="size-4 text-indigo-300" aria-hidden />
-            {entry.sleepHours.toLocaleString()} hr sleep
-          </li>
-        )}
-        {entry?.calories != null && (
-          <li className="flex items-center gap-2">
-            <Flame className="size-4 text-orange-300" aria-hidden />
-            {entry.calories.toLocaleString()} calories logged
-          </li>
-        )}
-        {suggestion && <SuggestedActivityRow suggestion={suggestion} />}
-      </ul>
+      <MemberDayActivityList entry={entry} suggestion={suggestion} editButton={editButton} />
       {editing ? (
         <div
           id={controlsId}
@@ -292,6 +244,88 @@ function MemberActivityCard({
       ) : null}
       <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
     </li>
+  )
+}
+
+/**
+ * One member's activity for a day: the day-detail list on Community member cards and in
+ * the read-only member month. `suggestion` and `editButton` are only ever passed for the
+ * signed-in user's own card; without them the list is purely read-only.
+ */
+function MemberDayActivityList({
+  entry,
+  suggestion,
+  editButton,
+}: {
+  entry?: CommunityActivity
+  suggestion?: GradeSuggestion | null
+  /** Renders the "Edit plan" toggle for a planned item key ("workout:<i>" | "cardio"). */
+  editButton?: (key: string) => ReactNode
+}) {
+  return (
+    <ul className="space-y-1.5 text-sm text-foreground/85">
+      {entry?.training.map((w, i) => (
+        <li key={i} className="flex items-start gap-2">
+          <Dumbbell className="mt-0.5 size-4 shrink-0 text-amber-300" />
+          <span className="min-w-0">
+            {w.name}
+            {w.planned ? " · Planned" : ""}
+            {w.minutes != null ? " · " + w.minutes + " min" : ""}
+          </span>
+          {editButton?.("workout:" + i)}
+        </li>
+      ))}
+      {entry?.plannedCardioMinutes != null && (
+        <li className="flex items-start gap-2">
+          <Activity className="mt-0.5 size-4 shrink-0 text-teal-300/60" />
+          <span className="min-w-0">Cardio · Planned · {entry.plannedCardioMinutes} min</span>
+          {editButton?.("cardio")}
+        </li>
+      )}
+      {entry?.cardio.map((c, i) => {
+        const details = cardioLineDetails(c)
+        return (
+          <li key={i} className="flex items-start gap-2">
+            <Activity className="mt-0.5 size-4 shrink-0 text-teal-300" />
+            <span>
+              {c.name} · {details.minutes}
+              {details.heartRate != null && (
+                <>
+                  {" · "}
+                  <span className="inline-flex items-center gap-0.5 whitespace-nowrap tabular-nums">
+                    <HeartPulse className="size-3.5 text-rose-300" aria-hidden />
+                    <span aria-label={`Average heart rate ${details.heartRate}`}>
+                      {details.heartRate}
+                    </span>
+                  </span>
+                </>
+              )}
+            </span>
+          </li>
+        )
+      })}
+      <li className="flex items-center gap-2">
+        <Footprints className="size-4 text-sky-300" />
+        {entry?.steps == null ? (
+          <span className="text-muted-foreground">No steps received</span>
+        ) : (
+          entry.steps.toLocaleString() + " steps"
+        )}
+      </li>
+      {entry?.sleepHours != null && (
+        <li className="flex items-center gap-2">
+          <Moon className="size-4 text-indigo-300" aria-hidden />
+          {entry.sleepHours.toLocaleString()} hr sleep
+        </li>
+      )}
+      {entry?.calories != null && (
+        <li className="flex items-center gap-2">
+          <Flame className="size-4 text-orange-300" aria-hidden />
+          {entry.calories.toLocaleString()} calories logged
+        </li>
+      )}
+      {suggestion && <SuggestedActivityRow suggestion={suggestion} />}
+    </ul>
   )
 }
 
@@ -842,6 +876,347 @@ function MemberWeek({
   )
 }
 
+/** Month title with previous / Today / next controls (Community calendar and member month). */
+function CommunityMonthNav({
+  eyebrow,
+  first,
+  onChangeMonth,
+  onToday,
+}: {
+  eyebrow: string
+  first: Date
+  onChangeMonth: (n: number) => void
+  onToday: () => void
+}) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-2">
+      <div>
+        <h2 className="text-xs font-medium text-muted-foreground">{eyebrow}</h2>
+        <p className="mt-1 font-kelly-slab text-xl sm:text-3xl">
+          <time dateTime={format(first, "yyyy-MM")}>{format(first, "MMMM yyyy")}</time>
+        </p>
+      </div>
+      <div className="flex items-center gap-0.5">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Previous month"
+          onClick={() => onChangeMonth(-1)}
+        >
+          <ChevronLeft />
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onToday}>
+          Today
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Next month"
+          onClick={() => onChangeMonth(1)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+interface MonthGridDay {
+  /** The one member whose day this cell shows (training colour encoding). */
+  entry?: CommunityActivity
+  grade?: DailyGrade
+  planLabel?: string | null
+  plannedCardio?: number
+  /** Future day that opens the planner (the signed-in user's own calendar only). */
+  tapToPlan?: boolean
+}
+
+/**
+ * Month grid of day cells: training colour (same encoding as the member card's "Last 7
+ * days" strip), corner grade badge and optional planned label, plus the colour legend.
+ */
+function CommunityMonthGrid({
+  first,
+  activeDate,
+  today,
+  onSelect,
+  dayInfo,
+}: {
+  first: Date
+  activeDate: string
+  today: string
+  onSelect: (day: string) => void
+  dayInfo: (day: string) => MonthGridDay
+}) {
+  const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
+  return (
+    <>
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+        {weekdays.map((day) => (
+          <span key={day} className="pb-1 text-center text-[10px] uppercase text-muted-foreground">
+            {day}
+          </span>
+        ))}
+        {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
+          <span key={"blank" + i} />
+        ))}
+        {dates.map((date) => {
+          const day = formatDate(date)
+          const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
+          const { workouts, cardioMinutes } = trainingTotals([entry])
+          const { label, className } = trainingDayStyle(workouts, cardioMinutes)
+          const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
+            .filter(Boolean)
+            .join(" and ")
+          return (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={day === activeDate}
+              aria-current={day === today ? "date" : undefined}
+              aria-label={
+                format(date, "MMMM d, yyyy") +
+                ", " +
+                label +
+                (grade ? ", grade " + grade : "") +
+                (planText ? ", planned " + planText : "") +
+                (tapToPlan ? ", tap to plan" : "")
+              }
+              title={
+                format(date, "MMM d") +
+                " · " +
+                label +
+                (grade ? " · Grade " + grade : "") +
+                (planText ? " · Planned " + planText : "")
+              }
+              onClick={() => onSelect(day)}
+              className={cn(
+                "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:z-10 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
+                className,
+                day === activeDate && "border-primary ring-1 ring-primary/60",
+                day === today && "font-bold underline decoration-primary/65 underline-offset-2",
+              )}
+            >
+              {date.getDate()}
+              {(planLabel || plannedCardio != null) && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate text-center text-[7px] font-bold uppercase leading-none tracking-[0.04em] text-primary no-underline sm:bottom-1 sm:text-[9px]"
+                >
+                  {planLabel}
+                  {plannedCardio != null && (
+                    // Teal = cardio, as in the calendar legend. "+C" next to a
+                    // planned lift, the full word when cardio is the only plan.
+                    <span className="text-teal-300">{planLabel ? "+C" : "Cardio"}</span>
+                  )}
+                </span>
+              )}
+              {grade && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute right-0 top-0 z-20 flex translate-x-1/2 -translate-y-1/2 rounded-[4px] bg-background shadow-[0_1px_3px_rgba(0,0,0,0.55)]"
+                >
+                  <GradeLetterBadge
+                    grade={grade}
+                    className="size-3.5 rounded-[4px] sm:size-4"
+                    letterClassName="text-[8px] font-normal sm:text-[9px]"
+                  />
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        {calendarLegend.map((item) => (
+          <span key={item.label} className="flex items-center gap-1.5">
+            <i
+              className={cn(
+                "size-3 rounded-sm",
+                trainingDayStyle(item.workouts, item.cardioMinutes).className,
+              )}
+            />
+            {item.label}
+          </span>
+        ))}
+      </div>
+    </>
+  )
+}
+
+const monthGradeOrder: DailyGrade[] = ["S", "A", "B", "C", "F"]
+
+/**
+ * Read-only month for one member, opened by tapping their card. No planner, no plan
+ * editing and no grade suggestion: those stay on the signed-in user's own calendar. Month
+ * and day selection use the shared active date, exactly like the Community calendar.
+ */
+function MemberMonthView({
+  memberId,
+  month,
+  onBack,
+  onChangeMonth,
+  onToday,
+  onSelectDay,
+}: {
+  memberId: string
+  month: string
+  onBack: () => void
+  onChangeMonth: (n: number) => void
+  onToday: () => void
+  onSelectDay: (day: string) => void
+}) {
+  const { activeDate } = useActiveDate()
+  const [data, setData] = useState<CommunityMemberMonth | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const request = new AbortController()
+    apiFetch(
+      "/api/community/member-month?userId=" + encodeURIComponent(memberId) + "&month=" + month,
+      { cache: "no-store", signal: request.signal },
+    )
+      .then(async (res) => {
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null
+          throw new Error(body?.error || "Could not load this member’s month.")
+        }
+        return res.json() as Promise<CommunityMemberMonth>
+      })
+      .then((result) => {
+        if (request.signal.aborted) return
+        setData(result)
+        setError(null)
+      })
+      .catch((err: unknown) => {
+        if (!request.signal.aborted)
+          setError(err instanceof Error ? err.message : "Could not load this member’s month.")
+      })
+    return () => request.abort()
+  }, [memberId, month, retry])
+
+  const first = startOfMonth(parseLocalDate(month + "-01"))
+  const today = stepsDayKey(new Date(), data?.viewerTimeZone)
+  const member = data?.member
+  const summary = data?.summary
+  const selected = parseLocalDate(activeDate)
+  const dayHeading = useRef<HTMLHeadingElement>(null)
+  /** Select a day and bring its activity into view (same behaviour as the Community calendar). */
+  function openDay(day: string) {
+    onSelectDay(day)
+    const heading = dayHeading.current
+    const scroller = heading?.closest<HTMLElement>("[data-community-scroll]")
+    if (!heading || !scroller) return
+    requestAnimationFrame(() => {
+      const offset = settledOffsetTop(heading, scroller)
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      scroller.scrollTo({
+        top: scroller.scrollTop + offset - 8,
+        behavior: reduceMotion ? "auto" : "smooth",
+      })
+      heading.focus({ preventScroll: true })
+    })
+  }
+  return (
+    <div className="space-y-4 motion-safe:animate-fade-up">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <ChevronLeft className="size-3.5" aria-hidden /> Back to Community
+      </button>
+      {error && !data ? (
+        <div role="alert" className="glass flex items-center justify-between gap-3 rounded-xl p-3 text-sm">
+          {error}
+          <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+      <section
+        aria-labelledby="member-month-title"
+        className="animate-fade-up stagger-1 glass-panel overflow-hidden"
+      >
+        <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
+          <header className="mb-4 flex items-center gap-3 border-b border-white/10 pb-3">
+            {member ? (
+              <UserProfileAvatar user={member} size="sm" noPhotoStyle="color" />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <h3 id="member-month-title" className="break-words text-base font-semibold">
+                {member?.name ?? (error ? "Member" : "Loading…")}
+              </h3>
+              {summary && (
+                <p className="text-xs text-muted-foreground">
+                  Avg day grade{" "}
+                  <span className="font-medium tabular-nums text-violet-200">
+                    {summary.averagePoints == null
+                      ? "—"
+                      : `${gradeFromPoints(summary.averagePoints)} · ${summary.averagePoints.toLocaleString(undefined, { maximumFractionDigits: 1 })}`}
+                  </span>
+                  {" · "}
+                  {summary.gradedDays} graded {summary.gradedDays === 1 ? "day" : "days"}
+                </p>
+              )}
+              {summary && (
+                <div
+                  role="group"
+                  aria-label={`Grades in ${format(first, "MMMM yyyy")}`}
+                  className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                >
+                  {monthGradeOrder.map((grade) => (
+                    <GradeCountBadge
+                      key={grade}
+                      grade={grade}
+                      count={summary.counts[grade]}
+                      period="this month"
+                      className={cn(summary.counts[grade] === 0 && "opacity-45")}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </header>
+          <CommunityMonthNav
+            eyebrow="Member calendar"
+            first={first}
+            onChangeMonth={onChangeMonth}
+            onToday={onToday}
+          />
+          <CommunityMonthGrid
+            first={first}
+            activeDate={activeDate}
+            today={today}
+            onSelect={openDay}
+            // Read-only: no planned labels or "tap to plan" (planning is the viewer's own).
+            dayInfo={(day) => ({ entry: data?.days[day], grade: data?.grades[day] })}
+          />
+        </div>
+      </section>
+      {/* The month always follows the active date, so the selected day is in this month. */}
+      <section className="min-w-0 animate-fade-up stagger-2 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 ref={dayHeading} tabIndex={-1} className="min-w-0 scroll-mt-2 text-sm font-semibold">
+            {activeDate === today ? "Today’s activity" : "Activity for this day"}
+            <span className="block text-xs font-normal text-muted-foreground">
+              {format(selected, "EEEE, MMM d")}
+            </span>
+          </h3>
+          {data?.grades[activeDate] && <DailyGradeBadge grade={data.grades[activeDate]} />}
+        </div>
+        {data ? (
+          <MemberDayActivityList entry={data.days[activeDate]} />
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {error ? "Activity unavailable." : "Loading activity…"}
+          </p>
+        )}
+      </section>
+    </div>
+  )
+}
+
 function CommunityBoard({
   month,
   userId,
@@ -849,6 +1224,8 @@ function CommunityBoard({
   setView,
   memberId,
   setMemberId,
+  monthMemberId,
+  setMonthMemberId,
 }: {
   month: string
   userId: string
@@ -856,6 +1233,9 @@ function CommunityBoard({
   setView: (view: "calendar" | "leaderboard") => void
   memberId: string
   setMemberId: (id: string) => void
+  /** Member whose read-only month is open (tapped card); null shows the Community calendar. */
+  monthMemberId: string | null
+  setMonthMemberId: (id: string | null) => void
 }) {
   const { activeDate, setActiveDate, goToday } = useActiveDate()
   const { user } = useUser()
@@ -920,7 +1300,6 @@ function CommunityBoard({
 
   const selected = parseLocalDate(activeDate)
   const first = startOfMonth(selected)
-  const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
   const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
   // Everything keys off the viewer's 5am tracking day in their own timezone, the same day
   // the server grades and the grade-suggestion route scores. Future days (after it) open
@@ -960,9 +1339,16 @@ function CommunityBoard({
     })
   }
   function changeView(next: typeof view) {
+    // "Calendar" also leaves an open member month, back to the Community calendar.
+    if (next === "calendar" && monthMemberId) openMemberMonth(null)
     if (next === view) return
     if (scrollBody.current) scrollBody.current.scrollTop = 0
     setView(next)
+  }
+  /** Open (or, with null, close) a member's read-only month, starting at the top. */
+  function openMemberMonth(id: string | null) {
+    if (scrollBody.current) scrollBody.current.scrollTop = 0
+    setMonthMemberId(id)
   }
   const viewButton =
     "inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
@@ -1033,149 +1419,52 @@ function CommunityBoard({
               </p>
             )}
           </div>
+        ) : monthMemberId ? (
+          <MemberMonthView
+            key={"member-" + monthMemberId}
+            memberId={monthMemberId}
+            month={month}
+            onBack={() => openMemberMonth(null)}
+            onChangeMonth={changeMonth}
+            onToday={goToday}
+            onSelectDay={setActiveDate}
+          />
         ) : (
           <div key="calendar" className="space-y-4 motion-safe:animate-fade-up">
             <section className="animate-fade-up stagger-1 glass-panel overflow-hidden">
               <div className="bg-gradient-to-br from-teal-300/[0.055] to-transparent p-4 sm:p-6">
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-xs font-medium text-muted-foreground">Activity calendar</h2>
-                    <p className="mt-1 font-kelly-slab text-xl sm:text-3xl">
-                      <time dateTime={month}>{format(first, "MMMM yyyy")}</time>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-0.5">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label="Previous month"
-                      onClick={() => changeMonth(-1)}
-                    >
-                      <ChevronLeft />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={goToday}>
-                      Today
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label="Next month"
-                      onClick={() => changeMonth(1)}
-                    >
-                      <ChevronRight />
-                    </Button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                  {weekdays.map((day) => (
-                    <span
-                      key={day}
-                      className="pb-1 text-center text-[10px] uppercase text-muted-foreground"
-                    >
-                      {day}
-                    </span>
-                  ))}
-                  {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => (
-                    <span key={"blank" + i} />
-                  ))}
-                  {dates.map((date) => {
-                    const day = formatDate(date)
-                    const entries = data?.days[day] ?? {}
-                    // Same encoding as the member card's "Last 7 days" strip. Always the
-                    // signed-in user's own day, independent of the member filter below.
-                    const { workouts, cardioMinutes } = trainingTotals([entries[userId]])
-                    const { label, className } = trainingDayStyle(workouts, cardioMinutes)
-                    // The signed-in user's day grade from the server's daily standings, which
-                    // only list graded days up to today (no entry = no badge).
-                    const grade = data?.standings?.daily[day]?.[userId]?.grade
-                    // Planned label (e.g. BACK), same as the planner's rotation grid.
-                    const planLabel = plannedDayLabel(
-                      (entries[userId]?.training ?? [])
-                        .filter((session) => session.planned)
-                        .map((session) => session.name),
-                      focuses,
-                    )
-                    // Planned cardio (display only; never counted in the cell color above).
-                    const plannedCardio = entries[userId]?.plannedCardioMinutes
-                    const planText = [
-                      planLabel,
-                      plannedCardio != null ? plannedCardioText(plannedCardio) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" and ")
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        aria-pressed={day === activeDate}
-                        aria-current={day === today ? "date" : undefined}
-                        aria-label={
-                          format(date, "MMMM d, yyyy") +
-                          ", " +
-                          label +
-                          (grade ? ", grade " + grade : "") +
-                          (planText ? ", planned " + planText : "") +
-                          (isFuturePlanDay(day, now, viewerTimeZone) ? ", tap to plan" : "")
-                        }
-                        title={
-                          format(date, "MMM d") +
-                          " · " +
-                          label +
-                          (grade ? " · Grade " + grade : "") +
-                          (planText ? " · Planned " + planText : "")
-                        }
-                        onClick={() => openDay(day)}
-                        className={cn(
-                          "relative grid min-h-11 place-items-center rounded-lg border border-transparent text-sm tabular-nums transition-[filter,border-color] hover:z-10 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14",
-                          className,
-                          day === activeDate && "border-primary ring-1 ring-primary/60",
-                          day === today &&
-                            "font-bold underline decoration-primary/65 underline-offset-2",
-                        )}
-                      >
-                        {date.getDate()}
-                        {(planLabel || plannedCardio != null) && (
-                          <span
-                            aria-hidden
-                            className="pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate text-center text-[7px] font-bold uppercase leading-none tracking-[0.04em] text-primary no-underline sm:bottom-1 sm:text-[9px]"
-                          >
-                            {planLabel}
-                            {plannedCardio != null && (
-                              // Teal = cardio, as in the calendar legend. "+C" next to a
-                              // planned lift, the full word when cardio is the only plan.
-                              <span className="text-teal-300">{planLabel ? "+C" : "Cardio"}</span>
-                            )}
-                          </span>
-                        )}
-                        {grade && (
-                          <span
-                            aria-hidden
-                            className="pointer-events-none absolute right-0 top-0 z-20 flex translate-x-1/2 -translate-y-1/2 rounded-[4px] bg-background shadow-[0_1px_3px_rgba(0,0,0,0.55)]"
-                          >
-                            <GradeLetterBadge
-                              grade={grade}
-                              className="size-3.5 rounded-[4px] sm:size-4"
-                              letterClassName="text-[8px] font-normal sm:text-[9px]"
-                            />
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                  {calendarLegend.map((item) => (
-                    <span key={item.label} className="flex items-center gap-1.5">
-                      <i
-                        className={cn(
-                          "size-3 rounded-sm",
-                          trainingDayStyle(item.workouts, item.cardioMinutes).className,
-                        )}
-                      />
-                      {item.label}
-                    </span>
-                  ))}
-                </div>
+                <CommunityMonthNav
+                  eyebrow="Activity calendar"
+                  first={first}
+                  onChangeMonth={changeMonth}
+                  onToday={goToday}
+                />
+                <CommunityMonthGrid
+                  first={first}
+                  activeDate={activeDate}
+                  today={today}
+                  onSelect={openDay}
+                  dayInfo={(day) => {
+                    const entry = data?.days[day]?.[userId]
+                    // Planned cardio (display only; never counted in the cell color).
+                    return {
+                      // Always the signed-in user's own day, independent of the member filter below.
+                      entry,
+                      // The signed-in user's day grade from the server's daily standings, which
+                      // only list graded days up to today (no entry = no badge).
+                      grade: data?.standings?.daily[day]?.[userId]?.grade,
+                      // Planned label (e.g. BACK), same as the planner's rotation grid.
+                      planLabel: plannedDayLabel(
+                        (entry?.training ?? [])
+                          .filter((session) => session.planned)
+                          .map((session) => session.name),
+                        focuses,
+                      ),
+                      plannedCardio: entry?.plannedCardioMinutes,
+                      tapToPlan: isFuturePlanDay(day, now, viewerTimeZone),
+                    }
+                  }}
+                />
                 <select
                   aria-label="Filter by member"
                   value={memberId}
@@ -1257,6 +1546,7 @@ function CommunityBoard({
                                 }
                               : null
                           }
+                          onOpenMonth={() => openMemberMonth(m.id)}
                         />
                       )
                     })}
@@ -1282,6 +1572,8 @@ export function CommunityPanel() {
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
   const [view, setView] = useState<"calendar" | "leaderboard">("calendar")
+  // Lives here, above the per-month board, so it survives month navigation.
+  const [monthMemberId, setMonthMemberId] = useState<string | null>(null)
   const month = activeDate.slice(0, 7)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1294,6 +1586,8 @@ export function CommunityPanel() {
           setView={setView}
           memberId={memberId}
           setMemberId={setMemberId}
+          monthMemberId={monthMemberId}
+          setMonthMemberId={setMonthMemberId}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Choose a profile to view Community.</p>
