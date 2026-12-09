@@ -1,5 +1,6 @@
 "use client"
 
+import { ProgressBar } from "@/components/ui/progress-bar"
 import Link from "next/link"
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -110,22 +111,13 @@ export function DailySummaryCard({
                 <p className="type-hud-target-line">/ {typeof goal === "number" ? goal.toLocaleString() : goal} TARGET</p>
               )}
               {progress != null && (
-                <div className="h-1 w-full shrink-0 overflow-hidden rounded-full bg-muted/30">
-                  <div
-                    className={cn(
-                      "h-full rounded-full transition-all duration-700 ease-out",
-                      progress >= 100 ? "bg-primary" : ""
-                    )}
-                    style={{
-                      width: `${progress}%`,
-                      backgroundColor: progress < 100 ? color : undefined,
-                      boxShadow:
-                        progress >= 100
-                          ? "0 0 8px oklch(0.82 0.18 110 / 55%)"
-                          : `0 0 6px ${color}40`,
-                    }}
-                  />
-                </div>
+                <ProgressBar
+                  value={progress}
+                  className="h-1 shrink-0 bg-muted/30"
+                  fillClassName={progress >= 100 ? "bg-primary" : undefined}
+                  color={progress < 100 ? color : undefined}
+                  glow={progress >= 100 ? "0 0 8px oklch(0.82 0.18 110 / 55%)" : `0 0 6px ${color}40`}
+                />
               )}
             </div>
 

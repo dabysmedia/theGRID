@@ -195,7 +195,7 @@ export function ProfileSwitcher() {
               key={u.id}
               onClick={() => handleSelect(u)}
               className={cn(
-                "glass w-full flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-all duration-150",
+                "glass w-full flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150",
                 isActive
                   ? "ring-1 ring-primary/40 bg-primary/5"
                   : "hover:bg-glass-highlight/30 press-scale"

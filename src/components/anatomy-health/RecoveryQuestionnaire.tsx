@@ -1,5 +1,6 @@
 "use client"
 
+import { ProgressBar } from "@/components/ui/progress-bar"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -464,12 +465,12 @@ export function RecoveryQuestionnaire({
             <DialogDescription className="text-xs">Session · {dateLabel}</DialogDescription>
           </DialogHeader>
 
-          <div className="h-1 w-full shrink-0 rounded-full bg-muted/50 overflow-hidden border border-border/30">
-            <div
-              className="h-full bg-primary/80 transition-all duration-300 ease-out"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+          <ProgressBar
+            value={progress}
+            durationMs={300}
+            className="h-1 shrink-0 border border-border/30 bg-muted/50"
+            fillClassName="bg-primary/80"
+          />
           <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider shrink-0">
             Step {step + 1} / {totalSteps}
           </p>

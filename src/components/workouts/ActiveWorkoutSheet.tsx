@@ -53,7 +53,7 @@ export function ActiveWorkoutSheet({
       )}
     >
       <div
-        className="aw-sheet-backdrop absolute inset-0 bg-black/60 backdrop-blur-[3px]"
+        className="aw-sheet-backdrop absolute inset-0 bg-black/70"
         data-state={state}
         onClick={onClose}
         aria-hidden

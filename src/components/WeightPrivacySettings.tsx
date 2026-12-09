@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react"
 import { EyeOff } from "lucide-react"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
-import { cn } from "@/lib/utils"
+import { IconChip } from "@/components/ui/icon-chip"
+import { Switch } from "@/components/ui/switch"
 
 /**
  * Weight privacy toggle. When on, other community members see this profile's 30-day weight
@@ -72,9 +73,7 @@ export function WeightPrivacySettings() {
     <div className="space-y-2">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/30 bg-muted/15 text-muted-foreground/75">
-            <EyeOff className="size-4" aria-hidden />
-          </div>
+          <IconChip icon={EyeOff} tone="neutral" />
           <div className="min-w-0">
             <h3 id="weight-privacy-label" className="text-sm font-semibold tracking-wide text-foreground">
               Weight privacy
@@ -85,25 +84,13 @@ export function WeightPrivacySettings() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={Boolean(enabled)}
+        <Switch
+          checked={Boolean(enabled)}
+          onCheckedChange={(next) => void update(next)}
           aria-labelledby="weight-privacy-label"
           disabled={busy || enabled == null}
-          onClick={() => void update(!enabled)}
-          className={cn(
-            "relative mt-1 h-7 w-12 shrink-0 rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-55",
-            enabled ? "border-primary/45 bg-primary/25" : "border-border/45 bg-muted/25",
-          )}
-        >
-          <span
-            className={cn(
-              "absolute top-1 size-4.5 rounded-full bg-foreground shadow-sm transition-transform",
-              enabled ? "translate-x-6" : "translate-x-1",
-            )}
-          />
-        </button>
+          className="mt-1"
+        />
       </div>
       {error ? <p className="text-[11px] text-destructive" role="alert">{error}</p> : null}
       {message ? <p className="text-[11px] leading-snug text-primary/90" role="status">{message}</p> : null}

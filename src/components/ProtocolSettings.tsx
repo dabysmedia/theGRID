@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import { ShieldCheck, Syringe } from "lucide-react"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
-import { cn } from "@/lib/utils"
+import { IconChip } from "@/components/ui/icon-chip"
+import { Switch } from "@/components/ui/switch"
 
 export function ProtocolSettings() {
   const { user, refreshUsers } = useUser()
@@ -57,16 +58,11 @@ export function ProtocolSettings() {
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <div
-            className={cn(
-              "mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl border",
-              enabled
-                ? "border-primary/25 bg-primary/[0.08] text-primary"
-                : "border-border/30 bg-muted/10 text-muted-foreground/60",
-            )}
-          >
-            {enabled ? <Syringe className="size-4" aria-hidden /> : <ShieldCheck className="size-4" aria-hidden />}
-          </div>
+          <IconChip
+            icon={enabled ? Syringe : ShieldCheck}
+            tone={enabled ? "primary" : "neutral"}
+            className="mt-0.5"
+          />
           <div className="min-w-0">
             <h3 className="text-sm font-semibold tracking-wide text-foreground">Protocol tools</h3>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/80">
@@ -74,25 +70,13 @@ export function ProtocolSettings() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
+        <Switch
+          checked={enabled}
+          onCheckedChange={(next) => void update(next)}
           aria-label="Show Protocol tools"
           disabled={busy}
-          onClick={() => void update(!enabled)}
-          className={cn(
-            "relative mt-1 h-7 w-12 shrink-0 rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-55",
-            enabled ? "border-primary/45 bg-primary/25" : "border-border/45 bg-muted/25",
-          )}
-        >
-          <span
-            className={cn(
-              "absolute top-1 size-4.5 rounded-full bg-foreground shadow-sm transition-transform",
-              enabled ? "translate-x-6" : "translate-x-1",
-            )}
-          />
-        </button>
+          className="mt-1"
+        />
       </div>
       <p className="type-hud-caption normal-case text-muted-foreground/55">Saved per authenticated profile</p>
       {error ? <p className="text-[11px] text-destructive" role="alert">{error}</p> : null}

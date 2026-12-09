@@ -8,6 +8,7 @@ import { UserProfileAvatar } from "@/components/ProfileSwitcher"
 import { AvatarCropDialog } from "@/components/AvatarCropDialog"
 import { SectionHeading } from "@/components/hub/SectionHeading"
 import { Button } from "@/components/ui/button"
+import { sectionPadClass } from "@/components/ui/styles"
 import { cn, glassPanelClass } from "@/lib/utils"
 
 const MAX_FILE_BEFORE_CROP = 12 * 1024 * 1024
@@ -129,7 +130,7 @@ export function ProfilePhotoSettings({ className }: { className?: string } = {})
     <section
       id="profile-photo"
       aria-label="Profile photo"
-      className={cn(glassPanelClass, "scroll-mt-4 space-y-5 p-4 sm:p-5 lg:p-6", className)}
+      className={cn(glassPanelClass, "scroll-mt-4 space-y-5", sectionPadClass, className)}
     >
       <AvatarCropDialog
         open={cropOpen}
@@ -145,9 +146,9 @@ export function ProfilePhotoSettings({ className }: { className?: string } = {})
         description="Shown on your profile, the Crew Board and the leaderboard."
       />
       <div className="hud-divider" />
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <UserProfileAvatar user={user} size="xl" noPhotoStyle="color" />
-        <div className="min-w-0 flex-1 space-y-2.5">
+        <div className="min-w-[9rem] flex-1 space-y-2.5">
           <input
             ref={inputRef}
             type="file"
@@ -161,19 +162,19 @@ export function ProfilePhotoSettings({ className }: { className?: string } = {})
               {busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
             </Button>
             {hasPhoto && (
-              <Button type="button" size="sm" variant="outline" onClick={onRemove} disabled={busy}>
+              <Button type="button" size="sm" variant="destructive" onClick={onRemove} disabled={busy}>
                 <Trash2 aria-hidden />
                 Remove
               </Button>
             )}
           </div>
-          <p className="type-hud-caption normal-case tracking-normal">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             JPEG, PNG or WebP, up to 12 MB. You can crop it to a square before saving.
           </p>
         </div>
       </div>
       {message && (
-        <p role="alert" className="text-xs text-red-400">
+        <p role="alert" className="text-xs text-destructive">
           {message}
         </p>
       )}

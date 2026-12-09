@@ -269,7 +269,7 @@ function FastingSettingsDialog({
                   type="button"
                   onClick={() => handlePreset(p)}
                   className={cn(
-                    "rounded-xl glass-subtle px-3 py-2 text-center transition-all duration-150 hover:bg-glass-highlight/30",
+                    "rounded-xl glass-subtle px-3 py-2 text-center transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 hover:bg-glass-highlight/30",
                     selected === p.name && "ring-1 ring-primary bg-primary/10"
                   )}
                 >
@@ -281,7 +281,7 @@ function FastingSettingsDialog({
                 type="button"
                 onClick={() => setSelected("Custom")}
                 className={cn(
-                  "rounded-xl glass-subtle px-3 py-2 text-center transition-all duration-150 hover:bg-glass-highlight/30",
+                  "rounded-xl glass-subtle px-3 py-2 text-center transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 hover:bg-glass-highlight/30",
                   selected === "Custom" && "ring-1 ring-primary bg-primary/10"
                 )}
               >

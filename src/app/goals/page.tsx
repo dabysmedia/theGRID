@@ -1,5 +1,6 @@
 "use client"
 
+import { ProgressBar } from "@/components/ui/progress-bar"
 import { useEffect, useState } from "react"
 import {
   Target,
@@ -304,7 +305,7 @@ export default function GoalsPage() {
                 key={p.category}
                 type="button"
                 onClick={() => selectPreset(p.category)}
-                className={`flex items-center gap-2.5 rounded-xl p-3 transition-all duration-200 text-left ${
+                className={`flex items-center gap-2.5 rounded-xl p-3 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-200 text-left ${
                   selectedPreset === p.category
                     ? "glass border-primary/30 ring-1 ring-primary/20"
                     : "glass-subtle hover:bg-glass-highlight/30"
@@ -330,7 +331,7 @@ export default function GoalsPage() {
                 setGoalUnit("")
                 setGoalDirection("up")
               }}
-              className={`flex items-center gap-2.5 rounded-xl p-3 transition-all duration-200 text-left col-span-2 ${
+              className={`flex items-center gap-2.5 rounded-xl p-3 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-200 text-left col-span-2 ${
                 selectedPreset === null && showForm
                   ? "glass border-primary/30 ring-1 ring-primary/20"
                   : "glass-subtle hover:bg-glass-highlight/30"
@@ -539,12 +540,7 @@ export default function GoalsPage() {
 
                 {/* Progress bar */}
                 {pct != null && (
-                  <div className="h-1.5 w-full rounded-full bg-muted/40 overflow-hidden mb-3">
-                    <div
-                      className="h-full rounded-full transition-all duration-700 ease-out"
-                      style={{ width: `${pct}%`, backgroundColor: color }}
-                    />
-                  </div>
+                  <ProgressBar value={pct} color={color} className="mb-3 bg-muted/40" />
                 )}
 
                 {/* Mini chart */}

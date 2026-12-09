@@ -28,6 +28,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation"
 import { apiFetch } from "@/lib/api-fetch"
 import { Button } from "@/components/ui/button"
+import { SwitchTrack } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
 import {
   Dialog,
@@ -2825,7 +2826,7 @@ function ActiveWorkout({
                       disabled={freeFormBusy}
                       onClick={() => void generateFreeFormWorkout(opt.id as WorkoutFocus)}
                       className={cn(
-                        "rounded-2xl border px-4 py-5 text-left transition-all touch-manipulation active:scale-[0.98]",
+                        "rounded-2xl border px-4 py-5 text-left transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation active:scale-[0.98]",
                         freeFormSplit === opt.id && freeFormBusy
                           ? "border-primary/45 bg-primary/15"
                           : "border-white/[0.08] bg-white/[0.025] hover:border-primary/35",
@@ -3622,20 +3623,7 @@ function ActiveWorkout({
               className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-white/[0.06] py-3 text-left touch-manipulation"
             >
               <span className="text-[15px] font-medium text-foreground">Auto-start rest</span>
-              <span
-                className={cn(
-                  "relative h-7 w-12 rounded-full transition-colors duration-200",
-                  restConfig.enabled ? "bg-primary" : "bg-white/[0.12]",
-                )}
-                aria-hidden
-              >
-                <span
-                  className={cn(
-                    "absolute top-0.5 size-6 rounded-full bg-white shadow transition-[left] duration-200",
-                    restConfig.enabled ? "left-[1.375rem]" : "left-0.5",
-                  )}
-                />
-              </span>
+              <SwitchTrack checked={restConfig.enabled} />
             </button>
             <div
               className={cn(

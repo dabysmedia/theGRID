@@ -15,6 +15,7 @@ import { GarminSettings } from "@/components/GarminSettings"
 import { StravaSettings } from "@/components/StravaSettings"
 import { WhoopSettings } from "@/components/WhoopSettings"
 import { PushNotificationManager } from "@/components/PushNotificationManager"
+import { sectionPadClass } from "@/components/ui/styles"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser } from "@/context/UserContext"
 
@@ -29,7 +30,7 @@ function SettingsContent() {
     <div className="space-y-6">
       <h2 className="font-kelly-slab text-2xl">Settings</h2>
 
-      <section className={cn(glassPanelClass, "animate-fade-up space-y-5 p-4 sm:p-5 lg:p-6")}>
+      <section className={cn(glassPanelClass, "animate-fade-up space-y-5", sectionPadClass)}>
         <SectionHeading
           icon={SlidersHorizontal}
           title="Targets & training"
@@ -49,7 +50,7 @@ function SettingsContent() {
 
       <div>
         <section
-          className={cn(glassPanelClass, "animate-fade-up stagger-2 space-y-5 p-4 sm:p-5 lg:p-6")}
+          className={cn(glassPanelClass, "animate-fade-up stagger-2 space-y-5", sectionPadClass)}
         >
           <SectionHeading
             icon={CalendarRange}
@@ -62,7 +63,7 @@ function SettingsContent() {
       </div>
 
       <section
-        className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5 p-4 sm:p-5 lg:p-6")}
+        className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5", sectionPadClass)}
       >
         <SectionHeading
           icon={PlugZap}
@@ -71,7 +72,7 @@ function SettingsContent() {
         />
         <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground [&>svg]:text-muted-foreground">
               <PlugZap className="h-3.5 w-3.5" />
               Health connection
             </div>
@@ -87,7 +88,7 @@ function SettingsContent() {
             </Suspense>
           </div>
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground [&>svg]:text-muted-foreground">
               <BellRing className="h-3.5 w-3.5" />
               Notifications
             </div>
@@ -96,7 +97,7 @@ function SettingsContent() {
         </div>
       </section>
 
-      <section className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5 p-4 sm:p-5 lg:p-6")}>
+      <section className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5", sectionPadClass)}>
         <SectionHeading
           icon={KeyRound}
           title="Agent access"

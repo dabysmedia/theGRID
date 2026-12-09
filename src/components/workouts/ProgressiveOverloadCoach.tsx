@@ -406,7 +406,7 @@ function EffortRatingDialog({
                 type="button"
                 onClick={() => onRecord(choice.rir)}
                 className={cn(
-                  "flex min-h-16 flex-col items-center justify-center rounded-xl border px-2 font-bold tabular-nums transition-all touch-manipulation active:scale-[0.96]",
+                  "flex min-h-16 flex-col items-center justify-center rounded-xl border px-2 font-bold tabular-nums transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation active:scale-[0.96]",
                   classicPrimary || (trainingStyle !== "classic" && selectedTarget)
                     ? "border-primary/55 bg-primary/15 text-primary ring-1 ring-primary/30"
                     : classicSecondary

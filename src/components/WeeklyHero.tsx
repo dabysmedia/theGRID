@@ -300,7 +300,7 @@ function ProgressRing({
         aria-label={ariaLabel ?? `Expand ${label.toLowerCase()}`}
         aria-expanded={selected}
         className={cn(
-          "group flex flex-col items-center gap-1.5 rounded-xl px-1 py-0.5 touch-manipulation transition-all duration-300 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+          "group flex flex-col items-center gap-1.5 rounded-xl px-1 py-0.5 touch-manipulation transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-300 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
           selected && "scale-[1.02]",
         )}
       >
@@ -689,22 +689,24 @@ export function WeeklyHero({
       >
         <div
           className={cn(
-            "absolute inset-0 flex items-center justify-between transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
+            "absolute inset-0 flex items-center justify-between gap-2 transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
             expanded != null
               ? "pointer-events-none translate-y-0.5 opacity-0"
               : "translate-y-0 opacity-100",
           )}
           aria-hidden={expanded != null}
         >
-          <div className="flex items-center gap-2">
-            <div className="status-dot" />
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="status-dot shrink-0 max-[359px]:hidden" />
             <h2
-              className="type-hud-title motion-safe:animate-fade-up motion-reduce:animate-none"
+              className="type-hud-title whitespace-nowrap max-[429px]:tracking-[0.12em] motion-safe:animate-fade-up motion-reduce:animate-none"
             >
-              Daily Overview
+              {/* Below 400px the row cannot hold the full title beside the
+                  section links; keep the full name for assistive tech. */}
+              <span className="max-[399px]:sr-only">Daily </span>Overview
             </h2>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-1.5">
             <button
               type="button"
               onClick={() => switchSection("habits")}
@@ -720,7 +722,7 @@ export function WeeklyHero({
               tabIndex={expanded != null ? -1 : undefined}
               className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
             >
-              <Users className="size-3.5" aria-hidden />
+              <Users className="hidden size-3.5 min-[360px]:block" aria-hidden />
               Community
             </button>
             <span
@@ -758,10 +760,14 @@ export function WeeklyHero({
         className={cn(
           "relative z-10 [view-transition-name:hub-content]",
           fillViewport && "min-h-0 flex-1",
-          expanded === "community" && "flex flex-col",
-          fillViewport && expanded != null && expanded !== "community" &&
+          (expanded === "community" || (fillViewport && expanded == null)) && "flex flex-col",
+          // The overview scrolls too: on short phones (≈320–360px wide, <700px
+          // tall) the stack is taller than the card, and clipping it here cut the
+          // training rail, weigh-in and Crew Board off the bottom with no way to
+          // reach them. When everything fits there is simply nothing to scroll.
+          fillViewport && expanded !== "community" &&
             "overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
-          fillViewport && (expanded == null || expanded === "community") && "overflow-hidden",
+          fillViewport && expanded === "community" && "overflow-hidden",
           fillViewport && expanded != null && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
@@ -780,7 +786,9 @@ export function WeeklyHero({
             (protocolFocused || weightFocused || expanded === "vitals")
               ? "space-y-0"
               : fillViewport && expanded == null
-              ? "flex h-full min-h-0 flex-1 flex-col justify-between gap-[var(--hub-section-gap)] pb-1 space-y-0"
+              ? // grow to fill the card when the stack fits; never shrink below
+                // its content, so the body above scrolls instead of clipping.
+                "flex flex-[1_0_auto] flex-col justify-between gap-[var(--hub-section-gap)] pb-1 space-y-0"
               : "space-y-4",
           )}
         >
@@ -1144,7 +1152,7 @@ export function WeeklyHero({
                   aria-expanded={false}
                   className="group relative flex min-h-[var(--hub-protocol-min-h)] min-w-0 items-center py-2 text-left transition-colors hover:bg-violet-400/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-300/25 sm:py-3"
                 >
-                  <span className="pointer-events-none absolute left-2/3 top-1/2 z-10 size-[var(--hub-protocol-glyph)] -translate-x-1/2 -translate-y-1/2">
+                  <span className="pointer-events-none absolute left-[74%] max-[359px]:left-[75%] top-1/2 z-10 size-[var(--hub-protocol-glyph)] -translate-x-1/2 -translate-y-1/2 sm:left-2/3">
                     <ProtocolGlyphMorph
                       origin={
                         expanded == null && protocolMotionOrigin?.panel === "peptides"
@@ -1162,18 +1170,18 @@ export function WeeklyHero({
                       />
                     </ProtocolGlyphMorph>
                   </span>
-                  <div className="min-w-0 w-[calc(66.666%-3.25rem)] pr-1 text-right sm:w-[calc(66.666%-3.5rem)]">
+                  <div className="min-w-0 w-[calc(74%-2.75rem)] max-[359px]:w-[calc(75%-2.15rem)] pr-1 text-right sm:w-[calc(66.666%-3.5rem)]">
                     <p className="type-hud-micro text-violet-200/70">Protocol</p>
                     <p
                       className={cn(
-                        "truncate text-[13px] font-semibold tracking-wide text-violet-100/90",
+                        "line-clamp-2 break-words text-[13px] font-semibold leading-tight tracking-wide text-violet-100/90 max-[359px]:tracking-normal",
                         peptideNext?.overdue && "text-negative",
                         peptideNext?.dueToday && "text-primary",
                       )}
                     >
                       {peptideCue}
                     </p>
-                    <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground/55">
+                    <p className="mt-0.5 line-clamp-2 break-words text-[11px] leading-tight tabular-nums text-muted-foreground/55">
                       {peptideSummary?.lastDoseMg != null
                         ? `Last ${peptideSummary.lastDoseMg} mg`
                         : "No dose logged"}
@@ -1201,7 +1209,7 @@ export function WeeklyHero({
                   <span
                     className={cn(
                       "pointer-events-none z-10 size-[var(--hub-protocol-glyph)] shrink-0",
-                      protocolEnabled && "absolute left-1/3 top-1/2 -translate-x-1/2 -translate-y-1/2",
+                      protocolEnabled && "absolute left-[26%] max-[359px]:left-[25%] top-1/2 -translate-x-1/2 -translate-y-1/2 sm:left-1/3",
                     )}
                   >
                     <ProtocolGlyphMorph
@@ -1226,7 +1234,7 @@ export function WeeklyHero({
                     className={cn(
                       "min-w-0 flex-1",
                       protocolEnabled
-                        ? "pl-[calc(33.333%+3.25rem)] sm:pl-[calc(33.333%+3.5rem)]"
+                        ? "pl-[calc(26%+2.75rem)] max-[359px]:pl-[calc(25%+2.15rem)] sm:pl-[calc(33.333%+3.5rem)]"
                         : "text-left",
                     )}
                   >
@@ -1248,9 +1256,9 @@ export function WeeklyHero({
                     </p>
                     <p
                       className={cn(
-                        "truncate font-semibold tracking-wide text-foreground/90",
+                        "line-clamp-2 break-words font-semibold leading-tight tracking-wide text-foreground/90",
                         primaryPlan
-                          ? "mt-1 text-base leading-tight sm:text-lg"
+                          ? "mt-1 text-base sm:text-lg"
                           : "text-[13px]",
                       )}
                       style={woMet ? { color: "#c4d632" } : undefined}
@@ -1258,7 +1266,7 @@ export function WeeklyHero({
                       {workoutCue}
                     </p>
                     {!primaryPlan && (
-                      <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground/55">
+                      <p className="mt-0.5 line-clamp-3 break-words text-[11px] leading-tight tabular-nums text-muted-foreground/55">
                         {workoutSummary?.periodMode === "rotation"
                           ? `Day ${workoutSummary.periodDayNumber} · ${workoutSummary.periodPhaseLabel}`
                           : workoutSummary?.recoveryScore != null

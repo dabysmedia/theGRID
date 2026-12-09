@@ -373,7 +373,7 @@ function HabitTracker() {
                     type="button"
                     onClick={() => toggleHabit(habit.id)}
                     className={cn(
-                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-all duration-300 touch-manipulation active:scale-90",
+                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-300 touch-manipulation active:scale-90",
                       done ? "border-transparent" : "hover:scale-105",
                     )}
                     style={{
@@ -517,7 +517,7 @@ function HabitTracker() {
                         type="button"
                         onClick={() => setFormIcon(key)}
                         className={cn(
-                          "flex h-10 w-10 items-center justify-center rounded-xl transition-all touch-manipulation sm:h-9 sm:w-9",
+                          "flex h-10 w-10 items-center justify-center rounded-xl transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation sm:h-9 sm:w-9",
                           formIcon === key
                             ? "bg-primary/10 ring-1 ring-primary/40"
                             : "glass-subtle hover:bg-glass-highlight/30",
@@ -539,7 +539,7 @@ function HabitTracker() {
                       type="button"
                       onClick={() => setFormColor(c)}
                       className={cn(
-                        "h-7 w-7 rounded-lg transition-all touch-manipulation",
+                        "h-7 w-7 rounded-lg transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation",
                         formColor === c ? "scale-110 ring-2 ring-white/40" : "hover:scale-110",
                       )}
                       style={{ backgroundColor: c }}

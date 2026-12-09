@@ -54,7 +54,7 @@ export function ConversationList({
             <div
               key={c.id}
               className={cn(
-                "group/chat relative rounded-xl border border-transparent transition-all",
+                "group/chat relative rounded-xl border border-transparent transition-[transform,background-color,border-color,color,box-shadow,opacity]",
                 isActive
                   ? "border-primary/30 bg-primary/10"
                   : "hover:border-glass-border hover:bg-glass-highlight/20"
@@ -105,7 +105,7 @@ export function ConversationList({
                   }
                   onDelete(c.id)
                 }}
-                className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-lg text-muted-foreground/70 opacity-0 transition-all hover:bg-destructive/15 hover:text-destructive group-hover/chat:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-destructive/30"
+                className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-lg text-muted-foreground/70 opacity-0 transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:bg-destructive/15 hover:text-destructive group-hover/chat:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-destructive/30"
                 aria-label="Delete conversation"
               >
                 <Trash2 className="size-3.5" aria-hidden />

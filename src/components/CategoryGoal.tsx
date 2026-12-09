@@ -1,5 +1,6 @@
 "use client"
 
+import { ProgressBar } from "@/components/ui/progress-bar"
 import { useEffect, useState, useCallback } from "react"
 import { Target, Pencil, Check, X, Trash2, ChevronDown } from "lucide-react"
 import { Input } from "@/components/ui/input"
@@ -374,21 +375,12 @@ export function CategoryGoal({
             </button>
           </div>
         </div>
-        <div className="h-1.5 w-full bg-muted/20 rounded-full overflow-hidden">
-          <div
-            className="h-full transition-all duration-700 ease-out rounded-full"
-            style={{
-              width: `${pct}%`,
-              backgroundColor: complete
-                ? color
-                : `color-mix(in oklch, ${color} 80%, transparent)`,
-              boxShadow:
-                pct > 0
-                  ? `0 0 8px color-mix(in oklch, ${color} 30%, transparent)`
-                  : "none",
-            }}
-          />
-        </div>
+        <ProgressBar
+          value={pct}
+          className="bg-muted/20"
+          color={complete ? color : `color-mix(in oklch, ${color} 80%, transparent)`}
+          glow={pct > 0 ? `0 0 8px color-mix(in oklch, ${color} 30%, transparent)` : "none"}
+        />
         {complete && (
           <p
             className="text-[10px] font-semibold uppercase tracking-[0.12em] text-center animate-count-up"

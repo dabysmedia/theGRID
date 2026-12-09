@@ -308,7 +308,7 @@ export function CardioTracker() {
             ref={triggerRef}
             type="button"
             aria-label={`Open cardio tracker, ${formatMinutes(totalMinutes)} of ${formatMinutes(goalMinutes)} minutes`}
-            className="group relative flex min-h-[5.5rem] w-full items-center gap-1.5 overflow-hidden rounded-2xl border border-amber-200/[0.10] bg-amber-950/[0.09] px-2 text-left touch-manipulation transition-[border-color,background-color,transform] duration-300 hover:border-amber-200/20 hover:bg-amber-900/[0.13] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/40 sm:min-h-[5.75rem] sm:gap-1.5 sm:px-3"
+            className="group relative flex min-h-[5.5rem] w-full min-w-0 items-center max-[359px]:px-2.5 gap-1.5 overflow-hidden rounded-2xl border border-amber-200/[0.10] bg-amber-950/[0.09] px-2 text-left touch-manipulation transition-[border-color,background-color,transform] duration-300 hover:border-amber-200/20 hover:bg-amber-900/[0.13] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/40 sm:min-h-[5.75rem] sm:gap-1.5 sm:px-3"
           />
         }
       >
@@ -324,7 +324,7 @@ export function CardioTracker() {
         />
         <div className="pointer-events-none absolute inset-y-0 left-0 w-28 bg-[radial-gradient(circle_at_40%_50%,rgba(250,204,21,0.13),transparent_68%)]" />
 
-        <div className="relative flex h-[4rem] w-[2.35rem] shrink-0 items-center justify-center overflow-visible sm:w-[2.8rem]">
+        <div className="relative flex h-[4rem] w-[2.35rem] shrink-0 items-center justify-center overflow-visible max-[359px]:hidden sm:w-[2.8rem]">
           <div className="scale-[0.45] sm:scale-[0.54]">
             <LightningBolt minutes={totalMinutes} goal={goalMinutes} compact />
           </div>

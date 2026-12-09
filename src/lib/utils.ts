@@ -18,9 +18,14 @@ export function glassPanelAccentStyle(color: string): CSSProperties {
 /** Class to pair with `glassPanelClass` when a category color tint is needed */
 export const glassPanelAccentClass = "glass-panel-accent"
 
-/** Primary “glass” CTA — frosted panel + ladder yellow accent (matches glass UI) */
+/**
+ * Primary CTA — a soft pill tinted with the ladder yellow-green accent, the same
+ * recipe as the Community tab's selected pills. Deliberately flat: no backdrop
+ * blur (it re-rasterised under every button during scroll and entrance motion)
+ * and no `transition-all`.
+ */
 export const glassCtaButtonClass =
-  "relative overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-b from-primary/15 via-primary/6 to-transparent text-primary backdrop-blur-md shadow-[inset_0_1px_0_0_oklch(1_0_0/12%)] transition-all hover:border-primary/45 hover:from-primary/22 hover:text-primary dark:border-primary/25 dark:from-primary/10 dark:hover:from-primary/18"
+  "relative overflow-hidden rounded-xl border border-primary/25 bg-primary/10 text-primary transition-[transform,background-color,border-color,color,opacity] hover:border-primary/40 hover:bg-primary/[0.16] hover:text-primary"
 
 export function todayDate(): Date {
   return startOfDay(new Date())

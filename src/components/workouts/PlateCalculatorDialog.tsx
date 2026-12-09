@@ -301,7 +301,7 @@ export function PlateCalculatorDialog({
                   key={plate}
                   type="button"
                   onClick={() => bumpTarget(plate * 2)}
-                  className="group flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.022] text-[10px] font-semibold tabular-nums text-muted-foreground/70 transition-all hover:border-white/15 hover:bg-white/[0.045] active:scale-[0.96] touch-manipulation"
+                  className="group flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.022] text-[10px] font-semibold tabular-nums text-muted-foreground/70 transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-white/15 hover:bg-white/[0.045] active:scale-[0.96] touch-manipulation"
                   aria-label={`Add one ${plate} pound plate per side`}
                 >
                   <span
@@ -324,7 +324,7 @@ export function PlateCalculatorDialog({
                   type="button"
                   onClick={() => selectBarWeight(lb)}
                   className={cn(
-                    "min-h-10 rounded-xl border px-2 py-2 text-xs font-semibold tabular-nums transition-all touch-manipulation active:scale-[0.97]",
+                    "min-h-10 rounded-xl border px-2 py-2 text-xs font-semibold tabular-nums transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation active:scale-[0.97]",
                     barWeight === lb
                       ? "border-[#c4d632]/35 bg-[#c4d632]/10 text-[#dce95c] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
                       : "border-white/[0.07] bg-white/[0.02] text-muted-foreground/65 hover:bg-white/[0.04]",

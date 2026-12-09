@@ -127,7 +127,7 @@ export function ChatComposer({
               <button
                 type="button"
                 onClick={() => handleRemoveAttachment(a.path)}
-                className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-md bg-black/60 text-white opacity-0 transition-all group-hover/att:opacity-100 focus-visible:opacity-100"
+                className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-md bg-black/60 text-white opacity-0 transition-[transform,background-color,border-color,color,box-shadow,opacity] group-hover/att:opacity-100 focus-visible:opacity-100"
                 aria-label="Remove attachment"
               >
                 <X className="size-3" aria-hidden />

@@ -540,7 +540,7 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                 type="button"
                 onClick={() => setScannerOpen(true)}
                 aria-label="Scan a food barcode"
-                className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-primary/80 transition-all hover:border-white/[0.13] hover:bg-white/[0.05] hover:text-primary active:scale-95 touch-manipulation"
+                className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-primary/80 transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-white/[0.13] hover:bg-white/[0.05] hover:text-primary active:scale-95 touch-manipulation"
               >
                 <ScanBarcode className="size-5" />
               </button>

@@ -26,7 +26,7 @@ export function PageHeader({ title }: PageHeaderProps) {
               title="Home"
               aria-current={isHome ? "page" : undefined}
               className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-full ring-1 transition-all duration-150",
+                "flex size-9 shrink-0 items-center justify-center rounded-full ring-1 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                 isHome
                   ? "bg-glass-highlight/25 ring-primary/40 text-primary"

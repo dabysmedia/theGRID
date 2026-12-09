@@ -19,7 +19,7 @@ export function CoachLaunchTile({ className }: CoachLaunchTileProps) {
     <Link
       href="/coach"
       className={cn(
-        "glass group/coach relative flex items-center gap-3 overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/10 via-transparent to-transparent px-4 py-3 transition-all hover:border-primary/45 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+        "glass group/coach relative flex items-center gap-3 overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/10 via-transparent to-transparent px-4 py-3 transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-primary/45 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
         className
       )}
       aria-label="Open AI Coach"

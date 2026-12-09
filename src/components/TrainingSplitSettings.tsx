@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Layers, Save } from "lucide-react"
+import { OptionCard } from "@/components/ui/option-card"
 import { Button } from "@/components/ui/button"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -11,7 +12,6 @@ import {
   TRAINING_SPLITS,
   type TrainingSplit,
 } from "@/lib/workouts/training-split"
-import { cn } from "@/lib/utils"
 
 export function TrainingSplitSettings() {
   const { user, refreshUsers } = useUser()
@@ -67,29 +67,15 @@ export function TrainingSplitSettings() {
           const definition = TRAINING_SPLIT_DEFINITIONS[split]
           const active = selected === split
           return (
-            <button
+            <OptionCard
               key={split}
-              type="button"
-              role="radio"
-              aria-checked={active}
+              selected={active}
+              icon={Layers}
+              title={definition.label}
+              description={definition.description}
               disabled={busy}
               onClick={() => { setSelected(split); setMessage(""); setError("") }}
-              className={cn(
-                "rounded-2xl border p-3.5 text-left transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
-                active ? "border-primary/45 bg-primary/[0.085] ring-1 ring-primary/20" : "border-border/30 bg-muted/[0.08] hover:border-border/50 hover:bg-muted/[0.13]",
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className={cn("grid size-8 place-items-center rounded-lg border", active ? "border-primary/30 bg-primary/15 text-primary" : "border-border/30 bg-muted/15 text-muted-foreground/75")}>
-                  <Layers className="size-4" aria-hidden />
-                </span>
-                <span className={cn("mt-1 size-4 rounded-full border p-[3px]", active ? "border-primary" : "border-muted-foreground/35")} aria-hidden>
-                  <span className={cn("block size-full rounded-full", active && "bg-primary")} />
-                </span>
-              </div>
-              <p className="mt-2.5 text-sm font-semibold text-foreground">{definition.label}</p>
-              <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground/65">{definition.description}</p>
-            </button>
+            />
           )
         })}
       </div>

@@ -102,10 +102,10 @@ export function BottomNav() {
         aria-hidden={!open}
         tabIndex={open ? 0 : -1}
         className={cn(
-          "fixed inset-0 z-40 bg-background/60 transition-opacity duration-300 ease-out motion-reduce:transition-none motion-reduce:backdrop-blur-none",
-          open
-            ? "pointer-events-auto opacity-100 backdrop-blur-sm"
-            : "pointer-events-none opacity-0 backdrop-blur-none",
+          // Opacity-only scrim. A full-screen backdrop blur that switches on while
+          // the dock animates forced a re-blur of the whole page every frame.
+          "fixed inset-0 z-40 bg-background/80 transition-opacity duration-300 ease-out motion-reduce:transition-none",
+          open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={close}
       />

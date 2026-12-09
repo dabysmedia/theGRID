@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Camera,
   ChartNoAxesColumnIncreasing,
-  ChevronDown,
   Dumbbell,
   Settings,
   Target,
@@ -27,6 +26,10 @@ import { normalizeTrainingStyle, TRAINING_STYLE_DEFINITIONS } from "@/lib/workou
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
 import { Button } from "@/components/ui/button"
 import { SectionHeading } from "@/components/hub/SectionHeading"
+import { Disclosure } from "@/components/ui/disclosure"
+import { Segmented } from "@/components/ui/segmented"
+import { StatTile } from "@/components/ui/stat-tile"
+import { sectionPadClass } from "@/components/ui/styles"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser, type UserProfile } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -49,6 +52,8 @@ type Overview = {
   }
   ranks: { day: number | null; week: number | null; month: number | null; season: number | null }
 }
+
+type ProfileView = "progress" | "program" | "stats"
 
 type ProfilePanelProps = {
   snapshot: ProgressSnapshot | null
@@ -112,7 +117,15 @@ function ProfileContent({
   }, [user.id, reload])
 
   const { stats, ranks } = overview ?? {}
-  const [view, setView] = useState<"progress" | "program" | "stats">("progress")
+  const [view, setViewState] = useState<ProfileView>("progress")
+  // Views mount on first visit and then stay mounted (hidden), so flipping
+  // between tabs never tears down and rebuilds a whole settings tree — that
+  // remount (and the refetch + skeleton flash it caused) was the tab-switch stutter.
+  const [visited, setVisited] = useState<ReadonlySet<ProfileView>>(() => new Set(["progress"]))
+  const setView = (next: ProfileView) => {
+    setViewState(next)
+    setVisited((current) => (current.has(next) ? current : new Set(current).add(next)))
+  }
   const level = snapshot?.level
   const streak = snapshot?.goalStreak?.current ?? 0
   const split = TRAINING_SPLIT_DEFINITIONS[normalizeTrainingSplit(user.trainingSplit)]
@@ -125,9 +138,9 @@ function ProfileContent({
     )
   }
   const views = [
-    { id: "progress", label: "Progress", icon: ChartNoAxesColumnIncreasing },
-    { id: "program", label: "Program", icon: Dumbbell },
-    { id: "stats", label: "Stats", icon: Activity },
+    { value: "progress", label: "Progress", icon: ChartNoAxesColumnIncreasing },
+    { value: "program", label: "Program", icon: Dumbbell },
+    { value: "stats", label: "Stats", icon: Activity },
   ] as const
 
   return (
@@ -213,33 +226,24 @@ function ProfileContent({
         </div>
       </section>
 
-      <div
-        role="group"
-        aria-label="Profile view"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-background/70 p-1"
-      >
-        {views.map(({ id, label, icon: Icon }) => (
-          <Button
-            key={id}
-            size="sm"
-            variant={view === id ? "glass" : "ghost"}
-            aria-pressed={view === id}
-            onClick={() => setView(id)}
-            className="min-w-0 px-1"
-          >
-            <Icon className="size-3.5" aria-hidden /> {label}
-          </Button>
-        ))}
-      </div>
+      <Segmented
+        label="Profile view"
+        value={view}
+        onChange={setView}
+        options={views}
+        size="lg"
+        stretch
+        hideIconsWhenNarrow
+      />
 
-      {view === "progress" && (
-        <div className="space-y-4 motion-safe:animate-fade-up">
+      {visited.has("progress") && (
+        <div hidden={view !== "progress"} className="ui-view-enter space-y-4">
           <ProgressScreen snapshot={snapshot} loading={loading} />
         </div>
       )}
 
-      {view === "program" && (
-        <div className="space-y-4">
+      {visited.has("program") && (
+        <div hidden={view !== "program"} className="ui-view-enter space-y-4">
           <ProfilePhotoSettings className="animate-fade-up stagger-1" />
           <Customize
             index={2}
@@ -282,8 +286,8 @@ function ProfileContent({
         </div>
       )}
 
-      {view === "stats" && (
-        <div className="space-y-4">
+      {visited.has("stats") && (
+        <div hidden={view !== "stats"} className="ui-view-enter space-y-4">
           {snapshot && (
             <Stats
               index={1}
@@ -336,7 +340,7 @@ function ProfileContent({
           {!overview && !error && (
             <div role="status" aria-label="Loading profile stats" className="space-y-4" aria-busy>
               {[0, 1].map((i) => (
-                <div key={i} className="h-36 rounded-2xl bg-white/[0.04] motion-safe:animate-pulse" />
+                <div key={i} className="skeleton h-36 rounded-2xl" />
               ))}
             </div>
           )}
@@ -394,12 +398,12 @@ function ProfileContent({
 /** Hub `.stagger-1`…`.stagger-7` entrance delay for the nth section (1-based, capped). */
 const stagger = (n: number) => `stagger-${Math.min(Math.max(n, 1), 7)}`
 
-/** Collapsible settings section, styled like the Settings panel's section cards. */
+/** Collapsible settings section — the shared Disclosure with the hub entrance stagger. */
 function Customize({
   index,
   label,
   description,
-  icon: Icon,
+  icon,
   children,
 }: {
   index: number
@@ -409,29 +413,14 @@ function Customize({
   children: React.ReactNode
 }) {
   return (
-    <details className={cn("group", glassPanelClass, "animate-fade-up", stagger(index))}>
-      <summary className="flex cursor-pointer list-none items-start gap-3 rounded-2xl p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:p-5 lg:p-6 [&::-webkit-details-marker]:hidden">
-        <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/[0.07]">
-          <Icon className="h-4 w-4 text-primary/80" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold uppercase tracking-[0.14em] text-foreground">
-            {label}
-          </span>
-          <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground/75">
-            {description}
-          </span>
-        </span>
-        <ChevronDown
-          className="mt-3 size-4 shrink-0 text-muted-foreground/70 motion-safe:transition-transform group-open:rotate-180"
-          aria-hidden
-        />
-      </summary>
-      <div className="space-y-5 px-4 pb-4 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6">
-        <div className="hud-divider" />
-        {children}
-      </div>
-    </details>
+    <Disclosure
+      title={label}
+      description={description}
+      icon={icon}
+      className={cn("animate-fade-up", stagger(index))}
+    >
+      {children}
+    </Disclosure>
   )
 }
 
@@ -449,21 +438,13 @@ function Stats({
 }) {
   return (
     <section
-      className={cn(glassPanelClass, "animate-fade-up space-y-5 p-4 sm:p-5 lg:p-6", stagger(index))}
+      className={cn(glassPanelClass, "animate-fade-up space-y-5", sectionPadClass, stagger(index))}
     >
       <SectionHeading icon={icon} title={title} />
       <div className="hud-divider" />
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {values.map(([label, value]) => (
-          <div
-            key={label}
-            className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5"
-          >
-            <dt className="type-hud-micro">{label}</dt>
-            <dd className="mt-1.5 break-words text-xl font-bold leading-none tracking-tight tabular-nums text-foreground">
-              {value}
-            </dd>
-          </div>
+          <StatTile key={label} label={label} value={value} />
         ))}
       </dl>
     </section>

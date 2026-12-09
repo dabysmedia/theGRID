@@ -184,10 +184,10 @@ function CommunityCheckInButton({ onClick }: { onClick: () => void }) {
 
       <span className="relative min-w-0 flex-1">
         <span className="type-hud-micro block text-teal-100/65">Community</span>
-        <span className="mt-0.5 block truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
+        <span className="mt-0.5 block break-words pr-7 text-sm font-semibold leading-tight tracking-[-0.01em] text-foreground">
           Crew Board
         </span>
-        <span className="type-hud-caption mt-0.5 block truncate">Grades, activity &amp; the leaderboard</span>
+        <span className="type-hud-caption mt-0.5 line-clamp-2 leading-snug tracking-normal">Grades, activity &amp; the leaderboard</span>
         {shown.length > 0 && (
           <span
             className="mt-1.5 flex min-w-0 items-center gap-1 animate-in fade-in duration-500"
@@ -504,7 +504,7 @@ export function DailyWeighIn({
   const weekSparkline = spark ? (
     <span
       className={cn(
-        "relative mx-1 block min-w-[4.5rem] flex-1 origin-center overflow-visible motion-reduce:transition-none",
+        "relative mx-1 block min-w-[3.5rem] flex-1 origin-center overflow-visible max-[359px]:hidden motion-reduce:transition-none sm:min-w-[4.5rem]",
         "transition-[opacity,transform,height,max-width] duration-[680ms] ease-[cubic-bezier(0.22,0.7,0.18,1)]",
         graphFocused
           ? "h-10 max-w-none scale-x-[1.4] scale-y-110 opacity-0"
@@ -569,9 +569,12 @@ export function DailyWeighIn({
             {lastHint}
           </div>
           {weekSparkline}
-          <div className="flex shrink-0 items-center gap-1.5">
-            {atlChip}
-            {trendChip}
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+            {/* Phones: stack the two readouts so neither is pushed off the edge. */}
+            <div className="flex min-w-0 flex-col items-end sm:flex-row sm:items-center sm:gap-1.5">
+              {atlChip}
+              {trendChip}
+            </div>
             <ChevronRight
               className="h-3.5 w-3.5 shrink-0 text-muted-foreground/55 transition-colors group-hover:text-foreground/80"
               aria-hidden
@@ -585,7 +588,7 @@ export function DailyWeighIn({
             {lastHint}
           </div>
           {weekSparkline}
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 shrink-0 flex-col items-end sm:flex-row sm:items-center sm:gap-1.5">
             {atlChip}
             {trendChip}
           </div>

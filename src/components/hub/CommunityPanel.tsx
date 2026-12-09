@@ -45,6 +45,10 @@ import {
   GradeLetterBadge,
 } from "@/components/progress/DailyGradeBadge"
 import { Button } from "@/components/ui/button"
+import { Disclosure } from "@/components/ui/disclosure"
+import { NativeSelect } from "@/components/ui/native-select"
+import { Segmented, type SegmentedOption } from "@/components/ui/segmented"
+import { surfaceCardClass } from "@/components/ui/styles"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -427,6 +431,13 @@ function SuggestedActivityRow({ suggestion }: { suggestion: GradeSuggestion }) {
 
 type LeaderboardRange = "month" | "allTime" | "prs"
 
+type CommunityView = "calendar" | "leaderboard"
+
+const communityViews: SegmentedOption<CommunityView>[] = [
+  { value: "calendar", label: "Calendar", icon: CalendarDays, tone: "teal" },
+  { value: "leaderboard", label: "Leaderboard", icon: Trophy, tone: "amber" },
+]
+
 const leaderboardRanges: { value: LeaderboardRange; label: string }[] = [
   { value: "month", label: "This Month" },
   { value: "allTime", label: "All Time" },
@@ -480,7 +491,7 @@ function CommunityPrBoard({ members, userId }: { members: CommunityMember[]; use
             key={lift.id}
             aria-labelledby={"community-pr-" + lift.id}
             className={cn(
-              "animate-fade-up rounded-xl border border-white/10 bg-white/[0.025] p-3",
+              "animate-fade-up p-3", surfaceCardClass,
               stagger(liftIndex + 2),
             )}
           >
@@ -585,28 +596,14 @@ function CommunityLeaderboard({
           <h3 id="community-leaderboard-title" className="font-kelly-slab text-2xl">
             Leaderboard
           </h3>
-          <div
-            role="group"
-            aria-label="Leaderboard view"
-            className="inline-flex shrink-0 rounded-lg border border-white/15 bg-white/[0.03] p-0.5"
-          >
-            {leaderboardRanges.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={range === value}
-                onClick={() => setRange(value)}
-                className={cn(
-                  "min-h-7 rounded-md px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-amber-300",
-                  range === value
-                    ? "bg-amber-300/15 text-amber-200"
-                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Leaderboard view"
+            value={range}
+            onChange={setRange}
+            options={leaderboardRanges}
+            tone="amber"
+            size="sm"
+          />
         </div>
         <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
           {showPrs
@@ -621,8 +618,12 @@ function CommunityLeaderboard({
           </p>
         )}
         {!showPrs && (
-          <details className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            <summary className="cursor-pointer">How averages are calculated</summary>
+          <Disclosure
+            variant="inline"
+            title="How averages are calculated"
+            className="mt-2"
+            contentClassName="text-xs leading-relaxed text-muted-foreground"
+          >
             <p className="mt-1">
               The This Month / All Time toggle only changes the ranking and the Total XP number:
               This Month counts XP earned in the current calendar month, All Time counts XP earned
@@ -639,7 +640,7 @@ function CommunityLeaderboard({
               It rounds to the nearest letter, and only reads as S at 3.9 or higher. Days with a
               zero day score aren&apos;t graded.
             </p>
-          </details>
+          </Disclosure>
         )}
       </header>
       {showPrs ? (
@@ -1314,7 +1315,7 @@ export function MemberExpandHeader({
 /** The member's spots on the group PR board (top three per curated lift). */
 function MemberPrPlacements({ prs }: { prs: MemberPrPlacement[] }) {
   return (
-    <div className="animate-fade-up stagger-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+    <div className={cn("animate-fade-up stagger-3 p-3 sm:p-4", surfaceCardClass)}>
       <h4 className="flex items-center gap-2 text-sm font-semibold">
         <Trophy className="size-4 shrink-0 text-amber-300" aria-hidden /> PR board
       </h4>
@@ -1371,7 +1372,7 @@ function MemberUpcomingPlans({
     .filter(([day]) => day >= today)
     .sort(([a], [b]) => a.localeCompare(b))
   return (
-    <div className="animate-fade-up stagger-2 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+    <div className={cn("animate-fade-up stagger-2 p-3 sm:p-4", surfaceCardClass)}>
       <h4 className="flex items-center gap-2 text-sm font-semibold">
         <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden /> Plans
       </h4>
@@ -1434,7 +1435,7 @@ function MemberExpandDetail({
   const future = activeDate > today
   return (
     <div className="space-y-3 pt-4">
-      <section className="animate-fade-up stagger-1 min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
+      <section className={cn("animate-fade-up stagger-1 min-w-0 space-y-3 p-3 sm:p-4", surfaceCardClass)}>
         <div className="flex items-start justify-between gap-2">
           <h4 className="min-w-0 text-sm font-semibold">
             {future ? "Planned for this day" : activeDate === today ? "Today’s activity" : "Activity for this day"}
@@ -1650,44 +1651,19 @@ function CommunityBoard({
     }
     return { entry: data?.days[day]?.[id], grade: data?.standings?.daily[day]?.[id]?.grade }
   }
-  const viewButton =
-    "inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
   return (
     <>
       <div className="animate-fade-up flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2">
         <h2 className="min-w-0 truncate font-kelly-slab text-xl sm:text-2xl">Community</h2>
-        <div
-          role="group"
-          aria-label="Community view"
-          className="ml-auto flex shrink-0 items-center gap-0.5"
-        >
-          <button
-            type="button"
-            aria-pressed={view === "calendar"}
-            onClick={() => changeView("calendar")}
-            className={cn(
-              viewButton,
-              view === "calendar"
-                ? "bg-teal-300/10 text-teal-200"
-                : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
-            )}
-          >
-            <CalendarDays className="hidden size-3.5 min-[360px]:block" aria-hidden /> Calendar
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "leaderboard"}
-            onClick={() => changeView("leaderboard")}
-            className={cn(
-              viewButton,
-              view === "leaderboard"
-                ? "bg-amber-300/10 text-amber-200"
-                : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
-            )}
-          >
-            <Trophy className="hidden size-3.5 min-[360px]:block" aria-hidden /> Leaderboard
-          </button>
-        </div>
+        <Segmented
+          label="Community view"
+          value={view}
+          onChange={changeView}
+          options={communityViews}
+          variant="plain"
+          hideIconsWhenNarrow
+          className="ml-auto"
+        />
       </div>
       {/*
         Vertical-only scroller: `overflow-y: auto` alone makes the x axis scrollable too, so
@@ -1789,12 +1765,13 @@ function CommunityBoard({
                   }}
                 />
                 <HubCollapse open={!expanded}>
-                  <select
+                  <NativeSelect
                     aria-label="Filter by member"
                     value={memberId}
                     onChange={(e) => setMemberId(e.target.value)}
                     disabled={!data || expanded}
-                    className="mt-3 min-h-9 max-w-full rounded-lg border border-white/15 bg-background px-2 text-xs text-foreground"
+                    size="sm"
+                    className="mt-3"
                   >
                     <option value="">All members</option>
                     {data?.members.map((m) => (
@@ -1802,7 +1779,7 @@ function CommunityBoard({
                         {m.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </HubCollapse>
                 <HubCollapse open={expanded && shownMember != null}>
                   {shownMemberId && (

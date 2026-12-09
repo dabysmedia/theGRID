@@ -95,7 +95,7 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
               type="button"
               onClick={() => setDrinkType(d)}
               className={cn(
-                "rounded-full px-3.5 py-2 text-[12px] font-semibold capitalize tracking-wide transition-all touch-manipulation",
+                "rounded-full px-3.5 py-2 text-[12px] font-semibold capitalize tracking-wide transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation",
                 drinkType === d
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted/25 text-muted-foreground hover:bg-muted/40 hover:text-foreground",

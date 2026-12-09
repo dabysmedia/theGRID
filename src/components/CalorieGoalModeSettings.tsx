@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Equal, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react"
+import { OptionCard } from "@/components/ui/option-card"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
 import {
@@ -10,7 +11,6 @@ import {
   parseCalorieGoalMode,
   type CalorieGoalMode,
 } from "@/lib/calorie-goal-mode"
-import { cn } from "@/lib/utils"
 
 const MODE_ICONS: Record<CalorieGoalMode, LucideIcon> = {
   cut: TrendingDown,
@@ -93,46 +93,15 @@ export function CalorieGoalModeSettings() {
           const Icon = MODE_ICONS[option]
           const active = mode === option
           return (
-            <button
+            <OptionCard
               key={option}
-              type="button"
-              role="radio"
-              aria-checked={active}
+              selected={active}
+              icon={Icon}
+              title={CALORIE_GOAL_MODE_LABELS[option].label}
+              description={CALORIE_GOAL_MODE_LABELS[option].description}
               disabled={busy || mode == null}
               onClick={() => void choose(option)}
-              className={cn(
-                "rounded-2xl border p-3.5 text-left transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
-                active
-                  ? "border-primary/45 bg-primary/[0.085] ring-1 ring-primary/20"
-                  : "border-border/30 bg-muted/[0.08] hover:border-border/50 hover:bg-muted/[0.13]",
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-xl border",
-                    active
-                      ? "border-primary/30 bg-primary/15 text-primary"
-                      : "border-border/30 bg-muted/15 text-muted-foreground/75",
-                  )}
-                >
-                  <Icon className="size-4" aria-hidden />
-                </div>
-                <span
-                  className={cn(
-                    "mt-1 size-4 rounded-full border p-[3px]",
-                    active ? "border-primary" : "border-muted-foreground/35",
-                  )}
-                  aria-hidden
-                >
-                  <span className={cn("block size-full rounded-full", active && "bg-primary")} />
-                </span>
-              </div>
-              <p className="mt-2.5 text-sm font-semibold text-foreground">{CALORIE_GOAL_MODE_LABELS[option].label}</p>
-              <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground/65">
-                {CALORIE_GOAL_MODE_LABELS[option].description}
-              </p>
-            </button>
+            />
           )
         })}
       </div>

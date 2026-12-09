@@ -511,7 +511,7 @@ export function StepsActivityBars({
           scaleToFit && !expanded && "max-lg:pt-1.5",
         )}
       >
-        <div className="mb-2 flex items-end justify-between gap-1.5">
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-x-1.5 gap-y-0.5">
           {stepsInteractive ? (
             <button
               type="button"
@@ -525,7 +525,7 @@ export function StepsActivityBars({
           ) : (
             <p className="min-w-0 shrink type-hud-subsection">Steps Activity</p>
           )}
-          <p className="-mr-0.5 shrink-0 whitespace-nowrap text-[10px] tabular-nums tracking-normal text-muted-foreground/55">
+          <p className="ml-auto shrink-0 whitespace-nowrap text-[10px] tabular-nums tracking-normal text-muted-foreground/55">
             {todaySteps > 0
               ? `${Math.round(todaySteps).toLocaleString()} today`
               : "No steps yet"}

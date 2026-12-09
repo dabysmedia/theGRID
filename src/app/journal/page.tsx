@@ -1058,7 +1058,7 @@ export default function JournalPage() {
                 onClick={() => openCompose(activeDate)}
                 aria-label="Share a progress update"
                 title="New progress signal"
-                className="group relative flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/[0.055] text-primary transition-all hover:border-primary/35 hover:bg-primary/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 active:scale-95"
+                className="group relative flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/[0.055] text-primary transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-primary/35 hover:bg-primary/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 active:scale-95"
               >
                 <Plus className="size-4" strokeWidth={1.9} aria-hidden />
                 <span className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary/80 shadow-[0_0_7px_var(--primary)]" aria-hidden />

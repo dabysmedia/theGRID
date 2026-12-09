@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Activity, Dumbbell, Save } from "lucide-react"
+import { OptionCard } from "@/components/ui/option-card"
 import { Button } from "@/components/ui/button"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -90,58 +91,29 @@ export function TrainingStyleSettings() {
           const Icon = details.Icon
           const active = selected === style
           return (
-            <button
+            <OptionCard
               key={style}
-              type="button"
-              role="radio"
-              aria-checked={active}
+              selected={active}
+              icon={Icon}
+              title={definition.label}
+              description={definition.description}
               disabled={busy}
               onClick={() => {
                 setSelected(style)
                 setMessage("")
                 setError("")
               }}
-              className={cn(
-                "min-h-44 rounded-2xl border p-4 text-left transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
-                active
-                  ? "border-primary/45 bg-primary/[0.085] ring-1 ring-primary/20"
-                  : "border-border/30 bg-muted/[0.08] hover:border-border/50 hover:bg-muted/[0.13]",
-              )}
+              className="p-4"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div
-                  className={cn(
-                    "grid size-10 shrink-0 place-items-center rounded-xl border",
-                    active
-                      ? "border-primary/30 bg-primary/15 text-primary"
-                      : "border-border/30 bg-muted/15 text-muted-foreground/75",
-                  )}
-                >
-                  <Icon className="size-4.5" aria-hidden />
-                </div>
-                <span
-                  className={cn(
-                    "mt-1 size-4 rounded-full border p-[3px]",
-                    active ? "border-primary" : "border-muted-foreground/35",
-                  )}
-                  aria-hidden
-                >
-                  <span className={cn("block size-full rounded-full", active && "bg-primary")} />
-                </span>
-              </div>
-              <p className="mt-3 text-sm font-semibold text-foreground">{definition.label}</p>
-              <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground/65">
-                {definition.description}
-              </p>
               <ul className="mt-3 space-y-1.5">
                 {details.points.map((point) => (
-                  <li key={point} className="flex items-center gap-2 text-[10px] text-muted-foreground/80">
-                    <span className={cn("size-1 rounded-full", active ? "bg-primary" : "bg-muted-foreground/45")} />
+                  <li key={point} className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className={cn("size-1 shrink-0 rounded-full", active ? "bg-primary" : "bg-muted-foreground/45")} />
                     {point}
                   </li>
                 ))}
               </ul>
-            </button>
+            </OptionCard>
           )
         })}
       </div>

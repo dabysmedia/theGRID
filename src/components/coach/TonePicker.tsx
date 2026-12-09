@@ -49,7 +49,7 @@ export function TonePicker({
             onClick={() => onChange(id)}
             title={`${tone.label} — ${tone.description}`}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all",
+              "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[transform,background-color,border-color,color,box-shadow,opacity]",
               active
                 ? "bg-primary/15 text-primary shadow-[inset_0_0_0_1px_oklch(from_var(--primary)_l_c_h_/_0.35)]"
                 : "text-muted-foreground hover:bg-white/5 hover:text-foreground"

@@ -95,6 +95,18 @@
   --sidebar-ring: oklch(0.78 0.17 110);
 
   --grid-line: oklch(0 0 0 / 4.5%);
+  /*
+   * App-wide motion language. The easing is HubMotion's HUB_MOTION_EASING
+   * (src/components/hub/HubMotion.tsx) so CSS transitions and the measured
+   * FLIP morphs settle on the same curve. Keep the two in sync — the unit test
+   * src/lib/__tests__/motion-tokens.test.ts fails if they drift.
+   */
+  --motion-ease: cubic-bezier(0.22, 0.7, 0.18, 1);
+  --motion-press: 140ms;
+  --motion-fast: 180ms;
+  --motion-base: 280ms;
+  --motion-enter: 520ms;
+  --motion-stagger: 45ms;
   /* Semantic trend colors — "good" movement vs "bad" movement on stats */
   --positive: oklch(0.62 0.17 150);
   --negative: oklch(0.58 0.19 25);
@@ -116,6 +128,22 @@
   --hub-protocol-glyph: clamp(3.5rem, 9svh, 4.5rem);
   --hub-section-gap: clamp(0.15rem, 0.65svh, 0.6rem);
   --hub-fasting-ring: clamp(7.5rem, 22svh, 12.5rem);
+}
+
+/*
+ * Mid-height phones (≈390×844 and shorter): the instrument caps above were
+ * sized for 900px+ screens, which left the overview a few dozen pixels taller
+ * than the card. Ease the instruments down so the whole stack fits; anything
+ * shorter still scrolls inside the card rather than being clipped.
+ */
+@media (max-width: 639px) and (max-height: 880px) {
+  :root {
+    --hub-ring-size: clamp(4.5rem, 11svh, 6rem);
+    --hub-bar-area: clamp(2.75rem, 6.3svh, 4.25rem);
+    --hub-protocol-min-h: clamp(3.25rem, 7.1svh, 4.5rem);
+    --hub-protocol-glyph: clamp(3.25rem, 7.1svh, 4.5rem);
+    --hub-section-gap: clamp(0.1rem, 0.4svh, 0.6rem);
+  }
 }
 
 /*
@@ -973,6 +1001,15 @@ html {
     }
   }
 
+  /* A section card nested inside another glass panel (every hub section sits
+     inside the hub card) only ever blurs its parent's near-opaque gradient, so
+     the live backdrop filter is invisible there — yet it is re-rasterised on
+     every frame the card fades, slides or scrolls. Drop it for nested panels. */
+  .glass-panel .glass-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
   .glass-panel::after {
     content: '';
     position: absolute;
@@ -1261,6 +1298,16 @@ html {
 
 /* Transform-only entrances: avoid opacity in keyframes + animation-fill-mode: both,
    which leaves content invisible on iOS Safari if the animation never completes. */
+@keyframes ui-view-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ui-value-change {
+  from { opacity: 0.35; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(14px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -1772,10 +1819,10 @@ html {
 
   .animate-fade-up {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(10px);
     transition:
-      opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
-      transform 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+      opacity var(--motion-enter) var(--motion-ease),
+      transform var(--motion-enter) var(--motion-ease);
   }
 
   .animate-fade-in {
@@ -1784,10 +1831,10 @@ html {
 
   .animate-scale-in {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.97);
     transition:
-      opacity 0.68s cubic-bezier(0.16, 1, 0.3, 1),
-      transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+      opacity var(--motion-enter) var(--motion-ease),
+      transform var(--motion-enter) var(--motion-ease);
   }
 
   .animate-slide-up {
@@ -1813,7 +1860,7 @@ html {
   }
 
   .route-enter {
-    animation: route-enter 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: route-enter var(--motion-enter) var(--motion-ease) both;
   }
 
   /* A viewport-height hub must not translate below the mobile visual viewport. */
@@ -1823,7 +1870,7 @@ html {
 
   @media (min-width: 1024px) {
     .hub-route-enter {
-      animation: route-enter 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: route-enter var(--motion-enter) var(--motion-ease) both;
     }
   }
 
@@ -1958,22 +2005,67 @@ html {
   }
 
   /* Stagger delay utilities */
-  .stagger-1 { animation-delay: 60ms; transition-delay: 60ms; }
-  .stagger-2 { animation-delay: 120ms; transition-delay: 120ms; }
-  .stagger-3 { animation-delay: 180ms; transition-delay: 180ms; }
-  .stagger-4 { animation-delay: 240ms; transition-delay: 240ms; }
-  .stagger-5 { animation-delay: 300ms; transition-delay: 300ms; }
-  .stagger-6 { animation-delay: 360ms; transition-delay: 360ms; }
-  .stagger-7 { animation-delay: 420ms; transition-delay: 420ms; }
+  .stagger-1 { animation-delay: calc(var(--motion-stagger) * 1); transition-delay: calc(var(--motion-stagger) * 1); }
+  .stagger-2 { animation-delay: calc(var(--motion-stagger) * 2); transition-delay: calc(var(--motion-stagger) * 2); }
+  .stagger-3 { animation-delay: calc(var(--motion-stagger) * 3); transition-delay: calc(var(--motion-stagger) * 3); }
+  .stagger-4 { animation-delay: calc(var(--motion-stagger) * 4); transition-delay: calc(var(--motion-stagger) * 4); }
+  .stagger-5 { animation-delay: calc(var(--motion-stagger) * 5); transition-delay: calc(var(--motion-stagger) * 5); }
+  .stagger-6 { animation-delay: calc(var(--motion-stagger) * 6); transition-delay: calc(var(--motion-stagger) * 6); }
+  .stagger-7 { animation-delay: calc(var(--motion-stagger) * 7); transition-delay: calc(var(--motion-stagger) * 7); }
 
-  /* Smooth interactive feedback */
+  /* Smooth interactive feedback. No permanent will-change: promoting every
+     pressable to its own compositor layer costs memory on phones and makes
+     long lists stutter while they scroll. */
   .press-scale {
-    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.2s ease;
-    will-change: transform;
+    transition: transform var(--motion-press) var(--motion-ease),
+                box-shadow var(--motion-fast) ease;
   }
   .press-scale:active {
-    transform: scale(0.96);
+    transform: scale(0.97);
+  }
+
+  /*
+   * ── GRID UI kit motion ───────────────────────────────────────────────
+   * Shared by src/components/ui/* (Segmented, Switch, Disclosure, cards).
+   * Everything here animates transform/opacity only.
+   */
+
+  /* Tab / view swap: content of a newly selected view settles in. Keyframe
+     based so it never waits on the scroll-reveal observer. */
+  .ui-view-enter {
+    animation: ui-view-enter var(--motion-base) var(--motion-ease) both;
+  }
+
+  /* Pressable surfaces (cards, tiles, list rows). */
+  .ui-press {
+    transition:
+      transform var(--motion-press) var(--motion-ease),
+      background-color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
+  }
+  .ui-press:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* A value or badge that just changed: quick settle, no bounce. */
+  .ui-value-change {
+    animation: ui-value-change var(--motion-base) var(--motion-ease) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-view-enter,
+    .ui-value-change {
+      animation: none;
+    }
+    .ui-press,
+    .press-scale {
+      transition: none;
+    }
+    .ui-press:active:not(:disabled),
+    .press-scale:active {
+      transform: none;
+    }
   }
 
   /* Charts wipe in left → right once data lands */
