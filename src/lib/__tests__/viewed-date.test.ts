@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
   canScrubForward,
+  canShiftMonthForward,
   clampViewedDate,
   shiftViewedDate,
+  shiftViewedMonth,
   viewedDateOnScopeChange,
 } from "@/lib/viewed-date"
 
@@ -78,5 +80,46 @@ describe("viewedDateOnScopeChange", () => {
   it("does nothing when the scope does not change", () => {
     expect(viewedDateOnScopeChange(true, true, "2026-12-03", TODAY)).toBe("2026-12-03")
     expect(viewedDateOnScopeChange(false, false, "2026-12-09", TODAY)).toBe("2026-12-09")
+  })
+})
+
+describe("shiftViewedMonth (Community month selector)", () => {
+  it("keeps the day of month when switching to a past month", () => {
+    expect(shiftViewedMonth("2026-11-20", -1, TODAY)).toBe("2026-10-20")
+    expect(shiftViewedMonth("2026-10-20", 1, TODAY)).toBe("2026-11-20")
+  })
+
+  it("clamps a day the new month doesn't have to its last day", () => {
+    expect(shiftViewedMonth("2026-03-31", -1, TODAY)).toBe("2026-02-28")
+    expect(shiftViewedMonth("2024-03-31", -1, TODAY)).toBe("2024-02-29")
+    expect(shiftViewedMonth("2026-10-31", 1, TODAY)).toBe("2026-11-30")
+  })
+
+  it("crosses year boundaries", () => {
+    expect(shiftViewedMonth("2026-01-15", -1, TODAY)).toBe("2025-12-15")
+    expect(shiftViewedMonth("2025-12-15", 1, TODAY)).toBe("2026-01-15")
+  })
+
+  it("never lands on a future day (that would open the planner)", () => {
+    // Nov 20 → Dec 20 is after today (Dec 5): stop at today instead.
+    expect(shiftViewedMonth("2026-11-20", 1, TODAY)).toBe(TODAY)
+    // From a future month the day scrubber reached, stepping back lands on today at most.
+    expect(shiftViewedMonth("2027-02-10", -1, TODAY)).toBe(TODAY)
+    expect(shiftViewedMonth("2026-11-03", 1, TODAY)).toBe("2026-12-03")
+  })
+
+  it("falls back to today for a malformed key", () => {
+    expect(shiftViewedMonth("garbage", -1, TODAY)).toBe(TODAY)
+  })
+})
+
+describe("canShiftMonthForward", () => {
+  it("allows moving forward only from months before today's", () => {
+    expect(canShiftMonthForward("2026-11-30", TODAY)).toBe(true)
+    expect(canShiftMonthForward("2025-12-31", TODAY)).toBe(true)
+    expect(canShiftMonthForward("2026-12-01", TODAY)).toBe(false)
+    expect(canShiftMonthForward(TODAY, TODAY)).toBe(false)
+    expect(canShiftMonthForward("2026-12-20", TODAY)).toBe(false)
+    expect(canShiftMonthForward("2027-01-01", TODAY)).toBe(false)
   })
 })

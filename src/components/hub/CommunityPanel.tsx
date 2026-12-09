@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react"
-import { addMonths, eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
+import { eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import {
   Activity,
   ArrowRight,
@@ -71,6 +71,7 @@ import {
   type TodayPlanEditTarget,
 } from "@/lib/workouts/plan-day"
 import { plannedCardioText } from "@/lib/cardio-plan"
+import { canShiftMonthForward, shiftViewedMonth } from "@/lib/viewed-date"
 import { cardioLineDetails } from "@/lib/cardio"
 import {
   gradeSuggestionLabel,
@@ -925,27 +926,26 @@ function MemberWeek({
   )
 }
 
-/** Month title with previous / Today / next controls (Community calendar and member month). */
-function CommunityMonthNav({
+/**
+ * Calendar header (Community calendar and member month): the eyebrow title on the left,
+ * the month selector (previous month, "December 2026", next month) on the right. The
+ * month name appears only in the selector. `canGoNext` is false on the current month.
+ */
+export function CommunityMonthNav({
   eyebrow,
   first,
   onChangeMonth,
-  onToday,
+  canGoNext,
 }: {
   eyebrow: string
   first: Date
   onChangeMonth: (n: number) => void
-  onToday: () => void
+  canGoNext: boolean
 }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-2">
-      <div>
-        <h2 className="text-xs font-medium text-muted-foreground">{eyebrow}</h2>
-        <p className="mt-1 font-kelly-slab text-xl sm:text-3xl">
-          <time dateTime={format(first, "yyyy-MM")}>{format(first, "MMMM yyyy")}</time>
-        </p>
-      </div>
-      <div className="flex items-center gap-0.5">
+      <h2 className="min-w-0 truncate text-xs font-medium text-muted-foreground">{eyebrow}</h2>
+      <div role="group" aria-label="Month" className="flex shrink-0 items-center gap-0.5">
         <Button
           size="icon-sm"
           variant="ghost"
@@ -954,13 +954,17 @@ function CommunityMonthNav({
         >
           <ChevronLeft />
         </Button>
-        <Button size="sm" variant="ghost" onClick={onToday}>
-          Today
-        </Button>
+        <p
+          aria-live="polite"
+          className="min-w-[8.5rem] text-center font-kelly-slab text-lg tabular-nums sm:min-w-[11rem] sm:text-2xl"
+        >
+          <time dateTime={format(first, "yyyy-MM")}>{format(first, "MMMM yyyy")}</time>
+        </p>
         <Button
           size="icon-sm"
           variant="ghost"
           aria-label="Next month"
+          disabled={!canGoNext}
           onClick={() => onChangeMonth(1)}
         >
           <ChevronRight />
@@ -1478,7 +1482,7 @@ function CommunityBoard({
   expandedMemberId: string | null
   setExpandedMemberId: (id: string | null) => void
 }) {
-  const { activeDate, setActiveDate, goToday } = useActiveDate()
+  const { activeDate, setActiveDate } = useActiveDate()
   const { user } = useUser()
   const [data, setData] = useState<CommunityMonth | null>(null)
   const [error, setError] = useState(false)
@@ -1541,7 +1545,7 @@ function CommunityBoard({
 
   // In-place member expansion. `shownMemberId` outlives the selection so the expanded area
   // keeps its content while it collapses; `origin` is the tapped card row the header
-  // travels from (null after a month change remounts the board: no replayed flight).
+  // travels from (the motion key is unchanged by a month switch: no replayed flight).
   const [shownMemberId, setShownMemberId] = useState(expandedMemberId)
   if (expandedMemberId && expandedMemberId !== shownMemberId) setShownMemberId(expandedMemberId)
   const [origin, setOrigin] = useState<{ rect: HubMotionRect | null; key: number } | null>(null)
@@ -1575,7 +1579,15 @@ function CommunityBoard({
     .filter((day) => day <= activeDate)
     .sort()
     .reverse()
-  const changeMonth = (n: number) => setActiveDate(formatDate(addMonths(first, n)))
+  /**
+   * Month selector: keeps the day-of-month (clamped to the new month's length, and never
+   * past today, so it can't open the planning panel) and never moves past today's month.
+   * Selection only: no scrolling, no planner.
+   */
+  const changeMonth = (n: number) => {
+    if (n > 0 && !canShiftMonthForward(activeDate, today)) return
+    setActiveDate(shiftViewedMonth(activeDate, n, today))
+  }
   const scrollBody = useRef<HTMLDivElement>(null)
   const dayHeading = useRef<HTMLHeadingElement>(null)
   const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -1745,7 +1757,7 @@ function CommunityBoard({
                   }
                   first={first}
                   onChangeMonth={changeMonth}
-                  onToday={goToday}
+                  canGoNext={canShiftMonthForward(activeDate, today)}
                 />
                 <CommunityMonthGrid
                   first={first}
@@ -1902,14 +1914,16 @@ export function CommunityPanel() {
   const { activeDate } = useActiveDate()
   const [memberId, setMemberId] = useState("")
   const [view, setView] = useState<"calendar" | "leaderboard">("calendar")
-  // Lives here, above the per-month board, so an expanded member survives month navigation.
+  // Lives here, above the board, so an expanded member survives month navigation.
   const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null)
   const month = activeDate.slice(0, 7)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {user ? (
         <CommunityBoard
-          key={user.id + month}
+          // Keyed by user only: a month switch keeps the board (and its scroll position)
+          // mounted, showing the previous payload until the new month's data arrives.
+          key={user.id}
           month={month}
           userId={user.id}
           view={view}

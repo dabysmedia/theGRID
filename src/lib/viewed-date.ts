@@ -55,3 +55,24 @@ export function viewedDateOnScopeChange(
   if (wasActive && !isActive) return today
   return date
 }
+
+/**
+ * Month selector step (the Community calendar header): the same day-of-month `delta`
+ * months away, clamped to that month's last day (Mar 31 → Feb 28). The result never
+ * lands after `today`, so switching months can't select a future day (which would open
+ * the planning panel); stepping forward is gated by {@link canShiftMonthForward}.
+ */
+export function shiftViewedMonth(date: string, delta: number, today: string): string {
+  if (!YMD.test(date)) return today
+  const [y, m, d] = date.split("-").map(Number)
+  const lastDay = new Date(Date.UTC(y, m - 1 + delta + 1, 0)).getUTCDate()
+  const target = new Date(Date.UTC(y, m - 1 + delta, Math.min(d, lastDay)))
+    .toISOString()
+    .slice(0, 10)
+  return target > today ? today : target
+}
+
+/** Whether the month selector's forward arrow is enabled: never past `today`'s month. */
+export function canShiftMonthForward(date: string, today: string): boolean {
+  return YMD.test(date) && date.slice(0, 7) < today.slice(0, 7)
+}
