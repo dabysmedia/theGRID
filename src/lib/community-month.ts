@@ -19,6 +19,7 @@ import {
   communityWeightTrend,
   WEIGHT_TREND_WINDOW_DAYS,
 } from "@/lib/community-weight-privacy"
+import { isPlausibleWeighIn, PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 /**
  * Builds the Community payload for one calendar month (`month` is "yyyy-MM", already
@@ -80,7 +81,7 @@ export async function loadCommunityMonth(
             select: {
               unit: true,
               entries: {
-                where: { date: { lt: date.gte } },
+                where: { date: { lt: date.gte }, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
                 orderBy: [{ date: "desc" }, { createdAt: "desc" }],
                 distinct: ["date"],
                 take: 2,
@@ -131,7 +132,11 @@ export async function loadCommunityMonth(
         select: { userId: true, date: true, count: true },
       }),
       prisma.longGoalEntry.findMany({
-        where: { date, goal: { category: "bodyweight", userId: memberId ?? { not: null } } },
+        where: {
+          date,
+          value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE,
+          goal: { category: "bodyweight", userId: memberId ?? { not: null } },
+        },
         orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         select: { date: true, value: true, goal: { select: { userId: true, unit: true } } },
       }),
@@ -237,7 +242,7 @@ export async function loadCommunityMonth(
     entry.calories = (entry.calories ?? 0) + row._sum.calories
   }
   for (const row of weights) {
-    if (!included(row.goal.userId)) continue
+    if (!included(row.goal.userId) || !isPlausibleWeighIn(row.value, row.goal.unit)) continue
     activity(row.goal.userId, row.date).weights.push({
       date: utcCalendarDayKeyFromIso(row.date),
       value: row.value,
@@ -266,6 +271,7 @@ export async function loadCommunityMonth(
           gte: utcRangeWhereForCalendarDay(trendStart).gte,
           lte: utcRangeWhereForCalendarDay(trendEnd).lte,
         },
+        value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE,
         goal: { category: "bodyweight", userId: { in: [...privateIds] } },
       },
       orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
@@ -295,6 +301,7 @@ export async function loadCommunityMonth(
       }) => {
         const previous = longGoals
           .flatMap((goal) => goal.entries.map((e) => ({ ...e, unit: goal.unit })))
+          .filter((e) => isPlausibleWeighIn(e.value, e.unit))
           .sort(
             (a, b) =>
               b.date.getTime() - a.date.getTime() ||

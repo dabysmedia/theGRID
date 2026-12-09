@@ -250,6 +250,8 @@ export function DailyWeighIn({
   const [recentValues, setRecentValues] = useState<number[]>([])
   const [unit, setUnit] = useState(DEFAULT_WEIGHT_UNIT)
   const [submitting, setSubmitting] = useState(false)
+  /** Server rejection (e.g. an impossible weight), shown under the input while editing. */
+  const [submitError, setSubmitError] = useState<string | null>(null)
   /** Tapped the readout: reveal the Edit button (keyboard still closed). */
   const [editRevealed, setEditRevealed] = useState(false)
   /** Explicit edit mode: the number input is mounted and focused. Only entered via the Edit button. */
@@ -337,6 +339,7 @@ export function DailyWeighIn({
     setValue(dayWeight != null ? String(dayWeight) : latestWeight != null ? String(latestWeight) : "")
     setEditing(false)
     setEditRevealed(false)
+    setSubmitError(null)
     inputRef.current?.blur()
   }
 
@@ -349,6 +352,7 @@ export function DailyWeighIn({
       return
     }
     setSubmitting(true)
+    setSubmitError(null)
 
     try {
       const res = await apiFetch("/api/weigh-in", {
@@ -357,24 +361,30 @@ export function DailyWeighIn({
         body: JSON.stringify({ value, date: activeDate }),
       })
 
-      if (res.ok) {
-        const ref = await apiFetch(`/api/weigh-in?d=${activeDate}`)
-        const data = await ref.json()
-        if (ref.ok) {
-          applyPayload(data, {
-            setValue,
-            setUnit,
-            setDayWeight,
-            setLatestWeight,
-            setPreviousWeight,
-            setRecentValues,
-          })
-        }
-        inputRef.current?.blur()
-        setEditing(false)
-        setEditRevealed(false)
-        window.dispatchEvent(new CustomEvent("grid:log-saved"))
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setSubmitError(
+          data && typeof data.error === "string" ? data.error : "Could not save weight.",
+        )
+        return
       }
+
+      const ref = await apiFetch(`/api/weigh-in?d=${activeDate}`)
+      const data = await ref.json()
+      if (ref.ok) {
+        applyPayload(data, {
+          setValue,
+          setUnit,
+          setDayWeight,
+          setLatestWeight,
+          setPreviousWeight,
+          setRecentValues,
+        })
+      }
+      inputRef.current?.blur()
+      setEditing(false)
+      setEditRevealed(false)
+      window.dispatchEvent(new CustomEvent("grid:log-saved"))
     } finally {
       setSubmitting(false)
     }
@@ -621,6 +631,7 @@ export function DailyWeighIn({
                 onKeyDown={(e) => {
                   if (e.key === "Escape") cancelEditing()
                 }}
+                aria-invalid={submitError != null}
                 aria-label={`Weight in ${unit}`}
                 className={cn(
                   "h-auto min-h-0 min-w-0 w-[min(100%,12rem)] flex-1 border-0 rounded-none bg-transparent px-0 py-0 font-extralight tracking-tight tabular-nums shadow-none backdrop-blur-none",
@@ -721,6 +732,11 @@ export function DailyWeighIn({
               </div>
             ) : null}
           </div>
+          {editing && submitError && (
+            <p className="text-xs text-destructive" role="alert">
+              {submitError}
+            </p>
+          )}
         </div>
 
         {onCommunityCheckIn && embedded && !graphFocused && <CommunityCheckInButton onClick={onCommunityCheckIn} />}

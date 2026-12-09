@@ -11,6 +11,7 @@ import {
   resolveMealSlot,
   type MealSlot,
 } from "@/lib/calories/meal-slots"
+import { validateCalorieEntry } from "@/lib/entry-limits"
 
 /**
  * The timeline posts a `mealSlot`; older clients (and the saved-meal/recipe
@@ -82,9 +83,12 @@ async function calorieEntryData(body: Record<string, unknown>, userId: string) {
   await assertNotVacationBlocked(userId, dateStr.slice(0, 10))
 
   const calories = Math.round(parseFloat(String(body.calories ?? "").trim()))
-  if (!Number.isFinite(calories) || calories < 0) {
-    throw new UserError("Valid calories are required.", 400)
-  }
+  const calorieError = validateCalorieEntry(calories, {
+    protein: safeOptionalFloat(body.protein),
+    carbs: safeOptionalFloat(body.carbs),
+    fat: safeOptionalFloat(body.fat),
+  })
+  if (calorieError) throw new UserError(calorieError, 400)
   const portionAmount = safeOptionalFloat(body.portionAmount)
 
   return {
@@ -232,9 +236,12 @@ export async function PUT(req: NextRequest) {
     await assertNotVacationBlocked(userId, dateStr.slice(0, 10))
 
     const calories = Math.round(parseFloat(String(body.calories ?? "").trim()))
-    if (!Number.isFinite(calories) || calories < 0) {
-      return NextResponse.json({ error: "Valid calories are required." }, { status: 400 })
-    }
+    const calorieError = validateCalorieEntry(calories, {
+      protein: safeOptionalFloat(body.protein),
+      carbs: safeOptionalFloat(body.carbs),
+      fat: safeOptionalFloat(body.fat),
+    })
+    if (calorieError) return NextResponse.json({ error: calorieError }, { status: 400 })
 
     const existing = await prisma.calorieEntry.findFirst({ where: { id, userId } })
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 })

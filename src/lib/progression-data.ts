@@ -18,6 +18,7 @@ import {
   type ProgressGoals,
   type TrackKey,
 } from "@/lib/grid-progress"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 const categories = ["calories", "steps", "sleep", "water", "cardio"] as const
 type Profile = { id: string; timeZone: string | null }
@@ -88,7 +89,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
     prisma.waterEntry.groupBy({ by: ["userId", "date"], where, _sum: { amountOz: true } }),
     prisma.journalEntry.groupBy({ by: ["userId", "date"], where }),
     prisma.longGoalEntry.findMany({
-      where: { date, goal: { category: "bodyweight", userId } },
+      where: { date, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE, goal: { category: "bodyweight", userId } },
       select: { date: true, value: true, source: true, goal: { select: { userId: true } } },
       orderBy: { createdAt: "asc" },
     }),

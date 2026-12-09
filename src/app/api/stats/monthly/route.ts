@@ -9,6 +9,7 @@ import {
   resolveStepsTimezone,
   stepsDayKey,
 } from "@/lib/steps-day"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 export async function GET(req: NextRequest) {
   try {
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
         prisma.bowelEntry.findMany({ where: { date: dateRange, userId } }),
         prisma.longGoalEntry.findMany({
           where: { date: weightRange, goal: { userId } },
-          include: { goal: { select: { category: true } } },
+          include: { goal: { select: { category: true, unit: true } } },
         }),
         prisma.user.findUnique({
           where: { id: userId },
@@ -119,7 +120,7 @@ export async function GET(req: NextRequest) {
 
     const weightByDay = new Map<string, number>()
     for (const e of weightData) {
-      if (e.goal?.category === "bodyweight") {
+      if (e.goal?.category === "bodyweight" && isPlausibleWeighIn(e.value, e.goal.unit)) {
         weightByDay.set(dateKey(e.date), e.value)
       }
     }

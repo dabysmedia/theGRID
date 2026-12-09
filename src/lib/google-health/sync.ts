@@ -41,6 +41,7 @@ import { deriveSleepScore, computeSleepEfficiency } from "@/lib/sleep-score"
 import { optionalNonNegativeInt } from "@/lib/google-health/normalize"
 import { subDays } from "date-fns"
 import { effectiveGoogleHealthMetrics, googleHealthStepsOnly } from "@/lib/wearable-sources"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 const GRAMS_PER_LB = 453.59237
 /** How many trailing days get ~5-minute heart-rate sample buckets synced (keeps row counts sane). */
@@ -449,6 +450,8 @@ export async function syncGoogleHealthForUser(
     const externalId = `${GOOGLE_HEALTH_SOURCE}:weight:${row.date}`
     const date = parseYyyyMmDdToStoredDate(row.date)
     const value = gramsToLbs(row.weightGrams)
+    // A corrupt reading never lands as a weigh-in.
+    if (!isPlausibleWeighIn(value)) continue
     const existingByExt = await prisma.longGoalEntry.findFirst({
       where: { goalId: goal.id, externalId },
     })

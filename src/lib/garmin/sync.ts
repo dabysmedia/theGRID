@@ -5,6 +5,7 @@ import { accessToken, decryptKey, garminGet, GarminError } from "./client"
 import { addDaysToYmd, localCalendarDayKey } from "@/lib/steps-day"
 import { parseYyyyMmDdToStoredDate } from "@/lib/dateStorage"
 import { isPlainWalkingActivity } from "@/lib/cardio"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 type Row = Record<string, unknown>
 function obj(v: unknown): Row {
@@ -169,6 +170,8 @@ export async function syncGarmin(userId: string) {
         const externalId = "garmin:weight:" + String(r.timestampGMT ?? r.date ?? key)
         const value =
           Math.round((goal.unit.toLowerCase().startsWith("kg") ? kg : kg * 2.20462262) * 10) / 10
+        // A corrupt reading never lands as a weigh-in.
+        if (!isPlausibleWeighIn(value, goal.unit)) return
         await tx.longGoalEntry.upsert({
           where: { goalId_externalId: { goalId: goal.id, externalId } },
           create: { goalId: goal.id, date, source, externalId, value },

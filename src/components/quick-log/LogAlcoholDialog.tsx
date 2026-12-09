@@ -27,6 +27,7 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
   const [quantity, setQuantity] = useState("1")
   const [units, setUnits] = useState("1")
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) {
@@ -34,6 +35,7 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
       setQuantity("1")
       setUnits("1")
       setSubmitting(false)
+      setSubmitError(null)
     }
   }, [open])
 
@@ -47,6 +49,7 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
     if (!valid || submitting) return
 
     setSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await apiFetch("/api/alcohol", {
         method: "POST",
@@ -63,7 +66,10 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
         const entry = await res.json().catch(() => null)
         onOpenChange(false)
         onSaved?.(entry)
+        return
       }
+      const data = await res.json().catch(() => null)
+      setSubmitError(data && typeof data.error === "string" ? data.error : "Could not save.")
     } finally {
       setSubmitting(false)
     }
@@ -151,6 +157,11 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
             aria-label="Custom quantity"
           />
         </div>
+        {submitError && (
+          <p className="text-sm text-destructive" role="alert">
+            {submitError}
+          </p>
+        )}
       </form>
     </CategoryLogDialog>
   )

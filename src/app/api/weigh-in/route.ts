@@ -6,6 +6,7 @@ import { parseYyyyMmDdToStoredDate } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { assertNotVacationBlocked } from "@/lib/vacation-block-server"
 import { considerBodyweightRecordLow } from "@/lib/weight-record-low"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE, validateWeighIn } from "@/lib/entry-limits"
 
 async function findOrCreateBodyweightGoal(userId: string) {
   let goal = await prisma.longGoal.findFirst({
@@ -47,11 +48,12 @@ export async function GET(req: NextRequest) {
       where: {
         goalId: goal.id,
         date: targetDay,
+        value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE,
       },
     })
 
     const lastTwo = await prisma.longGoalEntry.findMany({
-      where: { goalId: goal.id },
+      where: { goalId: goal.id, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
       orderBy: { date: "desc" },
       take: 2,
     })
@@ -60,6 +62,7 @@ export async function GET(req: NextRequest) {
       where: {
         goalId: goal.id,
         date: { lte: targetDay },
+        value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE,
       },
       orderBy: { date: "desc" },
       take: 7,
@@ -102,6 +105,9 @@ export async function POST(req: NextRequest) {
     const userId = await resolveUserId(req)
     const body = await req.json()
     const goal = await findOrCreateBodyweightGoal(userId)
+    const checked = validateWeighIn(body.value, goal.unit)
+    if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 })
+    const value = checked.value
 
     const dateParam = body.date
     const dayKey =
@@ -118,7 +124,6 @@ export async function POST(req: NextRequest) {
       where: { goalId: goal.id, date: targetDay },
     })
 
-    const value = parseFloat(body.value)
     if (existing) {
       const updated = await prisma.longGoalEntry.update({
         where: { id: existing.id },

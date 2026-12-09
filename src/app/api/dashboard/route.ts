@@ -33,6 +33,7 @@ import {
 } from "@/lib/weight-trend"
 import { ensureBodyweightRecordLow } from "@/lib/weight-record-low"
 import { mergeVitalRowsByDay } from "@/lib/vitals-merge"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 interface GoalRow {
   category: string
@@ -330,7 +331,7 @@ export async function GET(req: NextRequest) {
     const weightEntries =
       bodyWeightGoal != null
         ? await prisma.longGoalEntry.findMany({
-            where: { goalId: bodyWeightGoal.id, date: weightDateInRange },
+            where: { goalId: bodyWeightGoal.id, date: weightDateInRange, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
             select: { date: true, value: true },
           })
         : []

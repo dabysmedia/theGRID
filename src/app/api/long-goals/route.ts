@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
+import { withPlausibleBodyweightEntries } from "@/lib/entry-limits"
 
 export async function GET(req: NextRequest) {
   try {
     const userId = await resolveUserId(req)
-    const goals = await prisma.longGoal.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      include: {
-        entries: { orderBy: { date: "desc" } },
-      },
-    })
+    const goals = withPlausibleBodyweightEntries(
+      await prisma.longGoal.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        include: {
+          entries: { orderBy: { date: "desc" } },
+        },
+      }),
+    )
     return NextResponse.json(goals)
   } catch (e) {
     if (e instanceof UserError) return NextResponse.json({ error: e.message }, { status: e.status })

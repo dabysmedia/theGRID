@@ -19,6 +19,7 @@ import {
   resolveStepsTimezone,
   stepsRefDayKey,
 } from "@/lib/steps-day"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MAX_SESSION_MINUTES = 600
@@ -86,7 +87,7 @@ export async function GET(req: NextRequest) {
 
     const latestWeight = weightGoal
       ? await prisma.longGoalEntry.findFirst({
-          where: { goalId: weightGoal.id },
+          where: { goalId: weightGoal.id, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
           orderBy: { date: "desc" },
           select: { value: true },
         })

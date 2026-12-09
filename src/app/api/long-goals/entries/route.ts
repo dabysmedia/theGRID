@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { parseYyyyMmDdToStoredDate } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
+import { validateWeighIn } from "@/lib/entry-limits"
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,11 +12,20 @@ export async function POST(req: NextRequest) {
     const goal = await prisma.longGoal.findFirst({ where: { id: body.goalId, userId } })
     if (!goal) return NextResponse.json({ error: "Goal not found" }, { status: 404 })
 
+    const value = Number.parseFloat(String(body.value ?? "").trim())
+    if (!Number.isFinite(value)) {
+      return NextResponse.json({ error: "Enter a number." }, { status: 400 })
+    }
+    if (goal.category === "bodyweight") {
+      const checked = validateWeighIn(value, goal.unit)
+      if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 })
+    }
+
     const entry = await prisma.longGoalEntry.create({
       data: {
         goalId: body.goalId,
         date: parseYyyyMmDdToStoredDate(String(body.date)),
-        value: parseFloat(body.value),
+        value,
         notes: body.notes || null,
       },
     })

@@ -10,6 +10,7 @@ import { utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
 import { localTimeParts } from "./local-time"
 import { stepsDayKey } from "@/lib/steps-day"
 import type { PushPayload } from "./send"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 /** Tolerance window so the every-5-min cron can match HH:mm reminders even
  *  if it runs a couple minutes late. Anything ±MATCH_WINDOW_MIN of the target. */
@@ -77,7 +78,7 @@ async function hasWeightToday(userId: string, dayKey: string): Promise<boolean> 
   })
   if (!goal) return false
   const entry = await prisma.longGoalEntry.findFirst({
-    where: { goalId: goal.id, date: utcRangeWhereForCalendarDay(dayKey) },
+    where: { goalId: goal.id, date: utcRangeWhereForCalendarDay(dayKey), value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
     select: { id: true },
   })
   return entry != null

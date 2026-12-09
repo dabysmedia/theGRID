@@ -17,6 +17,7 @@
 import { addDaysToYmd } from "@/lib/steps-day"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 import { roundWeight, type WeightLog, type WeightTrendPoint } from "@/lib/weight-trend"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 /** Energy in one pound of body mass. */
 export const KCAL_PER_LB = 3500
@@ -336,7 +337,7 @@ export function computeWeightRate(
 
   const byDay = new Map<string, number>()
   for (const log of logs) {
-    if (!isYmd(log.date) || !Number.isFinite(log.value) || log.value <= 0) continue
+    if (!isYmd(log.date) || !isPlausibleWeighIn(log.value)) continue
     if (log.date < from || log.date > endDate) continue
     if (isVacationBlockingCalendarDay(opts?.vacationResumeDate, log.date)) continue
     byDay.set(log.date, log.value)

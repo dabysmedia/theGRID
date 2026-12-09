@@ -33,12 +33,14 @@ export function LogStepsDialog({ open, onOpenChange, onSaved }: LogStepsDialogPr
   const [count, setCount] = useState("")
   const [inputMode, setInputMode] = useState<"steps" | "miles">("steps")
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) {
       setCount("")
       setInputMode("steps")
       setSubmitting(false)
+      setSubmitError(null)
     }
   }, [open])
 
@@ -81,6 +83,7 @@ export function LogStepsDialog({ open, onOpenChange, onSaved }: LogStepsDialogPr
       inputMode === "miles" ? milesToSteps(raw) : Math.round(raw)
 
     setSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await apiFetch("/api/steps", {
         method: "POST",
@@ -92,7 +95,10 @@ export function LogStepsDialog({ open, onOpenChange, onSaved }: LogStepsDialogPr
         const entry = await res.json().catch(() => null)
         onOpenChange(false)
         onSaved?.(entry)
+        return
       }
+      const data = await res.json().catch(() => null)
+      setSubmitError(data && typeof data.error === "string" ? data.error : "Could not save.")
     } finally {
       setSubmitting(false)
     }
@@ -194,6 +200,11 @@ export function LogStepsDialog({ open, onOpenChange, onSaved }: LogStepsDialogPr
             </Button>
           ))}
         </div>
+        {submitError && (
+          <p className="text-sm text-destructive" role="alert">
+            {submitError}
+          </p>
+        )}
       </form>
     </CategoryLogDialog>
   )

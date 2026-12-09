@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { parseYyyyMmDdToStoredDate, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
+import { validateRunEntry } from "@/lib/entry-limits"
 
 export async function GET(req: NextRequest) {
   try {
@@ -56,6 +57,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       )
     }
+
+    const runError = validateRunEntry(distance, duration)
+    if (runError) return NextResponse.json({ error: runError }, { status: 400 })
 
     const entry = await prisma.runEntry.create({
       data: {

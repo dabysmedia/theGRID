@@ -39,12 +39,14 @@ export function LogWeightDialog({
   const [weight, setWeight] = useState(initialValue)
   const [notes, setNotes] = useState(initialNotes)
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     if (open) {
       setWeight(initialValue)
       setNotes(initialNotes)
       setSubmitting(false)
+      setSubmitError(null)
     }
   }, [open, initialValue, initialNotes])
 
@@ -56,6 +58,7 @@ export function LogWeightDialog({
     if (disabled || !valid || submitting) return
 
     setSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await apiFetch("/api/weight", {
         method: "POST",
@@ -70,7 +73,12 @@ export function LogWeightDialog({
       if (res.ok) {
         onOpenChange(false)
         onSaved?.()
+        return
       }
+      const data = await res.json().catch(() => null)
+      setSubmitError(
+        data && typeof data.error === "string" ? data.error : "Could not save weight.",
+      )
     } finally {
       setSubmitting(false)
     }
@@ -134,6 +142,12 @@ export function LogWeightDialog({
             className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20 disabled:opacity-50"
           />
         </div>
+
+        {submitError && (
+          <p className="text-sm text-destructive" role="alert">
+            {submitError}
+          </p>
+        )}
       </form>
     </CategoryLogDialog>
   )

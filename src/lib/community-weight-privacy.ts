@@ -1,5 +1,6 @@
 import { addDaysToYmd } from "@/lib/steps-day"
 import type { CommunityMonth, CommunityWeight, CommunityWeightTrend } from "@/lib/community"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 /** Days covered by a private member's community weight trend (ending on the trend day). */
 export const WEIGHT_TREND_WINDOW_DAYS = 30
@@ -37,7 +38,10 @@ export function communityWeightTrend(
   const startDay = addDaysToYmd(endDay, -(windowDays - 1))
   const byDay = new Map<string, CommunityWeight>()
   for (const entry of weighIns) {
-    if (entry.date < startDay || entry.date > endDay || !Number.isFinite(entry.value)) continue
+    // Impossible weigh-ins (any source) never anchor either end of the trend.
+    if (entry.date < startDay || entry.date > endDay || !isPlausibleWeighIn(entry.value, entry.unit)) {
+      continue
+    }
     byDay.set(entry.date, entry)
   }
   const days = [...byDay.keys()].sort()

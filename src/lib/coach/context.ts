@@ -8,6 +8,7 @@ import { dailySleepDurationHours, pickPrimarySleepEntry } from "@/lib/sleepDurat
 import { isValidTimeZone } from "@/lib/notifications/server/local-time"
 import { stepsDayKey } from "@/lib/steps-day"
 import { differenceInMinutes, format, startOfDay, subDays } from "date-fns"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 /**
  * Produces a compact, deterministic text snapshot of the user's recent state
@@ -229,7 +230,7 @@ export async function buildUserContext(
   // Bodyweight history (gated on the goal existing — most users have one).
   const bodyweightEntries = bodyweightGoal
     ? await prisma.longGoalEntry.findMany({
-        where: { goalId: bodyweightGoal.id, date: { gte: weightSince } },
+        where: { goalId: bodyweightGoal.id, date: { gte: weightSince }, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
         select: { date: true, value: true },
         orderBy: { date: "desc" },
         take: 30,

@@ -33,6 +33,7 @@ import {
   type WhoopWorkout,
 } from "@/lib/whoop/records"
 import { getValidWhoopAccessToken, WhoopAuthError } from "@/lib/whoop/tokens"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 /** Default window for background / manual syncs. */
 export const WHOOP_DEFAULT_SYNC_DAYS = 30
@@ -375,7 +376,7 @@ export async function syncWhoopForUser(
             },
           }))
         const value = whoopWeightValue(body, goal.unit)
-        if (value != null) {
+        if (value != null && isPlausibleWeighIn(value, goal.unit)) {
           const date = parseYyyyMmDdToStoredDate(endKey)
           const today = await tx.longGoalEntry.findFirst({ where: { goalId: goal.id, date } })
           if (today?.source === WHOOP_SOURCE) {

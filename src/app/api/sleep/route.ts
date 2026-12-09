@@ -12,6 +12,7 @@ import {
   scoreToLegacyQuality,
 } from "@/lib/sleep-score"
 import { formatDate, parseLocalDate } from "@/lib/utils"
+import { validateSleepEntry } from "@/lib/entry-limits"
 
 export async function GET(req: NextRequest) {
   try {
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest) {
 
     const bedtime = new Date(body.bedtime)
     const wakeTime = new Date(body.wakeTime)
+    const sleepError = validateSleepEntry(bedtime, wakeTime)
+    if (sleepError) return NextResponse.json({ error: sleepError }, { status: 400 })
 
     let score: number | null =
       body.score != null && Number.isFinite(Number(body.score))

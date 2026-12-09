@@ -10,6 +10,7 @@ import {
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { assertNotVacationBlocked } from "@/lib/vacation-block-server"
 import { normalizeDayKey } from "@/lib/vacation-mode"
+import { plausibleWeighIns, validateWeighIn } from "@/lib/entry-limits"
 import { addDaysToYmd, stepsDayKey } from "@/lib/steps-day"
 import { runKmToStepsFromRun } from "@/lib/units"
 import { withoutWalkingCardio } from "@/lib/cardio"
@@ -232,10 +233,14 @@ export async function GET(req: NextRequest) {
         select: { vacationResumeDate: true, timeZone: true },
       }),
     ])
-    const entries = await prisma.longGoalEntry.findMany({
-      where: { goalId: goal.id },
-      orderBy: { date: "desc" },
-    })
+    // Out-of-range rows (fat-fingered or bad syncs) never reach any stat or trend below.
+    const entries = plausibleWeighIns(
+      await prisma.longGoalEntry.findMany({
+        where: { goalId: goal.id },
+        orderBy: { date: "desc" },
+      }),
+      goal.unit,
+    )
 
     const todayStr = formatDate(new Date())
     const todayD = new Date()
@@ -339,13 +344,15 @@ export async function POST(req: NextRequest) {
     const dayKey = normalizeDayKey(String(body.date ?? ""))
     if (dayKey) await assertNotVacationBlocked(userId, dayKey)
     const goal = await getOrCreateGoal(userId)
+    const checked = validateWeighIn(body.value, goal.unit)
+    if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 })
+    const value = checked.value
     const date = parseYyyyMmDdToStoredDate(String(body.date))
 
     const existing = await prisma.longGoalEntry.findFirst({
       where: { goalId: goal.id, date },
     })
 
-    const value = parseFloat(body.value)
     if (existing) {
       const updated = await prisma.longGoalEntry.update({
         where: { id: existing.id },

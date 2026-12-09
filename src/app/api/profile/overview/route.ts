@@ -10,6 +10,7 @@ import { utcCalendarDayKeyFromIso, utcRangeWhereForCalendarDay } from "@/lib/dat
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
 import { parseLocalDate } from "@/lib/utils"
 import { withoutWalkingCardio } from "@/lib/cardio"
+import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 
 const headers = { "Cache-Control": "private, no-store" }
 
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
       prisma.habitCompletion.count({ where: { date: where.date, habit: { userId } } }),
       prisma.journalEntry.count({ where }),
       prisma.longGoalEntry.count({
-        where: { date: where.date, goal: { userId, category: "bodyweight" } },
+        where: { date: where.date, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE, goal: { userId, category: "bodyweight" } },
       }),
     ])
 

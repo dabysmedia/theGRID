@@ -2,6 +2,7 @@ import "server-only"
 
 import { prisma } from "@/lib/prisma"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
+import { isPlausibleWeighIn, PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
 import {
   resolveRecordLow,
   shouldUpdateStoredRecordLow,
@@ -10,7 +11,8 @@ import {
 } from "@/lib/weight-trend"
 
 function toRecord(value: number | null | undefined, date: Date | null | undefined): WeightRecordLow | null {
-  if (value == null || date == null || !Number.isFinite(value)) return null
+  // An impossible stored low (from a bad legacy row) counts as unset and gets rebuilt.
+  if (value == null || date == null || !isPlausibleWeighIn(value)) return null
   const key = utcCalendarDayKeyFromIso(date)
   if (!key) return null
   return { value, date: key }
@@ -22,7 +24,7 @@ export async function considerBodyweightRecordLow(
   value: number,
   date: Date,
 ): Promise<void> {
-  if (!Number.isFinite(value) || value <= 0) return
+  if (!isPlausibleWeighIn(value)) return
   const goal = await prisma.longGoal.findUnique({
     where: { id: goalId },
     select: { recordLow: true, recordLowDate: true },
@@ -52,7 +54,7 @@ export async function ensureBodyweightRecordLow(goalId: string): Promise<WeightR
   if (stored) return stored
 
   const entries = await prisma.longGoalEntry.findMany({
-    where: { goalId },
+    where: { goalId, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE },
     select: { date: true, value: true },
     orderBy: { date: "asc" },
   })

@@ -7,6 +7,7 @@ import {
   resolveStepsTimezone,
   stepsRefDayKey,
 } from "@/lib/steps-day"
+import { validateStepsEntry } from "@/lib/entry-limits"
 
 export async function GET(req: NextRequest) {
   try {
@@ -39,6 +40,8 @@ export async function POST(req: NextRequest) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || !Number.isFinite(count) || count <= 0) {
       return NextResponse.json({ error: "Valid date and positive step count required" }, { status: 400 })
     }
+    const stepsError = validateStepsEntry(count)
+    if (stepsError) return NextResponse.json({ error: stepsError }, { status: 400 })
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { timeZone: true },

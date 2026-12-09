@@ -1,5 +1,6 @@
 import { addDaysToYmd } from "@/lib/steps-day"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
+import { isPlausibleWeighIn } from "@/lib/entry-limits"
 
 /** Trailing weigh-ins used for the smoothed weight line. */
 export const WEIGHT_AVG_WINDOW_DAYS = 7
@@ -62,11 +63,15 @@ function compareYmd(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-/** One value per calendar day; later logs on the same day win. */
+/**
+ * One value per calendar day; later logs on the same day win. Impossible weigh-ins
+ * (outside 50–1000 lb) are dropped first, so a single bad row can't skew any trend,
+ * average or record low built on top of this.
+ */
 export function dedupeWeightLogs(logs: WeightLog[]): WeightLog[] {
   const byDay = new Map<string, number>()
   for (const log of logs) {
-    if (!isYmd(log.date) || !Number.isFinite(log.value)) continue
+    if (!isYmd(log.date) || !isPlausibleWeighIn(log.value)) continue
     byDay.set(log.date, log.value)
   }
   return [...byDay.entries()]
@@ -90,7 +95,7 @@ export function resolveRecordLow(
     }
   }
 
-  if (stored != null && isYmd(stored.date) && Number.isFinite(stored.value)) {
+  if (stored != null && isYmd(stored.date) && isPlausibleWeighIn(stored.value)) {
     const storedRound = { value: roundWeight(stored.value), date: stored.date }
     if (fromLogs == null || storedRound.value <= fromLogs.value) return storedRound
   }
@@ -102,10 +107,10 @@ export function shouldUpdateStoredRecordLow(
   stored: WeightRecordLow | null | undefined,
   candidate: WeightLog,
 ): boolean {
-  if (!isYmd(candidate.date) || !Number.isFinite(candidate.value) || candidate.value <= 0) {
+  if (!isYmd(candidate.date) || !isPlausibleWeighIn(candidate.value)) {
     return false
   }
-  if (stored == null || !Number.isFinite(stored.value)) return true
+  if (stored == null || !isPlausibleWeighIn(stored.value)) return true
   return candidate.value < stored.value
 }
 

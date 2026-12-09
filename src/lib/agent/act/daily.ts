@@ -21,6 +21,7 @@ import {
   str,
 } from "@/lib/agent/act/parse"
 import type { ActContext, ActFn } from "@/lib/agent/act/types"
+import { isPlausibleWeighIn, PLAUSIBLE_WEIGH_IN_VALUE_WHERE, WEIGH_IN_MAX_LB, WEIGH_IN_MIN_LB } from "@/lib/entry-limits"
 
 function userOf(ctx: ActContext | null): ActContext {
   if (!ctx) throw new ActError("This op needs a user.")
@@ -98,7 +99,7 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
       select: { id: true, amountOz: true },
     }),
     prisma.longGoalEntry.findFirst({
-      where: { date: range, goal: { userId, category: "bodyweight" } },
+      where: { date: range, value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE, goal: { userId, category: "bodyweight" } },
       select: { id: true, value: true },
     }),
     prisma.stepEntry.findMany({
@@ -247,7 +248,9 @@ async function weightSet(args: Record<string, unknown>, ctx: ActContext | null) 
   const context = userOf(ctx)
   const date = dayOf(args, context)
   const lbs = num(args.lbs ?? args.value ?? args.weight)
-  if (lbs == null || lbs < 40 || lbs > 800) throw new ActError("lbs must be between 40 and 800.")
+  if (lbs == null || !isPlausibleWeighIn(lbs)) {
+    throw new ActError(`lbs must be between ${WEIGH_IN_MIN_LB} and ${WEIGH_IN_MAX_LB}.`)
+  }
   await assertNotVacationBlocked(context.user.id, date)
   let goal = await prisma.longGoal.findFirst({ where: { category: "bodyweight", userId: context.user.id } })
   if (!goal) {

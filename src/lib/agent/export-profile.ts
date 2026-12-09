@@ -14,6 +14,7 @@ import { resolveAgentTimezone } from "@/lib/agent/timezone"
 import { toAgentJson } from "@/lib/agent/serialize"
 import { mergeVitalRowsByDay } from "@/lib/vitals-merge"
 import { withoutWalkingCardio } from "@/lib/cardio"
+import { withPlausibleBodyweightEntries } from "@/lib/entry-limits"
 
 export interface AgentProfileExport {
   exportedAt: string
@@ -136,11 +137,13 @@ async function loadAgentProfileData(userId: string, hrSampleWindow: HrSampleWind
         })
       : Promise.resolve([]),
     prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
-    prisma.longGoal.findMany({
-      where: { userId },
-      include: { entries: { orderBy: { date: "desc" } } },
-      orderBy: { createdAt: "asc" },
-    }),
+    prisma.longGoal
+      .findMany({
+        where: { userId },
+        include: { entries: { orderBy: { date: "desc" } } },
+        orderBy: { createdAt: "asc" },
+      })
+      .then(withPlausibleBodyweightEntries),
     prisma.habit.findMany({
       where: { userId },
       include: { completions: { orderBy: { date: "desc" } } },

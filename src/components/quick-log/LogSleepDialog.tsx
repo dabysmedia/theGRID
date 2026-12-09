@@ -28,6 +28,7 @@ export function LogSleepDialog({ open, onOpenChange, onSaved }: LogSleepDialogPr
   const [score, setScore] = useState<number | null>(null)
   const [notes, setNotes] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) {
@@ -36,6 +37,7 @@ export function LogSleepDialog({ open, onOpenChange, onSaved }: LogSleepDialogPr
       setScore(null)
       setNotes("")
       setSubmitting(false)
+      setSubmitError(null)
     }
   }, [open])
 
@@ -47,6 +49,7 @@ export function LogSleepDialog({ open, onOpenChange, onSaved }: LogSleepDialogPr
     const wakeDatetime = new Date(`${activeDate}T${wakeTime}:00`)
 
     setSubmitting(true)
+    setSubmitError(null)
     try {
       const res = await apiFetch("/api/sleep", {
         method: "POST",
@@ -64,7 +67,10 @@ export function LogSleepDialog({ open, onOpenChange, onSaved }: LogSleepDialogPr
         const entry = await res.json().catch(() => null)
         onOpenChange(false)
         onSaved?.(entry)
+        return
       }
+      const data = await res.json().catch(() => null)
+      setSubmitError(data && typeof data.error === "string" ? data.error : "Could not save.")
     } finally {
       setSubmitting(false)
     }
@@ -119,6 +125,11 @@ export function LogSleepDialog({ open, onOpenChange, onSaved }: LogSleepDialogPr
           onNotesChange={setNotes}
           idPrefix="quick-log-sleep"
         />
+        {submitError && (
+          <p className="text-sm text-destructive" role="alert">
+            {submitError}
+          </p>
+        )}
       </form>
     </CategoryLogDialog>
   )

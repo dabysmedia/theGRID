@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { parseYyyyMmDdToStoredDate, utcRangeWhereForCalendarDay } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
+import { validateAlcoholEntry } from "@/lib/entry-limits"
 
 export async function GET(req: NextRequest) {
   try {
@@ -29,12 +30,16 @@ export async function POST(req: NextRequest) {
   try {
     const userId = await resolveUserId(req)
     const body = await req.json()
+    const quantity = Number.parseFloat(String(body.quantity ?? ""))
+    const units = Number.parseFloat(String(body.units ?? ""))
+    const alcoholError = validateAlcoholEntry(quantity, units)
+    if (alcoholError) return NextResponse.json({ error: alcoholError }, { status: 400 })
     const entry = await prisma.alcoholEntry.create({
       data: {
         date: parseYyyyMmDdToStoredDate(String(body.date)),
         drinkType: body.drinkType,
-        quantity: parseFloat(body.quantity),
-        units: parseFloat(body.units),
+        quantity,
+        units,
         userId,
       },
     })
