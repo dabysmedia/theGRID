@@ -46,7 +46,6 @@ import {
 } from "@/components/progress/DailyGradeBadge"
 import { Button } from "@/components/ui/button"
 import { Disclosure } from "@/components/ui/disclosure"
-import { NativeSelect } from "@/components/ui/native-select"
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented"
 import { surfaceCardClass } from "@/components/ui/styles"
 import { useActiveDate } from "@/context/DateContext"
@@ -1468,8 +1467,6 @@ function CommunityBoard({
   userId,
   view,
   setView,
-  memberId,
-  setMemberId,
   expandedMemberId,
   setExpandedMemberId,
 }: {
@@ -1477,8 +1474,6 @@ function CommunityBoard({
   userId: string
   view: "calendar" | "leaderboard"
   setView: (view: "calendar" | "leaderboard") => void
-  memberId: string
-  setMemberId: (id: string) => void
   /** Member expanded in place (tapped card); null shows the Community calendar. */
   expandedMemberId: string | null
   setExpandedMemberId: (id: string | null) => void
@@ -1558,7 +1553,7 @@ function CommunityBoard({
 
   const selected = parseLocalDate(activeDate)
   const first = startOfMonth(selected)
-  const members = data?.members.filter((m) => !memberId || memberId === m.id) ?? []
+  const members = data?.members ?? []
   // Everything keys off the viewer's 5am tracking day in their own timezone, the same day
   // the server grades and the grade-suggestion route scores. Future days (after it) open
   // the planning panel instead of the activity view; today keeps the activity view with
@@ -1747,7 +1742,7 @@ function CommunityBoard({
                     const entry = data?.days[day]?.[userId]
                     // Planned cardio (display only; never counted in the cell color).
                     return {
-                      // Always the signed-in user's own day, independent of the member filter below.
+                      // Always the signed-in user's own day.
                       entry,
                       // The signed-in user's day grade from the server's daily standings, which
                       // only list graded days up to today (no entry = no badge).
@@ -1764,23 +1759,6 @@ function CommunityBoard({
                     }
                   }}
                 />
-                <HubCollapse open={!expanded}>
-                  <NativeSelect
-                    aria-label="Filter by member"
-                    value={memberId}
-                    onChange={(e) => setMemberId(e.target.value)}
-                    disabled={!data || expanded}
-                    size="sm"
-                    className="mt-3"
-                  >
-                    <option value="">All members</option>
-                    {data?.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </HubCollapse>
                 <HubCollapse open={expanded && shownMember != null}>
                   {shownMemberId && (
                     <MemberExpandDetail
@@ -1871,7 +1849,7 @@ function CommunityBoard({
                     })}
                   </ul>
                 ) : (
-                  <p className="text-sm text-muted-foreground">No members match this selection.</p>
+                  <p className="text-sm text-muted-foreground">No members yet.</p>
                 )
               ) : (
                 <p role="status" className="text-sm text-muted-foreground">
@@ -1889,7 +1867,6 @@ function CommunityBoard({
 export function CommunityPanel() {
   const { user } = useUser()
   const { activeDate } = useActiveDate()
-  const [memberId, setMemberId] = useState("")
   const [view, setView] = useState<"calendar" | "leaderboard">("calendar")
   // Lives here, above the board, so an expanded member survives month navigation.
   const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null)
@@ -1905,8 +1882,6 @@ export function CommunityPanel() {
           userId={user.id}
           view={view}
           setView={setView}
-          memberId={memberId}
-          setMemberId={setMemberId}
           expandedMemberId={expandedMemberId}
           setExpandedMemberId={setExpandedMemberId}
         />
