@@ -24,8 +24,8 @@ import {
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { FeedSection } from "@/components/hub/HubFeed"
-import { WaterDetail } from "@/components/hub/HubWaterCardioDetails"
+import { FeedMoreToggle, FeedSection, useFeedMore } from "@/components/hub/HubFeed"
+import { WATER_COLOR, WaterDetail } from "@/components/hub/HubWaterCardioDetails"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -63,8 +63,8 @@ interface WaterResponse {
 
 /**
  * The tile's shell. On its own the whole tile opens the tracker sheet. In the
- * hub feed it is only the area's header: the sheet is an action there (the +
- * and the Log button), and the area grows in place instead (FeedMore).
+ * hub feed it is only the area's header: the sheet is an action there (the +),
+ * and the area grows in place instead (its More toggle, FeedMore).
  */
 export function TrackerTile({
   inFeed,
@@ -96,16 +96,28 @@ export function TrackerFeedSection({
   feed,
   label,
   detail,
+  held,
+  accent,
   children,
 }: {
   feed: TrackerFeedPlacement | undefined
   label: string
   detail: React.ReactNode
+  /** The area's full view is open (see FeedSection). */
+  held: boolean
+  accent: string
   children: React.ReactNode
 }) {
   if (!feed) return <>{children}</>
   return (
-    <FeedSection show={feed.show} label={label} className={feed.className} detail={detail}>
+    <FeedSection
+      show={feed.show}
+      label={label}
+      className={feed.className}
+      detail={detail}
+      held={held}
+      accent={accent}
+    >
       {children}
     </FeedSection>
   )
@@ -171,6 +183,8 @@ export interface TrackerFeedPlacement {
 export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
   const { activeDate, isToday } = useActiveDate()
   const inFeed = feed != null
+  // Third size, from the More toggle in the header.
+  const more = useFeedMore("hub-more-water")
   const [history, setHistory] = useState<Array<{ date: string; totalOz: number }> | null>(null)
   const { user } = useUser()
   const [open, setOpen] = useState(false)
@@ -316,6 +330,8 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
       <TrackerFeedSection
         feed={feed}
         label="Water"
+        held={more.open}
+        accent={WATER_COLOR}
         detail={
           <WaterDetail
             entries={entries}
@@ -326,7 +342,7 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
             isToday={isToday}
             busy={busy}
             onAdd={(amountOz) => void addWater(amountOz)}
-            onOpen={() => handleOpenChange(true)}
+            more={more}
           />
         }
       >
@@ -381,14 +397,17 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
               <p className="type-hud-label truncate tracking-[0.09em] text-cyan-100/75">Water</p>
             </div>
             {inFeed ? (
-              <button
-                type="button"
-                onClick={() => handleOpenChange(true)}
-                aria-label="Log water"
-                className="ui-press grid size-8 shrink-0 place-items-center rounded-full border border-cyan-200/20 bg-cyan-400/[0.08] text-cyan-200/85 transition-colors hover:bg-cyan-400/[0.14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-              >
-                <Plus className="size-4" aria-hidden />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <FeedMoreToggle {...more} color={WATER_COLOR} title="Water" shape="pill" />
+                <button
+                  type="button"
+                  onClick={() => handleOpenChange(true)}
+                  aria-label="Log water"
+                  className="ui-press grid size-8 shrink-0 place-items-center rounded-full border border-cyan-200/20 bg-cyan-400/[0.08] text-cyan-200/85 transition-colors hover:bg-cyan-400/[0.14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </button>
+              </div>
             ) : (
               <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200/15 bg-cyan-400/[0.07] text-cyan-200/80 transition-[background-color,color,transform] duration-300 group-hover:scale-105 group-hover:bg-cyan-400/[0.12] group-hover:text-cyan-100 sm:h-6 sm:w-6">
                 <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden />

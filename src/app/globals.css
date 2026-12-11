@@ -2879,11 +2879,37 @@ html {
   display: none;
 }
 
-/* Nutrition logging — reuse the shared quick-log glass shell with calories accents. */
+/* Nutrition logging — calories accents on a solid sheet. The composer covers
+   the hub almost edge to edge, so it is opaque like the feed's own cards (a
+   frosted sheet let the hub's numbers read straight through it), with the same
+   soft corner wash the feed cards use. */
 .food-log-surface {
   --primary: oklch(0.704 0.191 22.216);
   --primary-foreground: oklch(0.985 0 0);
   --ring: oklch(0.704 0.191 22.216);
+  background:
+    radial-gradient(120% 55% at 0% 0%, oklch(0.704 0.191 22.216 / 6%), transparent 62%),
+    linear-gradient(180deg, oklch(0.99 0.002 250) 0%, oklch(0.965 0.004 250) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid oklch(0 0 0 / 8%);
+  box-shadow: 0 30px 80px -24px oklch(0.25 0.02 250 / 28%);
+}
+
+.dark .food-log-surface {
+  background:
+    radial-gradient(120% 55% at 0% 0%, oklch(0.704 0.191 22.216 / 7%), transparent 62%),
+    linear-gradient(180deg, oklch(0.18 0.011 250) 0%, var(--background) 42%);
+  border-color: oklch(1 0 0 / 8%);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 6%),
+    0 30px 80px -20px oklch(0 0 0 / 80%);
+}
+
+/* Desktop leaves the hub showing beside the sheet: dim it further so the sheet
+   reads as the only thing in front. */
+body:has([data-slot="dialog-content"].food-log-surface) [data-slot="dialog-overlay"] {
+  background-color: oklch(0 0 0 / 72%);
 }
 
 .food-log-scroll {
@@ -3113,7 +3139,8 @@ html {
   from { opacity: 0; transform: translateY(6px); }
 }
 
-/* Daily grade S (full-combo day): animated rainbow gradient border, wash and letter. */
+/* Daily grade S (full-combo day): animated rainbow border with a white letter,
+   so it reads at any size. The big grade ring matches it (.grade-s-ring). */
 .grade-badge-s {
   --grade-s-rainbow: linear-gradient(
     90deg,
@@ -3131,16 +3158,8 @@ html {
     var(--grade-s-rainbow) border-box;
   background-size: 100% 100%, 200% 100%;
   box-shadow: 0 0 12px rgb(217 70 239 / 28%);
+  text-shadow: 0 0 6px rgb(255 255 255 / 45%);
   animation: grade-s-rainbow 3s linear infinite;
-}
-
-.grade-badge-s__letter {
-  background: var(--grade-s-rainbow);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: grade-s-rainbow-text 3s linear infinite;
 }
 
 @keyframes grade-s-rainbow {
@@ -3148,13 +3167,36 @@ html {
   to { background-position: 0 0, 200% 50%; }
 }
 
-@keyframes grade-s-rainbow-text {
-  from { background-position: 0% 50%; }
-  to { background-position: 200% 50%; }
+/* The grade ring's S arc. A full ring turns about its centre; a part-filled
+   one cycles its hues in place. */
+.grade-s-ring {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.grade-s-ring--spin {
+  animation: grade-s-ring-spin 4s linear infinite;
+}
+
+.grade-s-ring--hue {
+  animation: grade-s-ring-hue 3s linear infinite;
+}
+
+@keyframes grade-s-ring-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes grade-s-ring-hue {
+  to { filter: hue-rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .grade-badge-s, .grade-badge-s__letter { animation: none; }
+  .grade-badge-s, .grade-s-ring { animation: none; }
+}
+
+html.grid-reduce-motion .grade-badge-s,
+html.grid-reduce-motion .grade-s-ring {
+  animation: none;
 }
 
 /*
@@ -3246,6 +3288,93 @@ html.grid-reduce-motion::view-transition-new(*) {
   visibility: hidden;
 }
 
+/* An area with its full view open (FeedMore) is being read. HubFeedEngine
+   stops folding and fading it, so it scrolls like a page, and its header,
+   which holds the Less toggle, rides at the pin line until the end of the
+   area pushes it off. No box marks it: what scrolls under the header fades
+   out into the hub panel's own surface (soft on every side, so there is no
+   edge to see), and a thin glow in the area's colour runs under the header. Both are drawn outside the
+   header's box, so holding changes no size. */
+.hub-feed-section[data-feed-held] > .hub-feed-rail > .hub-feed-stick > [data-feed-static] {
+  position: sticky;
+  top: 20px; /* FEED_PIN_TOP */
+  z-index: 20;
+  isolation: isolate;
+}
+
+:root:not(.dark) .hub-feed-section[data-feed-held] > .hub-feed-rail > .hub-feed-stick > [data-feed-static]::before {
+  background: oklch(0.975 0.004 250);
+}
+
+.hub-feed-section[data-feed-held] > .hub-feed-rail > .hub-feed-stick > [data-feed-static]::before {
+  content: "";
+  position: absolute;
+  /* Up to the top of the screen and out to the scroller's sides. */
+  inset: -20px -8px -14px;
+  z-index: -1;
+  /* The hub panel's surface near the top of the screen (.glass-panel). */
+  background: oklch(0.175 0.012 250);
+  -webkit-mask-image:
+    linear-gradient(180deg, #000 calc(100% - 24px), transparent),
+    linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(180deg, #000 calc(100% - 24px), transparent),
+    linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+  animation: feed-held-in 260ms ease-out;
+}
+
+.hub-feed-section[data-feed-held] > .hub-feed-rail > .hub-feed-stick > [data-feed-static]::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -6px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--feed-accent, #94a3b8) 80%, transparent),
+    transparent
+  );
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--feed-accent, #94a3b8) 45%, transparent);
+  pointer-events: none;
+  animation: feed-held-in 260ms ease-out;
+}
+
+@keyframes feed-held-in {
+  from { opacity: 0; }
+}
+
+.feed-more-rule {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--feed-accent, #94a3b8) 45%, transparent) 30%,
+    transparent
+  );
+}
+
+/* The More/Less toggle, in its area's colour (--feed-more-accent). */
+.feed-more-toggle {
+  color: color-mix(in srgb, var(--feed-more-accent) 68%, white);
+  background: color-mix(in srgb, var(--feed-more-accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--feed-more-accent) 26%, transparent);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+.feed-more-toggle:hover {
+  background: color-mix(in srgb, var(--feed-more-accent) 15%, transparent);
+}
+
+.feed-more-toggle[data-open] {
+  color: color-mix(in srgb, var(--feed-more-accent) 35%, white);
+  background: color-mix(in srgb, var(--feed-more-accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--feed-more-accent) 48%, transparent);
+}
+
 .hub-feed-detail-inner {
   opacity: clamp(0, calc(var(--p) * 1.5 - 0.2), 1);
   transform: translateY(calc((1 - var(--p)) * 12px)) scale(calc(0.97 + var(--p) * 0.03));
@@ -3319,11 +3448,12 @@ html.grid-reduce-motion::view-transition-new(*) {
 .feed-lines > li:nth-child(8) { --i: 7; }
 .feed-lines > li:nth-child(n + 9) { --i: 8; }
 
-/* Crew cards: the cards' own pieces carry the fold (week tiles shrink away in
-   turn, activity lines slide out, the cards sink), so the list as a whole only
-   fades at the very end instead of simply fading out. */
+/* Crew cards: the section is not held as it passes (`fold={false}`); it is
+   pushed up while the cards' own pieces animate out (week tiles shrink away in
+   turn, activity lines slide off, the cards sink) and the list fades through
+   the second half, so nothing rises over it with a hard edge. */
 .hub-feed-detail-inner.hub-feed-detail-crew {
-  opacity: clamp(0, calc(var(--p) * 4 - 0.12), 1);
+  opacity: clamp(0, calc(var(--p) * 2 - 0.1), 1);
   transform: none;
 }
 

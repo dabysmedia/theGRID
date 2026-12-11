@@ -8,12 +8,13 @@ import { ProfilePanel } from "@/components/hub/ProfilePanel"
 import { SettingsPanel } from "@/components/hub/SettingsPanel"
 import { HabitsPanel } from "@/components/hub/HabitsPanel"
 import { HubFoodSection } from "@/components/hub/HubFoodSection"
-import { FeedMore, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
+import { FeedMore, FeedMoreToggle, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
+import { READINESS_BAND_ACCENT, readinessBand } from "@/lib/readiness-score"
 import { HeartDetail, ReadinessHeader, SleepDetail, StepsDetail, TrainingDetail } from "@/components/hub/HubFeedDetails"
 import { HubCrewPeek, HubGradeHero, HubTodayActivity } from "@/components/hub/HubGradeHero"
 import { useCommunityMonth, useVitalsDay, useWeightFeed } from "@/components/hub/useHubFeedData"
 import { ProtocolDetail, WeightDetail } from "@/components/hub/HubBodyDetails"
-import { Flame, Footprints, Moon, RotateCcw, ListChecks } from "lucide-react"
+import { Flame, Footprints, Moon, Play, RotateCcw, ListChecks } from "lucide-react"
 import { useGridProgress } from "@/components/progress/useGridProgress"
 import { DailyWeighIn } from "@/components/DailyWeighIn"
 import { StepsActivityBars } from "@/components/hub/StepsActivityBars"
@@ -363,6 +364,10 @@ interface WeeklyHeroProps {
 /** Areas whose "See more" the hub itself can open (ring taps, deep links). */
 type FeedArea = "training" | "sleep" | "weight" | "heart" | "protocol"
 
+const TRAINING_COLOR = "#c4d632"
+const SLEEP_COLOR = "#818cf8"
+const WEIGHT_COLOR = "#2dd4bf"
+
 /**
  * `?expand=<panel>` deep links used to open a full-screen panel. There are no
  * such screens any more: each link now lands on its area in the feed, with the
@@ -404,11 +409,13 @@ export function WeeklyHero({
   const feedRef = useRef<HTMLDivElement>(null)
 
   // Each area has three sizes: folded under its header, its detail grown out on
-  // scroll, and its full view, which "See more" grows in place (FeedMore).
+  // scroll, and its full view, which the More toggle in its header grows in
+  // place (FeedMore); while open the area is held (FeedSection `held`).
   const [moreOpen, setMoreOpen] = useState<Partial<Record<FeedArea, boolean>>>({})
   const more = (area: FeedArea) => ({
     open: moreOpen[area] ?? false,
     onOpenChange: (open: boolean) => setMoreOpen((current) => ({ ...current, [area]: open })),
+    id: `hub-more-${area}`,
   })
   /** Glide an area to the top of the feed, opening its full view first if asked. */
   const goToArea = (label: string, area?: FeedArea) => {
@@ -503,6 +510,9 @@ export function WeeklyHero({
   const stepsValue = data.steps.todayValue
   const sleepValue = data.sleep.todayValue
   const readinessValue = data.readiness?.todayValue ?? null
+  const readinessBandNow = readinessBand(readinessValue != null ? Math.round(readinessValue) : null)
+  /** The readiness dial's colour, which its area wears. */
+  const readinessAccent = readinessBandNow ? READINESS_BAND_ACCENT[readinessBandNow] : "#64748b"
   const hrvMs = data.readiness?.hrvMs ?? null
   const restingHeartRate = data.readiness?.restingHeartRate ?? null
 
@@ -686,6 +696,9 @@ export function WeeklyHero({
             "overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
           fillViewport && expanded === "community" && "overflow-hidden",
           fillViewport && !inFeed && "-mx-3 px-3 lg:-mx-5 lg:px-5",
+          // Room at the sides for what is drawn just outside a section's
+          // column (a held header's bar), which the scroller would otherwise cut.
+          fillViewport && inFeed && "-mx-2 px-2",
         )}
       >
         {isHubSection(expanded) && (
@@ -708,7 +721,7 @@ export function WeeklyHero({
             fillViewport && inFeed
               ? // grow to fill the card when the stack fits; never shrink below
                 // its content, so the body above scrolls instead of clipping.
-                "flex flex-[1_0_auto] flex-col gap-9 pb-6 space-y-0 sm:gap-10"
+                "flex flex-[1_0_auto] flex-col gap-[var(--feed-gap)] pb-6 space-y-0 [--feed-gap:2.25rem] sm:[--feed-gap:2.5rem]"
               : "space-y-4",
           )}
         >
@@ -717,15 +730,24 @@ export function WeeklyHero({
         <HubFeedEngine scrollerRef={bodyRef} feedRef={feedRef} active={inFeed} />
 
         {/* The grade leads: today's grade, your own day, and the grade calendar. */}
-        <FeedSection show={inFeed} label="Daily grade" className="shrink-0">
-          <HubGradeHero {...gradeHero} onOpenCommunity={openCommunity} />
+        {/* The crew title below sits as close to the calendar as the calendar
+            does to the grade card (its row is taller than the text, hence 0.5rem):
+            the hero's bottom margin takes back the rest of the feed gap.
+            `flow-root` keeps that inside the block the feed measures. */}
+        <FeedSection show={inFeed} label="Daily grade" className="shrink-0" staticClassName="flow-root">
+          <div className="mb-[calc(0.5rem-var(--feed-gap,0.5rem))]">
+            <HubGradeHero {...gradeHero} onOpenCommunity={openCommunity} />
+          </div>
         </FeedSection>
 
-        {/* The crew's day: two members, "See all" grows the rest in place. */}
+        {/* The crew's day: two members, "See all" grows the rest in place. Passed,
+            it is pushed up and its cards animate out rather than being held and
+            cut off by the rings rising over it. */}
         <FeedSection
           show={inFeed && !planningDay}
           label="Today’s activity"
           className="shrink-0"
+          fold={false}
           detail={<HubCrewPeek {...crewFeed} />}
           detailClassName="hub-feed-detail-crew !pt-2"
         >
@@ -806,6 +828,8 @@ export function WeeklyHero({
         <FeedSection
           show={inFeed}
           label="Training"
+          held={moreOpen.training ?? false}
+          accent={TRAINING_COLOR}
           className={fillViewport ? "shrink-0" : undefined}
           detail={
             <>
@@ -818,7 +842,7 @@ export function WeeklyHero({
                 rotation={workoutSummary?.periodMode === "rotation"}
                 planned={workoutSummary?.plannedToday ?? []}
               />
-              <FeedMore {...more("training")} color="#c4d632" label={primaryPlan ? "Start training" : "See more"} className="mt-3">
+              <FeedMore {...more("training")} className="mt-3">
                 <HubWorkoutsExpand
                   periodCount={periodWo}
                   periodGoal={workoutGoal}
@@ -877,6 +901,14 @@ export function WeeklyHero({
                         : `${periodWo} logged`}
               </span>
             </span>
+            {/* A plan for today: the full view is where it starts. */}
+            <FeedMoreToggle
+              {...more("training")}
+              color={TRAINING_COLOR}
+              title="Training"
+              label={primaryPlan ? "Start" : "More"}
+              icon={primaryPlan ? Play : undefined}
+            />
           </div>
         </FeedSection>
 
@@ -915,11 +947,13 @@ export function WeeklyHero({
         <FeedSection
           show={inFeed}
           label="Sleep"
+          held={moreOpen.sleep ?? false}
+          accent={SLEEP_COLOR}
           className="shrink-0"
           detail={
             <>
               <SleepDetail last7={data.sleep.last7} labels={dayLabels} goal={sleepGoal} />
-              <FeedMore {...more("sleep")} color="#818cf8" className="mt-3">
+              <FeedMore {...more("sleep")} className="mt-3">
                 <HubSleepFocus
                   hours={data.sleep.todayValue}
                   goal={sleepGoal}
@@ -940,7 +974,8 @@ export function WeeklyHero({
                 ? `7-day avg ${sleepWeekAvg.toFixed(1)}h · ${sleepGoalDays}/${data.sleep.last7.length} at goal`
                 : "No sleep logged this week"
             }
-            color="#818cf8"
+            color={SLEEP_COLOR}
+            trailing={<FeedMoreToggle {...more("sleep")} color={SLEEP_COLOR} title="Sleep" />}
           />
         </FeedSection>
 
@@ -948,18 +983,25 @@ export function WeeklyHero({
         <FeedSection
           show={inFeed}
           label="Weight"
+          held={moreOpen.weight ?? false}
+          accent={WEIGHT_COLOR}
           className={fillViewport ? "shrink-0" : undefined}
           detail={
             <>
               <WeightDetail weight={weightFeed.data} ready={weightFeed.ready} />
-              <FeedMore {...more("weight")} color="#a78bfa" className="mt-3">
+              <FeedMore {...more("weight")} className="mt-3">
                 <HubWeightExpand />
               </FeedMore>
             </>
           }
         >
           <div className="relative z-10">
-            <DailyWeighIn embedded weightTrend={data.weightTrend} graphFocused={false} />
+            <DailyWeighIn
+              embedded
+              weightTrend={data.weightTrend}
+              graphFocused={false}
+              trailing={<FeedMoreToggle {...more("weight")} color={WEIGHT_COLOR} title="Weight" shape="pill" />}
+            />
           </div>
         </FeedSection>
 
@@ -968,6 +1010,8 @@ export function WeeklyHero({
         <FeedSection
           show={inFeed}
           label="Heart and readiness"
+          held={moreOpen.heart ?? false}
+          accent={readinessAccent}
           className={fillViewport ? "shrink-0" : undefined}
           detail={
             <>
@@ -980,7 +1024,7 @@ export function WeeklyHero({
                 startHour={data.steps.trackingStartHour ?? 5}
                 isToday={isToday}
               />
-              <FeedMore {...more("heart")} color="#fb7185" className="mt-3">
+              <FeedMore {...more("heart")} className="mt-3">
                 <HubVitalsExpand
                   readiness={readinessValue}
                   fallbackHrvMs={hrvMs}
@@ -990,7 +1034,14 @@ export function WeeklyHero({
             </>
           }
         >
-          <ReadinessHeader readiness={readinessValue} hrvMs={hrvMs} restingHeartRate={restingHeartRate} />
+          <ReadinessHeader
+            readiness={readinessValue}
+            hrvMs={hrvMs}
+            restingHeartRate={restingHeartRate}
+            trailing={
+              <FeedMoreToggle {...more("heart")} color={readinessAccent} title="Heart and readiness" shape="pill" />
+            }
+          />
         </FeedSection>
 
         {/* Cardio: the week and each session's type (LISS, tempo, HIIT, …) grow
@@ -1004,6 +1055,8 @@ export function WeeklyHero({
         <FeedSection
           show={protocolEnabled && inFeed}
           label="Protocol"
+          held={moreOpen.protocol ?? false}
+          accent={PEPTIDE_COLOR}
           className={fillViewport ? "shrink-0" : undefined}
           detail={
             <>
@@ -1018,7 +1071,7 @@ export function WeeklyHero({
                 dosedWeekCount={peptideSummary?.dosedWeekCount ?? 0}
                 hungerLogs={peptideSummary?.hungerLogs ?? []}
               />
-              <FeedMore {...more("protocol")} color={PEPTIDE_COLOR} className="mt-3">
+              <FeedMore {...more("protocol")} className="mt-3">
                 <HubPeptidesExpand
                   lastDoseMg={peptideSummary?.lastDoseMg ?? null}
                   lastInjectedAt={peptideSummary?.lastInjectedAt ?? null}
@@ -1062,6 +1115,7 @@ export function WeeklyHero({
                   : "No dose logged"}
               </span>
             </span>
+            <FeedMoreToggle {...more("protocol")} color={PEPTIDE_COLOR} title="Protocol" />
           </div>
         </FeedSection>
         </div>

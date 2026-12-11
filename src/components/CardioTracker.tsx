@@ -14,7 +14,8 @@ import {
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { CardioDetail } from "@/components/hub/HubWaterCardioDetails"
+import { CARDIO_COLOR, CardioDetail, cardioHasMore } from "@/components/hub/HubWaterCardioDetails"
+import { FeedMoreToggle, useFeedMore } from "@/components/hub/HubFeed"
 import { TrackerFeedSection, TrackerTile, type TrackerFeedPlacement } from "@/components/WaterTracker"
 import type { CardioSummary } from "@/lib/cardio-summary"
 import { plannedCardioText } from "@/lib/cardio-plan"
@@ -314,11 +315,18 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
     }
   }
 
+  // Third size, from the More toggle in the header (only when there is more).
+  const more = useFeedMore("hub-more-cardio")
+  const detailDate = summary?.week.days.at(-1)?.date ?? activeDate
+  const hasMore = cardioHasMore(sessions, summary, detailDate)
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <TrackerFeedSection
         feed={feed}
         label="Cardio"
+        held={more.open && hasMore}
+        accent={CARDIO_COLOR}
         detail={
           <CardioDetail
             sessions={sessions}
@@ -326,9 +334,9 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
             goalMinutes={goalMinutes}
             plannedText={planned ? plannedCardioText(planned.minutes) : null}
             summary={summary}
-            date={summary?.week.days.at(-1)?.date ?? activeDate}
+            date={detailDate}
             isToday={isToday}
-            onOpen={() => handleOpenChange(true)}
+            more={more}
           />
         }
       >
@@ -383,14 +391,17 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
               <p className="type-hud-label truncate tracking-[0.09em] text-amber-100/75">Cardio</p>
             </div>
             {inFeed ? (
-              <button
-                type="button"
-                onClick={() => handleOpenChange(true)}
-                aria-label="Log cardio"
-                className="ui-press grid size-8 shrink-0 place-items-center rounded-full border border-amber-200/20 bg-amber-400/[0.08] text-amber-200/85 transition-colors hover:bg-amber-400/[0.14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-              >
-                <Plus className="size-4" aria-hidden />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {hasMore && <FeedMoreToggle {...more} color={CARDIO_COLOR} title="Cardio" shape="pill" />}
+                <button
+                  type="button"
+                  onClick={() => handleOpenChange(true)}
+                  aria-label="Log cardio"
+                  className="ui-press grid size-8 shrink-0 place-items-center rounded-full border border-amber-200/20 bg-amber-400/[0.08] text-amber-200/85 transition-colors hover:bg-amber-400/[0.14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </button>
+              </div>
             ) : (
               <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-200/15 bg-amber-400/[0.07] text-amber-200/80 transition-[background-color,color,transform] duration-300 group-hover:scale-105 group-hover:bg-amber-400/[0.12] group-hover:text-amber-100 sm:h-6 sm:w-6">
                 <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden />

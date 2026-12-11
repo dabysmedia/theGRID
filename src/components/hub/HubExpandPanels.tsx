@@ -31,7 +31,6 @@ import { GlassChip } from "@/components/GlassChip"
 import { LogPeptideDailyDialog } from "@/components/quick-log/LogPeptideDailyDialog"
 import { LogPeptideInjectionDialog } from "@/components/quick-log/LogPeptideInjectionDialog"
 import { LogWeightDialog } from "@/components/quick-log/LogWeightDialog"
-import { ProgressionSummaryHero } from "@/components/workouts/ProgressionSummaryHero"
 import { WorkoutMuscleMap } from "@/components/workouts/WorkoutMuscleMap"
 import { useActiveDate } from "@/context/DateContext"
 import { useQuickLog } from "@/context/QuickLogContext"
@@ -1429,7 +1428,6 @@ export function HubWorkoutsExpand({
   periodMode,
   todayCount,
   periodValues,
-  periodLabels,
   periodDayIndex,
   plannedToday,
   hideHero = false,
@@ -1735,63 +1733,6 @@ export function HubWorkoutsExpand({
         isToday={isToday}
       />
 
-      <div
-        className="workout-focus-section order-3 space-y-3 border-y border-[#c4d632]/10 py-4"
-        style={{ animationDelay: "280ms" }}
-      >
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <p className="type-hud-caption">Training rhythm</p>
-            <p className="mt-1 text-[11px] text-muted-foreground/50">
-              Sessions across the current {periodMode === "rotation" ? "8-day rotation" : "calendar week"}
-            </p>
-          </div>
-          <p className="text-sm font-semibold tabular-nums text-foreground/80">
-            {periodValues.reduce((sum, value) => sum + value, 0)}
-            <span className="ml-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/45">
-              total
-            </span>
-          </p>
-        </div>
-        <div className="flex h-[6.25rem] items-end justify-between gap-2">
-          {periodValues.map((v, i) => {
-            const max = Math.max(...periodValues, 1)
-            const h = Math.max(8, Math.round((v / max) * 58))
-            const isToday = i === periodDayIndex
-            return (
-              <div key={i} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-                <span className="text-[10px] font-semibold tabular-nums text-muted-foreground/55">
-                  {v > 0 ? v : "·"}
-                </span>
-                <div
-                  className="workout-week-bar w-[62%] max-w-[28px] rounded-md"
-                  style={{
-                    height: h,
-                    animationDelay: `${350 + i * 65}ms`,
-                    background: isToday
-                      ? "linear-gradient(180deg, #e8f07a, #a3b01a)"
-                      : "linear-gradient(180deg, #c4d632aa, #65701688)",
-                    boxShadow: isToday ? "0 0 18px #c4d6322e" : undefined,
-                  }}
-                />
-                <span
-                  className={cn(
-                    "type-hud-micro",
-                    isToday ? "text-[#c4d632]" : "text-muted-foreground/45",
-                  )}
-                >
-                  {periodLabels[i] ?? ""}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      <ProgressionSummaryHero
-        variant="hud"
-        className="workout-focus-section order-4 border-b border-[#c4d632]/10 py-4"
-      />
     </div>
   )
 }

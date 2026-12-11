@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react"
 import { HubCollapse, HUB_SECTION_MOTION_MS } from "@/components/hub/HubMotion"
 import {
@@ -46,6 +46,10 @@ type SectionNodes = {
   fold: boolean
   /** Whether the section's bottom edge is clipping its detail. */
   clip: boolean
+  /** Detail height last measured, px (-1 = not yet). */
+  measured: number
+  /** Held, and on screen at some point since (see the release in apply). */
+  heldSeen: boolean
   /** Pin line and rail slack last written, px. */
   stickTop: number
   slack: number
@@ -73,14 +77,27 @@ function scrollParentOf(element: HTMLElement): HTMLElement {
  * screen, where it is fully open. For a section that just grew in place (the
  * crew list) so the growth lands in view instead of below the fold.
  *
- * `onlyIfAbove` leaves the scroll alone unless the header is already off the
- * top (used when the section shrinks back, so the reader is not left stranded
- * in whatever was below it).
+ * `onlyIfAbove` leaves the scroll alone unless the section's top is already off
+ * the screen (used when the section shrinks back, so the reader is not left
+ * stranded in whatever was below it).
+ *
+ * Aims at the section's own top edge, not its header: a header can be held
+ * somewhere else by `position: sticky` (a folding or held area).
  */
+/**
+ * Fired on a held section (an area with its full view open) once the reader
+ * has scrolled all the way away from it; its More toggle closes the view.
+ */
+const FEED_RELEASE_EVENT = "feedrelease"
+
+/** Ends the glide in progress, if any: a newer one always wins. */
+let stopGlide: (() => void) | null = null
+
 export function focusFeedSection(target: HTMLElement | null, { onlyIfAbove = false } = {}) {
-  const section = target?.closest<HTMLElement>("[data-feed-section]")
-  const anchor = section?.querySelector<HTMLElement>("[data-feed-static]")
+  const anchor = target?.closest<HTMLElement>("[data-feed-section]")
   if (!anchor) return
+  stopGlide?.()
+  stopGlide = null
   const scroller = scrollParentOf(anchor)
   const isPage = scroller === document.scrollingElement || scroller === document.documentElement
   /** How far the header is from its resting line, px (negative = above it). */
@@ -103,6 +120,7 @@ export function focusFeedSection(target: HTMLElement | null, { onlyIfAbove = fal
     window.clearTimeout(timer)
     source.removeEventListener("scrollend", settle)
     for (const type of inputs) scroller.removeEventListener(type, stop)
+    if (stopGlide === stop) stopGlide = null
   }
   const arm = () => {
     source.addEventListener("scrollend", settle, { once: true })
@@ -117,6 +135,7 @@ export function focusFeedSection(target: HTMLElement | null, { onlyIfAbove = fal
     arm()
   }
   arm()
+  stopGlide = stop
 }
 
 /**
@@ -164,6 +183,28 @@ export function HubFeedEngine({
       collapsed: fixed?.offsetHeight ?? 0,
       detail: inner?.offsetHeight ?? 0,
     }))
+    // Keep what is on screen still when a section wholly above it changes
+    // size (an area's full view closing behind the reader): the browser's own
+    // scroll anchoring is off in the feed. Returned so the caller can lay the
+    // feed out in this same frame, before the shifted scroll is painted.
+    let shift = 0
+    const viewTop = scroller.getBoundingClientRect().top
+    nodesRef.current.forEach((node, index) => {
+      const detail = metricsRef.current[index].detail
+      if (
+        activeRef.current &&
+        node.measured >= 0 &&
+        detail !== node.measured &&
+        node.section.getBoundingClientRect().bottom < viewTop
+      ) {
+        shift += detail - node.measured
+      }
+      node.measured = detail
+    })
+    if (shift !== 0 && scroller.scrollTop > 0) {
+      scroller.scrollTop += shift
+      lastScrollRef.current = scroller.scrollTop
+    }
     const style = getComputedStyle(feed)
     const scrollerStyle = getComputedStyle(scroller)
     // offsetTop ignores transforms, so an entrance animation on the feed cannot skew this.
@@ -201,7 +242,12 @@ export function HubFeedEngine({
     nodesRef.current.forEach((node, index) => {
       const stickTop = stickTops[index]
       const slack = metricsRef.current[index].detail
-      const fold = folding && stickTop != null && slack > 0
+      const fold =
+        folding &&
+        stickTop != null &&
+        slack > 0 &&
+        !node.section.hasAttribute("data-feed-held") &&
+        !node.section.hasAttribute("data-feed-scroll-away")
       if (fold !== node.fold) {
         node.fold = fold
         node.section.toggleAttribute("data-feed-fold", fold)
@@ -217,6 +263,7 @@ export function HubFeedEngine({
         node.section.style.setProperty("--feed-slack", `${slack.toFixed(1)}px`)
       }
     })
+    return shift !== 0
   }, [feedRef, scrollerRef])
 
   /** Apply the layout for a scroll position. Writes only; never reads layout. */
@@ -231,11 +278,31 @@ export function HubFeedEngine({
     if (!activeRef.current) layout = nodes.map((_, index) => ({ open: pinned[index] ? 1 : 0, lead: 0 }))
     else if (staticRef.current) layout = metrics.map((m) => ({ open: m.detail > 0 ? 1 : 0, lead: 0 }))
     else layout = layoutFeed({ scrollTop, ...geometryRef.current, sections: metrics })
+    const scrolling = activeRef.current && !staticRef.current
+    const { start, gap, viewport } = geometryRef.current
+    /** The slot's top edge, px below the top of the scroll viewport. */
+    let top = start - scrollTop
     nodes.forEach((node, index) => {
-      const { open: value, lead } = layout[index]
+      const { open: grown, lead } = layout[index]
+      // Scrolled all the way past (or back above) an area whose full view is
+      // open: put it away. Only once it has been on screen while held, so a
+      // ring or deep link that opens an area off screen still gets there.
+      const size = lead + metrics[index].collapsed + grown * metrics[index].detail
+      if (!scrolling || !node.section.hasAttribute("data-feed-held")) node.heldSeen = false
+      else if (top < viewport && top + size > 0) node.heldSeen = true
+      else if (node.heldSeen) {
+        node.heldSeen = false
+        node.section.dispatchEvent(new CustomEvent(FEED_RELEASE_EVENT))
+      }
+      top += size + gap
+      // An area whose full view is open is being read: once passed it stays
+      // fully shown and just scrolls away (no fold either, see measure), so
+      // nothing in it fades or is cut while the reader is in it. Its size is
+      // the same either way.
+      const value = lead > 0 && node.section.hasAttribute("data-feed-held") ? 1 : grown
       // A folding section keeps its full size (`lead` is what the fold has
       // taken so far): the browser's sticky block does the folding inside it.
-      const height = pinned[index] && !activeRef.current ? -1 : lead + value * metrics[index].detail
+      const height = pinned[index] && !activeRef.current ? -1 : lead + grown * metrics[index].detail
       // The section's bottom edge only needs to cut once it is fully open or
       // folding; before that it would trim glows under a closed header.
       const clip = node.fold && (lead > 0 || value >= 0.999)
@@ -287,13 +354,16 @@ export function HubFeedEngine({
         height: before?.height ?? -2,
         fold: before?.fold ?? false,
         clip: before?.clip ?? false,
+        measured: before?.measured ?? -1,
+        heldSeen: before?.heldSeen ?? false,
         stickTop: before?.stickTop ?? Number.NaN,
         slack: before?.slack ?? Number.NaN,
       }
     })
 
     const observer = (observerRef.current ??= new ResizeObserver(() => {
-      measure()
+      // A shift (see measure) is laid out at once, in the frame it is painted.
+      if (measure()) apply(scrollerRef.current?.scrollTop ?? 0)
       const restore = restoreRef.current
       const view = scrollerRef.current
       if (restore && view) {
@@ -361,6 +431,16 @@ export function HubFeedEngine({
     const onInput = () => {
       restoreRef.current = null
     }
+    // An area's full view opening or closing (`data-feed-held`, set by
+    // whichever component owns that area, often not a re-render of this one)
+    // switches its fold and --p at once, without waiting for it to resize.
+    const held = new MutationObserver(() => {
+      if (measure()) apply(scroller.scrollTop)
+      schedule()
+    })
+    if (feedRef.current) {
+      held.observe(feedRef.current, { subtree: true, attributes: true, attributeFilter: ["data-feed-held"] })
+    }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     scroller.addEventListener("wheel", onInput, { passive: true })
     scroller.addEventListener("touchstart", onInput, { passive: true })
@@ -372,13 +452,14 @@ export function HubFeedEngine({
       scroller.removeEventListener("touchstart", onInput)
       scroller.removeEventListener("pointerdown", onInput)
       scroller.removeEventListener("keydown", onInput)
+      held.disconnect()
       observerRef.current?.disconnect()
       observerRef.current = null
       observed.clear()
       cancelAnimationFrame(frameRef.current)
       frameRef.current = 0
     }
-  }, [schedule, scrollerRef])
+  }, [apply, feedRef, measure, schedule, scrollerRef])
 
   return null
 }
@@ -391,12 +472,30 @@ export function FeedSection({
   show = true,
   children,
   detail,
+  fold = true,
+  held = false,
+  accent,
   pinned = false,
   className,
   staticClassName,
   detailClassName,
   label,
 }: {
+  /**
+   * The area's full view is open (FeedMore): it stops folding and fading so
+   * it reads like a page, and its header rides at the top of the screen as a
+   * bar in the area's colour, keeping the Less toggle in reach.
+   */
+  held?: boolean
+  /** The area's colour, for the held header bar and the full view's rule. */
+  accent?: string
+  /**
+   * False: once passed, the section is not held under its header and cut from
+   * below; it simply scrolls away with the page while `--p` still runs down,
+   * so its content can animate out as it goes (the crew list). Its size and
+   * place are the same either way.
+   */
+  fold?: boolean
   /**
    * Keep the detail fully open, at its natural height, while a hub panel is
    * expanded. For the one section an expanded panel is built from.
@@ -417,9 +516,11 @@ export function FeedSection({
     <section
       data-feed-section=""
       data-feed-pinned={pinned ? "" : undefined}
+      data-feed-scroll-away={fold ? undefined : ""}
+      data-feed-held={held ? "" : undefined}
       aria-label={label}
       className={cn("hub-feed-section min-w-0", className)}
-      style={{ "--p": 0 } as React.CSSProperties}
+      style={{ "--p": 0, ...(accent ? { "--feed-accent": accent } : null) } as CSSProperties}
     >
       {/* The rail is taller than the section by the detail's height once the
           engine switches the fold on; the block inside it is what sticks. */}
@@ -554,72 +655,124 @@ export function FeedDetailCard({
   )
 }
 
+/** What an area's More/Less toggle and its full view share. */
+export interface FeedMoreState {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** DOM id of the full view, for the toggle's aria-controls. */
+  id: string
+}
+
+/** Full-view state for an area that keeps its own (the trackers). */
+export function useFeedMore(id: string): FeedMoreState {
+  const [open, setOpen] = useState(false)
+  return { open, onOpenChange: setOpen, id }
+}
+
 /**
  * An area's third size. Scrolling gives every area two (folded under its
- * header, and its detail grown out); "See more" grows the full, verbose view in
- * place below the detail and glides the area to the top so it lands in view,
- * and "Show less" folds it back, the way the crew list does. Nothing leaves
- * the feed.
+ * header, and its detail grown out); the More toggle in the area's header
+ * (FeedMoreToggle) grows this full, verbose view in place below the detail.
+ * Nothing leaves the feed.
+ *
+ * While it is open the section is held (`FeedSection held`): it reads like a
+ * page and its header, with the Less toggle, stays at the top of the screen.
  *
  * The full view mounts on first open (it may load data of its own) and then
  * stays mounted, so closing and reopening it never respawns anything.
- * Controlled with `open`/`onOpenChange`, or left to keep its own state.
  */
 export function FeedMore({
-  open: openProp,
-  onOpenChange,
-  color,
-  label = "See more",
+  open,
+  id,
   children,
   className,
-}: {
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  /** Area accent for the button. */
-  color: string
-  /** What the closed button says. */
-  label?: string
+}: Pick<FeedMoreState, "open" | "id"> & {
   children: ReactNode
+  /** Applied while open (spacing above), so a shut view leaves no gap. */
   className?: string
 }) {
-  const root = useRef<HTMLDivElement>(null)
-  const id = useId()
-  const [openLocal, setOpenLocal] = useState(false)
-  const open = openProp ?? openLocal
   const [mounted, setMounted] = useState(open)
   if (open && !mounted) setMounted(true)
+  return (
+    <HubCollapse open={open} durationMs={HUB_SECTION_MOTION_MS} className={cn(open && className)}>
+      <div id={id} inert={!open} className="pb-1">
+        {/* Hairline in the area's colour: the detail ends, its full view begins. */}
+        <div aria-hidden className="feed-more-rule mb-3 h-px" />
+        {mounted ? children : null}
+      </div>
+    </HubCollapse>
+  )
+}
+
+/**
+ * The More/Less control in an area's header. Drawn in the area's own colour
+ * and shape (a tile beside a tile glyph, a pill beside a round + button), so it
+ * reads as part of that header rather than a generic button. Opening glides
+ * the area to the top so its full view lands in view; closing brings the
+ * header back if the reader had scrolled into the view.
+ */
+export function FeedMoreToggle({
+  open,
+  onOpenChange,
+  id,
+  color,
+  title,
+  label = "More",
+  icon: Icon,
+  shape = "tile",
+  className,
+}: FeedMoreState & {
+  /** Area accent. */
+  color: string
+  /** Area name, for the accessible label ("See more sleep"). */
+  title: string
+  /** What the closed toggle says. */
+  label?: string
+  /** Leading icon while closed (e.g. Play for "Start"). */
+  icon?: LucideIcon
+  /** `tile` matches a rounded-square glyph, `pill` a round button beside it. */
+  shape?: "tile" | "pill"
+  className?: string
+}) {
+  const ref = useRef<HTMLButtonElement>(null)
+  // Scrolled all the way away from the open view: put it away (HubFeedEngine).
+  useEffect(() => {
+    const section = ref.current?.closest("[data-feed-section]")
+    if (!open || !section) return
+    const release = () => onOpenChange(false)
+    section.addEventListener(FEED_RELEASE_EVENT, release)
+    return () => section.removeEventListener(FEED_RELEASE_EVENT, release)
+  }, [open, onOpenChange])
   const toggle = () => {
     const next = !open
-    if (openProp === undefined) setOpenLocal(next)
-    onOpenChange?.(next)
-    focusFeedSection(root.current, { onlyIfAbove: !next })
+    onOpenChange(next)
+    // The glide re-aims as it settles, so the view growing (or shrinking)
+    // under it as this commits is taken care of.
+    focusFeedSection(ref.current, { onlyIfAbove: !next })
   }
   return (
-    <div ref={root} className={className}>
-      <HubCollapse open={open} durationMs={HUB_SECTION_MOTION_MS}>
-        <div id={id} inert={!open} className="pb-3">
-          {mounted ? children : null}
-        </div>
-      </HubCollapse>
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        aria-controls={id}
-        className="ui-press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold touch-manipulation hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
-        style={{
-          color: `color-mix(in srgb, ${color} 62%, white)`,
-          background: `color-mix(in srgb, ${color} 9%, transparent)`,
-          borderColor: `color-mix(in srgb, ${color} 22%, transparent)`,
-        }}
-      >
-        {open ? "Show less" : label}
-        <ChevronDown
-          className={cn("size-4 transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")}
-          aria-hidden
-        />
-      </button>
-    </div>
+    <button
+      ref={ref}
+      type="button"
+      onClick={toggle}
+      aria-expanded={open}
+      aria-controls={id}
+      aria-label={open ? `Show less ${title.toLowerCase()}` : `${label === "More" ? "See more" : label} ${title.toLowerCase()}`}
+      data-open={open ? "" : undefined}
+      className={cn(
+        "feed-more-toggle ui-press inline-flex shrink-0 items-center justify-center gap-1 border text-[12px] font-semibold touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60",
+        shape === "pill" ? "h-8 rounded-full pl-2.5 pr-2" : "h-9 rounded-xl pl-2.5 pr-2",
+        className,
+      )}
+      style={{ "--feed-more-accent": color } as CSSProperties}
+    >
+      {Icon && !open && <Icon className="size-3.5" aria-hidden />}
+      <span>{open ? "Less" : label}</span>
+      <ChevronDown
+        className={cn("size-3.5 transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")}
+        aria-hidden
+      />
+    </button>
   )
 }
 

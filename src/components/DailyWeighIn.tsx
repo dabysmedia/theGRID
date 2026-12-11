@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useEffect, useState, useRef, useCallback, useMemo } from "react"
+import { useEffect, useState, useRef, useCallback, useMemo, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import Link from "next/link"
 import { ArrowDown, ArrowUp, ChevronRight, Minus, Users, TrendingDown, TrendingUp } from "lucide-react"
@@ -118,6 +118,8 @@ function weightWeekSpark(
 
 interface DailyWeighInProps {
   embedded?: boolean
+  /** Hub: the area's More toggle, at the end of the weight row. */
+  trailing?: ReactNode
   /** Baseline weight trend from the hub dashboard (shown under the large weight). */
   weightTrend?: WeightTrendSummary | null
   /** Hub: tap the weigh-in header row to expand the average trend (does not fire on form controls). */
@@ -235,6 +237,7 @@ function AnimatedWeightValue({
 
 export function DailyWeighIn({
   embedded = false,
+  trailing,
   weightTrend = null,
   onActivate,
   graphFocused = false,
@@ -683,6 +686,7 @@ export function DailyWeighIn({
                 Edit weight
               </Button>
             )}
+            {trailing != null && <span className="ml-auto shrink-0 self-center">{trailing}</span>}
           </div>
 
           <div className={cn("flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-4", embedded ? "gap-1" : "gap-2")}>

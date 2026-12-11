@@ -683,32 +683,39 @@ function GradeEmblem({
           />
         ))}
         <circle cx="60" cy="60" r={radius} fill="none" stroke="oklch(1 0 0 / 7%)" strokeWidth="7" />
-        <circle
-          cx="60"
-          cy="60"
-          r={radius}
-          fill="none"
-          stroke={`url(#${gradientId})`}
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - filled)}
-          className="transition-[stroke-dashoffset] duration-[1100ms] ease-[var(--motion-ease)] motion-reduce:transition-none"
-          style={{ filter: `drop-shadow(0 0 7px color-mix(in srgb, ${color} 60%, transparent))` }}
-        />
+        {/* S: the rainbow runs round the ring, like the S badge's border (a
+            full ring turns; a part-filled one cycles its colours in place so
+            the gap stays where the XP ends). */}
+        <g className={rainbow ? (filled >= 0.999 ? "grade-s-ring grade-s-ring--spin" : "grade-s-ring grade-s-ring--hue") : undefined}>
+          <circle
+            cx="60"
+            cy="60"
+            r={radius}
+            fill="none"
+            stroke={`url(#${gradientId})`}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - filled)}
+            className="transition-[stroke-dashoffset] duration-[1100ms] ease-[var(--motion-ease)] motion-reduce:transition-none"
+            style={{ filter: `drop-shadow(0 0 7px color-mix(in srgb, ${color} 60%, transparent))` }}
+          />
+        </g>
       </svg>
       <span className="absolute inset-0 grid place-items-center" aria-hidden>
         <span
           key={grade ?? "none"}
           className={cn(
             "ui-value-change font-kelly-slab text-[3.4rem] leading-none sm:text-[4rem]",
-            rainbow && "grade-badge-s__letter",
             !grade && "text-muted-foreground/40",
           )}
           style={
-            rainbow || !grade
+            !grade
               ? undefined
-              : { color, textShadow: `0 0 22px color-mix(in srgb, ${color} 55%, transparent)` }
+              : rainbow
+                ? // White, like the S badge's letter: the ring carries the rainbow.
+                  { color: "#fff", textShadow: "0 0 16px rgb(255 255 255 / 45%), 0 0 30px rgb(217 70 239 / 35%)" }
+                : { color, textShadow: `0 0 22px color-mix(in srgb, ${color} 55%, transparent)` }
           }
         >
           {grade ?? "–"}

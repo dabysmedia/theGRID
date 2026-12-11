@@ -335,10 +335,13 @@ export function ReadinessHeader({
   readiness,
   hrvMs,
   restingHeartRate,
+  trailing,
 }: {
   readiness: number | null
   hrvMs: number | null
   restingHeartRate: number | null
+  /** The area's More toggle; given, the HRV/RHR chips move under the score to make room. */
+  trailing?: ReactNode
 }) {
   const score =
     readiness != null && Number.isFinite(readiness) ? Math.max(0, Math.min(100, Math.round(readiness))) : null
@@ -348,6 +351,25 @@ export function ReadinessHeader({
   const rhr = restingHeartRate != null && Number.isFinite(restingHeartRate) ? Math.round(restingHeartRate) : null
   const radius = 21
   const circumference = 2 * Math.PI * radius
+  const vitalChips = (
+    <span
+      className={cn(
+        "flex shrink-0 gap-1 text-[11px] tabular-nums",
+        trailing != null ? "flex-row self-center" : "flex-col items-end",
+      )}
+    >
+      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-black/15 px-2 py-0.5">
+        <Activity className="size-3" style={{ color: HRV_COLOR }} aria-hidden />
+        <span className="font-semibold text-foreground">{hrv ?? "—"}</span>
+        <span className="text-muted-foreground">ms</span>
+      </span>
+      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-black/15 px-2 py-0.5">
+        <Heart className="size-3" style={{ color: HEART_COLOR }} aria-hidden />
+        <span className="font-semibold text-foreground">{rhr ?? "—"}</span>
+        <span className="text-muted-foreground">bpm</span>
+      </span>
+    </span>
+  )
 
   return (
     <div className="relative z-10 w-full min-w-0 px-1 py-1">
@@ -398,26 +420,18 @@ export function ReadinessHeader({
               </span>
             )}
           </span>
-          <span className="mt-0.5 flex items-baseline gap-1">
-            <span className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
-              {score ?? "—"}
+          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="flex items-baseline gap-1">
+              <span className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
+                {score ?? "—"}
+              </span>
+              <span className="text-xs text-muted-foreground">/ 100</span>
             </span>
-            <span className="text-xs text-muted-foreground">/ 100</span>
+            {trailing != null && vitalChips}
           </span>
         </span>
 
-        <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] tabular-nums">
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-black/15 px-2 py-0.5">
-            <Activity className="size-3" style={{ color: HRV_COLOR }} aria-hidden />
-            <span className="font-semibold text-foreground">{hrv ?? "—"}</span>
-            <span className="text-muted-foreground">ms</span>
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-black/15 px-2 py-0.5">
-            <Heart className="size-3" style={{ color: HEART_COLOR }} aria-hidden />
-            <span className="font-semibold text-foreground">{rhr ?? "—"}</span>
-            <span className="text-muted-foreground">bpm</span>
-          </span>
-        </span>
+        {trailing ?? vitalChips}
       </div>
 
       {/* The scale: five bands, today's lit, a marker at the score. */}

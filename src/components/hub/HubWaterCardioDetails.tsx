@@ -10,7 +10,7 @@ import {
   Plus,
   Route,
 } from "lucide-react"
-import { FeedDetailCard, FeedMore, FeedOpenButton } from "@/components/hub/HubFeed"
+import { FeedDetailCard, FeedMore, type FeedMoreState } from "@/components/hub/HubFeed"
 import { DetailHeading, GoalLine, MiniStat, StatChip, hourLabel, type Vars } from "@/components/hub/HubFeedDetails"
 import { cardioActivityLabel, cardioSessionAverageBpm } from "@/lib/cardio"
 import { shiftDayKey, type CardioSummary } from "@/lib/cardio-summary"
@@ -25,8 +25,8 @@ import { cn, parseLocalDate } from "@/lib/utils"
  * so they grow as the section scrolls open and shrink as it folds away.
  */
 
-const WATER_COLOR = "#22d3ee"
-const CARDIO_COLOR = "#facc15"
+export const WATER_COLOR = "#22d3ee"
+export const CARDIO_COLOR = "#facc15"
 const DAY_MS = 24 * 60 * 60 * 1000
 const METERS_PER_MILE = 1609.344
 
@@ -165,7 +165,7 @@ export function WaterDetail({
   isToday,
   busy,
   onAdd,
-  onOpen,
+  more,
 }: {
   entries: Array<{ id: string; amountOz: number; createdAt: string }>
   totalOz: number
@@ -177,7 +177,8 @@ export function WaterDetail({
   isToday: boolean
   busy: boolean
   onAdd: (amountOz: number) => void
-  onOpen: () => void
+  /** The full view, opened from the More toggle in the water header. */
+  more: FeedMoreState
 }) {
   const gradientId = useId()
   const dayStart = parseLocalDate(date).getTime()
@@ -299,13 +300,9 @@ export function WaterDetail({
           </button>
         ))}
       </div>
-
-      <FeedOpenButton color={WATER_COLOR} onClick={onOpen} className="mt-3" icon={Plus}>
-        Log water
-      </FeedOpenButton>
     </FeedDetailCard>
     {/* Third size: the week and the numbers behind it. */}
-    <FeedMore color={WATER_COLOR} className="mt-3">
+    <FeedMore {...more} className="mt-3">
       <FeedDetailCard accent={WATER_COLOR}>
         {days.length > 0 && (
           <div>
@@ -439,6 +436,24 @@ function SessionFacts({
   return <>{facts.join(" · ")}</>
 }
 
+/**
+ * Whether cardio has a full view to show (zones, sessions or an activity mix);
+ * the header only offers More when it does.
+ */
+export function cardioHasMore(
+  sessions: CardioDetailSession[],
+  summary: CardioSummary | null,
+  date: string,
+): boolean {
+  const week = summary?.week
+  return (
+    sessions.length > 0 ||
+    (week?.sessionList ?? []).some((session) => session.date !== date) ||
+    (week?.byActivity ?? []).length > 0 ||
+    (week?.zones ?? []).some((zone) => zone.minutes > 0)
+  )
+}
+
 export function CardioDetail({
   sessions,
   totalMinutes,
@@ -447,7 +462,7 @@ export function CardioDetail({
   summary,
   date,
   isToday,
-  onOpen,
+  more,
 }: {
   /** The viewed day's sessions, newest first. */
   sessions: CardioDetailSession[]
@@ -459,7 +474,8 @@ export function CardioDetail({
   summary: CardioSummary | null
   date: string
   isToday: boolean
-  onOpen: () => void
+  /** The full view, opened from the More toggle in the cardio header. */
+  more: FeedMoreState
 }) {
   const week = summary?.week
   // The viewed day's bar follows the live total, so a new log moves it at once.
@@ -516,7 +532,7 @@ export function CardioDetail({
     week != null &&
     (week.avgHeartRate != null || week.calories > 0 || week.distanceMeters > 0 || (summary?.streakDays ?? 0) > 1)
 
-  const hasMore = (zoneRows.length > 0 && zoneMax > 0) || rows.length > 0 || mix.length > 0
+  const hasMore = cardioHasMore(sessions, summary, date)
 
   return (
     <>
@@ -595,14 +611,10 @@ export function CardioDetail({
           </ul>
         </div>
       )}
-
-      <FeedOpenButton color={CARDIO_COLOR} onClick={onOpen} className="mt-3" icon={Plus}>
-        Log cardio
-      </FeedOpenButton>
     </FeedDetailCard>
     {/* Third size: time in each zone, every session typed, and the activity mix. */}
     {hasMore && (
-      <FeedMore color={CARDIO_COLOR} className="mt-3">
+      <FeedMore {...more} className="mt-3">
         <FeedDetailCard accent={CARDIO_COLOR} className="[&>*:first-child]:!mt-0">
           {/* Time in each heart-rate zone this week, with the person's bpm range for each. */}
           {zoneRows.length > 0 && zoneMax > 0 && (
