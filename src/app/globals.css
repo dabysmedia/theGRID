@@ -3357,6 +3357,36 @@ html.grid-reduce-motion::view-transition-new(*) {
   );
 }
 
+/* The grade hero's rank chip, which opens the crew leaderboard: in the day's
+   grade colour, like the ring beside it. */
+.hub-rank-chip {
+  color: color-mix(in srgb, var(--grade-color, #94a3b8) 55%, white);
+  background: color-mix(in srgb, var(--grade-color, #94a3b8) 9%, transparent);
+  border-color: color-mix(in srgb, var(--grade-color, #94a3b8) 28%, transparent);
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.hub-rank-chip[data-open] {
+  background: color-mix(in srgb, var(--grade-color, #94a3b8) 18%, transparent);
+  border-color: color-mix(in srgb, var(--grade-color, #94a3b8) 45%, transparent);
+}
+
+/* Leaderboard XP bars grow in, one after another, the first time it opens. */
+.hub-leaderboard-bar {
+  transform-origin: 0 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hub-leaderboard-bar {
+    animation: hub-leaderboard-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 60ms + 120ms);
+  }
+}
+
+@keyframes hub-leaderboard-grow {
+  from { transform: scaleX(0); }
+}
+
 /* The More/Less toggle, in its area's colour (--feed-more-accent). */
 .feed-more-toggle {
   color: color-mix(in srgb, var(--feed-more-accent) 68%, white);

@@ -11,7 +11,7 @@ import { HubFoodSection } from "@/components/hub/HubFoodSection"
 import { FeedMore, FeedMoreToggle, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
 import { READINESS_BAND_ACCENT, readinessBand } from "@/lib/readiness-score"
 import { HeartDetail, ReadinessHeader, SleepDetail, StepsDetail, TrainingDetail } from "@/components/hub/HubFeedDetails"
-import { HubCrewPeek, HubGradeHero, HubTodayActivity } from "@/components/hub/HubGradeHero"
+import { CREW_COLOR, HubCrewPeek, HubGradeHero, HubTodayActivity } from "@/components/hub/HubGradeHero"
 import { useCommunityMonth, useVitalsDay, useWeightFeed } from "@/components/hub/useHubFeedData"
 import { ProtocolDetail, WeightDetail } from "@/components/hub/HubBodyDetails"
 import { Flame, Footprints, Moon, Play, RotateCcw, ListChecks } from "lucide-react"
@@ -467,10 +467,9 @@ export function WeeklyHero({
     deepLinkTarget.current = null
     goToArea(label)
   }, [feedSettled, expanded])
-  const openCommunity = () => switchSection("community")
-  /** "See all" in Today's activity: the crew list is grown in place. */
+  /** More in Today's activity: the crew list is grown in place. */
   const [crewOpen, setCrewOpen] = useState(false)
-  const crewFeed = { ...gradeHero, onOpenCommunity: openCommunity, crewOpen, onCrewOpenChange: setCrewOpen }
+  const crewFeed = { ...gradeHero, crewOpen, onCrewOpenChange: setCrewOpen }
 
   function switchSection(panel: HubSection | null) {
     if (panel === expanded) return
@@ -736,7 +735,7 @@ export function WeeklyHero({
             `flow-root` keeps that inside the block the feed measures. */}
         <FeedSection show={inFeed} label="Daily grade" className="shrink-0" staticClassName="flow-root">
           <div className="mb-[calc(0.5rem-var(--feed-gap,0.5rem))]">
-            <HubGradeHero {...gradeHero} onOpenCommunity={openCommunity} />
+            <HubGradeHero {...gradeHero} />
           </div>
         </FeedSection>
 
@@ -748,6 +747,8 @@ export function WeeklyHero({
           label="Today’s activity"
           className="shrink-0"
           fold={false}
+          held={crewOpen}
+          accent={CREW_COLOR}
           detail={<HubCrewPeek {...crewFeed} />}
           detailClassName="hub-feed-detail-crew !pt-2"
         >

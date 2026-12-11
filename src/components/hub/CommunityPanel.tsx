@@ -163,7 +163,17 @@ export function MemberActivityCard({
   compact = false,
   bare = false,
   weekGrades,
+  headerAction,
+  inlineMonth,
 }: {
+  /**
+   * Hub: what tapping the header does (its label and open state) in place of
+   * leaving for Community: a crew member's month grows inside the card
+   * (`inlineMonth`), your own opens the grade calendar's month.
+   */
+  headerAction?: { label: string; open: boolean; controls?: string }
+  /** Hub: this member's month, grown inside the card while `headerAction.open`. */
+  inlineMonth?: ReactNode
   /**
    * Hub overview: just the header and the day's activity. The full week and
    * weigh-in are left out (the hub has its own calendar and weight section), and
@@ -221,6 +231,10 @@ export function MemberActivityCard({
   const headerRow = useRef<HTMLButtonElement>(null)
   /** A crew card in the hub feed: its pieces follow the feed's scroll (`--p`). */
   const feedMotion = compact && weekGrades != null
+  const actionOpen = headerAction?.open ?? false
+  // The inline month mounts on first open (it loads the member's month) and then stays.
+  const [monthMounted, setMonthMounted] = useState(actionOpen)
+  if (actionOpen && !monthMounted) setMonthMounted(true)
   return (
     // The entrance (`animate-fade-up`) stays on the <li>; the select/dim motion lives on the
     // inner wrapper so the two transforms never fight.
@@ -242,14 +256,16 @@ export function MemberActivityCard({
             ref={headerRow}
             type="button"
             onClick={() => onToggleExpand(readHubMotionRect(headerRow.current))}
-            aria-expanded={compact ? undefined : expanded}
-            aria-controls={compact ? undefined : MEMBER_EXPAND_ID}
+            aria-expanded={headerAction ? actionOpen : compact ? undefined : expanded}
+            aria-controls={headerAction ? headerAction.controls : compact ? undefined : MEMBER_EXPAND_ID}
             aria-label={
-              compact
-                ? `Open ${member.name} in Community`
-                : expanded
-                  ? `Close ${member.name}’s month`
-                  : `Show ${member.name}’s month`
+              headerAction
+                ? headerAction.label
+                : compact
+                  ? `Open ${member.name} in Community`
+                  : expanded
+                    ? `Close ${member.name}’s month`
+                    : `Show ${member.name}’s month`
             }
             className="-m-1 flex min-w-0 flex-1 items-start gap-2 rounded-lg p-1 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
           >
@@ -261,6 +277,7 @@ export function MemberActivityCard({
                   className={cn(
                     "size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none",
                     expanded && "-rotate-90 text-primary",
+                    actionOpen && "rotate-90 text-teal-200",
                   )}
                   aria-hidden
                 />
@@ -329,6 +346,13 @@ export function MemberActivityCard({
             ) : null}
           </div>
         </HubCollapse>
+        {inlineMonth != null && (
+          <HubCollapse open={actionOpen}>
+            <div id={headerAction?.controls} inert={!actionOpen}>
+              {monthMounted ? inlineMonth : null}
+            </div>
+          </HubCollapse>
+        )}
       </div>
     </li>
   )
@@ -1271,6 +1295,63 @@ function useMemberMonth(memberId: string | null, month: string) {
     error: current?.error ?? null,
     retry: () => setRetry((n) => n + 1),
   }
+}
+
+/**
+ * A crew member's month inside their hub card (tap their name): the same
+ * calendar as Community, read-only, under the month's grade spread. Tapping a
+ * day moves the hub to it, as the grade calendar does, so their card above
+ * shows that day.
+ */
+export function HubMemberMonth({
+  member,
+  community,
+  today,
+}: {
+  member: CommunityMember
+  /** The hub's Community month, shown until the member's own month loads. */
+  community: CommunityMonth | null
+  today: string
+}) {
+  const { activeDate, setActiveDate } = useActiveDate()
+  const first = startOfMonth(parseLocalDate(activeDate))
+  const { data, error } = useMemberMonth(member.id, format(first, "yyyy-MM"))
+  const dayInfo = (day: string): MonthGridDay => {
+    if (data) {
+      const plan = data.plans[day]
+      return {
+        entry: data.days[day],
+        grade: data.grades[day],
+        planLabel: plan?.label,
+        plannedCardio: plan?.cardioMinutes ?? undefined,
+      }
+    }
+    return { entry: community?.days[day]?.[member.id], grade: community?.standings?.daily[day]?.[member.id]?.grade }
+  }
+  return (
+    <div className="mt-3 border-t border-white/[0.07] pt-3">
+      <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <CalendarDays className="size-3.5 text-teal-200/80" aria-hidden />
+        {member.name}’s {format(first, "MMMM")}
+      </p>
+      {data ? (
+        <MemberMonthSummary summary={data.summary} first={first} />
+      ) : (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {error ? "Their month is unavailable right now." : "Loading their month…"}
+        </p>
+      )}
+      <div className="mt-3">
+        <CommunityMonthGrid
+          first={first}
+          activeDate={activeDate}
+          today={today}
+          onSelect={setActiveDate}
+          dayInfo={dayInfo}
+        />
+      </div>
+    </div>
+  )
 }
 
 /**

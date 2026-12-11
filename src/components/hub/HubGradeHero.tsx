@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useId, useState } from "react"
 import { eachDayOfInterval, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns"
 import {
   Activity,
@@ -11,19 +11,22 @@ import {
   Flame,
   Footprints,
   Sparkles,
+  Trophy,
   Users,
 } from "lucide-react"
 import { GradeLetterBadge } from "@/components/progress/DailyGradeBadge"
 import {
   CommunityMonthGrid,
   CommunityMonthNav,
+  HubMemberMonth,
   MemberActivityCard,
   trainingDayStyle,
 } from "@/components/hub/CommunityPanel"
 import { CommunityPlanDay } from "@/components/hub/CommunityPlanDay"
 import { GradeRulesInfo } from "@/components/hub/GradeRulesInfo"
 import { HubCollapse } from "@/components/hub/HubMotion"
-import { FeedOpenButton, focusFeedSection } from "@/components/hub/HubFeed"
+import { FeedMoreToggle } from "@/components/hub/HubFeed"
+import { HubLeaderboard } from "@/components/hub/HubLeaderboard"
 import type { GradeSuggestionResponse } from "@/components/hub/useHubFeedData"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -152,10 +155,16 @@ function useGradeHeroModel({ snapshot, community, suggestion }: GradeHeroProps) 
  * The first thing on the hub: the day's grade, what lifts it, and the grade
  * calendar (which also plans future days).
  */
-export function HubGradeHero({ onOpenCommunity, ...props }: GradeHeroProps & { onOpenCommunity?: () => void }) {
+export function HubGradeHero(props: GradeHeroProps) {
   const model = useGradeHeroModel(props)
   const [monthOpen, setMonthOpen] = useState(false)
   const calendarId = useId()
+  // The crew leaderboard grows inside the hero from its rank chip; it mounts on
+  // first open (its bars grow in) and then stays.
+  const [boardOpen, setBoardOpen] = useState(false)
+  const [boardMounted, setBoardMounted] = useState(false)
+  if (boardOpen && !boardMounted) setBoardMounted(true)
+  const boardId = useId()
   if (!model) return null
   const {
     activeDate,
@@ -240,16 +249,50 @@ export function HubGradeHero({ onOpenCommunity, ...props }: GradeHeroProps & { o
                 <p className="mt-1.5 text-[13px] font-medium leading-snug text-foreground/85">
                   {grade ? GRADE_LINE[grade] : "Log something to earn a grade."}
                 </p>
-                {mine && members.length > 1 && (
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    <span className="font-semibold tabular-nums text-foreground/80">#{mine.rank}</span>{" "}
-                    of {members.length} in the crew {viewingToday ? "today" : "that day"}
-                  </p>
+                {members.length > 1 && community?.standings && (
+                  <button
+                    type="button"
+                    aria-expanded={boardOpen}
+                    aria-controls={boardId}
+                    aria-label={boardOpen ? "Hide the leaderboard" : "Show the leaderboard"}
+                    onClick={() => setBoardOpen((open) => !open)}
+                    className="hub-rank-chip ui-press mt-2 inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border pl-2 pr-1.5 text-[11px] touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
+                    data-open={boardOpen ? "" : undefined}
+                  >
+                    <Trophy className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">
+                      {mine ? (
+                        <>
+                          <span className="font-semibold tabular-nums">#{mine.rank}</span> of {members.length}
+                          <span className="max-[359px]:hidden"> {viewingToday ? "today" : "that day"}</span>
+                        </>
+                      ) : (
+                        "Leaderboard"
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-3.5 shrink-0 transition-transform duration-300 motion-reduce:transition-none",
+                        boardOpen && "rotate-180",
+                      )}
+                      aria-hidden
+                    />
+                  </button>
                 )}
               </>
             )}
           </div>
         </div>
+
+        {community?.standings && members.length > 1 && (
+          <HubCollapse open={boardOpen} durationMs={420}>
+            <div id={boardId} inert={!boardOpen}>
+              {boardMounted && (
+                <HubLeaderboard standings={community.standings} members={members} userId={userId} />
+              )}
+            </div>
+          </HubCollapse>
+        )}
 
         {next && <NextGradeRow suggestion={next} />}
         {!next && !planning && cue && (
@@ -285,7 +328,13 @@ export function HubGradeHero({ onOpenCommunity, ...props }: GradeHeroProps & { o
                 }
                 expanded={false}
                 dimmed={false}
-                onToggleExpand={() => onOpenCommunity?.()}
+                // Your own month is the grade calendar's: your name opens it.
+                headerAction={{
+                  label: monthOpen ? "Show this week in the grade calendar" : "Show your month",
+                  open: monthOpen,
+                  controls: calendarId,
+                }}
+                onToggleExpand={() => setMonthOpen((open) => !open)}
                 compact
                 bare
               />
@@ -444,68 +493,42 @@ const CREW_PEEK_COUNT = 2
 const CREW_REST_ID = "hub-crew-rest"
 
 /**
- * The hub's activity section shows you, then the crew. "See all" grows the
- * section in place to hold everyone (it does not leave the overview).
+ * The hub's activity section shows you, then the crew. The More toggle in its
+ * header grows the section in place to hold everyone (like every area's full
+ * view, it holds the section while open).
  */
 export type CrewFeedProps = GradeHeroProps & {
-  onOpenCommunity: () => void
   /** Everyone is shown, not just the first two. */
   crewOpen: boolean
   onCrewOpenChange: (open: boolean) => void
 }
 
-/**
- * Grow or shrink the crew list. Growing brings the section to the top of the
- * screen so the members pulled in land in view; shrinking only scrolls when
- * the header has already gone off the top.
- */
-function toggleCrew(from: HTMLElement | null, open: boolean, onCrewOpenChange: (open: boolean) => void) {
-  onCrewOpenChange(open)
-  focusFeedSection(from, { onlyIfAbove: !open })
-}
+/** The crew's colour (its header icon, toggle and held glow). */
+export const CREW_COLOR = "#5eead4"
 
 /** The crew section's header. Your own day sits in the grade hero above. */
-export function HubTodayActivity({ onOpenCommunity, crewOpen, onCrewOpenChange, ...props }: CrewFeedProps) {
+export function HubTodayActivity({ crewOpen, onCrewOpenChange, ...props }: CrewFeedProps) {
   const model = useGradeHeroModel(props)
-  const root = useRef<HTMLDivElement>(null)
   if (!model || model.planning) return null
   const { viewingToday } = model
   const hasMore = model.others.length > CREW_PEEK_COUNT
   return (
-    <div ref={root}>
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          <Users className="size-4 text-teal-200" aria-hidden />
-          {viewingToday ? "Today’s activity" : "Activity that day"}
-        </h3>
-        {hasMore ? (
-          <button
-            type="button"
-            onClick={() => toggleCrew(root.current, !crewOpen, onCrewOpenChange)}
-            aria-expanded={crewOpen}
-            aria-controls={CREW_REST_ID}
-            className="inline-flex min-h-8 items-center gap-0.5 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
-          >
-            {crewOpen ? "Show less" : `See all ${model.members.length}`}
-            <ChevronDown
-              className={cn(
-                "size-3.5 transition-transform duration-300 motion-reduce:transition-none",
-                crewOpen && "rotate-180",
-              )}
-              aria-hidden
-            />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenCommunity}
-            className="inline-flex min-h-8 items-center gap-0.5 rounded-lg px-1.5 text-[11px] font-medium text-teal-200 hover:bg-teal-300/10 focus-visible:outline-2 focus-visible:outline-teal-300"
-          >
-            Community
-            <ArrowRight className="size-3.5" aria-hidden />
-          </button>
-        )}
-      </div>
+    <div className="flex min-h-9 items-center justify-between gap-2 px-0.5">
+      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+        <Users className="size-4 text-teal-200" aria-hidden />
+        {viewingToday ? "Today’s activity" : "Activity that day"}
+      </h3>
+      {hasMore && (
+        <FeedMoreToggle
+          open={crewOpen}
+          onOpenChange={onCrewOpenChange}
+          id={CREW_REST_ID}
+          color={CREW_COLOR}
+          title="Crew"
+          label={`All ${model.members.length}`}
+          shape="pill"
+        />
+      )}
     </div>
   )
 }
@@ -514,11 +537,12 @@ export function HubTodayActivity({ onOpenCommunity, crewOpen, onCrewOpenChange, 
  * The crew's day, each member in the same card as your own: the first two are
  * always there, and "See all" grows the list to everyone in place.
  */
-export function HubCrewPeek({ onOpenCommunity, crewOpen, onCrewOpenChange, ...props }: CrewFeedProps) {
+export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
   const model = useGradeHeroModel(props)
-  const root = useRef<HTMLDivElement>(null)
+  /** The member whose month is open in their card (tap a name). */
+  const [monthFor, setMonthFor] = useState<string | null>(null)
   if (!model || model.planning) return null
-  const { activeDate, results, members, others, viewingToday, week, weightDates } = model
+  const { activeDate, results, others, viewingToday, week, weightDates, today } = model
   const { community } = props
   const peek = others.slice(0, CREW_PEEK_COUNT)
   const rest = others.slice(CREW_PEEK_COUNT)
@@ -538,13 +562,19 @@ export function HubCrewPeek({ onOpenCommunity, crewOpen, onCrewOpenChange, ...pr
         planEditor={null}
         expanded={false}
         dimmed={false}
-        onToggleExpand={onOpenCommunity}
+        headerAction={{
+          label: monthFor === member.id ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`,
+          open: monthFor === member.id,
+          controls: `hub-member-month-${member.id}`,
+        }}
+        inlineMonth={<HubMemberMonth member={member} community={community} today={today} />}
+        onToggleExpand={() => setMonthFor((current) => (current === member.id ? null : member.id))}
         compact
         weekGrades={week.map((day) => community.standings?.daily[day]?.[member.id]?.grade)}
       />
     )
   return (
-    <div ref={root} className="space-y-2">
+    <div className="space-y-2">
       {peek.length > 0 && <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{peek.map(card)}</ul>}
       {rest.length > 0 && (
         // Kept mounted: the list grows and shrinks, it never pops in.
@@ -559,32 +589,6 @@ export function HubCrewPeek({ onOpenCommunity, crewOpen, onCrewOpenChange, ...pr
           </ul>
         </HubCollapse>
       )}
-      {rest.length > 0 && (
-        <button
-          type="button"
-          onClick={() => toggleCrew(root.current, !crewOpen, onCrewOpenChange)}
-          aria-expanded={crewOpen}
-          aria-controls={CREW_REST_ID}
-          className="ui-press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-teal-300/25 bg-teal-300/[0.1] px-3 text-[13px] font-semibold text-teal-100 touch-manipulation hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300"
-        >
-          {crewOpen ? "Show less" : `See all ${members.length}`}
-          <ChevronDown
-            className={cn(
-              "size-4 transition-transform duration-300 motion-reduce:transition-none",
-              crewOpen && "rotate-180",
-            )}
-            aria-hidden
-          />
-        </button>
-      )}
-      {/* The deeper area: leaderboard, month calendar, each member's month. */}
-      <HubCollapse open={crewOpen || rest.length === 0}>
-        <div inert={!(crewOpen || rest.length === 0)}>
-          <FeedOpenButton tone="teal" onClick={onOpenCommunity}>
-            Leaderboard &amp; calendar
-          </FeedOpenButton>
-        </div>
-      </HubCollapse>
     </div>
   )
 }
