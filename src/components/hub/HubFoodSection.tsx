@@ -6,7 +6,6 @@ import { CaloriesFocusPanel } from "@/components/calories/CaloriesFocusPanel"
 import { FoodLogPausedNote, useFoodLog } from "@/components/calories/CaloriesExpandShell"
 import { groupEntriesBySlot } from "@/components/calories/FoodTimeline"
 import { FeedSection, FeedSectionHeader } from "@/components/hub/HubFeed"
-import { HubCollapse } from "@/components/hub/HubMotion"
 import { calorieDayStatusLine, type CalorieGoalMode } from "@/lib/calorie-goal-mode"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL } from "@/lib/calories/meal-slots"
 import { cn } from "@/lib/utils"
@@ -21,29 +20,22 @@ const FOOD_COLOR = "#ef4444"
  * section scrolls into view, then folds back into the row. Tapping a block
  * opens it (add when empty, edit otherwise); the + logs to the current block.
  *
- * The same instance is the body of the focused calories panel: `pinned` holds
- * the timeline open there and the collapsed row steps aside, so nothing
- * remounts or reloads when the calories ring is tapped.
+ * The timeline is already the whole day, so Food has no "See more": its
+ * detail is its full size.
  */
 export function HubFoodSection({
   show,
-  pinned,
   consumed,
   target,
   mode,
   vacationBlocked,
-  onOpen,
   className,
 }: {
   show: boolean
-  /** The calories panel is expanded: timeline stays open, collapsed row hides. */
-  pinned: boolean
   consumed: number
   target: number
   mode: CalorieGoalMode
   vacationBlocked?: boolean
-  /** Open the focused calories panel. */
-  onOpen: () => void
   className?: string
 }) {
   const { dialog, ...log } = useFoodLog({ vacationBlocked })
@@ -56,19 +48,18 @@ export function HubFoodSection({
     <>
       <FeedSection
         show={show}
-        pinned={pinned}
         label="Food"
         className={className}
-        detailClassName={pinned ? "!pt-0" : "hub-feed-detail-deck"}
+        detailClassName="hub-feed-detail-deck"
         detail={
           vacationBlocked ? (
             <FoodLogPausedNote />
           ) : (
-            <CaloriesFocusPanel consumed={consumed} target={target} mode={mode} flow={!pinned} {...log} />
+            <CaloriesFocusPanel consumed={consumed} target={target} mode={mode} flow {...log} />
           )
         }
       >
-        <HubCollapse open={!pinned}>
+        <div>
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <FeedSectionHeader
@@ -92,9 +83,6 @@ export function HubFoodSection({
                   )
                 }
                 color={FOOD_COLOR}
-                onOpen={onOpen}
-                openLabel="Open calories"
-                narrowChevron={false}
               />
             </div>
             {!vacationBlocked && (
@@ -172,7 +160,7 @@ export function HubFoodSection({
               })}
             </div>
           )}
-        </HubCollapse>
+        </div>
       </FeedSection>
       {dialog}
     </>

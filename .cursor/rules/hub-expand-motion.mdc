@@ -1,30 +1,27 @@
 ---
-description: Protect Daily Overview ring center-morph and protocol rail expand behavior
+description: Protect the hub feed: three sizes per area, no focused screens, native scroll fold
 globs: src/components/WeeklyHero.tsx,src/components/hub/HubRingBay.tsx,src/components/hub/HubExpandPanels.tsx,src/components/calories/**
 alwaysApply: false
 ---
 
 # Hub expand motion — do not regress
 
-## Top circular rings (Calories / Steps / Sleep)
+## No focused screens
 
-- Live in `HubRingBay` (`src/components/hub/HubRingBay.tsx`). Prefer editing that file for ring layout/motion.
-- On expand of any ring: **siblings fade/scale away** (`opacity-0`, `scale-90`); the **active ring slides to horizontal center** via absolute `left` + transform (not `justify-content`, which cannot animate).
-- On collapse: reverse the same transition (~760ms).
-- Do **not** replace this with `flex justify-around` + opacity dimming only.
-- Do **not** remount a second ProgressRing as the “centered” copy for steps/sleep; one instance per ring must morph in place.
-- Calories expand chrome (`CaloriesExpandShell`) must **not** nest a duplicate dial that replaces this bay behavior.
+- The hub is one feed. Areas never open a screen of their own (the old focused calories / steps / sleep / workouts / weight / vitals / protocol panels with "Back to overview" are gone). Only the header panels (Community, Habits, Profile, Settings) replace the feed.
+- Each area has three sizes: folded under its header (scrolled past), its detail grown out (scrolled to), and its full view, grown in place below the detail by a dedicated "See more" / "Show less" button (`FeedMore` in `HubFeed.tsx`, the same pattern as the crew list's "See all"). Do not add "Open …" buttons that navigate or replace the feed; headers are not buttons.
+- Actions are different: "Log …" / "+" may open a sheet (water, cardio, food, steps quick log), and "Start training" may go to /workouts.
+- The three rings are shortcuts: a tap glides to the area (`focusFeedSection`), opening its full view where it has one. One ProgressRing instance each; never remount them. `HubRingBay` stays mounted with `expanded={null}`.
+- `?expand=<panel>` deep links land on the matching area (see `DEEP_LINK_AREA` in `WeeklyHero.tsx`).
+- `FeedMore` mounts its full view on first open and keeps it mounted (closing must never respawn it). Its glide re-aims a few times because content above can still be loading.
 
-## Protocol / Training areas
+## Training / Protocol areas
 
-- Collapsed: **two separate feed areas**, each with its own header above its own detail card: the workout ring + **Training text** above the training card, and (when Protocol is enabled) the vial + **Protocol text** above the dose-cycle card. They used to share one 2-column rail; do not merge them back onto one line.
-- Each header keeps its glyph inside `ProtocolGlyphMorph` with its `captureRef` (`workoutRailGlyphRef` / `peptideRailGlyphRef`); the expand panels morph from those rects.
-- Expanded: the **compact headers step aside**; the expand panel appears at its **previous destination** with its own vial/ring hero (do **not** `hideHero`, do **not** slide header glyphs to center).
-- Animate with HubCollapse / HubPresence — do not invent a center-morph for protocol/training.
+- Two separate feed areas, each with its own header (workout ring + Training text; vial + Protocol text) above its own detail card. Do not merge them back onto one line.
 
-## Shared-element morph (steps bars, etc.)
+## Shared elements
 
-- Steps chart / readiness: keep mounted and use `HubCollapse` — do not `return null` to hide siblings (that remounts and respawns animations).
+- Steps chart: keep mounted; do not `return null` to hide siblings (that remounts and respawns animations). Use `HubCollapse`.
 
 ## Feed scroll (HubFeed.tsx, src/lib/hub-feed.ts)
 

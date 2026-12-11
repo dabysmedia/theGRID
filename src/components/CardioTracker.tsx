@@ -10,13 +10,12 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   getDialogMotionOrigin,
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { CardioDetail } from "@/components/hub/HubWaterCardioDetails"
-import { TrackerFeedSection, type TrackerFeedPlacement } from "@/components/WaterTracker"
+import { TrackerFeedSection, TrackerTile, type TrackerFeedPlacement } from "@/components/WaterTracker"
 import type { CardioSummary } from "@/lib/cardio-summary"
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { useActiveDate } from "@/context/DateContext"
@@ -133,7 +132,7 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
   const sessionTriggerRef = useRef<HTMLButtonElement>(null)
   const [loggingMore, setLoggingMore] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLElement>(null)
   const [motionOrigin, setMotionOrigin] = useState<DialogMotionOrigin>()
 
   const loadCardio = useCallback(async () => {
@@ -333,10 +332,12 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
           />
         }
       >
-      <DialogTrigger
-        render={
+      <TrackerTile
+        inFeed={inFeed}
+        tileRef={triggerRef}
+        trigger={
           <button
-            ref={triggerRef}
+            ref={triggerRef as React.Ref<HTMLButtonElement>}
             type="button"
             aria-label={`Open cardio tracker, ${formatMinutes(totalMinutes)} of ${formatMinutes(goalMinutes)} minutes`}
             className={
@@ -381,9 +382,20 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
               <Zap className="h-3.5 w-3.5 shrink-0 text-amber-300/75" aria-hidden />
               <p className="type-hud-label truncate tracking-[0.09em] text-amber-100/75">Cardio</p>
             </div>
-            <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-200/15 bg-amber-400/[0.07] text-amber-200/80 transition-[background-color,color,transform] duration-300 group-hover:scale-105 group-hover:bg-amber-400/[0.12] group-hover:text-amber-100 sm:h-6 sm:w-6">
-              <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden />
-            </div>
+            {inFeed ? (
+              <button
+                type="button"
+                onClick={() => handleOpenChange(true)}
+                aria-label="Log cardio"
+                className="ui-press grid size-8 shrink-0 place-items-center rounded-full border border-amber-200/20 bg-amber-400/[0.08] text-amber-200/85 transition-colors hover:bg-amber-400/[0.14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            ) : (
+              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-200/15 bg-amber-400/[0.07] text-amber-200/80 transition-[background-color,color,transform] duration-300 group-hover:scale-105 group-hover:bg-amber-400/[0.12] group-hover:text-amber-100 sm:h-6 sm:w-6">
+                <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden />
+              </div>
+            )}
           </div>
           <div className="mt-1 flex items-baseline gap-1">
             <span className="shrink-0 text-lg font-bold tabular-nums tracking-tight text-foreground sm:text-xl">
@@ -409,7 +421,7 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
             />
           </div>
         </div>
-      </DialogTrigger>
+      </TrackerTile>
       </TrackerFeedSection>
 
       <DialogContent

@@ -1,10 +1,18 @@
 import { cardioActivityLabel, cardioDisplayHeartRate } from "@/lib/cardio"
+import {
+  CARDIO_INTENSITY,
+  CARDIO_INTENSITY_KEYS,
+  type CardioIntensity,
+  type CardioIntensityKey,
+} from "@/lib/cardio-intensity"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
 
 /**
  * Cardio over time, for the hub's cardio area: the last seven tracking days
- * next to the daily goal, the week before for comparison, and a four-week
- * view of what kind of cardio it was. Pure — the route hands it the rows.
+ * next to the daily goal, what kind of sessions they were (LISS, tempo, HIIT,
+ * … from heart rate, see `classifyCardioIntensity`), time in each heart-rate
+ * zone, and a four-week view. Pure — the route hands it the rows (with each
+ * session's reading from `loadCardioSessionReadings`).
  */
 
 export const CARDIO_SUMMARY_DAYS = 28
@@ -23,6 +31,18 @@ export interface CardioSummaryRow {
   distanceMeters: number | null
   avgHeartRate: number | null
   activeZoneMinutes: number | null
+  /** What kind of session it was; null/absent when there is no heart rate to tell. */
+  intensity?: CardioIntensity | null
+  /** Minutes in each heart-rate zone; empty/absent without samples. */
+  zoneMinutes?: Array<{ key: string; minutes: number }>
+}
+
+/** A heart-rate zone with the person's bpm range, for labelling the zone chart. */
+export interface CardioZoneBand {
+  key: string
+  label: string
+  color: string
+  minBpm: number
 }
 
 export interface CardioSummaryDay {
@@ -43,6 +63,9 @@ export interface CardioSummarySession {
   distanceMeters: number | null
   calories: number | null
   avgHeartRate: number | null
+  intensity: CardioIntensityKey | null
+  /** Minutes per zone key; {} without samples. */
+  zoneMinutes: Record<string, number>
 }
 
 export interface CardioSummary {
@@ -59,6 +82,16 @@ export interface CardioSummary {
     /** Minutes-weighted across the sessions that reported one. */
     avgHeartRate: number | null
     zoneMinutes: number
+    /** This week's sessions, newest first. */
+    sessionList: CardioSummarySession[]
+    /** Session types this week, in intensity order (easiest first); only types that occurred. */
+    byIntensity: Array<{ key: CardioIntensityKey; label: string; color: string; minutes: number; sessions: number }>
+    /** Minutes with heart rate in each zone this week, easiest zone first (empty without samples). */
+    zones: Array<CardioZoneBand & { minutes: number; maxBpm: number | null }>
+    /** Minutes this week that carry a session type. */
+    typedMinutes: number
+    /** Largest share first. */
+    byActivity: Array<{ activity: string; label: string; minutes: number; sessions: number; share: number }>
   }
   previousWeekMinutes: number
   month: {
@@ -97,12 +130,44 @@ function toSession(row: CardioSummaryRow): CardioSummarySession {
     distanceMeters: row.distanceMeters != null && row.distanceMeters > 0 ? Math.round(row.distanceMeters) : null,
     calories: row.calories != null && row.calories > 0 ? Math.round(row.calories) : null,
     avgHeartRate: cardioDisplayHeartRate(row.avgHeartRate),
+    intensity: row.intensity?.key ?? null,
+    zoneMinutes: Object.fromEntries((row.zoneMinutes ?? []).filter((zone) => zone.minutes > 0).map((zone) => [zone.key, round1(zone.minutes)])),
   }
+}
+
+/** Minutes per activity, largest share first. */
+function activityMix(list: CardioSummarySession[]) {
+  const total = list.reduce((sum, session) => sum + session.minutes, 0)
+  const activities = new Map<string, { minutes: number; sessions: number }>()
+  for (const session of list) {
+    const entry = activities.get(session.activityType) ?? { minutes: 0, sessions: 0 }
+    entry.minutes += session.minutes
+    entry.sessions += 1
+    activities.set(session.activityType, entry)
+  }
+  return [...activities.entries()]
+    .map(([activity, entry]) => ({
+      activity,
+      label: cardioActivityLabel(activity),
+      minutes: round1(entry.minutes),
+      sessions: entry.sessions,
+      share: total > 0 ? entry.minutes / total : 0,
+    }))
+    .sort((a, b) => b.minutes - a.minutes)
 }
 
 export function buildCardioSummary(
   rows: readonly CardioSummaryRow[],
-  { dayKey, goalMinutes }: { dayKey: string; goalMinutes: number },
+  {
+    dayKey,
+    goalMinutes,
+    zoneBands = [],
+  }: {
+    dayKey: string
+    goalMinutes: number
+    /** The person's zones (bpm bounds) for labelling the week's time in zone. */
+    zoneBands?: readonly CardioZoneBand[]
+  },
 ): CardioSummary {
   const firstDay = shiftDayKey(dayKey, -(CARDIO_SUMMARY_DAYS - 1))
   const sessions = rows
@@ -144,13 +209,31 @@ export function buildCardioSummary(
     list.reduce((total, session) => total + (pick(session) ?? 0), 0)
 
   const monthMinutes = sum(sessions, (session) => session.minutes)
-  const activities = new Map<string, { minutes: number; sessions: number }>()
-  for (const session of sessions) {
-    const entry = activities.get(session.activityType) ?? { minutes: 0, sessions: 0 }
-    entry.minutes += session.minutes
-    entry.sessions += 1
-    activities.set(session.activityType, entry)
+
+  const byIntensity = CARDIO_INTENSITY_KEYS.map((key) => {
+    const typed = weekSessions.filter((session) => session.intensity === key)
+    return {
+      key,
+      label: CARDIO_INTENSITY[key].label,
+      color: CARDIO_INTENSITY[key].color,
+      minutes: round1(sum(typed, (session) => session.minutes)),
+      sessions: typed.length,
+    }
+  }).filter((entry) => entry.sessions > 0)
+  const zoneTotals = new Map<string, number>()
+  for (const session of weekSessions) {
+    for (const [key, minutes] of Object.entries(session.zoneMinutes)) {
+      zoneTotals.set(key, (zoneTotals.get(key) ?? 0) + minutes)
+    }
   }
+  const zones =
+    zoneTotals.size > 0
+      ? zoneBands.map((band, index) => ({
+          ...band,
+          maxBpm: zoneBands[index + 1]?.minBpm != null ? zoneBands[index + 1].minBpm - 1 : null,
+          minutes: round1(zoneTotals.get(band.key) ?? 0),
+        }))
+      : []
 
   // A streak still counts while today is open: it may end on yesterday.
   let streakDays = 0
@@ -178,6 +261,11 @@ export function buildCardioSummary(
             )
           : null,
       zoneMinutes,
+      sessionList: weekSessions,
+      byIntensity,
+      zones,
+      typedMinutes: round1(byIntensity.reduce((total, entry) => total + entry.minutes, 0)),
+      byActivity: activityMix(weekSessions),
     },
     previousWeekMinutes: round1(previousWeekMinutes),
     month: {
@@ -190,15 +278,7 @@ export function buildCardioSummary(
         (best, session) => (best == null || session.minutes > best.minutes ? session : best),
         null,
       ),
-      byActivity: [...activities.entries()]
-        .map(([activity, entry]) => ({
-          activity,
-          label: cardioActivityLabel(activity),
-          minutes: round1(entry.minutes),
-          sessions: entry.sessions,
-          share: monthMinutes > 0 ? entry.minutes / monthMinutes : 0,
-        }))
-        .sort((a, b) => b.minutes - a.minutes),
+      byActivity: activityMix(sessions),
     },
     streakDays,
     recent: sessions.slice(0, RECENT_SESSIONS),

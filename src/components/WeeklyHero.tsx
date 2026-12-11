@@ -1,6 +1,6 @@
 "use client"
 
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { format } from "date-fns"
 import { CommunityPanel } from "@/components/hub/CommunityPanel"
@@ -8,19 +8,12 @@ import { ProfilePanel } from "@/components/hub/ProfilePanel"
 import { SettingsPanel } from "@/components/hub/SettingsPanel"
 import { HabitsPanel } from "@/components/hub/HabitsPanel"
 import { HubFoodSection } from "@/components/hub/HubFoodSection"
-import { FeedSection, FeedSectionHeader, HubFeedEngine } from "@/components/hub/HubFeed"
-import { HeartDetail, SleepDetail, StepsDetail, TrainingDetail } from "@/components/hub/HubFeedDetails"
+import { FeedMore, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
+import { HeartDetail, ReadinessHeader, SleepDetail, StepsDetail, TrainingDetail } from "@/components/hub/HubFeedDetails"
 import { HubCrewPeek, HubGradeHero, HubTodayActivity } from "@/components/hub/HubGradeHero"
 import { useCommunityMonth, useVitalsDay, useWeightFeed } from "@/components/hub/useHubFeedData"
 import { ProtocolDetail, WeightDetail } from "@/components/hub/HubBodyDetails"
-import {
-  Flame,
-  Footprints,
-  Moon,
-  RotateCcw,
-  ListChecks,
-  ChevronRight,
-} from "lucide-react"
+import { Flame, Footprints, Moon, RotateCcw, ListChecks } from "lucide-react"
 import { useGridProgress } from "@/components/progress/useGridProgress"
 import { DailyWeighIn } from "@/components/DailyWeighIn"
 import { StepsActivityBars } from "@/components/hub/StepsActivityBars"
@@ -33,20 +26,14 @@ import {
   type HubExpandedPanel,
 } from "@/components/hub/HubExpandPanels"
 import { HubSleepFocus } from "@/components/sleep/HubSleepFocus"
-import {
-  HubPresence,
-  HUB_MOTION_MS,
-  HUB_SECTION_MOTION_MS,
-  readHubMotionRect,
-  type HubMotionRect,
-  useHubOriginMorph,
-} from "@/components/hub/HubMotion"
+import { HubPresence, HUB_SECTION_MOTION_MS } from "@/components/hub/HubMotion"
 import { HubRingBay } from "@/components/hub/HubRingBay"
 import { PeptideVialGraphic } from "@/components/PeptideVialGraphic"
 import { WeekWorkoutGoalRing } from "@/components/WeekWorkoutGoalRing"
 import { WaterTracker } from "@/components/WaterTracker"
 import { CardioTracker } from "@/components/CardioTracker"
-import { useActiveDate, useNoFutureDateScope } from "@/context/DateContext"
+import { useActiveDate } from "@/context/DateContext"
+import { useQuickLog } from "@/context/QuickLogContext"
 import { ProfileHeaderTrigger } from "@/context/ProfileDialogContext"
 import { useUser } from "@/context/UserContext"
 import { communityDayView } from "@/lib/workouts/plan-day"
@@ -373,98 +360,22 @@ interface WeeklyHeroProps {
   }
 }
 
-function FadeSection({
-  show,
-  children,
-  className,
-}: {
-  show: boolean
-  children: React.ReactNode
-  className?: string
-}) {
-  if (!show) return null
-  return (
-    <div className={className}>
-      {children}
-    </div>
-  )
-}
+/** Areas whose "See more" the hub itself can open (ring taps, deep links). */
+type FeedArea = "training" | "sleep" | "weight" | "heart" | "protocol"
 
-function FocusDialReadouts({
-  panel,
-  left,
-  right,
-}: {
-  panel: "calories" | "steps" | "sleep" | null
-  left: { label: string; value: string; detail: string }
-  right: { label: string; value: string; detail: string }
-}) {
-  if (panel == null) return null
-
-  return (
-    <div
-      key={panel}
-      className="pointer-events-none absolute inset-x-0 top-0 z-20 grid h-[var(--hub-ring-size)] grid-cols-[1fr_var(--hub-ring-size)_1fr] gap-2 lg:h-[124px] lg:grid-cols-[1fr_124px_1fr]"
-      aria-hidden
-    >
-      <div className="flex min-w-0 items-center justify-end pr-1.5 text-right motion-safe:animate-fade-up motion-reduce:animate-none sm:pr-3">
-        <div className="min-w-0 border-r border-white/[0.07] pr-2.5 sm:pr-4">
-          <p className="type-hud-micro truncate">{left.label}</p>
-          <p className="mt-1 truncate text-base font-semibold tabular-nums tracking-tight text-foreground/90 sm:text-lg">
-            {left.value}
-          </p>
-          <p className="mt-0.5 truncate text-[9px] text-muted-foreground/45 sm:text-[10px]">
-            {left.detail}
-          </p>
-        </div>
-      </div>
-      <div />
-      <div className="flex min-w-0 items-center justify-start pl-1.5 text-left motion-safe:animate-fade-up motion-reduce:animate-none sm:pl-3">
-        <div className="min-w-0 border-l border-white/[0.07] pl-2.5 sm:pl-4">
-          <p className="type-hud-micro truncate">{right.label}</p>
-          <p className="mt-1 truncate text-base font-semibold tabular-nums tracking-tight text-foreground/90 sm:text-lg">
-            {right.value}
-          </p>
-          <p className="mt-0.5 truncate text-[9px] text-muted-foreground/45 sm:text-[10px]">
-            {right.detail}
-          </p>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-type ProtocolMotionOrigin = {
-  panel: "peptides" | "workouts"
-  rect: HubMotionRect
-}
-
-function ProtocolGlyphMorph({
-  origin,
-  motionKey,
-  captureRef,
-  children,
-}: {
-  origin: HubMotionRect | null
-  motionKey: string
-  captureRef: { current: HTMLDivElement | null }
-  children: React.ReactNode
-}) {
-  const morphRef = useHubOriginMorph<HTMLDivElement>(origin, motionKey, {
-    durationMs: HUB_SECTION_MOTION_MS,
-  })
-
-  return (
-    <div
-      ref={(node) => {
-        morphRef.current = node
-        captureRef.current = node
-      }}
-      className="flex size-full items-center justify-center will-change-transform"
-    >
-      {children}
-    </div>
-  )
+/**
+ * `?expand=<panel>` deep links used to open a full-screen panel. There are no
+ * such screens any more: each link now lands on its area in the feed, with the
+ * area's full view open where it has one.
+ */
+const DEEP_LINK_AREA: Record<Exclude<HubExpandedPanel, HubSection>, { label: string; area?: FeedArea }> = {
+  calories: { label: "Food" },
+  steps: { label: "Steps" },
+  sleep: { label: "Sleep", area: "sleep" },
+  weight: { label: "Weight", area: "weight" },
+  vitals: { label: "Heart and readiness", area: "heart" },
+  peptides: { label: "Protocol", area: "protocol" },
+  workouts: { label: "Training", area: "training" },
 }
 
 export function WeeklyHero({
@@ -480,37 +391,53 @@ export function WeeklyHero({
 }: WeeklyHeroProps) {
   const { activeDate, isToday, goToday } = useActiveDate()
   const { snapshot: progressSnapshot, loading: progressLoading } = useGridProgress()
+  const { openQuickLog } = useQuickLog()
   const [expandedLocal, setExpandedLocal] = useState<HubExpandedPanel | null>(null)
-  const [protocolMotionOrigin, setProtocolMotionOrigin] =
-    useState<ProtocolMotionOrigin | null>(null)
-  const peptideRailGlyphRef = useRef<HTMLDivElement>(null)
-  const workoutRailGlyphRef = useRef<HTMLDivElement>(null)
-  const protocolFocusGlyphRef = useRef<HTMLDivElement>(null)
   const expanded = expandedProp !== undefined ? expandedProp : expandedLocal
   const setExpanded = (panel: HubExpandedPanel | null) => {
     onExpandedChange?.(panel)
     if (expandedProp === undefined) setExpandedLocal(panel)
   }
-  const toggleExpand = (panel: HubExpandedPanel) => {
-    if (panel === "peptides" && !protocolEnabled) return
-    const closing = expanded === panel
-    if (panel === "peptides" || panel === "workouts") {
-      const source = closing
-        ? protocolFocusGlyphRef.current
-        : panel === "peptides"
-          ? peptideRailGlyphRef.current
-          : workoutRailGlyphRef.current
-      const rect = readHubMotionRect(source)
-      setProtocolMotionOrigin(rect ? { panel, rect } : null)
-    } else {
-      setProtocolMotionOrigin(null)
-    }
-    setExpanded(closing ? null : panel)
-  }
 
   const [settingsFromProfile, setSettingsFromProfile] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
+
+  // Each area has three sizes: folded under its header, its detail grown out on
+  // scroll, and its full view, which "See more" grows in place (FeedMore).
+  const [moreOpen, setMoreOpen] = useState<Partial<Record<FeedArea, boolean>>>({})
+  const more = (area: FeedArea) => ({
+    open: moreOpen[area] ?? false,
+    onOpenChange: (open: boolean) => setMoreOpen((current) => ({ ...current, [area]: open })),
+  })
+  /** Glide an area to the top of the feed, opening its full view first if asked. */
+  const goToArea = (label: string, area?: FeedArea) => {
+    if (area) setMoreOpen((current) => ({ ...current, [area]: true }))
+    // After the commit, so the area is already growing when the glide is aimed.
+    requestAnimationFrame(() =>
+      focusFeedSection(
+        feedRef.current?.querySelector<HTMLElement>(`:scope > [data-feed-section][aria-label="${label}"]`) ?? null,
+      ),
+    )
+  }
+
+  // A deep link names one of the old panels: open its area instead (state is
+  // adjusted while rendering; the glide and clearing the link wait for the commit).
+  const deepLink = expanded != null && !isHubSection(expanded) ? DEEP_LINK_AREA[expanded] : null
+  const [deepLinkSeen, setDeepLinkSeen] = useState<typeof deepLink>(null)
+  if (deepLink !== deepLinkSeen) {
+    setDeepLinkSeen(deepLink)
+    const area = deepLink?.area
+    if (area) setMoreOpen((current) => ({ ...current, [area]: true }))
+  }
+  /** Area a deep link is waiting to glide to, once the feed above it has loaded. */
+  const deepLinkTarget = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!deepLink) return
+    deepLinkTarget.current = deepLink.label
+    setExpanded(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per deep link
+  }, [deepLink])
 
   // Feed data lives here, above the sections, so it survives expand/collapse.
   const { user } = useUser()
@@ -524,6 +451,15 @@ export function WeeklyHero({
   /** A future day is selected in the grade calendar: the hero becomes the planner. */
   const planningDay = communityDayView(activeDate, new Date(), community.data?.viewerTimeZone).planning
   const weightFeed = useWeightFeed(user?.id)
+  // Glide for a deep link only once the sections above have their real sizes
+  // (the day's data and the crew), or the glide is aimed at a moving target.
+  const feedSettled = !loading && (community.data != null || community.error)
+  useEffect(() => {
+    const label = deepLinkTarget.current
+    if (!label || !feedSettled || isHubSection(expanded)) return
+    deepLinkTarget.current = null
+    goToArea(label)
+  }, [feedSettled, expanded])
   const openCommunity = () => switchSection("community")
   /** "See all" in Today's activity: the crew list is grown in place. */
   const [crewOpen, setCrewOpen] = useState(false)
@@ -543,34 +479,10 @@ export function WeeklyHero({
   }
 
   const returnToOverview = () => {
-    if (isHubSection(expanded)) {
-      switchSection(expanded === "settings" && settingsFromProfile ? "profile" : null)
-      return
-    }
-    if (expanded === "peptides" || expanded === "workouts") {
-      const rect = readHubMotionRect(protocolFocusGlyphRef.current)
-      setProtocolMotionOrigin(rect ? { panel: expanded, rect } : null)
-    } else {
-      setProtocolMotionOrigin(null)
-    }
-    setExpanded(null)
+    switchSection(expanded === "settings" && settingsFromProfile ? "profile" : null)
   }
 
   const refDate = parseLocalDate(activeDate)
-
-  // The workouts panel is a no-future screen: no scrubbing past today, and
-  // leaving it returns the viewed date to today.
-  useNoFutureDateScope(expanded === "workouts")
-
-  // Collapse when the active day changes. The workouts panel stays open so the
-  // user can scrub back to backfill a missed day (and so the entry clamp from a
-  // planned-ahead date doesn't immediately close it).
-  useLayoutEffect(() => {
-    if (isHubSection(expanded) || expanded === "workouts") return
-    setProtocolMotionOrigin(null)
-    setExpanded(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only reset on date change
-  }, [activeDate])
 
   useLayoutEffect(() => {
     if (isHubSection(expanded) && bodyRef.current) {
@@ -581,9 +493,6 @@ export function WeeklyHero({
   const calGoal = data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories
   const stepsGoal = data.steps.goal ?? TRACKING_TARGET_DEFAULTS.steps
   const sleepGoal = data.sleep.goal ?? TRACKING_TARGET_DEFAULTS.sleep
-  const caloriePct = calGoal > 0 ? Math.round((data.calories.todayValue / calGoal) * 100) : 0
-  const calorieRemaining = Math.max(0, calGoal - data.calories.todayValue)
-  const stepRemaining = Math.max(0, stepsGoal - data.steps.todayValue)
   const loggedSleepDays = data.sleep.last7.filter((value) => value > 0)
   const sleepWeekAvg = loggedSleepDays.length
     ? loggedSleepDays.reduce((sum, value) => sum + value, 0) / loggedSleepDays.length
@@ -606,16 +515,8 @@ export function WeeklyHero({
     : refDate
   const stepsDayLabels = lastNWeekdayLabels(stepsLabelRef, data.steps.last7.length)
 
-  // Ring bay owns center-morph for calories/steps/sleep (see HubRingBay + hub-expand-motion rule).
-  const expandedRing =
-    expanded === "calories" || expanded === "steps" || expanded === "sleep"
-      ? expanded
-      : null
-  const protocolFocused = (protocolEnabled && expanded === "peptides") || expanded === "workouts"
-  const weightFocused = expanded === "weight"
-  const showRings = expanded == null || expandedRing != null || protocolFocused
-  const showWeighIn = expanded == null || weightFocused
-  const showProtocolRail = expanded == null
+  /** The feed is showing (no header panel — Community, Habits, Profile, Settings — over it). */
+  const inFeed = !isHubSection(expanded)
   const peptideNext = peptideSummary?.nextInjection ?? null
   let peptideCue = "Log first shot"
   if (peptideNext) {
@@ -721,17 +622,17 @@ export function WeeklyHero({
       <div
         className={cn(
           "relative mb-[var(--hub-section-gap)] flex h-7 shrink-0 items-center",
-          expanded != null ? "z-20" : "z-10",
+          !inFeed ? "z-20" : "z-10",
         )}
       >
         <div
           className={cn(
             "absolute inset-0 flex items-center justify-between gap-2 transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
-            expanded != null
+            !inFeed
               ? "pointer-events-none translate-y-0.5 opacity-0"
               : "translate-y-0 opacity-100",
           )}
-          aria-hidden={expanded != null}
+          aria-hidden={!inFeed}
         >
           <div className="flex min-w-0 items-center gap-2">
             <div className="status-dot shrink-0 max-[359px]:hidden" />
@@ -748,7 +649,7 @@ export function WeeklyHero({
             <button
               type="button"
               onClick={goToday}
-              tabIndex={expanded != null ? -1 : undefined}
+              tabIndex={!inFeed ? -1 : undefined}
               aria-label={`Viewing ${format(refDate, "EEEE, MMMM d")}. Back to today`}
               className="ui-press inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-primary/25 bg-primary/10 px-2 text-[11px] font-semibold text-primary hover:border-primary/40 hover:bg-primary/[0.16] focus-visible:outline-2 focus-visible:outline-primary"
             >
@@ -761,11 +662,11 @@ export function WeeklyHero({
         <div
           className={cn(
             "absolute inset-0 flex items-center transition-[opacity,transform] duration-600 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
-            expanded != null
+            !inFeed
               ? "translate-y-0 opacity-100"
               : "pointer-events-none -translate-y-0.5 opacity-0",
           )}
-          aria-hidden={expanded == null}
+          aria-hidden={inFeed}
         >
           <HubBackToOverview onBack={returnToOverview} label={expanded === "settings" && settingsFromProfile ? "Profile" : "Overview"} />
         </div>
@@ -776,7 +677,7 @@ export function WeeklyHero({
         className={cn(
           "hub-feed-scroller relative z-10 [view-transition-name:hub-content]",
           fillViewport && "min-h-0 flex-1",
-          (expanded === "community" || (fillViewport && expanded == null)) && "flex flex-col",
+          (expanded === "community" || (fillViewport && inFeed)) && "flex flex-col",
           // The overview scrolls too: on short phones (≈320–360px wide, <700px
           // tall) the stack is taller than the card, and clipping it here cut the
           // training rail, weigh-in and Crew Board off the bottom with no way to
@@ -784,7 +685,7 @@ export function WeeklyHero({
           fillViewport && expanded !== "community" &&
             "overflow-x-hidden overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:size-0",
           fillViewport && expanded === "community" && "overflow-hidden",
-          fillViewport && expanded != null && "-mx-3 px-3 lg:-mx-5 lg:px-5",
+          fillViewport && !inFeed && "-mx-3 px-3 lg:-mx-5 lg:px-5",
         )}
       >
         {isHubSection(expanded) && (
@@ -797,16 +698,14 @@ export function WeeklyHero({
         )}
         {/* The overview is a feed: sections stack from the top, and each one's
             charts grow as it scrolls into the middle of the screen (HubFeedEngine).
-            Expanding a panel reuses the same elements, so the ring / steps morphs
-            still run on the one mounted instance. */}
+            Every area stays in the feed at all three of its sizes; nothing opens
+            a screen of its own any more (FeedMore grows the full view in place). */}
         <div
           ref={feedRef}
-          hidden={isHubSection(expanded)}
+          hidden={!inFeed}
           className={cn(
             "relative motion-safe:animate-fade-up motion-reduce:animate-none",
-            (protocolFocused || weightFocused || expanded === "vitals")
-              ? "space-y-0"
-              : fillViewport && expanded == null
+            fillViewport && inFeed
               ? // grow to fill the card when the stack fits; never shrink below
                 // its content, so the body above scrolls instead of clipping.
                 "flex flex-[1_0_auto] flex-col gap-9 pb-6 space-y-0 sm:gap-10"
@@ -814,343 +713,136 @@ export function WeeklyHero({
           )}
         >
         {/* Must stay the first child: it settles section sizes and scroll
-            position before the siblings below measure their morphs. */}
-        <HubFeedEngine scrollerRef={bodyRef} feedRef={feedRef} active={expanded == null} />
+            position before the siblings below measure themselves. */}
+        <HubFeedEngine scrollerRef={bodyRef} feedRef={feedRef} active={inFeed} />
 
-        {/* The grade leads: today's grade, what lifts it, and the grade calendar. */}
-        <FeedSection show={expanded == null} label="Daily grade" className="shrink-0">
-          <HubGradeHero {...gradeHero} />
+        {/* The grade leads: today's grade, your own day, and the grade calendar. */}
+        <FeedSection show={inFeed} label="Daily grade" className="shrink-0">
+          <HubGradeHero {...gradeHero} onOpenCommunity={openCommunity} />
         </FeedSection>
 
+        {/* The crew's day: two members, "See all" grows the rest in place. */}
         <FeedSection
-          show={expanded == null && !planningDay}
+          show={inFeed && !planningDay}
           label="Today’s activity"
           className="shrink-0"
           detail={<HubCrewPeek {...crewFeed} />}
-          detailClassName="!pt-2"
+          detailClassName="hub-feed-detail-crew !pt-2"
         >
           <HubTodayActivity {...crewFeed} />
         </FeedSection>
 
-        {/* Rings — HubRingBay owns center-morph (see hub-expand-motion rule).
-            Always mounted: the rings must never remount. */}
+        {/* The three rings are shortcuts: each glides to its own area below. */}
         <FeedSection
           label="Calories, steps and sleep"
           className={fillViewport ? "max-lg:shrink-0" : undefined}
           staticClassName="relative"
         >
-          <FadeSection show={showRings} className={fillViewport ? "shrink-0" : undefined}>
-            <div className="relative">
-              <div
-                className={cn(
-                  "transition-[opacity,transform] duration-[900ms] ease-[cubic-bezier(0.4,0,0.2,1)]",
-                  protocolFocused
-                    ? "pointer-events-none translate-y-1 scale-[0.985] opacity-0"
-                    : "translate-y-0 scale-100 opacity-100",
-                )}
-                aria-hidden={protocolFocused}
-              >
-              <HubRingBay
-              expanded={expandedRing}
-              calories={
-                <ProgressRing
-                  value={calValue}
-                  max={calGoal}
-                  label="Calories"
-                  unit="cal"
-                  color="#ef4444"
-                  icon={<Flame className="h-4 w-4 text-[#ef4444]" />}
-                  disabled={vacationBlocksCalories}
-                  centerLabel="—"
-                  onClick={() => toggleExpand("calories")}
-                  ariaLabel={
-                    expanded === "calories" ? "Collapse calories" : "Expand calories"
-                  }
-                  animationIndex={0}
-                  selected={expanded === "calories"}
-                />
-              }
-              steps={
-                <ProgressRing
-                  value={stepsValue}
-                  max={stepsGoal}
-                  label="Steps"
-                  unit="steps"
-                  color="#22c55e"
-                  icon={<Footprints className="h-4 w-4 text-[#22c55e]" />}
-                  onClick={() => toggleExpand("steps")}
-                  ariaLabel={expanded === "steps" ? "Collapse steps" : "Expand steps"}
-                  animationIndex={1}
-                  selected={expanded === "steps"}
-                />
-              }
-              sleep={
-                <ProgressRing
-                  value={sleepValue}
-                  max={sleepGoal}
-                  label="Sleep"
-                  unit="hrs"
-                  color="#6366f1"
-                  icon={<Moon className="h-4 w-4 text-[#6366f1]" />}
-                  onClick={() => toggleExpand("sleep")}
-                  ariaLabel={expanded === "sleep" ? "Collapse sleep" : "Expand sleep"}
-                  animationIndex={2}
-                  selected={expanded === "sleep"}
-                />
-              }
-            />
-            <FocusDialReadouts
-              panel={expandedRing}
-              left={
-                expandedRing === "calories"
-                  ? {
-                      label: "Eaten",
-                      value: data.calories.todayValue.toLocaleString(),
-                      detail: `${caloriePct}% of target`,
-                    }
-                  : expandedRing === "steps"
-                    ? {
-                        label: "Today",
-                        value: Math.round(data.steps.todayValue).toLocaleString(),
-                        detail: `${Math.round((data.steps.todayValue / Math.max(stepsGoal, 1)) * 100)}% of goal`,
-                      }
-                    : {
-                        label: "Last sleep",
-                        value: `${data.sleep.todayValue.toFixed(1)}h`,
-                        detail: `${sleepGoal}h target`,
-                      }
-              }
-              right={
-                expandedRing === "calories"
-                  ? {
-                      label: "Remaining",
-                      value: calorieRemaining.toLocaleString(),
-                      detail: `${calGoal.toLocaleString()} cal goal`,
-                    }
-                  : expandedRing === "steps"
-                    ? {
-                        label: stepRemaining > 0 ? "Remaining" : "Goal",
-                        value: stepRemaining > 0 ? stepRemaining.toLocaleString() : "Met",
-                        detail: `${stepsGoal.toLocaleString()} step goal`,
-                      }
-                    : {
-                        label: "7-day avg",
-                        value: `${sleepWeekAvg.toFixed(1)}h`,
-                        detail: `${sleepGoalDays}/7 goal nights`,
-                      }
-              }
+          <HubRingBay
+            expanded={null}
+            calories={
+              <ProgressRing
+                value={calValue}
+                max={calGoal}
+                label="Calories"
+                unit="cal"
+                color="#ef4444"
+                icon={<Flame className="h-4 w-4 text-[#ef4444]" />}
+                disabled={vacationBlocksCalories}
+                centerLabel="—"
+                onClick={() => goToArea("Food")}
+                ariaLabel="Go to food"
+                animationIndex={0}
+                selected={false}
               />
-              </div>
-
-            <button
-              type="button"
-              onClick={returnToOverview}
-              aria-label={expanded === "peptides" ? "Collapse peptides" : "Collapse workouts"}
-              aria-hidden={!protocolFocused}
-              tabIndex={protocolFocused ? undefined : -1}
-              className={cn(
-                // Top-align like HubRingBay rings (not items-center) so the dial
-                // sits under Overview with the same gap as calories/steps/sleep.
-                "absolute inset-x-0 top-0 z-20 grid h-[calc(var(--hub-ring-size)+3rem)] grid-cols-[1fr_var(--hub-ring-size)_1fr] items-start gap-2 px-1 transition-[opacity,transform] duration-[620ms] ease-[cubic-bezier(0.22,0.7,0.18,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/20 sm:px-2 lg:grid-cols-[1fr_124px_1fr]",
-                protocolFocused
-                  ? "translate-y-0 scale-100 opacity-100"
-                  : "pointer-events-none -translate-y-1 scale-[0.985] opacity-0",
-              )}
-            >
-              <div className="flex min-w-0 items-start justify-end pt-1 pr-1.5 text-right sm:pt-1.5 sm:pr-3">
-                <div className="min-w-0 border-r border-white/[0.07] pr-2.5 sm:pr-4">
-                  <p className="type-hud-micro">
-                    {expanded === "peptides"
-                      ? "Last dose"
-                      : workoutSummary?.periodMode === "rotation"
-                        ? "This rotation"
-                        : "This week"}
-                  </p>
-                  <p className="mt-1 truncate text-base font-semibold tabular-nums text-foreground/90 sm:text-lg">
-                    {expanded === "peptides"
-                      ? peptideSummary?.lastDoseMg != null
-                        ? `${peptideSummary.lastDoseMg} mg`
-                        : "—"
-                      : `${periodWo}/${workoutGoal}`}
-                  </p>
-                  <p className="mt-0.5 truncate text-[9px] text-muted-foreground/45 sm:text-[10px]">
-                    {expanded === "peptides"
-                      ? peptideSummary?.todayMg
-                        ? `${peptideSummary.todayMg} mg today`
-                        : "No dose today"
-                      : workoutSummary?.todayCount
-                        ? `${workoutSummary.todayCount} today`
-                        : primaryPlan
-                          ? `${primaryPlan.name} planned`
-                          : "No session today"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex size-[var(--hub-ring-size)] items-center justify-center lg:h-[124px] lg:w-[124px]">
-                <ProtocolGlyphMorph
-                  origin={
-                    protocolFocused && protocolMotionOrigin?.panel === expanded
-                      ? protocolMotionOrigin.rect
-                      : null
-                  }
-                  motionKey={`focus-${expanded ?? "none"}`}
-                  captureRef={protocolFocusGlyphRef}
-                >
-                  {expanded === "peptides" ? (
-                    <PeptideVialGraphic
-                      color={PEPTIDE_COLOR}
-                      doseMg={peptideSummary?.lastDoseMg ?? null}
-                      size="md"
-                      className="shrink-0"
-                    />
-                  ) : (
-                    <WeekWorkoutGoalRing
-                      count={periodWo}
-                      goal={workoutGoal}
-                      size="md"
-                      color="#c4d632"
-                      className="shrink-0"
-                    />
-                  )}
-                </ProtocolGlyphMorph>
-              </div>
-
-              <div className="flex min-w-0 items-start justify-start pt-1 pl-1.5 text-left sm:pt-1.5 sm:pl-3">
-                <div className="min-w-0 border-l border-white/[0.07] pl-2.5 sm:pl-4">
-                  <p className="type-hud-micro">
-                    {expanded === "peptides" ? "Next" : "Recovery"}
-                  </p>
-                  <p
-                    className={cn(
-                      "mt-1 truncate text-base font-semibold tabular-nums text-foreground/90 sm:text-lg",
-                      expanded === "peptides" && peptideNext?.overdue && "text-negative",
-                    )}
-                  >
-                    {expanded === "peptides"
-                      ? peptideNext?.overdue
-                        ? `${Math.abs(peptideNext.daysUntil)}d late`
-                        : peptideNext?.dueToday
-                          ? "Today"
-                          : peptideNext
-                            ? `${peptideNext.daysUntil}d`
-                            : "—"
-                      : workoutSummary?.recoveryScore != null
-                        ? `${workoutSummary.recoveryScore}/10`
-                        : "—"}
-                  </p>
-                  <p className="mt-0.5 truncate text-[9px] text-muted-foreground/45 sm:text-[10px]">
-                    {expanded === "peptides"
-                      ? `Every ${peptideSummary?.intervalDays ?? 7} days`
-                      : woMet
-                        ? workoutSummary?.periodMode === "rotation" ? "Rotation goal met" : "Weekly goal met"
-                        : `${Math.max(0, workoutGoal - periodWo)} to goal`}
-                  </p>
-                </div>
-              </div>
-              </button>
-            </div>
-          </FadeSection>
-
+            }
+            steps={
+              <ProgressRing
+                value={stepsValue}
+                max={stepsGoal}
+                label="Steps"
+                unit="steps"
+                color="#22c55e"
+                icon={<Footprints className="h-4 w-4 text-[#22c55e]" />}
+                onClick={() => goToArea("Steps")}
+                ariaLabel="Go to steps"
+                animationIndex={1}
+                selected={false}
+              />
+            }
+            sleep={
+              <ProgressRing
+                value={sleepValue}
+                max={sleepGoal}
+                label="Sleep"
+                unit="hrs"
+                color="#6366f1"
+                icon={<Moon className="h-4 w-4 text-[#6366f1]" />}
+                onClick={() => goToArea("Sleep", "sleep")}
+                ariaLabel="Go to sleep"
+                animationIndex={2}
+                selected={false}
+              />
+            }
+          />
         </FeedSection>
 
+        {/* Below the rings the areas run from most used to least: food, training,
+            steps, sleep, weight, readiness, cardio, water, then protocol. */}
+
         {/* Food: a collapsed Morning / Afternoon / Evening row that the full
-            timeline grows out of. The same instance is the focused calories
-            panel's body (pinned open there), so tapping the ring reloads nothing. */}
+            timeline grows out of. */}
         <HubFoodSection
-          show={expanded == null || expanded === "calories"}
-          pinned={expanded === "calories"}
+          show={inFeed}
           consumed={data.calories.todayValue}
           target={calGoal}
           mode={data.calories.mode ?? FALLBACK_CALORIE_GOAL_MODE}
           vacationBlocked={vacationBlocksCalories}
-          onOpen={() => toggleExpand("calories")}
           className="shrink-0"
         />
-        <HubPresence
-          open={protocolEnabled && expanded === "peptides"}
-          durationMs={1000}
-        >
-          <div className="pt-3">
-            <HubPeptidesExpand
-              lastDoseMg={peptideSummary?.lastDoseMg ?? null}
-              lastInjectedAt={peptideSummary?.lastInjectedAt ?? null}
-              nextInjection={peptideNext}
-              todayMg={peptideSummary?.todayMg ?? 0}
-              intervalDays={peptideSummary?.intervalDays ?? 7}
-              recentEntries={peptideSummary?.recentEntries ?? []}
-              lastSiteUsed={peptideSummary?.lastSiteUsed ?? null}
-              dosedWeekCount={peptideSummary?.dosedWeekCount ?? 0}
-              hungerLogs={peptideSummary?.hungerLogs ?? []}
-              hideHero
-            />
-          </div>
-        </HubPresence>
 
-        <HubPresence
-          open={expanded === "workouts"}
-          durationMs={1000}
-        >
-          <div className="pt-3">
-            <HubWorkoutsExpand
-              periodCount={periodWo}
-              periodGoal={workoutGoal}
-              periodMode={workoutSummary?.periodMode ?? "calendar"}
-              todayCount={workoutSummary?.todayCount ?? data.workouts.todayValue}
-              periodValues={workoutSummary?.periodValues ?? data.workouts.last7}
-              periodLabels={workoutSummary?.periodLabels ?? dayLabels}
-              periodDayIndex={workoutSummary?.periodDayIndex ?? 6}
-              plannedToday={workoutSummary?.plannedToday ?? []}
-              hideHero
-            />
-          </div>
-        </HubPresence>
-
-        {/* Training: the workout ring and today's plan head their own area, and
-            the week's sessions grow out below. (Protocol has its own area further
-            down; the two used to share one row.) */}
+        {/* Training: the workout ring and today's plan head the area, the week's
+            sessions grow out below, and "See more" holds routines and starting. */}
         <FeedSection
-          show={showProtocolRail}
+          show={inFeed}
           label="Training"
           className={fillViewport ? "shrink-0" : undefined}
           detail={
-            <TrainingDetail
-              values={workoutSummary?.periodValues ?? data.workouts.last7}
-              labels={workoutSummary?.periodLabels ?? dayLabels}
-              dayIndex={workoutSummary?.periodDayIndex ?? 6}
-              count={periodWo}
-              goal={workoutGoal}
-              rotation={workoutSummary?.periodMode === "rotation"}
-              planned={workoutSummary?.plannedToday ?? []}
-              onOpen={() => toggleExpand("workouts")}
-            />
+            <>
+              <TrainingDetail
+                values={workoutSummary?.periodValues ?? data.workouts.last7}
+                labels={workoutSummary?.periodLabels ?? dayLabels}
+                dayIndex={workoutSummary?.periodDayIndex ?? 6}
+                count={periodWo}
+                goal={workoutGoal}
+                rotation={workoutSummary?.periodMode === "rotation"}
+                planned={workoutSummary?.plannedToday ?? []}
+              />
+              <FeedMore {...more("training")} color="#c4d632" label={primaryPlan ? "Start training" : "See more"} className="mt-3">
+                <HubWorkoutsExpand
+                  periodCount={periodWo}
+                  periodGoal={workoutGoal}
+                  periodMode={workoutSummary?.periodMode ?? "calendar"}
+                  todayCount={workoutSummary?.todayCount ?? data.workouts.todayValue}
+                  periodValues={workoutSummary?.periodValues ?? data.workouts.last7}
+                  periodLabels={workoutSummary?.periodLabels ?? dayLabels}
+                  periodDayIndex={workoutSummary?.periodDayIndex ?? 6}
+                  plannedToday={workoutSummary?.plannedToday ?? []}
+                  hideHero
+                />
+              </FeedMore>
+            </>
           }
         >
-          <button
-            type="button"
-            onClick={() => toggleExpand("workouts")}
-            aria-label={primaryPlan ? `Expand workouts, ${primaryPlan.name} planned` : "Expand workouts"}
-            aria-expanded={false}
-            className="ui-press group relative z-10 flex w-full min-w-0 items-center gap-3 rounded-2xl px-1 py-1 text-left touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 hover:bg-white/[0.03] focus-visible:outline-primary"
-          >
-            <span className="pointer-events-none size-[var(--hub-protocol-glyph)] shrink-0">
-              <ProtocolGlyphMorph
-                origin={
-                  expanded == null && protocolMotionOrigin?.panel === "workouts"
-                    ? protocolMotionOrigin.rect
-                    : null
-                }
-                motionKey="rail-workouts"
-                captureRef={workoutRailGlyphRef}
-              >
-                <WeekWorkoutGoalRing
-                  count={periodWo}
-                  goal={workoutGoal}
-                  size="md"
-                  color="#c4d632"
-                  className="shrink-0"
-                />
-              </ProtocolGlyphMorph>
+          <div className="relative z-10 flex w-full min-w-0 items-center gap-3 px-1 py-1">
+            <span className="size-[var(--hub-protocol-glyph)] shrink-0">
+              <WeekWorkoutGoalRing
+                count={periodWo}
+                goal={workoutGoal}
+                size="md"
+                color="#c4d632"
+                className="shrink-0"
+              />
             </span>
             <span className="min-w-0 flex-1">
               <span
@@ -1185,93 +877,173 @@ export function WeeklyHero({
                         : `${periodWo} logged`}
               </span>
             </span>
-              <span
-                aria-hidden
-                className="grid size-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.03] text-muted-foreground transition-colors group-hover:border-white/20 group-hover:text-foreground"
-              >
-                <ChevronRight className="size-4" />
-              </span>
-          </button>
-        </FeedSection>
-
-        {/* Weigh-in follows training: the two things the day is graded on most. */}
-        <FeedSection
-          show={showWeighIn}
-          label="Weight"
-          className={fillViewport ? "shrink-0" : undefined}
-          detail={
-            expanded == null ? (
-              <WeightDetail
-                weight={weightFeed.data}
-                ready={weightFeed.ready}
-                onOpen={() => toggleExpand("weight")}
-              />
-            ) : null
-          }
-        >
-          <div className="relative z-10">
-            <DailyWeighIn
-              embedded
-              weightTrend={data.weightTrend}
-              graphFocused={expanded === "weight"}
-              onActivate={expanded === "weight" ? undefined : () => toggleExpand("weight")}
-            />
-            <HubPresence
-              open={expanded === "weight"}
-              durationMs={HUB_MOTION_MS}
-              className="mt-4"
-            >
-              <HubWeightExpand />
-            </HubPresence>
           </div>
         </FeedSection>
 
-        {/* Protocol (optional): the vial and next-dose cue head their own area,
-            and the dose cycle grows out below. */}
         <FeedSection
-          show={protocolEnabled && showProtocolRail}
-          label="Protocol"
+          show={inFeed}
+          label="Steps"
+          /* Never flex-shrink the compact steps chart. */
           className={fillViewport ? "shrink-0" : undefined}
           detail={
-            <ProtocolDetail
-              next={peptideNext}
-              lastDoseMg={peptideSummary?.lastDoseMg ?? null}
-              lastInjectedAt={peptideSummary?.lastInjectedAt ?? null}
-              todayMg={peptideSummary?.todayMg ?? 0}
-              intervalDays={peptideSummary?.intervalDays ?? 7}
-              recentEntries={peptideSummary?.recentEntries ?? []}
-              lastSiteUsed={peptideSummary?.lastSiteUsed ?? null}
-              dosedWeekCount={peptideSummary?.dosedWeekCount ?? 0}
-              hungerLogs={peptideSummary?.hungerLogs ?? []}
-              onOpen={() => toggleExpand("peptides")}
+            <StepsDetail
+              hourly={data.steps.hourly}
+              startHour={data.steps.trackingStartHour ?? 5}
+              today={stepsValue}
+              goal={stepsGoal}
+              last7={data.steps.last7}
+              isToday={isToday}
+              onLog={() => openQuickLog("steps")}
             />
           }
         >
-          <button
-            type="button"
-            onClick={() => toggleExpand("peptides")}
-            aria-label="Expand peptides"
-            aria-expanded={false}
-            className="ui-press group relative z-10 flex w-full min-w-0 items-center gap-3 rounded-2xl px-1 py-1 text-left touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 hover:bg-violet-400/[0.035] focus-visible:outline-violet-300"
-          >
-            {/* The dose badge hangs off the vial’s corner: leave it room beside the text. */}
-            <span className="pointer-events-none size-[var(--hub-protocol-glyph)] mr-2.5 shrink-0">
-              <ProtocolGlyphMorph
-                origin={
-                  expanded == null && protocolMotionOrigin?.panel === "peptides"
-                    ? protocolMotionOrigin.rect
-                    : null
-                }
-                motionKey="rail-peptides"
-                captureRef={peptideRailGlyphRef}
-              >
-                <PeptideVialGraphic
-                  color={PEPTIDE_COLOR}
-                  doseMg={peptideSummary?.lastDoseMg ?? null}
-                  size="md"
-                  className="mx-0 shrink-0 opacity-90"
+          <StepsActivityBars
+            values={data.steps.last7}
+            labels={stepsDayLabels}
+            goal={stepsGoal}
+            hourly={data.steps.hourly}
+            hourlyUnbucketed={data.steps.hourlyUnbucketed}
+            trackingStartHour={data.steps.trackingStartHour}
+            expanded={false}
+            hideReadiness
+            scene="overview"
+            scaleToFit={fillViewport}
+            className=""
+          />
+        </FeedSection>
+
+        <FeedSection
+          show={inFeed}
+          label="Sleep"
+          className="shrink-0"
+          detail={
+            <>
+              <SleepDetail last7={data.sleep.last7} labels={dayLabels} goal={sleepGoal} />
+              <FeedMore {...more("sleep")} color="#818cf8" className="mt-3">
+                <HubSleepFocus
+                  hours={data.sleep.todayValue}
+                  goal={sleepGoal}
+                  last7={data.sleep.last7}
+                  dayLabels={dayLabels}
                 />
-              </ProtocolGlyphMorph>
+              </FeedMore>
+            </>
+          }
+        >
+          <FeedSectionHeader
+            icon={Moon}
+            title="Sleep"
+            value={sleepValue > 0 ? sleepValue.toFixed(1) : "—"}
+            unit={isToday ? "hrs last night" : "hrs that night"}
+            caption={
+              loggedSleepDays.length
+                ? `7-day avg ${sleepWeekAvg.toFixed(1)}h · ${sleepGoalDays}/${data.sleep.last7.length} at goal`
+                : "No sleep logged this week"
+            }
+            color="#818cf8"
+          />
+        </FeedSection>
+
+        {/* Weigh-in: the trend and the road to the goal grow out below. */}
+        <FeedSection
+          show={inFeed}
+          label="Weight"
+          className={fillViewport ? "shrink-0" : undefined}
+          detail={
+            <>
+              <WeightDetail weight={weightFeed.data} ready={weightFeed.ready} />
+              <FeedMore {...more("weight")} color="#a78bfa" className="mt-3">
+                <HubWeightExpand />
+              </FeedMore>
+            </>
+          }
+        >
+          <div className="relative z-10">
+            <DailyWeighIn embedded weightTrend={data.weightTrend} graphFocused={false} />
+          </div>
+        </FeedSection>
+
+        {/* Readiness: the score dial and band head the area; heart rate and the
+            nightly vitals grow out below, and "See more" holds the full vitals. */}
+        <FeedSection
+          show={inFeed}
+          label="Heart and readiness"
+          className={fillViewport ? "shrink-0" : undefined}
+          detail={
+            <>
+              <HeartDetail
+                vitals={vitals.data}
+                ready={vitals.ready}
+                hrvMs={hrvMs}
+                restingHeartRate={restingHeartRate}
+                date={activeDate}
+                startHour={data.steps.trackingStartHour ?? 5}
+                isToday={isToday}
+              />
+              <FeedMore {...more("heart")} color="#fb7185" className="mt-3">
+                <HubVitalsExpand
+                  readiness={readinessValue}
+                  fallbackHrvMs={hrvMs}
+                  fallbackRhr={restingHeartRate}
+                />
+              </FeedMore>
+            </>
+          }
+        >
+          <ReadinessHeader readiness={readinessValue} hrvMs={hrvMs} restingHeartRate={restingHeartRate} />
+        </FeedSection>
+
+        {/* Cardio: the week and each session's type (LISS, tempo, HIIT, …) grow
+            out on scroll; "See more" adds heart-rate zones and every session. */}
+        <CardioTracker feed={{ show: inFeed, className: "shrink-0" }} />
+
+        <WaterTracker feed={{ show: inFeed, className: "shrink-0" }} />
+
+        {/* Protocol (optional) closes the feed: the vial and next-dose cue head
+            the area, and the dose cycle grows out below. */}
+        <FeedSection
+          show={protocolEnabled && inFeed}
+          label="Protocol"
+          className={fillViewport ? "shrink-0" : undefined}
+          detail={
+            <>
+              <ProtocolDetail
+                next={peptideNext}
+                lastDoseMg={peptideSummary?.lastDoseMg ?? null}
+                lastInjectedAt={peptideSummary?.lastInjectedAt ?? null}
+                todayMg={peptideSummary?.todayMg ?? 0}
+                intervalDays={peptideSummary?.intervalDays ?? 7}
+                recentEntries={peptideSummary?.recentEntries ?? []}
+                lastSiteUsed={peptideSummary?.lastSiteUsed ?? null}
+                dosedWeekCount={peptideSummary?.dosedWeekCount ?? 0}
+                hungerLogs={peptideSummary?.hungerLogs ?? []}
+              />
+              <FeedMore {...more("protocol")} color={PEPTIDE_COLOR} className="mt-3">
+                <HubPeptidesExpand
+                  lastDoseMg={peptideSummary?.lastDoseMg ?? null}
+                  lastInjectedAt={peptideSummary?.lastInjectedAt ?? null}
+                  nextInjection={peptideNext}
+                  todayMg={peptideSummary?.todayMg ?? 0}
+                  intervalDays={peptideSummary?.intervalDays ?? 7}
+                  recentEntries={peptideSummary?.recentEntries ?? []}
+                  lastSiteUsed={peptideSummary?.lastSiteUsed ?? null}
+                  dosedWeekCount={peptideSummary?.dosedWeekCount ?? 0}
+                  hungerLogs={peptideSummary?.hungerLogs ?? []}
+                  hideHero
+                />
+              </FeedMore>
+            </>
+          }
+        >
+          <div className="relative z-10 flex w-full min-w-0 items-center gap-3 px-1 py-1">
+            {/* The dose badge hangs off the vial’s corner: leave it room beside the text. */}
+            <span className="mr-2.5 size-[var(--hub-protocol-glyph)] shrink-0">
+              <PeptideVialGraphic
+                color={PEPTIDE_COLOR}
+                doseMg={peptideSummary?.lastDoseMg ?? null}
+                size="md"
+                className="mx-0 shrink-0 opacity-90"
+              />
             </span>
             <span className="min-w-0 flex-1">
               <span className="type-hud-micro block text-violet-200/70">Protocol</span>
@@ -1290,154 +1062,8 @@ export function WeeklyHero({
                   : "No dose logged"}
               </span>
             </span>
-              <span
-                aria-hidden
-                className="grid size-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.03] text-muted-foreground transition-colors group-hover:border-white/20 group-hover:text-foreground"
-              >
-                <ChevronRight className="size-4" />
-              </span>
-          </button>
+          </div>
         </FeedSection>
-
-        {expanded === "sleep" || expanded === "vitals" ? (
-          <div
-            className="pointer-events-none h-px bg-gradient-to-r from-transparent via-white/7 to-transparent"
-            aria-hidden
-          />
-        ) : null}
-
-        <HubPresence
-          open={expanded === "sleep"}
-          durationMs={HUB_SECTION_MOTION_MS}
-        >
-          <HubSleepFocus
-            hours={data.sleep.todayValue}
-            goal={sleepGoal}
-            last7={data.sleep.last7}
-            dayLabels={dayLabels}
-          />
-        </HubPresence>
-
-        {/* Readiness and steps are two instances of the same instrument, each with
-            the other half switched off, so each can lead its own feed section and
-            still morph in place into its own focused scene (never remounted). */}
-        <FeedSection
-          show={expanded == null || expanded === "vitals"}
-          label="Heart and readiness"
-          className={fillViewport && expanded == null ? "shrink-0" : undefined}
-          detail={
-            expanded == null ? (
-              <HeartDetail
-                vitals={vitals.data}
-                ready={vitals.ready}
-                hrvMs={hrvMs}
-                restingHeartRate={restingHeartRate}
-                date={activeDate}
-                startHour={data.steps.trackingStartHour ?? 5}
-                isToday={isToday}
-                onOpen={() => toggleExpand("vitals")}
-              />
-            ) : null
-          }
-        >
-          <StepsActivityBars
-            values={data.steps.last7}
-            labels={stepsDayLabels}
-            goal={stepsGoal}
-            readiness={readinessValue}
-            hrvMs={hrvMs}
-            restingHeartRate={restingHeartRate}
-            onReadinessClick={() => toggleExpand("vitals")}
-            readinessSelected={expanded === "vitals"}
-            hideSteps
-            scene={expanded === "vitals" ? "vitals" : "overview"}
-            scaleToFit={fillViewport && expanded == null}
-            className=""
-          />
-        </FeedSection>
-
-        <FeedSection
-          show={expanded == null || expanded === "steps"}
-          label="Steps"
-          /* Never flex-shrink the compact steps chart; short phones still need a
-             stable measured source before the focused scene is mounted. */
-          className={fillViewport && expanded == null ? "shrink-0" : undefined}
-          detail={
-            expanded == null ? (
-              <StepsDetail
-                hourly={data.steps.hourly}
-                startHour={data.steps.trackingStartHour ?? 5}
-                today={stepsValue}
-                goal={stepsGoal}
-                last7={data.steps.last7}
-                isToday={isToday}
-                onOpen={() => toggleExpand("steps")}
-              />
-            ) : null
-          }
-        >
-          {/* Keep StepsActivityBars mounted across expand/collapse — no key flip on
-              expanded so the isometric bars grow in place instead of remounting. */}
-          <StepsActivityBars
-            values={data.steps.last7}
-            labels={stepsDayLabels}
-            goal={stepsGoal}
-            hourly={data.steps.hourly}
-            hourlyUnbucketed={data.steps.hourlyUnbucketed}
-            trackingStartHour={data.steps.trackingStartHour}
-            expanded={expanded === "steps"}
-            onStepsClick={() => toggleExpand("steps")}
-            hideReadiness
-            scene={expanded === "steps" ? "steps" : "overview"}
-            scaleToFit={fillViewport && expanded == null}
-            className=""
-          />
-        </FeedSection>
-
-        <HubPresence
-          open={expanded === "vitals"}
-          durationMs={HUB_SECTION_MOTION_MS}
-          className={expanded === "vitals" ? "mt-4" : undefined}
-        >
-          <HubVitalsExpand
-            readiness={readinessValue}
-            fallbackHrvMs={hrvMs}
-            fallbackRhr={restingHeartRate}
-          />
-        </HubPresence>
-
-        <FeedSection
-          show={expanded == null}
-          label="Sleep"
-          className="shrink-0"
-          detail={
-            <SleepDetail
-              last7={data.sleep.last7}
-              labels={dayLabels}
-              goal={sleepGoal}
-              onOpen={() => toggleExpand("sleep")}
-            />
-          }
-        >
-          <FeedSectionHeader
-            icon={Moon}
-            title="Sleep"
-            value={sleepValue > 0 ? sleepValue.toFixed(1) : "—"}
-            unit={isToday ? "hrs last night" : "hrs that night"}
-            caption={
-              loggedSleepDays.length
-                ? `7-day avg ${sleepWeekAvg.toFixed(1)}h · ${sleepGoalDays}/${data.sleep.last7.length} at goal`
-                : "No sleep logged this week"
-            }
-            color="#818cf8"
-            onOpen={() => toggleExpand("sleep")}
-          />
-        </FeedSection>
-
-        {/* Cardio and water close the feed, each its own section like the rest:
-            the tile leads and its detail grows out on scroll. */}
-        <CardioTracker feed={{ show: expanded == null, className: "shrink-0" }} />
-        <WaterTracker feed={{ show: expanded == null, className: "shrink-0" }} />
         </div>
 
       </div>

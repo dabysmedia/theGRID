@@ -152,7 +152,7 @@ function useGradeHeroModel({ snapshot, community, suggestion }: GradeHeroProps) 
  * The first thing on the hub: the day's grade, what lifts it, and the grade
  * calendar (which also plans future days).
  */
-export function HubGradeHero(props: GradeHeroProps) {
+export function HubGradeHero({ onOpenCommunity, ...props }: GradeHeroProps & { onOpenCommunity?: () => void }) {
   const model = useGradeHeroModel(props)
   const [monthOpen, setMonthOpen] = useState(false)
   const calendarId = useId()
@@ -176,7 +176,13 @@ export function HubGradeHero(props: GradeHeroProps) {
     dayInfo,
     color,
     cue,
+    me,
+    myEntry,
+    planTarget,
+    week,
+    weightDates,
   } = model
+  const { community } = props
   const first = startOfMonth(selected)
   const changeMonth = (n: number) => {
     if (n > 0 && !canShiftMonthForward(activeDate, today)) return
@@ -251,6 +257,42 @@ export function HubGradeHero(props: GradeHeroProps) {
             {cue}
           </p>
         )}
+
+        {/* Your own day, as on your Community card but without a card of its own. */}
+        {!planning &&
+          (community && me ? (
+            <ul className="mt-3 border-t border-white/[0.07] pt-3">
+              <MemberActivityCard
+                index={0}
+                member={me}
+                entry={myEntry}
+                today={viewingToday}
+                result={mine}
+                week={week}
+                days={community.days}
+                weightDates={weightDates}
+                suggestion={null}
+                planEditor={
+                  planTarget
+                    ? {
+                        target: planTarget,
+                        date: activeDate,
+                        userId,
+                        trainingSplit: user.trainingSplit,
+                        timeZone,
+                      }
+                    : null
+                }
+                expanded={false}
+                dimmed={false}
+                onToggleExpand={() => onOpenCommunity?.()}
+                compact
+                bare
+              />
+            </ul>
+          ) : (
+            <div role="status" aria-label="Loading your activity" aria-busy className="skeleton mt-3 h-24 rounded-xl" />
+          ))}
       </div>
 
       {/* ── Calendar ──────────────────────────────────────────── */}
@@ -422,18 +464,16 @@ function toggleCrew(from: HTMLElement | null, open: boolean, onCrewOpenChange: (
   focusFeedSection(from, { onlyIfAbove: !open })
 }
 
-/** Header + your own activity card for the viewed day. */
+/** The crew section's header. Your own day sits in the grade hero above. */
 export function HubTodayActivity({ onOpenCommunity, crewOpen, onCrewOpenChange, ...props }: CrewFeedProps) {
   const model = useGradeHeroModel(props)
   const root = useRef<HTMLDivElement>(null)
   if (!model || model.planning) return null
-  const { activeDate, user, userId, timeZone, viewingToday, mine, me, week, weightDates, myEntry, planTarget } =
-    model
-  const { community } = props
+  const { viewingToday } = model
   const hasMore = model.others.length > CREW_PEEK_COUNT
   return (
     <div ref={root}>
-      <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+      <div className="flex items-center justify-between gap-2 px-0.5">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <Users className="size-4 text-teal-200" aria-hidden />
           {viewingToday ? "Today’s activity" : "Activity that day"}
@@ -466,38 +506,6 @@ export function HubTodayActivity({ onOpenCommunity, crewOpen, onCrewOpenChange, 
           </button>
         )}
       </div>
-      {community && me ? (
-        <ul className="grid grid-cols-1 gap-2">
-          <MemberActivityCard
-            index={0}
-            member={me}
-            entry={myEntry}
-            today={viewingToday}
-            result={mine}
-            week={week}
-            days={community.days}
-            weightDates={weightDates}
-            suggestion={null}
-            planEditor={
-              planTarget
-                ? {
-                    target: planTarget,
-                    date: activeDate,
-                    userId,
-                    trainingSplit: user.trainingSplit,
-                    timeZone,
-                  }
-                : null
-            }
-            expanded={false}
-            dimmed={false}
-            onToggleExpand={onOpenCommunity}
-            compact
-          />
-        </ul>
-      ) : (
-        <div role="status" aria-label="Loading activity" aria-busy className="skeleton h-28 rounded-xl" />
-      )}
     </div>
   )
 }
@@ -532,6 +540,7 @@ export function HubCrewPeek({ onOpenCommunity, crewOpen, onCrewOpenChange, ...pr
         dimmed={false}
         onToggleExpand={onOpenCommunity}
         compact
+        weekGrades={week.map((day) => community.standings?.daily[day]?.[member.id]?.grade)}
       />
     )
   return (

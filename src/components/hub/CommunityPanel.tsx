@@ -76,6 +76,7 @@ import {
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { canShiftMonthForward, shiftViewedMonth } from "@/lib/viewed-date"
 import { cardioLineDetails } from "@/lib/cardio"
+import { CARDIO_INTENSITY } from "@/lib/cardio-intensity"
 import {
   gradeSuggestionLabel,
   suggestionForMemberCard,
@@ -160,13 +161,22 @@ export function MemberActivityCard({
   dimmed,
   onToggleExpand,
   compact = false,
+  bare = false,
+  weekGrades,
 }: {
   /**
-   * Hub overview: just the header and the day's activity. The week strip and
+   * Hub overview: just the header and the day's activity. The full week and
    * weigh-in are left out (the hub has its own calendar and weight section), and
    * the header opens Community instead of a month panel.
    */
   compact?: boolean
+  /** No card of its own: the content sits straight inside whatever holds it (the grade hero). */
+  bare?: boolean
+  /**
+   * With `compact`: show a small version of the member's last seven days, each
+   * day coloured by training and badged with that day's grade (one per day of `week`).
+   */
+  weekGrades?: Array<DailyGrade | undefined>
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
@@ -209,14 +219,20 @@ export function MemberActivityCard({
       />
     ) : null
   const headerRow = useRef<HTMLButtonElement>(null)
+  /** A crew card in the hub feed: its pieces follow the feed's scroll (`--p`). */
+  const feedMotion = compact && weekGrades != null
   return (
     // The entrance (`animate-fade-up`) stays on the <li>; the select/dim motion lives on the
     // inner wrapper so the two transforms never fight.
-    <li className={cn("animate-fade-up min-w-0", stagger(index + 3))}>
+    <li
+      className={cn("animate-fade-up min-w-0", stagger(index + 3), feedMotion && "feed-slide")}
+      style={feedMotion ? ({ "--i": Math.min(index, 9), "--feed-step": 0.1, "--feed-span": 0.9 } as React.CSSProperties) : undefined}
+    >
       <div
         className={cn(
-          "min-w-0 rounded-xl border bg-white/[0.025] p-3 motion-reduce:transition-none sm:p-4",
-          expanded ? "border-primary/45 bg-primary/[0.04]" : "border-white/10",
+          "min-w-0 motion-reduce:transition-none",
+          !bare && "rounded-xl border bg-white/[0.025] p-3 sm:p-4",
+          !bare && (expanded ? "border-primary/45 bg-primary/[0.04]" : "border-white/10"),
           dimmed && "scale-[0.97] opacity-40 hover:opacity-70 focus-within:opacity-70",
         )}
         style={memberMotionStyle("opacity, transform, border-color, background-color")}
@@ -266,7 +282,10 @@ export function MemberActivityCard({
             </div>
           </button>
           {result && (
-            <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5">
+            <div
+              className={cn("flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5", feedMotion && "feed-pop")}
+              style={feedMotion ? ({ "--i": 0, "--feed-step": 0, "--feed-span": 0 } as React.CSSProperties) : undefined}
+            >
               <span
                 className="font-semibold tabular-nums text-muted-foreground"
                 aria-label={`Daily rank ${result.rank}`}
@@ -283,7 +302,7 @@ export function MemberActivityCard({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               {today ? "Today’s activity" : "Activity for this day"}
             </p>
-            <MemberDayActivityList entry={entry} suggestion={suggestion} editButton={editButton} />
+            <MemberDayActivityList entry={entry} suggestion={suggestion} editButton={editButton} feedMotion={feedMotion} />
             {editing ? (
               <div
                 id={controlsId}
@@ -303,9 +322,11 @@ export function MemberActivityCard({
                 />
               </div>
             ) : null}
-            {!compact && (
+            {!compact ? (
               <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
-            )}
+            ) : weekGrades ? (
+              <MemberMiniWeek member={member} week={week} days={days} grades={weekGrades} />
+            ) : null}
           </div>
         </HubCollapse>
       </div>
@@ -322,14 +343,20 @@ function MemberDayActivityList({
   entry,
   suggestion,
   editButton,
+  feedMotion = false,
 }: {
   entry?: CommunityActivity
   suggestion?: GradeSuggestion | null
   /** Renders the "Edit plan" toggle for a planned item key ("workout:<i>" | "cardio"). */
   editButton?: (key: string) => ReactNode
+  /** In the hub feed: the lines slide out one at a time as the section folds. */
+  feedMotion?: boolean
 }) {
   return (
-    <ul className="space-y-1.5 text-sm text-foreground/85">
+    <ul
+      className={cn("space-y-1.5 text-sm text-foreground/85", feedMotion && "feed-lines")}
+      style={feedMotion ? ({ "--feed-step": 0.08, "--feed-span": 0.64 } as React.CSSProperties) : undefined}
+    >
       {entry?.training.map((w, i) => (
         <li key={i} className="flex items-start gap-2">
           <Dumbbell className="mt-0.5 size-4 shrink-0 text-amber-300" />
@@ -363,6 +390,19 @@ function MemberDayActivityList({
                     <span aria-label={`Average heart rate ${details.heartRate}`}>
                       {details.heartRate}
                     </span>
+                  </span>
+                </>
+              )}
+              {/* What kind of session it was, read from its heart rate (LISS, tempo, HIIT, …). */}
+              {c.intensity && (
+                <>
+                  {" "}
+                  <span
+                    className="whitespace-nowrap text-[0.92em] font-semibold"
+                    style={{ color: CARDIO_INTENSITY[c.intensity].color }}
+                    title={CARDIO_INTENSITY[c.intensity].meaning}
+                  >
+                    ({CARDIO_INTENSITY[c.intensity].label})
                   </span>
                 </>
               )}
@@ -835,6 +875,69 @@ function MemberWeightTrend({ trend }: { trend: CommunityWeightTrend }) {
           : (trend.change > 0 ? "+" : "−") + Math.abs(trend.change) + " " + trend.unit}
         <span className="sr-only"> over the last {trend.windowDays} days</span>
       </span>
+    </div>
+  )
+}
+
+/**
+ * A crew card's small week: the last seven days coloured by training (the same
+ * colours as the calendar) with each graded day's letter badged on its corner.
+ */
+function MemberMiniWeek({
+  member,
+  days,
+  week,
+  grades,
+}: {
+  member: CommunityMember
+  days: CommunityMonth["days"]
+  week: string[]
+  grades: Array<DailyGrade | undefined>
+}) {
+  const training = week.map((day) => trainingTotals([days[day]?.[member.id]]))
+  const workoutCount = training.reduce((sum, day) => sum + day.workouts, 0)
+  const cardioMinutes = Math.round(training.reduce((sum, day) => sum + day.cardioMinutes, 0))
+  return (
+    <div className="border-t border-white/10 pt-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Last 7 days</p>
+        <p className="text-[11px] tabular-nums text-muted-foreground">
+          {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMinutes} min cardio
+        </p>
+      </div>
+      <ul
+        aria-label={`${member.name}’s last seven days`}
+        className="mt-2 grid grid-cols-7 gap-1.5"
+        style={{ "--feed-step": 0.07, "--feed-span": 0.42 } as React.CSSProperties}
+      >
+        {week.map((day, index) => {
+          const { workouts, cardioMinutes: minutes } = training[index]
+          const { label, className } = trainingDayStyle(workouts, minutes)
+          const grade = grades[index]
+          return (
+            <li
+              key={day}
+              title={format(parseLocalDate(day), "MMM d") + " · " + label + (grade ? " · grade " + grade : "")}
+              className={cn("feed-pop relative grid h-7 place-items-center rounded-md text-[10px]", className)}
+              style={{ "--i": index } as React.CSSProperties}
+            >
+              <span className="sr-only">
+                {format(parseLocalDate(day), "EEEE, MMM d")}: {label}
+                {grade ? `, grade ${grade}` : ""}
+              </span>
+              <span aria-hidden>{format(parseLocalDate(day), "EEEEE")}</span>
+              {grade && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -right-1 -top-1 flex rounded-[4px] bg-background shadow-[0_1px_3px_rgba(0,0,0,0.55)]"
+                >
+                  <GradeLetterBadge grade={grade} className="size-3.5 rounded-[4px]" letterClassName="text-[8px] font-normal" />
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

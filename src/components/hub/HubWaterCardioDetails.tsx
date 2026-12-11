@@ -2,9 +2,6 @@
 
 import { useId, useSyncExternalStore } from "react"
 import {
-  Activity,
-  ArrowDown,
-  ArrowUp,
   CalendarCheck,
   CalendarClock,
   Flame,
@@ -13,10 +10,11 @@ import {
   Plus,
   Route,
 } from "lucide-react"
-import { FeedDetailCard, FeedOpenButton } from "@/components/hub/HubFeed"
+import { FeedDetailCard, FeedMore, FeedOpenButton } from "@/components/hub/HubFeed"
 import { DetailHeading, GoalLine, MiniStat, StatChip, hourLabel, type Vars } from "@/components/hub/HubFeedDetails"
 import { cardioActivityLabel, cardioSessionAverageBpm } from "@/lib/cardio"
-import type { CardioSummary } from "@/lib/cardio-summary"
+import { shiftDayKey, type CardioSummary } from "@/lib/cardio-summary"
+import { CARDIO_INTENSITY, type CardioIntensity, type CardioIntensityKey } from "@/lib/cardio-intensity"
 import type { CardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
 import { WATER_LOG_PRESETS } from "@/lib/water"
 import { cn, parseLocalDate } from "@/lib/utils"
@@ -224,6 +222,7 @@ export function WaterDetail({
   const lastDrink = entries[0]
 
   return (
+    <>
     <FeedDetailCard accent={WATER_COLOR}>
       <DetailHeading title={isToday ? "Today's intake" : "Intake that day"}>
         <span className="font-semibold text-foreground">{ounces(totalOz)}</span> / {ounces(goalOz)} oz
@@ -301,53 +300,59 @@ export function WaterDetail({
         ))}
       </div>
 
-      {days.length > 0 && (
-        <div className="mt-4">
-          <DetailHeading title="Last 7 days">
-            <span className="font-semibold text-foreground">{goalDays}</span> of {days.length} at goal
-          </DetailHeading>
-          <WeekBars
-            days={days}
-            goal={goalOz}
-            goalLabel={`${ounces(goalOz)} oz`}
-            color={WATER_COLOR}
-            deep="#0284c7"
-            format={(value) => String(Math.round(value))}
-            describe={`Ounces of water on each of the last ${days.length} days against a ${ounces(goalOz)} ounce goal`}
-          />
-        </div>
-      )}
-
-      <div
-        className="mt-3 grid grid-cols-3 gap-2 max-[359px]:gap-1.5"
-        style={{ "--feed-step": 0.08, "--feed-span": 0.16 } as Vars}
-      >
-        <MiniStat
-          index={0}
-          label="To goal"
-          value={remaining > 0 ? ounces(remaining) : "Met"}
-          unit={remaining > 0 ? "oz" : undefined}
-          detail={remaining > 0 ? `${Math.round((totalOz / Math.max(goalOz, 1)) * 100)}% there` : "goal hit"}
-        />
-        <MiniStat
-          index={1}
-          label="7-day avg"
-          value={average > 0 ? String(Math.round(average)) : "—"}
-          unit={average > 0 ? "oz" : undefined}
-          detail="per day"
-        />
-        <MiniStat
-          index={2}
-          label="Drinks"
-          value={entries.length}
-          detail={lastDrink ? `last ${clock(lastDrink.createdAt)}` : "none yet"}
-        />
-      </div>
-
-      <FeedOpenButton color={WATER_COLOR} onClick={onOpen} className="mt-3">
-        Open water
+      <FeedOpenButton color={WATER_COLOR} onClick={onOpen} className="mt-3" icon={Plus}>
+        Log water
       </FeedOpenButton>
     </FeedDetailCard>
+    {/* Third size: the week and the numbers behind it. */}
+    <FeedMore color={WATER_COLOR} className="mt-3">
+      <FeedDetailCard accent={WATER_COLOR}>
+        {days.length > 0 && (
+          <div>
+            <DetailHeading title="Last 7 days">
+              <span className="font-semibold text-foreground">{goalDays}</span> of {days.length} at goal
+            </DetailHeading>
+            <WeekBars
+              days={days}
+              goal={goalOz}
+              goalLabel={`${ounces(goalOz)} oz`}
+              color={WATER_COLOR}
+              deep="#0284c7"
+              format={(value) => String(Math.round(value))}
+              describe={`Ounces of water on each of the last ${days.length} days against a ${ounces(goalOz)} ounce goal`}
+            />
+          </div>
+        )}
+
+        <div
+          className="mt-3 grid grid-cols-3 gap-2 max-[359px]:gap-1.5"
+          style={{ "--feed-step": 0.08, "--feed-span": 0.16 } as Vars}
+        >
+          <MiniStat
+            index={0}
+            label="To goal"
+            value={remaining > 0 ? ounces(remaining) : "Met"}
+            unit={remaining > 0 ? "oz" : undefined}
+            detail={remaining > 0 ? `${Math.round((totalOz / Math.max(goalOz, 1)) * 100)}% there` : "goal hit"}
+          />
+          <MiniStat
+            index={1}
+            label="7-day avg"
+            value={average > 0 ? String(Math.round(average)) : "—"}
+            unit={average > 0 ? "oz" : undefined}
+            detail="per day"
+          />
+          <MiniStat
+            index={2}
+            label="Drinks"
+            value={entries.length}
+            detail={lastDrink ? `last ${clock(lastDrink.createdAt)}` : "none yet"}
+          />
+        </div>
+
+      </FeedDetailCard>
+    </FeedMore>
+    </>
   )
 }
 
@@ -363,44 +368,55 @@ export interface CardioDetailSession {
   avgHeartRate: number | null
   startTime: string
   heartRate?: CardioSessionHeartRate
+  /** LISS, tempo, HIIT, … from heart rate (see classifyCardioIntensity). */
+  intensity?: CardioIntensity | null
 }
 
-/** One labelled bar of a pair drawn to the same scale, so their lengths compare directly. */
-function CompareBar({
-  label,
-  minutes,
-  max,
-  color,
-  index,
-}: {
-  label: string
-  minutes: number
-  max: number
-  /** Set on the bar that is the subject; the other one stays grey. */
-  color?: string
-  index: number
-}) {
+/** A session's type as a small coloured tag: LISS, Tempo, HIIT, … */
+function IntensityTag({ intensity, className }: { intensity: CardioIntensityKey; className?: string }) {
+  const { label, color, meaning } = CARDIO_INTENSITY[intensity]
   return (
-    <div
-      className="grid grid-cols-[4.25rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-[11px]"
-      style={{ "--i": index } as Vars}
+    <span
+      className={cn("shrink-0 rounded-full border px-1.5 py-px text-[10px] font-bold tracking-wide", className)}
+      style={{
+        color,
+        borderColor: `color-mix(in srgb, ${color} 35%, transparent)`,
+        background: `color-mix(in srgb, ${color} 12%, transparent)`,
+      }}
+      title={meaning}
     >
-      <span className={cn("whitespace-nowrap", color ? "font-medium text-foreground" : "text-muted-foreground")}>{label}</span>
-      <span className="relative h-2 overflow-hidden rounded-full bg-white/[0.06]">
-        <span
-          className="feed-grow-x absolute inset-y-0 left-0 rounded-full"
-          style={{
-            width: `${max > 0 ? Math.max((minutes / max) * 100, minutes > 0 ? 3 : 0) : 0}%`,
-            background: color ?? "rgb(255 255 255 / 24%)",
-            boxShadow: color ? `0 0 8px color-mix(in srgb, ${color} 45%, transparent)` : undefined,
-          }}
-        />
-      </span>
-      <span className={cn("whitespace-nowrap text-right tabular-nums", color ? "font-semibold text-foreground" : "text-muted-foreground")}>
-        {minutesText(minutes)} min
-      </span>
+      {label}
+    </span>
+  )
+}
+
+/** The zone a share of time is spent in, as a horizontal strip of zone colours. */
+function ZoneStrip({ zones, label }: { zones: Array<{ key: string; color: string; minutes: number }>; label: string }) {
+  const total = zones.reduce((sum, zone) => sum + zone.minutes, 0)
+  if (total <= 0) return null
+  return (
+    <div className="feed-grow-x mt-2 flex h-1.5 gap-px overflow-hidden rounded-full bg-white/[0.06]" role="img" aria-label={label}>
+      {zones
+        .filter((zone) => zone.minutes > 0)
+        .map((zone) => (
+          <span key={zone.key} style={{ width: `${(zone.minutes / total) * 100}%`, background: zone.color }} />
+        ))}
     </div>
   )
+}
+
+/** Which session type time in each zone points to, shown beside the zone. */
+const ZONE_POINTS_TO: Record<string, CardioIntensityKey> = {
+  LIGHT: "recovery",
+  MODERATE: "liss",
+  VIGOROUS: "tempo",
+  PEAK: "hiit",
+}
+
+const dayName = (dayKey: string, today: string) => {
+  if (dayKey === today) return "Today"
+  if (dayKey === shiftDayKey(today, -1)) return "Yesterday"
+  return parseLocalDate(dayKey).toLocaleDateString(undefined, { weekday: "short" })
 }
 
 function SessionFacts({
@@ -439,7 +455,7 @@ export function CardioDetail({
   goalMinutes: number
   /** e.g. "30 min cardio" when the day has cardio planned but not logged. */
   plannedText: string | null
-  /** Four-week summary; null until loaded. */
+  /** The week's summary; null until loaded. */
   summary: CardioSummary | null
   date: string
   isToday: boolean
@@ -452,24 +468,64 @@ export function CardioDetail({
     value: day.date === date ? Math.max(day.minutes, totalMinutes) : day.minutes,
   }))
   const weekMinutes = days.reduce((sum, day) => sum + day.value, 0)
-  const change = summary ? Math.round(weekMinutes - summary.previousWeekMinutes) : 0
-  const mix = summary?.month.byActivity ?? []
   const goalDays = days.filter((day) => day.value >= goalMinutes).length
-  const compareMax = Math.max(weekMinutes, summary?.previousWeekMinutes ?? 0)
+  const mix = week?.byActivity ?? []
+  const types = week?.byIntensity ?? []
+  const typedMinutes = types.reduce((sum, type) => sum + type.minutes, 0)
+  const zoneRows = week?.zones ?? []
+  const zoneMax = Math.max(...zoneRows.map((zone) => zone.minutes), 0)
+  const zoneColor = new Map(zoneRows.map((zone) => [zone.key, zone.color]))
+
+  // This week's sessions, newest first: the viewed day from the live list (so a new log shows at
+  // once), the other days from the summary.
+  const rows = [
+    ...sessions.map((session) => ({
+      id: session.id,
+      day: date,
+      startTime: session.startTime,
+      name: session.displayName?.trim() || cardioActivityLabel(session.activityType),
+      activityType: session.activityType,
+      minutes: session.minutes,
+      bpm: cardioSessionAverageBpm(session),
+      calories: session.calories,
+      distanceMeters: session.distanceMeters,
+      intensity: session.intensity?.key ?? null,
+      zones: (session.heartRate?.zones ?? []).map(({ key, color, minutes }) => ({ key, color, minutes })),
+    })),
+    ...(week?.sessionList ?? [])
+      .filter((session) => session.date !== date)
+      .map((session) => ({
+        id: session.id,
+        day: session.date,
+        startTime: session.startTime,
+        name: session.label,
+        activityType: session.activityType,
+        minutes: session.minutes,
+        bpm: session.avgHeartRate,
+        calories: session.calories,
+        distanceMeters: session.distanceMeters,
+        intensity: session.intensity,
+        zones: Object.entries(session.zoneMinutes).map(([key, minutes]) => ({
+          key,
+          color: zoneColor.get(key) ?? "#94a3b8",
+          minutes,
+        })),
+      })),
+  ].slice(0, 6)
   const hasWeekChips =
     week != null &&
-    (week.avgHeartRate != null ||
-      week.zoneMinutes > 0 ||
-      week.calories > 0 ||
-      week.distanceMeters > 0 ||
-      (summary?.streakDays ?? 0) > 1)
+    (week.avgHeartRate != null || week.calories > 0 || week.distanceMeters > 0 || (summary?.streakDays ?? 0) > 1)
+
+  const hasMore = (zoneRows.length > 0 && zoneMax > 0) || rows.length > 0 || mix.length > 0
 
   return (
+    <>
     <FeedDetailCard accent={CARDIO_COLOR}>
-      <DetailHeading title="Last 7 days">
+      <DetailHeading title="This week">
         {days.length > 0 ? (
           <>
-            <span className="font-semibold text-foreground">{goalDays}</span> of {days.length} at goal
+            <span className="font-semibold text-foreground">{minutesText(weekMinutes)}</span> min ·{" "}
+            <span className="font-semibold text-foreground">{goalDays}</span>/{days.length} at goal
           </>
         ) : null}
       </DetailHeading>
@@ -488,170 +544,219 @@ export function CardioDetail({
         <div className="skeleton mt-4 h-24" aria-label="Loading cardio history" />
       )}
 
-      {/* These seven days against the seven before, then what the sessions added up to. */}
-      {summary && week && compareMax > 0 && (
-        <div className="mt-4">
-          <DetailHeading title="This week vs last">
-            {change !== 0 ? (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-0.5 font-semibold",
-                  change > 0 ? "text-emerald-200" : "text-amber-200",
-                )}
-              >
-                {change > 0 ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden />}
-                {Math.abs(change)} min
-              </span>
-            ) : null}
-          </DetailHeading>
-          <div
-            className="mt-2.5 space-y-1.5"
-            style={{ "--feed-step": 0.12, "--feed-span": 0.12 } as Vars}
-            role="img"
-            aria-label={`Cardio minutes: ${minutesText(weekMinutes)} in the last 7 days, ${minutesText(summary.previousWeekMinutes)} in the 7 days before`}
-          >
-            <CompareBar index={0} label="This week" minutes={weekMinutes} max={compareMax} color={CARDIO_COLOR} />
-            <CompareBar index={1} label="Last week" minutes={summary.previousWeekMinutes} max={compareMax} />
-          </div>
-          {hasWeekChips && (
-            <ul className="mt-3 flex flex-wrap gap-1.5" style={{ "--feed-step": 0.08, "--feed-span": 0.32 } as Vars}>
-              {week.avgHeartRate != null && (
-                <StatChip index={0} icon={HeartPulse} color="#fb7185" value={`${week.avgHeartRate} bpm`} label="avg" />
-              )}
-              {week.zoneMinutes > 0 && (
-                <StatChip index={1} icon={Activity} color="#a78bfa" value={`${Math.round(week.zoneMinutes)} min`} label="in zone" />
-              )}
-              {week.calories > 0 && (
-                <StatChip index={2} icon={Flame} color="#fb923c" value={`${week.calories.toLocaleString()} cal`} label="burned" />
-              )}
-              {week.distanceMeters > 0 && (
-                <StatChip index={3} icon={Route} color="#38bdf8" value={`${miles(week.distanceMeters)} mi`} label="covered" />
-              )}
-              {summary.streakDays > 1 && (
-                <StatChip index={4} icon={CalendarCheck} color={CARDIO_COLOR} value={`${summary.streakDays} days`} label="in a row" />
-              )}
-            </ul>
+      {hasWeekChips && summary && week && (
+        <ul className="mt-3.5 flex flex-wrap gap-1.5" style={{ "--feed-step": 0.08, "--feed-span": 0.24 } as Vars}>
+          {week.avgHeartRate != null && (
+            <StatChip index={0} icon={HeartPulse} color="#fb7185" value={`${week.avgHeartRate} bpm`} label="avg" />
           )}
-        </div>
+          {week.calories > 0 && (
+            <StatChip index={1} icon={Flame} color="#fb923c" value={`${week.calories.toLocaleString()} cal`} label="burned" />
+          )}
+          {week.distanceMeters > 0 && (
+            <StatChip index={2} icon={Route} color="#38bdf8" value={`${miles(week.distanceMeters)} mi`} label="covered" />
+          )}
+          {summary.streakDays > 1 && (
+            <StatChip index={3} icon={CalendarCheck} color={CARDIO_COLOR} value={`${summary.streakDays} days`} label="in a row" />
+          )}
+        </ul>
       )}
 
-      {/* The viewed day: each session, with time in heart-rate zones when a wearable recorded it. */}
-      {(sessions.length > 0 || plannedText) && (
-      <div className="mt-4">
-        <DetailHeading title={isToday ? "Today" : "That day"}>
-          {sessions.length > 0 ? (
-            <>
-              <span className="font-semibold text-foreground">{minutesText(totalMinutes)}</span> /{" "}
-              {minutesText(goalMinutes)} min
-            </>
-          ) : null}
-        </DetailHeading>
-        {sessions.length > 0 ? (
-          <ul className="mt-2 space-y-1.5" style={{ "--feed-step": 0.1, "--feed-span": 0.3 } as Vars}>
-            {sessions.slice(0, 4).map((session, index) => {
-              const zones = session.heartRate?.zones.filter((zone) => zone.minutes > 0) ?? []
-              return (
-                <li
-                  key={session.id}
-                  className="feed-rise rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2"
-                  style={{ "--i": index } as Vars}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-foreground/92">
-                      <span
-                        aria-hidden
-                        className="size-1.5 shrink-0 rounded-full"
-                        style={{ background: activityColor(session.activityType) }}
-                      />
-                      <span className="truncate">
-                        {session.displayName?.trim() || cardioActivityLabel(session.activityType)}
-                      </span>
-                    </p>
-                    <p className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">{clock(session.startTime)}</p>
-                  </div>
-                  <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">
-                    <SessionFacts
-                      minutes={session.minutes}
-                      distanceMeters={session.distanceMeters}
-                      bpm={cardioSessionAverageBpm(session)}
-                      calories={session.calories}
-                    />
-                  </p>
-                  {zones.length > 0 && (
-                    <>
-                      <div
-                        className="feed-grow-x mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/[0.06]"
-                        role="img"
-                        aria-label={`Heart-rate zones: ${zones.map((zone) => `${zone.label} ${Math.round(zone.minutes)} minutes`).join(", ")}`}
-                      >
-                        {zones.map((zone) => (
-                          <span key={zone.key} style={{ width: `${zone.percent}%`, background: zone.color }} />
-                        ))}
-                      </div>
-                      <ul
-                        className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] tabular-nums text-muted-foreground/80"
-                        aria-hidden
-                      >
-                        {zones.map((zone) => (
-                          <li key={zone.key} className="flex items-center gap-1 whitespace-nowrap">
-                            <span className="size-1.5 rounded-full" style={{ background: zone.color }} />
-                            {zone.label}
-                            <span className="font-semibold text-foreground/85">{Math.round(zone.minutes)}m</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
-          <p className="mt-2 flex items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2.5 text-[12px]">
-            <CalendarClock className="size-3.5 shrink-0 text-amber-200/80" aria-hidden />
-            <span className="min-w-0 flex-1 font-medium text-foreground/90">{plannedText}</span>
-            <span className="shrink-0 rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-              Planned
-            </span>
-          </p>
-        )}
-      </div>
-      )}
-
-      {/* What kind of cardio the last four weeks were made of. */}
-      {mix.length > 0 && summary && (
+      {/* What kind of sessions the week was, each typed from its heart rate. */}
+      {types.length > 0 && (
         <div className="mt-4">
-          <DetailHeading title="What you did, last 4 weeks">
-            <span className="font-semibold text-foreground">{summary.month.sessions}</span>{" "}
-            {summary.month.sessions === 1 ? "session" : "sessions"}
+          <DetailHeading title="Session types">
+            <span className="font-semibold text-foreground">{types.reduce((sum, type) => sum + type.sessions, 0)}</span>{" "}
+            typed by heart rate
           </DetailHeading>
           <div
-            className="feed-grow-x mt-2.5 flex h-2 gap-px overflow-hidden rounded-full bg-white/[0.06]"
+            className="feed-grow-x mt-2.5 flex h-2.5 gap-px overflow-hidden rounded-full bg-white/[0.06]"
             role="img"
-            aria-label={`Cardio by activity over four weeks: ${mix.map((entry) => `${entry.label} ${Math.round(entry.share * 100)} percent`).join(", ")}`}
+            aria-label={`Session types this week: ${types.map((type) => `${type.label} ${type.sessions} sessions, ${minutesText(type.minutes)} minutes`).join("; ")}`}
           >
-            {mix.map((entry) => (
+            {types.map((type) => (
               <span
-                key={entry.activity}
-                style={{ width: `${entry.share * 100}%`, background: activityColor(entry.activity) }}
+                key={type.key}
+                style={{ width: `${typedMinutes > 0 ? (type.minutes / typedMinutes) * 100 : 0}%`, background: type.color }}
               />
             ))}
           </div>
-          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground" aria-hidden>
-            {mix.slice(0, 4).map((entry) => (
-              <li key={entry.activity} className="flex items-center gap-1.5 whitespace-nowrap">
-                <span className="size-2 rounded-full" style={{ background: activityColor(entry.activity) }} />
-                {entry.label}
-                <span className="font-semibold tabular-nums text-foreground">{Math.round(entry.share * 100)}%</span>
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-hidden style={{ "--feed-step": 0.06, "--feed-span": 0.24 } as Vars}>
+            {types.map((type, index) => (
+              <li
+                key={type.key}
+                className="feed-rise flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-black/15 py-0.5 pl-1 pr-2.5 text-[11px]"
+                style={{ "--i": index } as Vars}
+              >
+                <IntensityTag intensity={type.key} />
+                <span className="font-semibold tabular-nums text-foreground">{type.sessions}×</span>
+                <span className="tabular-nums text-muted-foreground">{minutesText(type.minutes)}m</span>
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <FeedOpenButton color={CARDIO_COLOR} onClick={onOpen} className="mt-3">
-        {sessions.length > 0 ? "Open cardio" : "Log cardio"}
+      <FeedOpenButton color={CARDIO_COLOR} onClick={onOpen} className="mt-3" icon={Plus}>
+        Log cardio
       </FeedOpenButton>
     </FeedDetailCard>
+    {/* Third size: time in each zone, every session typed, and the activity mix. */}
+    {hasMore && (
+      <FeedMore color={CARDIO_COLOR} className="mt-3">
+        <FeedDetailCard accent={CARDIO_COLOR} className="[&>*:first-child]:!mt-0">
+          {/* Time in each heart-rate zone this week, with the person's bpm range for each. */}
+          {zoneRows.length > 0 && zoneMax > 0 && (
+            <div className="mt-4">
+              <DetailHeading title="Heart-rate zones">
+                <span className="font-semibold text-foreground">
+                  {minutesText(zoneRows.reduce((sum, zone) => sum + zone.minutes, 0))}
+                </span>{" "}
+                min measured
+              </DetailHeading>
+              <ul
+                className="mt-2.5 space-y-2"
+                style={{ "--feed-step": 0.08, "--feed-span": 0.24 } as Vars}
+                aria-label={`Minutes in each heart-rate zone this week: ${zoneRows.map((zone) => `${zone.label} ${minutesText(zone.minutes)}`).join(", ")}`}
+              >
+                {[...zoneRows].reverse().map((zone, index) => (
+                  <li
+                    key={zone.key}
+                    className="grid grid-cols-[minmax(0,6.25rem)_minmax(0,1fr)_2.25rem] items-center gap-2.5 max-[359px]:grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_2rem] max-[359px]:gap-2"
+                    style={{ "--i": index } as Vars}
+                    aria-hidden
+                  >
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 text-[12px] font-medium text-foreground/90">
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: zone.color }} />
+                        <span className="truncate">{zone.label}</span>
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-1 whitespace-nowrap pl-3.5 text-[10px] tabular-nums text-muted-foreground/75">
+                        {zone.maxBpm == null ? `${zone.minBpm}+` : zone.minBpm <= 0 ? `<${zone.maxBpm + 1}` : `${zone.minBpm}–${zone.maxBpm}`}
+                        <span
+                          className="font-semibold"
+                          style={{ color: CARDIO_INTENSITY[ZONE_POINTS_TO[zone.key] ?? "liss"].color }}
+                        >
+                          {CARDIO_INTENSITY[ZONE_POINTS_TO[zone.key] ?? "liss"].label}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="relative h-2 overflow-hidden rounded-full bg-white/[0.06]">
+                      <span
+                        className="feed-grow-x absolute inset-y-0 left-0 rounded-full"
+                        style={{
+                          width: `${zone.minutes > 0 ? Math.max((zone.minutes / zoneMax) * 100, 3) : 0}%`,
+                          background: zone.color,
+                          boxShadow: `0 0 8px color-mix(in srgb, ${zone.color} 40%, transparent)`,
+                        }}
+                      />
+                    </span>
+                    <span className="text-right text-[11px] font-semibold tabular-nums text-foreground/90">
+                      {minutesText(zone.minutes)}m
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Each session this week with its type, and its zones when a wearable recorded them. */}
+          {(rows.length > 0 || plannedText) && (
+            <div className="mt-4">
+              <DetailHeading title="Sessions">
+                {rows.length > 0 ? (
+                  <>
+                    <span className="font-semibold text-foreground">{week?.sessions ?? rows.length}</span> this week
+                  </>
+                ) : null}
+              </DetailHeading>
+              {plannedText && sessions.length === 0 && (
+                <p className="mt-2 flex items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2.5 text-[12px]">
+                  <CalendarClock className="size-3.5 shrink-0 text-amber-200/80" aria-hidden />
+                  <span className="min-w-0 flex-1 font-medium text-foreground/90">{plannedText}</span>
+                  <span className="shrink-0 rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                    {isToday ? "Planned today" : "Planned"}
+                  </span>
+                </p>
+              )}
+              {rows.length > 0 && (
+                <ul className="mt-2 space-y-1.5" style={{ "--feed-step": 0.08, "--feed-span": 0.4 } as Vars}>
+                  {rows.map((row, index) => (
+                    <li
+                      key={row.id}
+                      className="feed-rise rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2"
+                      style={{ "--i": index } as Vars}
+                    >
+                      {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
+                      <div className="flex flex-wrap items-center justify-between gap-x-2">
+                        <p className="flex max-w-full shrink-0 items-center gap-1.5 text-[13px] font-medium text-foreground/92">
+                          <span
+                            aria-hidden
+                            className="size-1.5 shrink-0 rounded-full"
+                            style={{ background: activityColor(row.activityType) }}
+                          />
+                          <span className="truncate">{row.name}</span>
+                          {row.intensity && <IntensityTag intensity={row.intensity} />}
+                        </p>
+                        <p className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">
+                          {dayName(row.day, isToday ? date : (summary?.week.days.at(-1)?.date ?? date))}
+                          {row.startTime ? ` · ${clock(row.startTime)}` : ""}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">
+                        <SessionFacts
+                          minutes={row.minutes}
+                          distanceMeters={row.distanceMeters}
+                          bpm={row.bpm}
+                          calories={row.calories}
+                        />
+                      </p>
+                      <ZoneStrip
+                        zones={row.zones}
+                        label={`Heart-rate zones: ${row.zones
+                          .filter((zone) => zone.minutes > 0)
+                          .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
+                          .join(", ")}`}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* What kind of cardio the week was made of. */}
+          {mix.length > 0 && (
+            <div className="mt-4">
+              <DetailHeading title="Activities">
+                <span className="font-semibold text-foreground">{mix.length}</span> this week
+              </DetailHeading>
+              <div
+                className="feed-grow-x mt-2.5 flex h-2 gap-px overflow-hidden rounded-full bg-white/[0.06]"
+                role="img"
+                aria-label={`Cardio by activity this week: ${mix.map((entry) => `${entry.label} ${Math.round(entry.share * 100)} percent`).join(", ")}`}
+              >
+                {mix.map((entry) => (
+                  <span
+                    key={entry.activity}
+                    style={{ width: `${entry.share * 100}%`, background: activityColor(entry.activity) }}
+                  />
+                ))}
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground" aria-hidden>
+                {mix.slice(0, 4).map((entry) => (
+                  <li key={entry.activity} className="flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="size-2 rounded-full" style={{ background: activityColor(entry.activity) }} />
+                    {entry.label}
+                    <span className="font-semibold tabular-nums text-foreground">{Math.round(entry.share * 100)}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+        </FeedDetailCard>
+      </FeedMore>
+    )}
+    </>
   )
 }

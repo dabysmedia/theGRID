@@ -1,10 +1,11 @@
 "use client"
 
 import { useId, type CSSProperties, type ReactNode } from "react"
-import { Activity, ArrowDown, ArrowUp, Check, Dumbbell, Heart, Minus, type LucideIcon } from "lucide-react"
+import { Activity, ArrowDown, ArrowUp, Check, Dumbbell, Heart, HeartPulse, Minus, Plus, type LucideIcon } from "lucide-react"
 import { FeedDetailCard, FeedOpenButton } from "@/components/hub/HubFeed"
 import type { VitalsDay } from "@/components/hub/useHubFeedData"
 import { compareToUsual, type UsualComparison, type UsualVerdict } from "@/lib/hub-body-feed"
+import { READINESS_BAND_ACCENT, READINESS_BAND_LABEL, readinessBand, type ReadinessBand } from "@/lib/readiness-score"
 import { cn, parseLocalDate } from "@/lib/utils"
 
 /**
@@ -313,6 +314,150 @@ export function GoalLine({ bottom, label }: { bottom: string; label: string }) {
 const HEART_BUCKETS = 96
 const DAY_MS = 24 * 60 * 60 * 1000
 
+/* ── Readiness: the area's header ────────────────────────────────────── */
+
+/** The score scale, low to high: each band's share of 0–100. */
+const READINESS_SCALE: Array<{ band: ReadinessBand; from: number; to: number }> = [
+  { band: "very_low", from: 0, to: 30 },
+  { band: "low", from: 30, to: 50 },
+  { band: "balanced", from: 50, to: 70 },
+  { band: "high", from: 70, to: 85 },
+  { band: "peak", from: 85, to: 100 },
+]
+
+/**
+ * Readiness at a glance, in the same shape as the other area headers: a dial
+ * with the score's arc, the band as a pill, the score, and HRV / resting HR.
+ * Under it the 0–100 scale in its five bands, today's band lit and a marker
+ * where the score sits.
+ */
+export function ReadinessHeader({
+  readiness,
+  hrvMs,
+  restingHeartRate,
+}: {
+  readiness: number | null
+  hrvMs: number | null
+  restingHeartRate: number | null
+}) {
+  const score =
+    readiness != null && Number.isFinite(readiness) ? Math.max(0, Math.min(100, Math.round(readiness))) : null
+  const band = readinessBand(score)
+  const accent = band ? READINESS_BAND_ACCENT[band] : "#64748b"
+  const hrv = hrvMs != null && Number.isFinite(hrvMs) ? Math.round(hrvMs) : null
+  const rhr = restingHeartRate != null && Number.isFinite(restingHeartRate) ? Math.round(restingHeartRate) : null
+  const radius = 21
+  const circumference = 2 * Math.PI * radius
+
+  return (
+    <div className="relative z-10 w-full min-w-0 px-1 py-1">
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          className="relative grid size-[var(--hub-protocol-glyph)] shrink-0 place-items-center"
+          role="img"
+          aria-label={score != null ? `Readiness ${score} of 100` : "No readiness score yet"}
+        >
+          <svg viewBox="0 0 48 48" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+            <circle cx="24" cy="24" r={radius} fill="none" stroke="oklch(1 0 0 / 8%)" strokeWidth="3.5" />
+            {score != null && (
+              <circle
+                cx="24"
+                cy="24"
+                r={radius}
+                fill="none"
+                stroke={accent}
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeDasharray={`${(score / 100) * circumference} ${circumference}`}
+                className="transition-[stroke-dasharray] duration-700 ease-out"
+              />
+            )}
+          </svg>
+          <span
+            className="grid size-[62%] place-items-center rounded-full"
+            style={{
+              background: `color-mix(in srgb, ${accent} 13%, transparent)`,
+              boxShadow: `0 0 18px color-mix(in srgb, ${accent} 22%, transparent)`,
+              color: accent,
+            }}
+          >
+            <HeartPulse className="size-[55%]" aria-hidden />
+          </span>
+        </span>
+
+        <span className="min-w-0 flex-1">
+          {/* The band drops under the label on the narrowest phones rather than being cut. */}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="type-hud-micro">Readiness</span>
+            {band && (
+              <span
+                className="shrink-0 whitespace-nowrap rounded-full px-1.5 py-px text-[10px] font-semibold"
+                style={{ color: accent, background: `color-mix(in srgb, ${accent} 14%, transparent)` }}
+              >
+                {READINESS_BAND_LABEL[band]}
+              </span>
+            )}
+          </span>
+          <span className="mt-0.5 flex items-baseline gap-1">
+            <span className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
+              {score ?? "—"}
+            </span>
+            <span className="text-xs text-muted-foreground">/ 100</span>
+          </span>
+        </span>
+
+        <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] tabular-nums">
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-black/15 px-2 py-0.5">
+            <Activity className="size-3" style={{ color: HRV_COLOR }} aria-hidden />
+            <span className="font-semibold text-foreground">{hrv ?? "—"}</span>
+            <span className="text-muted-foreground">ms</span>
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-black/15 px-2 py-0.5">
+            <Heart className="size-3" style={{ color: HEART_COLOR }} aria-hidden />
+            <span className="font-semibold text-foreground">{rhr ?? "—"}</span>
+            <span className="text-muted-foreground">bpm</span>
+          </span>
+        </span>
+      </div>
+
+      {/* The scale: five bands, today's lit, a marker at the score. */}
+      <div className="mt-3" aria-hidden>
+        <div className="relative flex h-1.5 gap-[3px]">
+          {READINESS_SCALE.map(({ band: key, from, to }) => (
+            <span
+              key={key}
+              className="rounded-full transition-opacity duration-500"
+              style={{
+                width: `${to - from}%`,
+                background: READINESS_BAND_ACCENT[key],
+                opacity: key === band ? 0.95 : 0.22,
+                boxShadow: key === band ? `0 0 10px color-mix(in srgb, ${accent} 55%, transparent)` : undefined,
+              }}
+            />
+          ))}
+          {score != null && (
+            <span
+              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-white transition-[left] duration-700 ease-out"
+              style={{ left: `${score}%`, borderColor: accent, boxShadow: `0 0 8px ${accent}` }}
+            />
+          )}
+        </div>
+        <div className="mt-1 flex text-[9px] text-muted-foreground/60">
+          {READINESS_SCALE.map(({ band: key, from, to }) => (
+            <span
+              key={key}
+              className={cn("truncate text-center", key === band && "font-semibold")}
+              style={{ width: `${to - from}%`, color: key === band ? accent : undefined }}
+            >
+              {READINESS_BAND_LABEL[key]}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function HeartDetail({
   vitals,
   ready,
@@ -321,7 +466,6 @@ export function HeartDetail({
   date,
   startHour,
   isToday,
-  onOpen,
 }: {
   vitals: VitalsDay | null
   /** False while the day's vitals are still loading. */
@@ -334,7 +478,6 @@ export function HeartDetail({
   /** Hour the tracking day starts (5 = 5am). */
   startHour: number
   isToday: boolean
-  onOpen: () => void
 }) {
   const gradientId = useId()
   const samples = vitals?.samples ?? []
@@ -559,9 +702,6 @@ export function HeartDetail({
         />
       </div>
 
-      <FeedOpenButton color={HEART_COLOR} onClick={onOpen} className="mt-3">
-        Open heart &amp; vitals
-      </FeedOpenButton>
     </FeedDetailCard>
   )
 }
@@ -575,7 +715,7 @@ export function StepsDetail({
   goal,
   last7,
   isToday,
-  onOpen,
+  onLog,
 }: {
   hourly: number[] | undefined
   /** Hour the tracking day starts (5 = 5am). */
@@ -584,7 +724,8 @@ export function StepsDetail({
   goal: number
   last7: number[]
   isToday: boolean
-  onOpen: () => void
+  /** Open the quick log for steps. */
+  onLog: () => void
 }) {
   const values = Array.from({ length: 24 }, (_, index) => {
     const value = Number(hourly?.[index] ?? 0)
@@ -706,8 +847,8 @@ export function StepsDetail({
         />
       </div>
 
-      <FeedOpenButton color={STEPS_COLOR} onClick={onOpen} className="mt-3">
-        Open steps
+      <FeedOpenButton color={STEPS_COLOR} onClick={onLog} className="mt-3" icon={Plus}>
+        Log steps
       </FeedOpenButton>
     </FeedDetailCard>
   )
@@ -719,12 +860,10 @@ export function SleepDetail({
   last7,
   labels,
   goal,
-  onOpen,
 }: {
   last7: number[]
   labels: string[]
   goal: number
-  onOpen: () => void
 }) {
   const ceiling = Math.max(goal * 1.18, ...last7, 1)
   const lastIndex = last7.length - 1
@@ -805,9 +944,6 @@ export function SleepDetail({
         ))}
       </div>
 
-      <FeedOpenButton color={SLEEP_COLOR} onClick={onOpen} className="mt-3">
-        Open sleep
-      </FeedOpenButton>
     </FeedDetailCard>
   )
 }
@@ -822,7 +958,6 @@ export function TrainingDetail({
   goal,
   rotation,
   planned,
-  onOpen,
 }: {
   /** Sessions logged on each day of the current week / rotation. */
   values: number[]
@@ -833,7 +968,6 @@ export function TrainingDetail({
   goal: number
   rotation: boolean
   planned: Array<{ id: string; name: string }>
-  onOpen: () => void
 }) {
   const left = Math.max(0, goal - count)
   const segments = Math.max(goal, 1)
@@ -953,9 +1087,6 @@ export function TrainingDetail({
         </ul>
       )}
 
-      <FeedOpenButton color={TRAINING_COLOR} onClick={onOpen} className="mt-3">
-        {planned.length > 0 ? "Start training" : "Open training"}
-      </FeedOpenButton>
     </FeedDetailCard>
   )
 }

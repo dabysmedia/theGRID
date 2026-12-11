@@ -61,6 +61,36 @@ interface WaterResponse {
   goalOz: number
 }
 
+/**
+ * The tile's shell. On its own the whole tile opens the tracker sheet. In the
+ * hub feed it is only the area's header: the sheet is an action there (the +
+ * and the Log button), and the area grows in place instead (FeedMore).
+ */
+export function TrackerTile({
+  inFeed,
+  tileRef,
+  trigger,
+  children,
+}: {
+  inFeed: boolean
+  tileRef: React.RefObject<HTMLElement | null>
+  /** The button the tile renders as when it opens the sheet. */
+  trigger: React.ReactElement
+  children: React.ReactNode
+}) {
+  if (inFeed) {
+    return (
+      <div
+        ref={tileRef as React.Ref<HTMLDivElement>}
+        className="relative flex w-full min-w-0 items-center gap-3 px-1 py-1 text-left"
+      >
+        {children}
+      </div>
+    )
+  }
+  return <DialogTrigger render={trigger}>{children}</DialogTrigger>
+}
+
 /** The tile alone, or the tile as the row of a hub feed section with its detail. */
 export function TrackerFeedSection({
   feed,
@@ -155,7 +185,7 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
   const [customOpen, setCustomOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLElement>(null)
   const [motionOrigin, setMotionOrigin] = useState<DialogMotionOrigin>()
 
   const loadWater = useCallback(async () => {
@@ -300,10 +330,12 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
           />
         }
       >
-      <DialogTrigger
-        render={
+      <TrackerTile
+        inFeed={inFeed}
+        tileRef={triggerRef}
+        trigger={
           <button
-            ref={triggerRef}
+            ref={triggerRef as React.Ref<HTMLButtonElement>}
             type="button"
             aria-label={`Open water tracker, ${formatOunces(totalOz)} of ${formatOunces(goalOz)} ounces`}
             className={
@@ -348,9 +380,20 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
               <Droplets className="h-3.5 w-3.5 shrink-0 text-cyan-300/75" aria-hidden />
               <p className="type-hud-label truncate tracking-[0.09em] text-cyan-100/75">Water</p>
             </div>
-            <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200/15 bg-cyan-400/[0.07] text-cyan-200/80 transition-[background-color,color,transform] duration-300 group-hover:scale-105 group-hover:bg-cyan-400/[0.12] group-hover:text-cyan-100 sm:h-6 sm:w-6">
-              <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden />
-            </div>
+            {inFeed ? (
+              <button
+                type="button"
+                onClick={() => handleOpenChange(true)}
+                aria-label="Log water"
+                className="ui-press grid size-8 shrink-0 place-items-center rounded-full border border-cyan-200/20 bg-cyan-400/[0.08] text-cyan-200/85 transition-colors hover:bg-cyan-400/[0.14] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            ) : (
+              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200/15 bg-cyan-400/[0.07] text-cyan-200/80 transition-[background-color,color,transform] duration-300 group-hover:scale-105 group-hover:bg-cyan-400/[0.12] group-hover:text-cyan-100 sm:h-6 sm:w-6">
+                <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden />
+              </div>
+            )}
           </div>
           <div className="mt-1 flex items-baseline gap-1">
             <span className="shrink-0 text-lg font-bold tabular-nums tracking-tight text-foreground sm:text-xl">
@@ -374,7 +417,7 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
             />
           </div>
         </div>
-      </DialogTrigger>
+      </TrackerTile>
       </TrackerFeedSection>
 
       <DialogContent

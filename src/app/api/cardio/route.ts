@@ -12,6 +12,7 @@ import {
   resolveCardioAgeYears,
 } from "@/lib/cardio-heart-rate"
 import { cardioSessionZones, summarizeCardioSessionHeartRate } from "@/lib/cardio-session-heart-rate"
+import { classifyCardioIntensity } from "@/lib/cardio-intensity"
 import { mergeVitalRowsByDay, mergedVitalsForDay, vitalRowDayKey } from "@/lib/vitals-merge"
 import {
   DEFAULT_STEPS_TIMEZONE,
@@ -142,7 +143,15 @@ export async function GET(req: NextRequest) {
         restingHeartRate: daily?.restingHeartRate,
       })
       const heartRate = summarizeCardioSessionHeartRate(session, samples, thresholds)
-      return heartRate ? { ...session, heartRate } : session
+      // Same reading the hub summary and Community cards use (see loadCardioSessionReadings).
+      const intensity = classifyCardioIntensity({
+        activityType: session.activityType,
+        minutes: session.minutes,
+        averageBpm: session.avgHeartRate,
+        heartRate,
+        zones: thresholds,
+      })
+      return heartRate ? { ...session, heartRate, intensity } : { ...session, intensity }
     })
 
     const ageYears = resolveCardioAgeYears(profile?.birthDate, dayKey)

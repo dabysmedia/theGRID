@@ -3,7 +3,7 @@
 import { useId } from "react"
 import { addDays, format } from "date-fns"
 import { CalendarDays, Check, Flag, Syringe, TrendingDown, TrendingUp } from "lucide-react"
-import { FeedDetailCard, FeedOpenButton } from "@/components/hub/HubFeed"
+import { FeedDetailCard } from "@/components/hub/HubFeed"
 import { DetailHeading, StatChip, type Vars } from "@/components/hub/HubFeedDetails"
 import type { WeightFeed } from "@/components/hub/useHubFeedData"
 import {
@@ -51,12 +51,10 @@ const EMPTY_NOTE =
 export function WeightDetail({
   weight,
   ready,
-  onOpen,
 }: {
   weight: WeightFeed | null
   /** False while the weight payload is still loading. */
   ready: boolean
-  onOpen: () => void
 }) {
   const gradientId = useId()
   const view = weightFeedWindow(weight?.points ?? [])
@@ -442,9 +440,6 @@ export function WeightDetail({
         </div>
       )}
 
-      <FeedOpenButton color={WEIGHT_COLOR} onClick={onOpen} className="mt-4">
-        Open weight
-      </FeedOpenButton>
     </FeedDetailCard>
   )
 }
@@ -467,7 +462,6 @@ export function ProtocolDetail({
   lastSiteUsed,
   dosedWeekCount,
   hungerLogs,
-  onOpen,
 }: {
   next: NextInjectionInfo | null
   lastDoseMg: number | null
@@ -480,7 +474,6 @@ export function ProtocolDetail({
   /** Distinct weeks with a dose. */
   dosedWeekCount: number
   hungerLogs: Array<{ date: string; hungerLevel: number }>
-  onOpen: () => void
 }) {
   const cycle = next ? doseCycle(next.daysUntil, intervalDays) : null
   const late = next?.overdue ?? false
@@ -753,9 +746,6 @@ export function ProtocolDetail({
         </div>
       )}
 
-      <FeedOpenButton color={PEPTIDE_COLOR} onClick={onOpen} className="mt-3">
-        Open protocol
-      </FeedOpenButton>
     </FeedDetailCard>
   )
 }

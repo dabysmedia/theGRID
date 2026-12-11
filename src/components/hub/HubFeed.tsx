@@ -1,7 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react"
-import { ChevronRight, type LucideIcon } from "lucide-react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react"
+import { HubCollapse, HUB_SECTION_MOTION_MS } from "@/components/hub/HubMotion"
 import {
   FEED_PIN_TOP,
   feedScrollEnd,
@@ -91,28 +92,31 @@ export function focusFeedSection(target: HTMLElement | null, { onlyIfAbove = fal
   scroller.scrollBy({ top: first, behavior })
   if (behavior === "auto") return
 
-  // The sections above can fold while this glides, which moves the goal a
-  // little: one correction once the glide has settled, unless the reader has
-  // taken over in the meantime.
+  // The goal can move while this glides: sections above fold, and ones still
+  // loading (the food timeline, a deep link's target) grow. Re-aim once each
+  // glide settles, a few times at most, until the reader takes over.
   const source: HTMLElement | Document = isPage ? document : scroller
+  const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const
   let timer = 0
+  let corrections = 0
   const stop = () => {
     window.clearTimeout(timer)
     source.removeEventListener("scrollend", settle)
-    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
-      scroller.removeEventListener(type, stop)
-    }
+    for (const type of inputs) scroller.removeEventListener(type, stop)
   }
-  const settle = () => {
+  const arm = () => {
+    source.addEventListener("scrollend", settle, { once: true })
+    for (const type of inputs) scroller.addEventListener(type, stop, { passive: true, once: true })
+    timer = window.setTimeout(settle, 900)
+  }
+  function settle() {
     stop()
     const rest = offset()
-    if (Math.abs(rest) > 6) scroller.scrollBy({ top: rest, behavior })
+    if (Math.abs(rest) <= 6 || corrections++ >= 4) return
+    scroller.scrollBy({ top: rest, behavior })
+    arm()
   }
-  source.addEventListener("scrollend", settle, { once: true })
-  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
-    scroller.addEventListener(type, stop, { passive: true, once: true })
-  }
-  timer = window.setTimeout(settle, 900)
+  arm()
 }
 
 /**
@@ -550,16 +554,88 @@ export function FeedDetailCard({
   )
 }
 
-/** The "take me deeper" button at the foot of a detail card. */
+/**
+ * An area's third size. Scrolling gives every area two (folded under its
+ * header, and its detail grown out); "See more" grows the full, verbose view in
+ * place below the detail and glides the area to the top so it lands in view,
+ * and "Show less" folds it back, the way the crew list does. Nothing leaves
+ * the feed.
+ *
+ * The full view mounts on first open (it may load data of its own) and then
+ * stays mounted, so closing and reopening it never respawns anything.
+ * Controlled with `open`/`onOpenChange`, or left to keep its own state.
+ */
+export function FeedMore({
+  open: openProp,
+  onOpenChange,
+  color,
+  label = "See more",
+  children,
+  className,
+}: {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** Area accent for the button. */
+  color: string
+  /** What the closed button says. */
+  label?: string
+  children: ReactNode
+  className?: string
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const [openLocal, setOpenLocal] = useState(false)
+  const open = openProp ?? openLocal
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  const toggle = () => {
+    const next = !open
+    if (openProp === undefined) setOpenLocal(next)
+    onOpenChange?.(next)
+    focusFeedSection(root.current, { onlyIfAbove: !next })
+  }
+  return (
+    <div ref={root} className={className}>
+      <HubCollapse open={open} durationMs={HUB_SECTION_MOTION_MS}>
+        <div id={id} inert={!open} className="pb-3">
+          {mounted ? children : null}
+        </div>
+      </HubCollapse>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls={id}
+        className="ui-press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold touch-manipulation hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
+        style={{
+          color: `color-mix(in srgb, ${color} 62%, white)`,
+          background: `color-mix(in srgb, ${color} 9%, transparent)`,
+          borderColor: `color-mix(in srgb, ${color} 22%, transparent)`,
+        }}
+      >
+        {open ? "Show less" : label}
+        <ChevronDown
+          className={cn("size-4 transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
+    </div>
+  )
+}
+
+/** An action at the foot of a detail card (log, start): it opens a sheet or another screen. */
 export function FeedOpenButton({
   children,
   onClick,
   tone = "primary",
   color,
+  icon: Icon,
   className,
 }: {
   children: ReactNode
   onClick: () => void
+  /** Leading icon for an action (log, add); without one the button ends in a chevron. */
+  icon?: LucideIcon
   tone?: UiTone
   /** Section accent; overrides `tone`. */
   color?: string
@@ -584,11 +660,14 @@ export function FeedOpenButton({
           : undefined
       }
     >
+      {Icon && <Icon className="size-4" aria-hidden />}
       {children}
-      <ChevronRight
-        className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
-        aria-hidden
-      />
+      {!Icon && (
+        <ChevronRight
+          className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+          aria-hidden
+        />
+      )}
     </button>
   )
 }

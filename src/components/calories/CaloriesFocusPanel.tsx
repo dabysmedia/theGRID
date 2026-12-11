@@ -52,9 +52,7 @@ export function CaloriesFocusPanel({
   onRetry: () => void
 }) {
 
-  return (
-    // A plain dark shell with no colour of its own: the time blocks inside carry the colour.
-    <FeedDetailCard className={cn("pointer-events-auto !bg-black/25", !flow && "mt-3")}>
+  const timeline = (
       <section aria-label="Food timeline">
         <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="type-hud-micro">Today&apos;s timeline</h3>
@@ -96,6 +94,10 @@ export function CaloriesFocusPanel({
           />
         </div>
       </section>
-    </FeedDetailCard>
   )
+
+  // In the hub feed the timeline sits straight in the area (the time blocks
+  // carry the colour); in the focused panel it keeps a plain dark shell.
+  if (flow) return <div className="pointer-events-auto px-0.5">{timeline}</div>
+  return <FeedDetailCard className="pointer-events-auto mt-3 !bg-black/25">{timeline}</FeedDetailCard>
 }

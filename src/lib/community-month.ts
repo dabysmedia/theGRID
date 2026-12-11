@@ -7,6 +7,7 @@ import { loadCommunityStandings } from "@/lib/community-rankings"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
 import { withoutWalkingCardio } from "@/lib/cardio"
+import { loadCardioSessionReadings } from "@/lib/cardio-intensity-load"
 import {
   communityCardioFromEntry,
   type CommunityActivity,
@@ -112,8 +113,11 @@ export async function loadCommunityMonth(
         .findMany({
           where: { ...owned, deletedAt: null },
           select: {
+            id: true,
             userId: true,
             date: true,
+            startTime: true,
+            endTime: true,
             source: true,
             displayName: true,
             activityType: true,
@@ -211,9 +215,13 @@ export async function loadCommunityMonth(
       planned: false,
     })
   }
+  // Each session's type (LISS, tempo, HIIT, …), read exactly as the owner's own cardio views read it.
+  const readings = await loadCardioSessionReadings(cardio.filter((row) => included(row.userId)))
   for (const row of cardio) {
     if (!included(row.userId)) continue
-    activity(row.userId, row.date).cardio.push(communityCardioFromEntry(row))
+    activity(row.userId, row.date).cardio.push(
+      communityCardioFromEntry({ ...row, intensity: readings.get(row.id)?.intensity?.key ?? null }),
+    )
   }
   for (const row of cardioPlans) {
     if (!included(row.userId)) continue
@@ -228,6 +236,7 @@ export async function loadCommunityMonth(
       minutes: row.duration,
       miles: kmToMiles(row.distance),
       avgHeartRate: null,
+      intensity: null,
     })
     entry.steps = (entry.steps ?? 0) + runKmToStepsFromRun(row.distance)
   }

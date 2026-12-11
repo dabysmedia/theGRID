@@ -1,4 +1,5 @@
 import { cardioActivityLabel, cardioDisplayHeartRate } from "@/lib/cardio"
+import type { CardioIntensityKey } from "@/lib/cardio-intensity"
 import { utcCalendarDayKeyFromIso } from "@/lib/dateStorage"
 import { kmToMiles } from "@/lib/units"
 import { machineLabel } from "@/lib/workouts/machine-brands"
@@ -53,6 +54,8 @@ export interface CommunityCardio {
   miles: number | null
   /** Average bpm for the session; null when the source didn't report one (never 0). */
   avgHeartRate: number | null
+  /** LISS, tempo, HIIT, … read from the session's heart rate (see classifyCardioIntensity); null when unknown. */
+  intensity?: CardioIntensityKey | null
 }
 
 /** One stored `CardioEntry` as a member-card cardio line. */
@@ -62,12 +65,14 @@ export function communityCardioFromEntry(row: {
   minutes: number
   distanceMeters: number | null
   avgHeartRate: number | null
+  intensity?: CardioIntensityKey | null
 }): CommunityCardio {
   return {
     name: row.displayName || cardioActivityLabel(row.activityType),
     minutes: row.minutes,
     miles: row.distanceMeters == null ? null : kmToMiles(row.distanceMeters / 1000),
     avgHeartRate: cardioDisplayHeartRate(row.avgHeartRate),
+    intensity: row.intensity ?? null,
   }
 }
 

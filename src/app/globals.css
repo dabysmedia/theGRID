@@ -3259,7 +3259,10 @@ html.grid-reduce-motion::view-transition-new(*) {
 .feed-grow-x,
 .feed-fade,
 .feed-rise,
-.feed-wipe-x {
+.feed-wipe-x,
+.feed-pop,
+.feed-slide,
+.feed-lines > li {
   --g: clamp(
     0,
     calc(var(--p, 1) * (1 + var(--feed-span, 0)) - var(--i, 0) * var(--feed-step, 0)),
@@ -3288,6 +3291,40 @@ html.grid-reduce-motion::view-transition-new(*) {
 
 .feed-wipe-x {
   clip-path: inset(-12px calc((1 - var(--g)) * 100%) -12px -12px);
+}
+
+/* The next three use the independent `scale` / `translate` properties, so they
+   compose with an element's own entrance transition instead of replacing it. */
+.feed-pop {
+  opacity: var(--g);
+  scale: calc(0.3 + var(--g) * 0.7);
+}
+
+.feed-slide {
+  translate: 0 calc((1 - var(--g)) * 18px);
+}
+
+/* A list whose lines leave one at a time (last first), sliding off to the side. */
+.feed-lines > li {
+  --i: 0;
+  opacity: var(--g);
+  translate: calc((1 - var(--g)) * -16px) 0;
+}
+.feed-lines > li:nth-child(2) { --i: 1; }
+.feed-lines > li:nth-child(3) { --i: 2; }
+.feed-lines > li:nth-child(4) { --i: 3; }
+.feed-lines > li:nth-child(5) { --i: 4; }
+.feed-lines > li:nth-child(6) { --i: 5; }
+.feed-lines > li:nth-child(7) { --i: 6; }
+.feed-lines > li:nth-child(8) { --i: 7; }
+.feed-lines > li:nth-child(n + 9) { --i: 8; }
+
+/* Crew cards: the cards' own pieces carry the fold (week tiles shrink away in
+   turn, activity lines slide out, the cards sink), so the list as a whole only
+   fades at the very end instead of simply fading out. */
+.hub-feed-detail-inner.hub-feed-detail-crew {
+  opacity: clamp(0, calc(var(--p) * 4 - 0.12), 1);
+  transform: none;
 }
 
 /* Food timeline: as its section closes, the time blocks slide up over each

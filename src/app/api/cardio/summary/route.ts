@@ -5,6 +5,7 @@ import { resolveUserId, UserError } from "@/lib/current-user"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { withoutWalkingCardio } from "@/lib/cardio"
 import { buildCardioSummary, CARDIO_SUMMARY_DAYS, shiftDayKey } from "@/lib/cardio-summary"
+import { loadCardioSessionReadings, loadCardioZoneBands } from "@/lib/cardio-intensity-load"
 import { DEFAULT_STEPS_TIMEZONE, resolveStepsTimezone, stepsRefDayKey } from "@/lib/steps-day"
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -34,8 +35,11 @@ export async function GET(req: NextRequest) {
           orderBy: { startTime: "desc" },
           select: {
             id: true,
+            userId: true,
             date: true,
             startTime: true,
+            endTime: true,
+            source: true,
             activityType: true,
             displayName: true,
             minutes: true,
@@ -58,7 +62,19 @@ export async function GET(req: NextRequest) {
         ? cardioGoal.target
         : TRACKING_TARGET_DEFAULTS.cardio
 
-    return NextResponse.json(buildCardioSummary(rows, { dayKey, goalMinutes }))
+    // Each session's type (LISS, tempo, HIIT, …) and time in zone, read from its heart rate.
+    const [readings, zoneBands] = await Promise.all([loadCardioSessionReadings(rows), loadCardioZoneBands(userId, dayKey)])
+    const read = rows.map((row) => {
+      const reading = readings.get(row.id)
+      return { ...row, intensity: reading?.intensity ?? null, zoneMinutes: reading?.zones ?? [] }
+    })
+    return NextResponse.json(
+      buildCardioSummary(read, {
+        dayKey,
+        goalMinutes,
+        zoneBands: zoneBands.map(({ key, label, color, minBpm }) => ({ key, label, color, minBpm })),
+      }),
+    )
   } catch (error) {
     if (error instanceof UserError) {
       return NextResponse.json({ error: error.message }, { status: error.status })

@@ -131,3 +131,64 @@ describe("waterDayTotals", () => {
     ])
   })
 })
+
+describe("buildCardioSummary session types and zones", () => {
+  const bands = [
+    { key: "LIGHT", label: "Light", color: "#1", minBpm: 0 },
+    { key: "MODERATE", label: "Moderate", color: "#2", minBpm: 95 },
+    { key: "VIGOROUS", label: "Vigorous", color: "#3", minBpm: 133 },
+    { key: "PEAK", label: "Peak", color: "#4", minBpm: 162 },
+  ]
+
+  it("groups this week's sessions by type, easiest first, and leaves older weeks out", () => {
+    const summary = buildCardioSummary(
+      [
+        row(0, { minutes: 20, intensity: { key: "hiit", basis: "zones" } }),
+        row(1, { minutes: 40, intensity: { key: "liss", basis: "zones" } }),
+        row(3, { minutes: 35, intensity: { key: "liss", basis: "average" } }),
+        row(4, { minutes: 25, intensity: null }),
+        row(9, { minutes: 60, intensity: { key: "tempo", basis: "zones" } }),
+      ],
+      { dayKey: TODAY, goalMinutes: 30, zoneBands: bands },
+    )
+    expect(summary.week.byIntensity.map(({ key, minutes, sessions }) => ({ key, minutes, sessions }))).toEqual([
+      { key: "liss", minutes: 75, sessions: 2 },
+      { key: "hiit", minutes: 20, sessions: 1 },
+    ])
+    expect(summary.week.typedMinutes).toBe(95)
+    expect(summary.week.sessionList.map((session) => session.intensity)).toEqual(["hiit", "liss", "liss", null])
+  })
+
+  it("adds up time in each zone with the zone's bpm range", () => {
+    const summary = buildCardioSummary(
+      [
+        row(0, { zoneMinutes: [{ key: "MODERATE", minutes: 20 }, { key: "VIGOROUS", minutes: 8 }] }),
+        row(2, { zoneMinutes: [{ key: "MODERATE", minutes: 12.5 }, { key: "PEAK", minutes: 4 }] }),
+      ],
+      { dayKey: TODAY, goalMinutes: 30, zoneBands: bands },
+    )
+    expect(summary.week.zones.map(({ key, minutes, minBpm, maxBpm }) => ({ key, minutes, minBpm, maxBpm }))).toEqual([
+      { key: "LIGHT", minutes: 0, minBpm: 0, maxBpm: 94 },
+      { key: "MODERATE", minutes: 32.5, minBpm: 95, maxBpm: 132 },
+      { key: "VIGOROUS", minutes: 8, minBpm: 133, maxBpm: 161 },
+      { key: "PEAK", minutes: 4, minBpm: 162, maxBpm: null },
+    ])
+  })
+
+  it("has no zone chart without any samples", () => {
+    const summary = buildCardioSummary([row(0)], { dayKey: TODAY, goalMinutes: 30, zoneBands: bands })
+    expect(summary.week.zones).toEqual([])
+    expect(summary.week.byIntensity).toEqual([])
+  })
+
+  it("mixes activities over this week only", () => {
+    const summary = buildCardioSummary(
+      [row(0, { activityType: "rowing", minutes: 30 }), row(1, { minutes: 10 }), row(12, { activityType: "swimming", minutes: 90 })],
+      { dayKey: TODAY, goalMinutes: 30 },
+    )
+    expect(summary.week.byActivity.map((entry) => [entry.activity, entry.share])).toEqual([
+      ["rowing", 0.75],
+      ["cycling", 0.25],
+    ])
+  })
+})
