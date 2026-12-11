@@ -7,6 +7,7 @@ import {
   weightFeedWindow,
   weightFeedX,
   weightGoalProgress,
+  weightWeeklyChanges,
 } from "@/lib/hub-body-feed"
 import { addDaysToYmd } from "@/lib/steps-day"
 import type { WeightTrendPoint } from "@/lib/weight-trend"
@@ -217,5 +218,48 @@ describe("doseHistory", () => {
   it("counts only the latest run when the dose went back to an earlier amount", () => {
     const history = doseHistory([dose("2026-11-01", 4), dose("2026-11-08", 6), dose("2026-11-15", 4)])
     expect(history).toMatchObject({ current: 4, steadyFor: 1, previous: 6 })
+  })
+})
+
+describe("weightWeeklyChanges", () => {
+  it("returns nothing for an empty series", () => {
+    expect(weightWeeklyChanges([])).toEqual([])
+  })
+
+  it("splits the trend into seven-day spans ending on the latest day, oldest first", () => {
+    // 29 days, trend falling 0.1 a day from 200.
+    const points = series(
+      "2026-11-12",
+      Array.from({ length: 29 }, (_, day) => [day % 2 ? null : 200 - day * 0.1, 200 - day * 0.1] as [number | null, number]),
+    )
+    const weeks = weightWeeklyChanges(points, 4)
+    expect(weeks.map((week) => week.to)).toEqual(["2026-11-19", "2026-11-26", "2026-12-03", "2026-12-10"])
+    expect(weeks[3].from).toBe("2026-12-04")
+    expect(weeks.map((week) => week.change)).toEqual([-0.7, -0.7, -0.7, -0.7])
+  })
+
+  it("leaves weeks the series does not reach as null", () => {
+    const points = series("2026-12-01", [
+      [200, 200],
+      [null, 199.8],
+      [199.5, 199.6],
+      [null, 199.5],
+      [199.2, 199.3],
+      [null, 199.2],
+      [199, 199.1],
+      [null, 199],
+      [198.8, 198.9],
+      [null, 198.8],
+    ])
+    const weeks = weightWeeklyChanges(points, 3)
+    expect(weeks.map((week) => week.change)).toEqual([null, null, -0.8])
+  })
+
+  it("uses the last known trend for days without a point", () => {
+    const points = [
+      { date: "2026-12-01", label: "", raw: 200, average: 200 },
+      { date: "2026-12-10", label: "", raw: 198, average: 198.5 },
+    ]
+    expect(weightWeeklyChanges(points, 1)).toEqual([{ from: "2026-12-04", to: "2026-12-10", change: -1.5 }])
   })
 })

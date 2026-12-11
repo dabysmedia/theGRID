@@ -2,9 +2,9 @@
 
 import { useId } from "react"
 import { addDays, format } from "date-fns"
-import { CalendarDays, Check, Syringe, TrendingDown, TrendingUp } from "lucide-react"
+import { CalendarDays, Check, Flag, Syringe, TrendingDown, TrendingUp } from "lucide-react"
 import { FeedDetailCard, FeedOpenButton } from "@/components/hub/HubFeed"
-import { DetailHeading, MiniStat, StatChip, type Vars } from "@/components/hub/HubFeedDetails"
+import { DetailHeading, StatChip, type Vars } from "@/components/hub/HubFeedDetails"
 import type { WeightFeed } from "@/components/hub/useHubFeedData"
 import {
   compareToUsual,
@@ -13,7 +13,9 @@ import {
   weightFeedWindow,
   weightFeedX,
   weightGoalProgress,
+  weightWeeklyChanges,
 } from "@/lib/hub-body-feed"
+import { addDaysToYmd } from "@/lib/steps-day"
 import type { NextInjectionInfo } from "@/lib/hub-tile-prefs"
 import { PEPTIDE_COLOR, injectionSiteLabel } from "@/lib/peptides"
 import { cn, parseLocalDate } from "@/lib/utils"
@@ -61,7 +63,6 @@ export function WeightDetail({
   const unit = weight?.unit ?? "lbs"
   /** "lbs" → "lb" for per-week rates. */
   const unitSingular = unit.replace(/s$/, "")
-  const insight = weight?.insight ?? null
   const analytics = weight?.analytics ?? null
   const target = weight?.target ?? null
   const start = weight?.startValue ?? null
@@ -75,7 +76,8 @@ export function WeightDetail({
   const low = view.low ?? 0
   const high = view.high ?? 1
   const pad = Math.max(0.6, (high - low) * 0.2)
-  const floor = low - pad
+  // Extra room under the lowest point for its "low" label.
+  const floor = low - pad * 2.2
   const ceiling = high + pad
   const x = (date: string) => weightFeedX(view, date) * 100
   const y = (value: number) => 100 - ((value - floor) / (ceiling - floor)) * 100
@@ -89,6 +91,22 @@ export function WeightDetail({
     : ""
   const goalOnChart = target != null && target > floor && target < ceiling
   const middle = hasChart ? view.points[Math.floor(view.points.length / 2)].date : ""
+  // The lowest weigh-in in the window (the latest, on a tie), named on the chart.
+  const lowIn = view.points.reduce<(typeof view.points)[number] | null>(
+    (best, point) => (point.raw != null && (best?.raw == null || point.raw <= best.raw) ? point : best),
+    null,
+  )
+  const weeks = weightWeeklyChanges(weight?.points ?? [], 4)
+  const weekChanges = weeks.filter((week) => week.change != null).map((week) => week.change as number)
+  const biggestWeek = Math.max(...weekChanges.map(Math.abs), 0.1)
+  const weeksGoUp = weekChanges.some((change) => change > 0)
+  const weeksGoDown = weekChanges.some((change) => change < 0)
+  // Where zero sits in the weekly chart: the middle when weeks go both ways, else near the side they leave from.
+  const zero = weeksGoUp && weeksGoDown ? 50 : weeksGoUp ? 78 : 22
+  const reach = weeksGoUp && weeksGoDown ? 30 : 52
+  /** Which way the goal lies: -1 losing, 1 gaining, 0 no goal. */
+  const goalWay = target != null && current != null ? Math.sign(target - current) : 0
+  const logged = new Set(view.points.filter((point) => point.raw != null).map((point) => point.date))
 
   const remaining =
     progress?.remaining ?? (target != null && current != null ? Math.round(Math.abs(current - target) * 10) / 10 : null)
@@ -161,6 +179,26 @@ export function WeightDetail({
                 )}
               </div>
             </div>
+            {lowIn?.raw != null && (
+              <div
+                className="feed-fade pointer-events-none absolute"
+                style={{ left: `${x(lowIn.date)}%`, top: `${y(lowIn.raw)}%`, "--i": 1, "--feed-step": 0.5, "--feed-span": 0.5 } as Vars}
+                aria-hidden
+              >
+                <span
+                  className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] bg-background"
+                  style={{ borderColor: WEIGHT_COLOR }}
+                />
+                <span
+                  className={cn(
+                    "absolute top-1 whitespace-nowrap text-[10px] font-semibold tabular-nums text-foreground",
+                    x(lowIn.date) > 70 ? "right-1.5" : "left-1.5",
+                  )}
+                >
+                  {trim(lowIn.raw)} <span className="font-medium text-muted-foreground">low</span>
+                </span>
+              </div>
+            )}
             {goalOnChart && target != null && (
               <div
                 className="feed-fade pointer-events-none absolute inset-x-0 h-px"
@@ -205,88 +243,206 @@ export function WeightDetail({
         </p>
       )}
 
-      {progress && start != null && target != null && (
-        <div className="mt-4">
-          <div className="flex items-baseline justify-between gap-2 text-[10px] tabular-nums text-muted-foreground/75">
-            <span>Start {trim(start)}</span>
-            <span className="font-semibold text-foreground">
-              {progress.reached ? "Goal reached" : `${Math.round(progress.fraction * 100)}% of the way`}
-            </span>
-            <span>Goal {trim(target)}</span>
-          </div>
+      {/* The road from the starting weight to the goal: where the trend is on it, what is behind and what is left. */}
+      {progress && start != null && target != null && current != null && (
+        <div className="mt-5">
+          <DetailHeading title="Road to goal">
+            {progress.reached ? (
+              <span className="font-semibold text-emerald-200">Goal reached</span>
+            ) : (
+              <>
+                <span className="font-semibold text-foreground">{Math.round(progress.fraction * 100)}%</span> there
+              </>
+            )}
+          </DetailHeading>
           <div
-            className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]"
+            className="relative mt-9 h-2 rounded-full bg-white/[0.07]"
             role="img"
-            aria-label={`${Math.round(progress.fraction * 100)} percent of the way from ${trim(start)} to ${trim(target)} ${unit}`}
+            aria-label={`${trim(current)} ${unit} now: ${trim(Math.abs(current - start))} ${unit} from the start of ${trim(start)}, ${trim(remaining ?? 0)} ${unit} left to the goal of ${trim(target)}`}
           >
             <div
               className="feed-grow-x absolute inset-y-0 left-0 rounded-full"
               style={{
                 width: `${progress.fraction * 100}%`,
-                background: `linear-gradient(90deg, color-mix(in srgb, ${WEIGHT_COLOR} 45%, transparent), ${WEIGHT_COLOR})`,
+                background: `linear-gradient(90deg, color-mix(in srgb, ${WEIGHT_COLOR} 35%, transparent), ${WEIGHT_COLOR})`,
                 boxShadow: `0 0 10px color-mix(in srgb, ${WEIGHT_COLOR} 45%, transparent)`,
               }}
             />
+            <span
+              className="feed-fade absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] bg-white"
+              style={{ left: `${progress.fraction * 100}%`, borderColor: WEIGHT_COLOR }}
+              aria-hidden
+            />
+            <span
+              className="feed-fade absolute bottom-full mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-black"
+              style={{
+                left: `clamp(1.5rem, ${progress.fraction * 100}%, calc(100% - 1.5rem))`,
+                background: WEIGHT_COLOR,
+              }}
+              aria-hidden
+            >
+              {trim(current)}
+            </span>
+            {!progress.reached && (
+              <Flag
+                className="absolute -top-1 right-0 size-3.5 -translate-y-full text-amber-300"
+                aria-hidden
+              />
+            )}
+          </div>
+          {/* Each amount sits under its own stretch of the road. */}
+          <div className="mt-2 flex gap-2 text-[11px] tabular-nums" aria-hidden>
+            <span className="min-w-max basis-0 text-center" style={{ flexGrow: Math.max(progress.fraction, 0.01) }}>
+              <span className="font-semibold" style={{ color: WEIGHT_COLOR }}>
+                {signed(current - start)}
+              </span>{" "}
+              <span className="text-muted-foreground">{unit}</span>
+            </span>
+            {!progress.reached && (
+              <span className="min-w-max basis-0 text-center" style={{ flexGrow: Math.max(1 - progress.fraction, 0.01) }}>
+                <span className="font-semibold text-foreground">{trim(remaining ?? 0)}</span>{" "}
+                <span className="text-muted-foreground">to go</span>
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-2 text-[10px] tabular-nums text-muted-foreground/70" aria-hidden>
+            <span>Start {trim(start)}</span>
+            <span className="text-right">
+              Goal <span className="font-semibold text-amber-200/90">{trim(target)}</span>
+              {!progress.reached && goalDetail.startsWith("by ") ? ` · ${goalDetail}` : ""}
+            </span>
           </div>
         </div>
       )}
 
-      {/* Two across on a narrow phone: "197.4 lbs" needs the room. */}
-      <div
-        className="mt-3 grid grid-cols-3 gap-2 max-[359px]:grid-cols-2 max-[359px]:gap-1.5"
-        style={{ "--feed-step": 0.05, "--feed-span": 0.25 } as Vars}
-      >
-        <MiniStat
-          index={0}
-          label="Trend"
-          value={current != null ? trim(current) : "—"}
-          unit={current != null ? unit : undefined}
-          detail={insight?.vsPreviousLb != null ? `${signed(insight.vsPreviousLb)} in 7 days` : "7-day average"}
-        />
-        <MiniStat
-          index={1}
-          label="Pace"
-          value={rate ? signed(rate.lbPerWeek) : "—"}
-          unit={rate ? `${unitSingular}/wk` : undefined}
-          detail={rate ? `${rate.windowDays}-day rate` : "needs more data"}
-        />
-        <MiniStat
-          index={2}
-          label="To goal"
-          value={progress?.reached ? "0" : remaining != null ? trim(remaining) : "—"}
-          unit={remaining != null || progress?.reached ? unit : undefined}
-          detail={goalDetail}
-        />
-        <MiniStat
-          index={3}
-          label="Since start"
-          value={start != null && current != null ? signed(current - start) : "—"}
-          unit={start != null && current != null ? unit : undefined}
-          detail={start != null ? `from ${trim(start)}` : "no start set"}
-        />
-        <MiniStat
-          index={4}
-          label="Record low"
-          value={insight?.recordLow != null ? trim(insight.recordLow) : "—"}
-          unit={insight?.recordLow != null ? unit : undefined}
-          detail={
-            insight?.recordLowIsLatest
-              ? "new low"
-              : insight?.recordLowDate
-                ? dayLabel(insight.recordLowDate)
-                : "all time"
-          }
-        />
-        <MiniStat
-          index={5}
-          label="Weigh-ins"
-          value={view.weighIns}
-          unit="/30"
-          detail="days logged"
-        />
-      </div>
+      {/* The trend's change week by week: which way each went, and by how much. */}
+      {weekChanges.length > 1 && (
+        <div className="mt-5">
+          <DetailHeading title="Week by week">
+            {rate ? (
+              <>
+                avg <span className="font-semibold text-foreground">{signed(rate.lbPerWeek)}</span> {unitSingular}/wk
+              </>
+            ) : null}
+          </DetailHeading>
+          <div
+            className="relative mt-2 h-20"
+            role="img"
+            aria-label={`Trend change by week, oldest first: ${weeks
+              .map((week) => (week.change == null ? "no data" : `${signed(week.change)} ${unit}`))
+              .join(", ")}`}
+          >
+            <div className="absolute inset-x-0 border-t border-white/15" style={{ top: `${zero}%` }} aria-hidden />
+            <div
+              className="absolute inset-0 grid gap-2"
+              style={
+                {
+                  gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))`,
+                  "--feed-step": 0.1,
+                  "--feed-span": 0.3,
+                } as Vars
+              }
+              aria-hidden
+            >
+              {weeks.map((week, index) => {
+                if (week.change == null) return <span key={week.to} />
+                const size = (Math.abs(week.change) / biggestWeek) * reach
+                const down = week.change < 0
+                const good = goalWay === 0 || week.change === 0 ? null : Math.sign(week.change) === goalWay
+                const color = good === false ? "#fbbf24" : WEIGHT_COLOR
+                const latest = index === weeks.length - 1
+                return (
+                  <div key={week.to} className="relative h-full" style={{ "--i": index } as Vars}>
+                    <span
+                      className={cn(
+                        "feed-grow-y absolute inset-x-0 mx-auto max-w-10",
+                        down ? "rounded-b-md" : "rounded-t-md",
+                      )}
+                      style={{
+                        top: down ? `${zero}%` : `${zero - Math.max(size, 2)}%`,
+                        height: `${Math.max(size, 2)}%`,
+                        transformOrigin: down ? "50% 0" : "50% 100%",
+                        background: latest
+                          ? color
+                          : `color-mix(in srgb, ${color} 45%, transparent)`,
+                        boxShadow: latest ? `0 0 12px color-mix(in srgb, ${color} 45%, transparent)` : undefined,
+                      }}
+                    />
+                    <span
+                      className={cn(
+                        "feed-fade absolute inset-x-0 text-center text-[10px] font-semibold tabular-nums",
+                        latest ? "text-foreground" : "text-muted-foreground",
+                      )}
+                      style={
+                        down
+                          ? { top: `calc(${zero + Math.max(size, 2)}% + 2px)` }
+                          : { bottom: `calc(${100 - zero + Math.max(size, 2)}% + 2px)` }
+                      }
+                    >
+                      {week.change === 0 ? "0" : `${week.change > 0 ? "+" : "−"}${Math.abs(week.change).toFixed(1)}`}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <div
+            className="mt-1 grid gap-2 text-center text-[9px] tabular-nums text-muted-foreground/65"
+            style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+            aria-hidden
+          >
+            {weeks.map((week, index) => (
+              <span key={week.to} className={cn(index === weeks.length - 1 && "font-semibold text-foreground")}>
+                {index === weeks.length - 1 ? "This week" : dayLabel(week.from)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
-      <FeedOpenButton color={WEIGHT_COLOR} onClick={onOpen} className="mt-3">
+      {/* One cell per day of the window: filled where there was a weigh-in. */}
+      {hasChart && (
+        <div className="mt-5">
+          <DetailHeading title="Weigh-ins">
+            <span className="font-semibold text-foreground">{view.weighIns}</span> of {view.days} days
+          </DetailHeading>
+          <div
+            className="mt-2.5 grid gap-[3px]"
+            style={
+              {
+                gridTemplateColumns: `repeat(${view.days}, minmax(0, 1fr))`,
+                "--feed-step": 0.015,
+                "--feed-span": 0.45,
+              } as Vars
+            }
+            role="img"
+            aria-label={`Weighed in on ${view.weighIns} of the last ${view.days} days`}
+          >
+            {Array.from({ length: view.days }, (_, index) => {
+              const day = addDaysToYmd(view.from, index)
+              const on = logged.has(day)
+              return (
+                <span
+                  key={day}
+                  className="feed-fade h-3 rounded-[3px]"
+                  style={
+                    {
+                      "--i": index,
+                      background: on ? `color-mix(in srgb, ${WEIGHT_COLOR} ${index === view.days - 1 ? 100 : 60}%, transparent)` : "rgb(255 255 255 / 6%)",
+                    } as Vars
+                  }
+                />
+              )
+            })}
+          </div>
+          <div className="mt-1 flex justify-between text-[9px] tabular-nums text-muted-foreground/60" aria-hidden>
+            <span>{dayLabel(view.from)}</span>
+            <span>{dayLabel(view.to)}</span>
+          </div>
+        </div>
+      )}
+
+      <FeedOpenButton color={WEIGHT_COLOR} onClick={onOpen} className="mt-4">
         Open weight
       </FeedOpenButton>
     </FeedDetailCard>

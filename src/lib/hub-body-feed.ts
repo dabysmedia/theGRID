@@ -78,6 +78,47 @@ export function weightFeedX(window: Pick<WeightFeedWindow, "from" | "days">, dat
   return Math.min(1, Math.max(0, (day(date) - day(window.from)) / (window.days - 1)))
 }
 
+export interface WeightWeekChange {
+  /** First and last day of the week, yyyy-MM-dd. */
+  from: string
+  to: string
+  /** Trend change across the week, to one decimal; null when the series does not reach back that far. */
+  change: number | null
+}
+
+/**
+ * The trend's change over each of the last `weeks` seven-day spans, oldest
+ * first, the last one ending on the series' latest day. Uses the smoothed
+ * trend, so a single heavy morning does not read as a bad week.
+ */
+export function weightWeeklyChanges(series: WeightTrendPoint[], weeks = 4): WeightWeekChange[] {
+  const sorted = [...series].sort((a, b) => a.date.localeCompare(b.date))
+  const latest = sorted[sorted.length - 1]
+  if (!latest) return []
+  /** The trend on `ymd`: the last point on or before it. */
+  const trendOn = (ymd: string) => {
+    let found: number | null = null
+    for (const point of sorted) {
+      if (point.date > ymd) break
+      found = point.average
+    }
+    return found
+  }
+  const result: WeightWeekChange[] = []
+  for (let back = weeks - 1; back >= 0; back--) {
+    const to = addDaysToYmd(latest.date, -7 * back)
+    const before = addDaysToYmd(to, -7)
+    const end = trendOn(to)
+    const begin = trendOn(before)
+    result.push({
+      from: addDaysToYmd(before, 1),
+      to,
+      change: end != null && begin != null ? round1(end - begin) : null,
+    })
+  }
+  return result
+}
+
 export interface WeightGoalProgress {
   /** 0…1 of the way from the starting weight to the goal. */
   fraction: number
