@@ -17,6 +17,9 @@
  *    (pinned near the top of the screen) while the detail folds up under it,
  *    and everything below keeps moving exactly 1:1 with the scroll. The spacer
  *    itself is always above the top of the viewport, so it is never seen.
+ *    (In the page the browser does this part natively: the section keeps its
+ *    full height and its header and detail are a sticky block inside it, so
+ *    `lead` is never written as a size. See `feedStickTops` and HubFeed.tsx.)
  *
  * How open a section is depends only on where its own slot sits in the
  * viewport, and a slot's position depends only on the sections above it. That
@@ -39,6 +42,9 @@ export interface FeedSectionLayout {
   lead: number
 }
 
+/** How far below the screen a section's bottom edge still is when it finishes growing, px. */
+export const FEED_GROW_CLEARANCE = 24
+
 /** Where a folding section's header rests, px below the top of the viewport. */
 export const FEED_PIN_TOP = 20
 
@@ -58,9 +64,12 @@ function smoothstep(t: number): number {
 export function feedSectionRange(metrics: FeedSectionMetrics, viewport: number, rest = Infinity) {
   const { collapsed, detail } = metrics
   const expanded = collapsed + detail
-  // Fully open once the whole expanded section fits on screen, but no later
-  // than its top reaching the upper-middle of the viewport.
-  const full = Math.min(viewport * 0.42, Math.max(viewport - expanded - 28, 8))
+  // Fully open just before its bottom edge comes on screen (a section taller
+  // than the screen: once its top is nearly at the top). Growing changes the
+  // layout below, and on a phone script runs a little behind the scroll, so
+  // all of that is kept off screen: the next section only shows once this one
+  // has stopped growing.
+  const full = Math.max(viewport - expanded + FEED_GROW_CLEARANCE, 8)
   // Opening distance. Longer than 1.5x the detail height so the content below
   // never moves backwards while this section grows (smoothstep peaks at 1.5).
   const openDistance = Math.max(viewport * 0.3, detail * 1.6)
@@ -175,6 +184,34 @@ export function layoutFeed({
     top += layout.lead + metrics.collapsed + layout.open * metrics.detail + gap
     rest += metrics.collapsed + gap
     return layout
+  })
+}
+
+/**
+ * Where each section's header pins while the section folds: its slot's
+ * `closeStart`, px below the top of the viewport (negative for a section too
+ * tall to fold with its header on screen). null for a section with no detail.
+ *
+ * This is the `top` of the section's sticky block. The browser then does what
+ * `feedSectionLayout` describes for a passed section (header held at this
+ * line while the slot's bottom edge rises under it) without script.
+ */
+export function feedStickTops({
+  start,
+  gap,
+  viewport,
+  sections,
+}: {
+  start: number
+  gap: number
+  viewport: number
+  sections: FeedSectionMetrics[]
+}): Array<number | null> {
+  let rest = start
+  return sections.map((metrics) => {
+    const pin = metrics.detail > 0 && viewport > 0 ? feedSectionRange(metrics, viewport, rest).closeStart : null
+    rest += metrics.collapsed + gap
+    return pin
   })
 }
 

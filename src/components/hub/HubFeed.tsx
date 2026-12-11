@@ -5,6 +5,7 @@ import { ChevronRight, type LucideIcon } from "lucide-react"
 import {
   FEED_PIN_TOP,
   feedScrollEnd,
+  feedStickTops,
   layoutFeed,
   type FeedSectionLayout,
   type FeedSectionMetrics,
@@ -16,27 +17,37 @@ import { cn } from "@/lib/utils"
  * Hub feed — the scrolling overview.
  *
  * Sections are plain children of the feed element marked `data-feed-section`.
- * Each has an always-visible block and an optional detail block whose height
- * and `--p` (0…1 open fraction) are driven directly from scroll position, with
- * no React state per frame. Charts inside a detail block read `--p` in CSS, so
- * bars and lines literally grow as the section scrolls into the middle of the
- * screen. Once a section is scrolled past, its detail folds back up under its
- * header (a lead spacer above the header takes up the slack), so nothing below
- * it is ever pulled along faster than the finger. See `src/lib/hub-feed.ts`.
+ * Each has an always-visible block and an optional detail block. As a section
+ * scrolls up into view its detail grows (height and `--p`, the 0…1 open
+ * fraction, written from scroll position with no React state per frame), and
+ * the charts inside read `--p` in CSS, so bars and lines literally grow.
+ *
+ * Once a section is scrolled past, it folds back up under its header, and
+ * that part is done by the browser, not by script: the header and detail are
+ * one `position: sticky` block in a rail that is taller than the section by
+ * the detail's height. The block holds still at its pin line while the
+ * section's own (clipped) bottom edge rises under it, then leaves with it.
+ * Nothing changes size during a fold, so it tracks the finger exactly on
+ * phones, where scrolling runs ahead of script by a frame or more. Script
+ * only updates `--p` there, which shrinks the charts in place.
+ * See `src/lib/hub-feed.ts` for the numbers.
  */
 
 type SectionNodes = {
   section: HTMLElement
-  /** Spacer above the header; holds the header still while the detail folds. */
-  lead: HTMLElement | null
-  /** Lead height last written, px. */
-  leadPx: number
   fixed: HTMLElement | null
   detail: HTMLElement | null
   inner: HTMLElement | null
   open: number
   /** Detail height last written, px; -1 = natural height (pinned), -2 = nothing yet. */
   height: number
+  /** Whether the native fold (sticky header, slack rail) is switched on. */
+  fold: boolean
+  /** Whether the section's bottom edge is clipping its detail. */
+  clip: boolean
+  /** Pin line and rail slack last written, px. */
+  stickTop: number
+  slack: number
 }
 
 function motionReduced(): boolean {
@@ -67,7 +78,7 @@ function scrollParentOf(element: HTMLElement): HTMLElement {
  */
 export function focusFeedSection(target: HTMLElement | null, { onlyIfAbove = false } = {}) {
   const section = target?.closest<HTMLElement>("[data-feed-section]")
-  const anchor = section?.querySelector<HTMLElement>(":scope > [data-feed-static]")
+  const anchor = section?.querySelector<HTMLElement>("[data-feed-static]")
   if (!anchor) return
   const scroller = scrollParentOf(anchor)
   const isPage = scroller === document.scrollingElement || scroller === document.documentElement
@@ -177,6 +188,31 @@ export function HubFeedEngine({
       if (end > 0) minHeight = end + geometry.viewport - feedTop - below
     }
     feed.style.minHeight = minHeight > 0 ? `${Math.ceil(minHeight)}px` : ""
+
+    // Hand the fold to the browser: where each header pins, and how far its
+    // rail lets it ride (the detail's height) before it leaves with the section.
+    const folding = activeRef.current && !staticRef.current
+    const stickTops = feedStickTops({ ...geometry, sections: metricsRef.current })
+    feed.toggleAttribute("data-feed-contain", folding)
+    nodesRef.current.forEach((node, index) => {
+      const stickTop = stickTops[index]
+      const slack = metricsRef.current[index].detail
+      const fold = folding && stickTop != null && slack > 0
+      if (fold !== node.fold) {
+        node.fold = fold
+        node.section.toggleAttribute("data-feed-fold", fold)
+      }
+      if (!fold || stickTop == null) return
+      // (Written the first time too: the cached value starts as NaN.)
+      if (!(Math.abs(stickTop - node.stickTop) < 0.5)) {
+        node.stickTop = stickTop
+        node.section.style.setProperty("--feed-stick-top", `${stickTop.toFixed(1)}px`)
+      }
+      if (!(Math.abs(slack - node.slack) < 0.5)) {
+        node.slack = slack
+        node.section.style.setProperty("--feed-slack", `${slack.toFixed(1)}px`)
+      }
+    })
   }, [feedRef, scrollerRef])
 
   /** Apply the layout for a scroll position. Writes only; never reads layout. */
@@ -193,19 +229,26 @@ export function HubFeedEngine({
     else layout = layoutFeed({ scrollTop, ...geometryRef.current, sections: metrics })
     nodes.forEach((node, index) => {
       const { open: value, lead } = layout[index]
-      const height = pinned[index] && !activeRef.current ? -1 : value * metrics[index].detail
-      if (Math.abs(lead - node.leadPx) >= 0.5) {
-        node.leadPx = lead
-        if (node.lead) node.lead.style.height = `${lead.toFixed(1)}px`
+      // A folding section keeps its full size (`lead` is what the fold has
+      // taken so far): the browser's sticky block does the folding inside it.
+      const height = pinned[index] && !activeRef.current ? -1 : lead + value * metrics[index].detail
+      // The section's bottom edge only needs to cut once it is fully open or
+      // folding; before that it would trim glows under a closed header.
+      const clip = node.fold && (lead > 0 || value >= 0.999)
+      if (clip !== node.clip) {
+        node.clip = clip
+        node.section.toggleAttribute("data-feed-clip", clip)
       }
       if (Math.abs(value - node.open) < 0.001 && Math.abs(height - node.height) < 0.5) return
-      node.open = value
-      node.height = height
-      node.section.style.setProperty("--p", value.toFixed(3))
-      node.section.toggleAttribute("data-feed-open", value > 0.55)
-      if (node.detail) {
-        node.detail.style.height = height < 0 ? "auto" : `${height.toFixed(1)}px`
-        node.detail.toggleAttribute("inert", value < 0.05)
+      if (Math.abs(value - node.open) >= 0.001) {
+        node.open = value
+        node.section.style.setProperty("--p", value.toFixed(3))
+        node.section.toggleAttribute("data-feed-open", value > 0.55)
+        node.detail?.toggleAttribute("inert", value < 0.05)
+      }
+      if (Math.abs(height - node.height) >= 0.5) {
+        node.height = height
+        if (node.detail) node.detail.style.height = height < 0 ? "auto" : `${height.toFixed(1)}px`
       }
     })
   }, [])
@@ -229,16 +272,21 @@ export function HubFeedEngine({
     const previous = new Map(nodesRef.current.map((node) => [node.section, node]))
     nodesRef.current = Array.from(
       feed.querySelectorAll<HTMLElement>(":scope > [data-feed-section]"),
-    ).map((section) => ({
-      section,
-      lead: section.querySelector<HTMLElement>(":scope > [data-feed-lead]"),
-      leadPx: previous.get(section)?.leadPx ?? 0,
-      fixed: section.querySelector<HTMLElement>(":scope > [data-feed-static]"),
-      detail: section.querySelector<HTMLElement>(":scope > [data-feed-detail]"),
-      inner: section.querySelector<HTMLElement>(":scope > [data-feed-detail] > [data-feed-detail-inner]"),
-      open: previous.get(section)?.open ?? -1,
-      height: previous.get(section)?.height ?? -2,
-    }))
+    ).map((section) => {
+      const before = previous.get(section)
+      return {
+        section,
+        fixed: section.querySelector<HTMLElement>("[data-feed-static]"),
+        detail: section.querySelector<HTMLElement>("[data-feed-detail]"),
+        inner: section.querySelector<HTMLElement>("[data-feed-detail-inner]"),
+        open: before?.open ?? -1,
+        height: before?.height ?? -2,
+        fold: before?.fold ?? false,
+        clip: before?.clip ?? false,
+        stickTop: before?.stickTop ?? Number.NaN,
+        slack: before?.slack ?? Number.NaN,
+      }
+    })
 
     const observer = (observerRef.current ??= new ResizeObserver(() => {
       measure()
@@ -369,17 +417,22 @@ export function FeedSection({
       className={cn("hub-feed-section min-w-0", className)}
       style={{ "--p": 0 } as React.CSSProperties}
     >
-      <div data-feed-lead="" aria-hidden style={{ height: 0 }} />
-      <div data-feed-static="" className={staticClassName}>
-        {children}
-      </div>
-      {detail != null && detail !== false && (
-        <div data-feed-detail="" className="hub-feed-detail" style={{ height: 0 }}>
-          <div data-feed-detail-inner="" className={cn("hub-feed-detail-inner pt-4", detailClassName)}>
-            {detail}
+      {/* The rail is taller than the section by the detail's height once the
+          engine switches the fold on; the block inside it is what sticks. */}
+      <div data-feed-rail="" className="hub-feed-rail">
+        <div data-feed-stick="" className="hub-feed-stick">
+          <div data-feed-static="" className={staticClassName}>
+            {children}
           </div>
+          {detail != null && detail !== false && (
+            <div data-feed-detail="" className="hub-feed-detail" style={{ height: 0 }}>
+              <div data-feed-detail-inner="" className={cn("hub-feed-detail-inner pt-4", detailClassName)}>
+                {detail}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </section>
   )
 }

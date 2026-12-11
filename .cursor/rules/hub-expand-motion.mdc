@@ -25,3 +25,9 @@ alwaysApply: false
 ## Shared-element morph (steps bars, etc.)
 
 - Steps chart / readiness: keep mounted and use `HubCollapse` — do not `return null` to hide siblings (that remounts and respawns animations).
+
+## Feed scroll (HubFeed.tsx, src/lib/hub-feed.ts)
+
+- A passed section folds natively: its header and detail are one `position: sticky` block in a rail taller than the section by the detail's height, and the section's clipped bottom edge rises under it. Do not go back to holding the header with a script-driven spacer or changing heights during a fold; on phones scrolling runs ahead of script and that shows as stutter.
+- Script may only change layout where it cannot be seen: a section finishes growing while its bottom edge is still below the screen (`FEED_GROW_CLEARANCE`). During a fold script only writes `--p`.
+- Nothing between a section and its sticky block may become a scroll container (`overflow: hidden/auto`); use `overflow: clip` or `clip-path`.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   FEED_FAN_PEEK,
   FEED_FAN_TUCK,
+  FEED_GROW_CLEARANCE,
   FEED_PIN_TOP,
   feedFanStack,
   feedHeight,
@@ -9,6 +10,7 @@ import {
   feedScrollEnd,
   feedSectionLayout,
   feedSectionRange,
+  feedStickTops,
   layoutFeed,
   type FeedSectionMetrics,
 } from "@/lib/hub-feed"
@@ -264,5 +266,66 @@ describe("feedFanStack", () => {
         300,
       ).rate,
     ).toBe(0)
+  })
+})
+
+describe("feedStickTops", () => {
+  const geometry = { start: 12, gap: 36, viewport: VIEWPORT }
+  const sections: FeedSectionMetrics[] = [
+    { collapsed: 180, detail: 0 },
+    { collapsed: 120, detail: 220 },
+    { collapsed: 90, detail: 900 },
+    { collapsed: 110, detail: 300 },
+  ]
+
+  it("has no pin line for a section without a detail", () => {
+    expect(feedStickTops({ ...geometry, sections })[0]).toBeNull()
+  })
+
+  it("pins a short section's header just under the top, a tall one above it", () => {
+    const tops = feedStickTops({ ...geometry, sections })
+    expect(tops[1]).toBe(FEED_PIN_TOP)
+    expect(tops[2]).toBeLessThan(0)
+  })
+
+  it("never pins a section above where it rests unscrolled", () => {
+    const tops = feedStickTops({ start: 4, gap: 36, viewport: VIEWPORT, sections: [{ collapsed: 120, detail: 220 }] })
+    expect(tops[0]).toBe(4)
+  })
+
+  it("is the line the scripted layout holds a folding header at", () => {
+    const tops = feedStickTops({ ...geometry, sections })
+    for (let scrollTop = 0; scrollTop <= 4000; scrollTop += 7) {
+      const layout = layoutFeed({ scrollTop, ...geometry, sections })
+      let top = geometry.start - scrollTop
+      sections.forEach((metrics, index) => {
+        const { open, lead } = layout[index]
+        // Mid-fold: the header (below the lead) sits on the pin line.
+        if (lead > 0 && lead < metrics.detail) expect(top + lead).toBeCloseTo(tops[index] as number, 6)
+        // Whatever the fold has taken, the slot keeps its size: nothing moves below it.
+        if (lead > 0) expect(lead + open * metrics.detail).toBeCloseTo(metrics.detail, 6)
+        top += lead + metrics.collapsed + open * metrics.detail + geometry.gap
+      })
+    }
+  })
+})
+
+describe("growing stays off screen", () => {
+  it("keeps a growing section's bottom edge below the viewport until it has finished", () => {
+    for (const viewport of [480, 680, 900]) {
+      for (const metrics of [
+        { collapsed: 70, detail: 90 },
+        { collapsed: 120, detail: 220 },
+        { collapsed: 117, detail: 405 },
+        { collapsed: 90, detail: 900 },
+      ]) {
+        const { enter, full } = feedSectionRange(metrics, viewport)
+        for (let top = enter; top >= full; top -= 3) {
+          const { open } = feedSectionLayout(top, metrics, viewport)
+          // Whatever sits under this section is still below the screen while it changes size.
+          expect(top + metrics.collapsed + open * metrics.detail).toBeGreaterThanOrEqual(viewport + FEED_GROW_CLEARANCE - 1e-6)
+        }
+      }
+    }
   })
 })

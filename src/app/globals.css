@@ -3197,6 +3197,51 @@ html.grid-reduce-motion::view-transition-new(*) {
   overflow: hidden;
 }
 
+/* Folding a passed section is native, so it tracks the finger exactly on
+   phones (script runs a frame or more behind the scroll there). The header and
+   detail are one sticky block; its rail is taller than the section by
+   --feed-slack (the detail's height), so the block holds at --feed-stick-top
+   for exactly that long while the section's bottom edge rises under it, then
+   leaves with the section. The negative margin keeps the extra rail out of the
+   section's own height. HubFeedEngine sets both numbers and the attributes. */
+.hub-feed-section[data-feed-fold] {
+  display: flow-root;
+}
+
+.hub-feed-rail {
+  pointer-events: none;
+}
+
+.hub-feed-stick {
+  pointer-events: auto;
+}
+
+.hub-feed-section[data-feed-fold] > .hub-feed-rail {
+  margin-bottom: calc(-1 * var(--feed-slack, 0px));
+}
+
+.hub-feed-section[data-feed-fold] > .hub-feed-rail::after {
+  content: "";
+  display: block;
+  height: var(--feed-slack, 0px);
+}
+
+.hub-feed-section[data-feed-fold] > .hub-feed-rail > .hub-feed-stick {
+  position: sticky;
+  top: var(--feed-stick-top, 0px);
+}
+
+/* The rising bottom edge. Only the bottom cuts: glows may spill the other sides. */
+.hub-feed-section[data-feed-clip] {
+  clip-path: inset(-100vh -100vw 0 -100vw);
+}
+
+/* The last section's rail must not add scroll range below the feed. `clip`
+   (not `hidden`) so the feed does not become the sticky blocks' scroller. */
+[data-feed-contain] {
+  overflow-y: clip;
+}
+
 .hub-feed-detail[inert] {
   visibility: hidden;
 }
