@@ -27,6 +27,11 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  surfaceCardClass,
+  surfaceCardInteractiveClass,
+  surfaceCardSelectedClass,
+} from "@/components/ui/styles"
+import {
   type FastingConfig,
   type FastingPhase,
   ensureFastLogForEatingPhase,
@@ -66,11 +71,8 @@ const COLORS = {
   eating: "#22c55e",
 } as const
 
-/** Matches hub weekly hero / glass-panel — vertical tint + depth shadow */
-const FASTING_CARD_SHEEN = cn(
-  glassPanelClass,
-  "bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-primary/[0.03] dark:from-glass-highlight/[0.1] dark:to-primary/[0.05]"
-)
+/** Section card — plain glass-panel surface, as on the rest of the hub. */
+const FASTING_CARD_SHEEN = glassPanelClass
 
 function padTwo(n: number) {
   return String(Math.floor(n)).padStart(2, "0")
@@ -261,16 +263,18 @@ function FastingSettingsDialog({
 
         <div className="space-y-4">
           <div>
-            <p className="type-hud-label mb-2">Ratio presets</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Ratio presets</p>
             <div className="grid grid-cols-3 gap-2">
               {PRESETS.map((p) => (
                 <button
                   key={p.name}
                   type="button"
+                  aria-pressed={selected === p.name}
                   onClick={() => handlePreset(p)}
                   className={cn(
-                    "rounded-xl glass-subtle px-3 py-2 text-center transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 hover:bg-glass-highlight/30",
-                    selected === p.name && "ring-1 ring-primary bg-primary/10"
+                    surfaceCardInteractiveClass,
+                    "px-3 py-2 text-center",
+                    selected === p.name && surfaceCardSelectedClass
                   )}
                 >
                   <span className="type-hud-stat block">{p.name}</span>
@@ -279,10 +283,12 @@ function FastingSettingsDialog({
               ))}
               <button
                 type="button"
+                aria-pressed={selected === "Custom"}
                 onClick={() => setSelected("Custom")}
                 className={cn(
-                  "rounded-xl glass-subtle px-3 py-2 text-center transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 hover:bg-glass-highlight/30",
-                  selected === "Custom" && "ring-1 ring-primary bg-primary/10"
+                  surfaceCardInteractiveClass,
+                  "px-3 py-2 text-center",
+                  selected === "Custom" && surfaceCardSelectedClass
                 )}
               >
                 <span className="type-hud-stat block">Custom</span>
@@ -293,7 +299,7 @@ function FastingSettingsDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="type-hud-label">Fast (h)</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Fast (h)</Label>
               <Input
                 type="number"
                 min={1}
@@ -307,7 +313,7 @@ function FastingSettingsDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="type-hud-label">Eat (h)</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Eat (h)</Label>
               <Input
                 type="number"
                 min={1}
@@ -323,7 +329,7 @@ function FastingSettingsDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="type-hud-label">Eating window opens (local time)</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Eating window opens (local time)</Label>
             <Input
               type="time"
               value={timeValue}
@@ -336,7 +342,7 @@ function FastingSettingsDialog({
           </div>
 
           <div>
-            <p className="type-hud-label mb-2">Quick starts</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Quick starts</p>
             <div className="flex flex-wrap gap-2">
               {[
                 { label: "10am", m: 10 * 60 },
@@ -344,17 +350,19 @@ function FastingSettingsDialog({
                 { label: "2pm", m: 14 * 60 },
                 { label: "6pm", m: 18 * 60 },
               ].map((q) => (
-                <button
+                <Button
                   key={q.label}
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     setEatStartMinutes(q.m)
                     setSelected("Custom")
                   }}
-                  className="rounded-lg glass-subtle px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider hover:bg-glass-highlight/30"
+                  className="text-xs"
                 >
                   {q.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -398,7 +406,7 @@ function FastingStatsStrip({
   return (
     <Link
       href="/fasting"
-      className="group flex items-center gap-3 rounded-xl border border-border/35 bg-muted/15 px-3 py-2.5 transition-colors hover:bg-glass-highlight/25 active:scale-[0.99]"
+      className={cn(surfaceCardInteractiveClass, "group flex items-center gap-3 px-3 py-2.5")}
     >
       <div className="min-w-0 flex-1">
         <MiniChart data={last7.map((v) => ({ value: v }))} color={COLORS.fasting} />
@@ -528,11 +536,11 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
         }}
       />
       <h2 className="type-hud-title truncate">Fasting</h2>
-      <span className="hidden text-[10px] text-muted-foreground/55 sm:inline">
+      <span className="hidden text-[11px] text-muted-foreground sm:inline">
         · {config.presetName}
       </span>
       {isPaused && (
-        <span className="rounded-md bg-muted/40 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
           Paused
         </span>
       )}
@@ -553,15 +561,6 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
         hubCompact && "animate-fade-up stagger-3 max-lg:mt-[var(--hub-section-gap)]",
       )}
     >
-      <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_-8%,oklch(1_0_0/14%),transparent_58%)] dark:bg-[radial-gradient(ellipse_90%_50%_at_50%_-6%,oklch(1_0_0/10%),transparent_55%)]"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-glass-highlight/45 to-transparent dark:via-white/12"
-        aria-hidden
-      />
-
       <div className="relative z-10 mb-4 flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {headerTitleContent}
@@ -602,7 +601,7 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
               hubCompact && "max-lg:gap-1.5",
             )}
           >
-            <div className="flex min-w-0 items-start gap-2 rounded-sm border border-border/35 bg-muted/15 px-2 py-2 sm:px-2.5">
+            <div className={cn(surfaceCardClass, "flex min-w-0 items-start gap-2 px-2 py-2 sm:px-2.5")}>
               <Utensils
                 className="mt-0.5 h-3 w-3 shrink-0"
                 style={{ color: COLORS.eating }}
@@ -614,7 +613,7 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
                 </p>
               </div>
             </div>
-            <div className="flex min-w-0 items-start gap-2 rounded-sm border border-border/35 bg-muted/15 px-2 py-2 sm:px-2.5">
+            <div className={cn(surfaceCardClass, "flex min-w-0 items-start gap-2 px-2 py-2 sm:px-2.5")}>
               <Timer
                 className="mt-0.5 h-3 w-3 shrink-0"
                 style={{ color: COLORS.fasting }}
@@ -638,7 +637,7 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
           >
             <Button
               type="button"
-              variant={isPaused ? "default" : "outline"}
+              variant={isPaused ? "glass" : "outline"}
               size="sm"
               className="h-9 gap-1.5 touch-manipulation sm:h-8"
               onClick={isPaused ? handleResume : handlePause}
@@ -658,9 +657,9 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
             </Button>
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
-              className="h-9 gap-1.5 touch-manipulation sm:h-8"
+              className="h-9 gap-1.5 text-muted-foreground touch-manipulation sm:h-8"
               onClick={handleEnd}
               aria-label="End and turn off fasting timer"
             >
@@ -673,7 +672,7 @@ export function FastingTimer({ hubCompact = false }: { hubCompact?: boolean }) {
 
       <div
         className={cn(
-          "relative z-10 mt-4 border-t border-border/25 pt-4",
+          "relative z-10 mt-4 border-t border-white/10 pt-4",
           // Hub mobile overview is overflow-locked; drop the strip so End stays reachable.
           hubCompact && "max-lg:hidden",
         )}
@@ -839,7 +838,7 @@ export function FastingNavChip() {
           date, or yesterday if that time hasn’t happened yet today.
         </p>
         <div className="space-y-1.5">
-          <Label htmlFor="fasting-nav-last-meal" className="type-hud-label">
+          <Label htmlFor="fasting-nav-last-meal" className="text-xs font-medium text-muted-foreground">
             Time
           </Label>
           <Input
@@ -854,7 +853,7 @@ export function FastingNavChip() {
           />
         </div>
         {startFastingError ? (
-          <p className="text-sm text-destructive">{startFastingError}</p>
+          <p role="alert" className="text-sm text-destructive">{startFastingError}</p>
         ) : null}
         <Button variant="glass" className="w-full" onClick={handleConfirmStartFasting}>
           Start timer

@@ -109,7 +109,7 @@ export function MachinePickerDialog({
               value={search}
               autoFocus
               onChange={(e) => setSearch(e.target.value)}
-              className="h-11 border-primary/15 bg-background/40 pl-9 text-base sm:text-sm"
+              className="h-11 pl-9"
             />
           </div>
         </div>
@@ -124,18 +124,18 @@ export function MachinePickerDialog({
             type="button"
             onClick={() => choose({ machineId: null, machineName: null })}
             className={cn(
-              "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-primary/[0.08] active:bg-primary/10 touch-manipulation sm:py-2.5",
-              isNone && "bg-primary/[0.06]",
+              "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.045] active:bg-white/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary touch-manipulation sm:py-2.5",
+              isNone && "bg-primary/[0.07] hover:bg-primary/[0.09]",
             )}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-glass-border/40 bg-glass-highlight/[0.06] text-muted-foreground/60">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.05] text-muted-foreground">
               <Ban className="size-4" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-foreground">
                 No specific machine
               </span>
-              <span className="block text-[10px] text-muted-foreground/55">
+              <span className="block text-[11px] text-muted-foreground">
                 Treat every session of this movement as one shared trend
               </span>
             </span>
@@ -176,7 +176,7 @@ export function MachinePickerDialog({
           ) : null}
 
           <div className="mt-1 border-t border-border/15 px-4 pb-1 pt-3">
-            <p className="pb-2 text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground/55">
+            <p className="pb-2 text-xs font-medium text-muted-foreground">
               Add your own
             </p>
             <form
@@ -192,14 +192,14 @@ export function MachinePickerDialog({
                 placeholder="e.g. Gold's Gym house brand"
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                className="h-11 border-primary/15 bg-background/40 text-base sm:text-sm"
+                className="h-11"
               />
               <Button
                 type="submit"
                 size="sm"
                 variant="glass"
                 disabled={!customName.trim()}
-                className="h-11 shrink-0 gap-1 touch-manipulation"
+                className="h-11 shrink-0 gap-1 sm:h-11"
               >
                 <Plus className="size-3.5" aria-hidden />
                 Add
@@ -225,7 +225,7 @@ function BrandSection({
 }) {
   return (
     <div>
-      <p className="px-4 pb-1 pt-3 text-[10px] font-medium uppercase tracking-[0.15em] text-primary/70">
+      <p className="px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">
         {title}
       </p>
       {brands.map((brand) => {
@@ -236,8 +236,8 @@ function BrandSection({
             type="button"
             onClick={() => onChoose({ machineId: brand.id, machineName: null })}
             className={cn(
-              "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-primary/[0.08] active:bg-primary/10 touch-manipulation sm:py-2",
-              selected && "bg-primary/[0.06]",
+              "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.045] active:bg-white/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary touch-manipulation sm:py-2",
+              selected && "bg-primary/[0.07] hover:bg-primary/[0.09]",
             )}
           >
             <MachineBrandMark machineId={brand.id} size="md" variant="plate" />
@@ -246,7 +246,7 @@ function BrandSection({
                 {machineLabel(brand.id) ?? brand.name}
               </span>
               {brand.origin ? (
-                <span className="block text-[10px] text-muted-foreground/50">{brand.origin}</span>
+                <span className="block text-[11px] text-muted-foreground">{brand.origin}</span>
               ) : null}
             </span>
             {selected ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}

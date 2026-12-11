@@ -16,6 +16,8 @@ import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search, X } from "lucide-r
 import { apiFetch } from "@/lib/api-fetch"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { pillLinkClass, surfaceCardClass } from "@/components/ui/styles"
 import {
   Dialog,
   DialogContent,
@@ -431,15 +433,16 @@ function PickerBody({
     if (sections.length === 0) {
       return (
         <div className="px-6 py-10 text-center">
-          <p className="text-sm text-muted-foreground/75">No matches for &ldquo;{query}&rdquo;</p>
-          <button
+          <p className="text-sm text-muted-foreground">No matches for &ldquo;{query}&rdquo;</p>
+          <Button
             type="button"
+            variant="glass"
             onClick={() => pickCustom(query)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/[0.08] px-3.5 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/[0.14] touch-manipulation"
+            className="mt-4"
           >
-            <Plus className="size-3.5" />
+            <Plus className="size-3.5" aria-hidden />
             Add &ldquo;{query}&rdquo; as custom
-          </button>
+          </Button>
         </div>
       )
     }
@@ -452,14 +455,15 @@ function PickerBody({
         ))}
         {!exact && (
           <div className="px-4 pt-4">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => pickCustom(query)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-3 text-xs font-medium text-muted-foreground/70 transition-colors hover:bg-muted/20 hover:text-foreground touch-manipulation"
+              className="w-full text-xs text-muted-foreground"
             >
-              <Plus className="size-3.5" />
+              <Plus className="size-3.5" aria-hidden />
               Add &ldquo;{query}&rdquo; as a custom exercise
-            </button>
+            </Button>
           </div>
         )}
       </>
@@ -483,12 +487,12 @@ function PickerBody({
         <button
           type="button"
           onClick={() => navigate(back.to)}
-          className="-ml-1.5 inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/[0.08] touch-manipulation"
+          className={cn(pillLinkClass, "-ml-1.5 gap-0.5 text-xs text-primary hover:text-primary touch-manipulation")}
         >
           <ChevronLeft className="size-4" />
           {back.label}
         </button>
-        <span className="truncate text-xs font-medium text-muted-foreground/70">{here}</span>
+        <span className="truncate text-xs font-medium text-muted-foreground">{here}</span>
       </div>
     )
   }
@@ -507,7 +511,7 @@ function PickerBody({
               scrollRef.current?.scrollTo({ top: 0 })
             }}
             aria-label="Search exercises"
-            className="h-11 border-primary/15 bg-background/40 pl-9 pr-10 text-base sm:text-sm"
+            className="h-11 pl-9 pr-10"
           />
           {searching && (
             <button
@@ -517,7 +521,7 @@ function PickerBody({
                 setSearch("")
                 inputRef.current?.focus()
               }}
-              className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground/60 transition-colors hover:bg-muted/30 hover:text-foreground touch-manipulation"
+              className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary touch-manipulation"
             >
               <X className="size-4" />
             </button>
@@ -538,7 +542,7 @@ function PickerBody({
         ) : (
           <>
             {usingFallback && (
-              <p className="px-4 pt-3 text-center text-[10px] text-amber-400/70">
+              <p className="px-4 pt-3 text-center text-[11px] text-amber-200/80">
                 Offline — using built-in list
               </p>
             )}
@@ -575,17 +579,17 @@ function PickerSection({
       <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
         <h3
           className={cn(
-            "text-[10px] font-semibold uppercase tracking-[0.15em]",
-            muted ? "text-muted-foreground/60" : "text-primary/75",
+            "text-xs",
+            muted ? "font-medium text-muted-foreground" : "font-semibold text-foreground",
           )}
         >
           {title}
         </h3>
         {hint ? (
-          <span className="truncate text-[10px] text-muted-foreground/50">{hint}</span>
+          <span className="truncate text-[11px] text-muted-foreground/70">{hint}</span>
         ) : null}
       </div>
-      <div className="divide-y divide-border/10 overflow-hidden rounded-2xl border border-border/20 bg-glass-highlight/[0.05]">
+      <div className={cn(surfaceCardClass, "divide-y divide-white/[0.07] overflow-hidden")}>
         {children}
       </div>
     </section>
@@ -611,7 +615,7 @@ function ExerciseRow({
         e.stopPropagation()
         onPick()
       }}
-      className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-primary/[0.07] active:bg-primary/10 touch-manipulation"
+      className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.045] active:bg-white/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary touch-manipulation"
     >
       <span
         className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[10px] font-bold"
@@ -625,14 +629,14 @@ function ExerciseRow({
           {exercise.name}
         </span>
         {meta ? (
-          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground/60">{meta}</span>
+          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{meta}</span>
         ) : null}
       </span>
       {badge ? (
         <span
           className={cn(
-            "shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide",
-            badge === "Recent" ? "bg-primary/15 text-primary" : "bg-muted/40 text-muted-foreground",
+            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+            badge === "Recent" ? "bg-primary/10 text-primary" : "bg-white/[0.08] text-muted-foreground",
           )}
         >
           {badge}
@@ -661,7 +665,7 @@ function NavRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-3.5 py-3.5 text-left transition-colors hover:bg-primary/[0.07] active:bg-primary/10 touch-manipulation"
+      className="flex w-full items-center gap-3 px-3.5 py-3.5 text-left transition-colors hover:bg-white/[0.045] active:bg-white/[0.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary touch-manipulation"
     >
       <span
         className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.12] text-primary"
@@ -673,7 +677,7 @@ function NavRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-foreground">{label}</span>
         {detail ? (
-          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground/60">
+          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
             {detail}
           </span>
         ) : null}
@@ -704,10 +708,10 @@ function SubMuscleTab({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors touch-manipulation",
+        "inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary touch-manipulation",
         active
-          ? "bg-primary/20 text-primary ring-1 ring-primary/35"
-          : "bg-muted/25 text-muted-foreground/80 hover:bg-muted/40 active:bg-muted/50",
+          ? "bg-primary/10 text-primary"
+          : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
       )}
     >
       {label}
@@ -722,7 +726,7 @@ function PickerSkeleton() {
   return (
     <div className="px-4 pt-5">
       <div className="mb-3 h-2.5 w-24 animate-pulse rounded bg-muted/20" />
-      <div className="divide-y divide-border/10 overflow-hidden rounded-2xl border border-border/20">
+      <div className={cn(surfaceCardClass, "divide-y divide-white/[0.07] overflow-hidden")}>
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="flex animate-pulse items-center gap-3 px-3.5 py-3">
             <div className="size-9 shrink-0 rounded-xl bg-muted/20" />

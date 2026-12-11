@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import {
   Activity,
-  CalendarDays,
   Camera,
   ChartNoAxesColumnIncreasing,
   Dumbbell,
@@ -18,9 +17,6 @@ import { ProfilePhotoSettings } from "@/components/ProfilePhotoSettings"
 import { TrackingTargetSettings } from "@/components/TrackingTargetSettings"
 import { TrainingSplitSettings } from "@/components/TrainingSplitSettings"
 import { TrainingStyleSettings } from "@/components/TrainingStyleSettings"
-import { WorkCycleSettings } from "@/components/WorkCycleSettings"
-import { VacationModeSettings } from "@/components/VacationModeSettings"
-import { ProtocolSettings } from "@/components/ProtocolSettings"
 import { normalizeTrainingSplit, TRAINING_SPLIT_DEFINITIONS } from "@/lib/workouts/training-split"
 import { normalizeTrainingStyle, TRAINING_STYLE_DEFINITIONS } from "@/lib/workouts/training-style"
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
@@ -265,18 +261,6 @@ function ProfileContent({
           </Customize>
           <Customize
             index={4}
-            label="Schedule & tracking"
-            description="Work rotation, vacation and peptide tracking"
-            icon={CalendarDays}
-          >
-            <WorkCycleSettings />
-            <div className="hud-divider" />
-            <VacationModeSettings />
-            <div className="hud-divider" />
-            <ProtocolSettings />
-          </Customize>
-          <Customize
-            index={5}
             label="Account"
             description="Switch profiles or add someone new"
             icon={UserRound}

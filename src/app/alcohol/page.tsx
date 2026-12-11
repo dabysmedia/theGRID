@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Beer, Calendar, ChevronDown, Plus, Trash2 } from "lucide-react"
+import { BarChart3, Beer, Calendar, Plus, Trash2 } from "lucide-react"
 import { format, subDays } from "date-fns"
 import {
   ResponsiveContainer,
@@ -17,6 +17,12 @@ import { PageHeroStrip } from "@/components/PageHeroStrip"
 import { useActiveDate } from "@/context/DateContext"
 import { apiFetch } from "@/lib/api-fetch"
 import { Button } from "@/components/ui/button"
+import { Disclosure } from "@/components/ui/disclosure"
+import {
+  sectionDescriptionClass,
+  sectionTitleClass,
+  surfaceCardClass,
+} from "@/components/ui/styles"
 import { LogAlcoholDialog } from "@/components/quick-log/LogAlcoholDialog"
 import {
   averageOnLoggedDays,
@@ -67,14 +73,14 @@ function AlcoholHistoryDayGroup({
       {showDayHeader && (
         <div className="flex items-center gap-2 px-1 text-muted-foreground">
           <Calendar className="h-3.5 w-3.5 shrink-0" />
-          <span className="text-xs font-medium uppercase tracking-wider">
+          <span className="text-xs font-medium">
             {format(parseLocalDate(dateKey), "EEEE, MMM d, yyyy")}
           </span>
         </div>
       )}
       <div className="space-y-2">
         {items.map((entry) => (
-          <div key={entry.id} className="glass-subtle rounded-xl p-3.5 flex items-center justify-between group">
+          <div key={entry.id} className={cn(surfaceCardClass, "group flex items-center justify-between p-3.5")}>
             <div className="flex items-center gap-3">
               <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#f59e0b]/10">
                 <Beer className="h-3.5 w-3.5 text-[#f59e0b]" />
@@ -230,7 +236,7 @@ export default function AlcoholPage() {
         />
         <div className="relative space-y-4">
           <div className="min-w-0">
-            <p className="type-hud-label-soft mb-1">Today</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Today</p>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="type-hud-value-xl tabular-nums">{todayUnits}</span>
               <span className="type-hud-unit">units</span>
@@ -250,26 +256,20 @@ export default function AlcoholPage() {
         </div>
       </div>
 
-      <details
-        className={cn(
-          glassPanelClass,
-          glassPanelAccentClass,
-          "animate-fade-up stagger-2 overflow-hidden [&[open]_summary_.alcohol-trend-chevron]:rotate-180",
-        )}
-        style={glassPanelAccentStyle(AMBER)}
+      <Disclosure
+        icon={BarChart3}
+        tone="amber"
+        title="Last 7 days"
+        description={
+          <span className="tabular-nums">
+            {hasChartData
+              ? `${weekTotal} units · ${dryDays} dry days`
+              : "Expand to view your week"}
+          </span>
+        }
+        className={cn(glassPanelAccentClass, "animate-fade-up stagger-2 overflow-hidden [--panel-accent:#f59e0b]")}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-glass-highlight/10 lg:px-5 [&::-webkit-details-marker]:hidden">
-          <div className="min-w-0">
-            <p className="type-hud-label-soft">Last 7 days</p>
-            <p className="type-hud-caption mt-0.5 normal-case tabular-nums">
-              {hasChartData
-                ? `${weekTotal} units · ${dryDays} dry days`
-                : "Expand to view your week"}
-            </p>
-          </div>
-          <ChevronDown className="alcohol-trend-chevron h-4 w-4 shrink-0 text-muted-foreground/45 transition-transform duration-200" />
-        </summary>
-        <div className="border-t border-border/20 px-4 pb-4 pt-3 lg:px-5 lg:pb-5">
+        <div>
           <div className="h-40 lg:h-48 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
@@ -306,18 +306,18 @@ export default function AlcoholPage() {
             </ResponsiveContainer>
           </div>
         </div>
-      </details>
+      </Disclosure>
 
       <div className="animate-fade-up stagger-3 space-y-3">
         <div className="px-0.5">
-          <h2 className="type-hud-title">History</h2>
-          <p className="type-hud-caption mt-1 normal-case">
+          <h2 className={sectionTitleClass}>History</h2>
+          <p className={cn("mt-0.5", sectionDescriptionClass)}>
             {entries.length === 0 ? "Nothing logged yet" : `${entries.length} entries`}
           </p>
         </div>
         {entries.length === 0 && (
           <div className={cn(glassPanelClass, "p-8 text-center")}>
-            <p className="type-hud-caption normal-case text-muted-foreground">
+            <p className={sectionDescriptionClass}>
               Tap Log drink to add your first entry.
             </p>
           </div>

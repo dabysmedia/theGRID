@@ -63,8 +63,8 @@ export function DailySummaryCard({
           "flex h-full min-h-0 w-full flex-col p-3 sm:p-4 relative transition-[background-color,box-shadow] duration-200",
           disabled
             ? "cursor-not-allowed opacity-[0.48] saturate-[0.35]"
-            : "press-scale hover:bg-glass-highlight/40 hover:shadow-lg hover:shadow-black/10 cursor-pointer",
-          selected && !disabled && "bg-glass-highlight/35 ring-1 ring-white/15",
+            : "press-scale hover:bg-white/[0.045] hover:shadow-lg hover:shadow-black/10 cursor-pointer",
+          selected && !disabled && "bg-white/[0.05] ring-1 ring-white/15",
         )}
       >
         <div
@@ -84,7 +84,7 @@ export function DailySummaryCard({
             >
               <Icon className="h-3.5 w-3.5" style={{ color }} />
             </div>
-            <span className="type-hud-label truncate">{title}</span>
+            <span className="truncate text-xs font-semibold text-foreground">{title}</span>
           </div>
           {!disabled && (
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40 group-hover:text-primary/60 transition-colors" />
@@ -92,7 +92,7 @@ export function DailySummaryCard({
         </div>
 
         {disabled && disabledHint && (
-          <p className="text-[9px] font-medium uppercase tracking-wider text-amber-200/70 mb-1">
+          <p className="mb-1 text-[11px] font-medium text-amber-200/80">
             {disabledHint}
           </p>
         )}

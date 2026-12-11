@@ -6,10 +6,11 @@ import {
   CategoryLogDialog,
   CategoryLogSubmitButton,
 } from "@/components/trackers/CategoryLogDialog"
-import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
 import { useActiveDate } from "@/context/DateContext"
-import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
+import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { apiFetch } from "@/lib/api-fetch"
 
 const AMBER = "#f59e0b"
@@ -94,28 +95,22 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
       }
     >
       <form id="log-alcohol-form" onSubmit={handleSubmit} className="space-y-5">
-        <div className="flex flex-wrap gap-2">
-          {DRINK_TYPES.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDrinkType(d)}
-              className={cn(
-                "rounded-full px-3.5 py-2 text-[12px] font-semibold capitalize tracking-wide transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation",
-                drinkType === d
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted/25 text-muted-foreground hover:bg-muted/40 hover:text-foreground",
-              )}
-            >
-              {d}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Drink type"
+          value={drinkType}
+          onChange={setDrinkType}
+          options={DRINK_TYPES.map((d) => ({
+            value: d,
+            label: d.charAt(0).toUpperCase() + d.slice(1),
+          }))}
+          size="lg"
+          stretch
+        />
 
         <div
-          className="relative overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#f59e0b]/[0.08] px-4 py-6 text-center"
+          className="relative overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#f59e0b]/[0.08] px-4 py-6 text-center"
         >
-          <p className="type-hud-label-soft mb-2">Standard units</p>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Standard units</p>
           <input
             type="number"
             inputMode="decimal"
@@ -132,28 +127,23 @@ export function LogAlcoholDialog({ open, onOpenChange, onSaved }: LogAlcoholDial
         </div>
 
         <div className="space-y-2">
-          <Label className="type-hud-label-soft">Quantity</Label>
-          <div className="grid grid-cols-4 gap-2">
-            {["0.5", "1", "2", "3"].map((n) => (
-              <Button
-                key={n}
-                type="button"
-                variant={quantity === n ? "default" : "outline"}
-                onClick={() => setQuantity(n)}
-                className="h-11 rounded-xl touch-manipulation"
-              >
-                {n}x
-              </Button>
-            ))}
-          </div>
-          <input
+          <Label className="text-xs font-medium text-muted-foreground">Quantity</Label>
+          <Segmented
+            label="Quantity"
+            value={quantity}
+            onChange={setQuantity}
+            options={["0.5", "1", "2", "3"].map((n) => ({ value: n, label: `${n}x` }))}
+            size="lg"
+            stretch
+          />
+          <Input
             type="number"
             inputMode="decimal"
             step="0.5"
             min="0"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm tabular-nums outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-11"
             aria-label="Custom quantity"
           />
         </div>

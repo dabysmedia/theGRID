@@ -6,6 +6,13 @@ import { Plus, Lock, Check, LogOut, UserCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SectionHeading } from "@/components/hub/SectionHeading"
+import {
+  sectionDescriptionClass,
+  surfaceCardClass,
+  surfaceCardInteractiveClass,
+  surfaceCardSelectedClass,
+} from "@/components/ui/styles"
 
 export function UserProfileAvatar({
   user,
@@ -95,15 +102,16 @@ function CreateProfileForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass min-h-0 overflow-y-auto rounded-xl p-4">
+    <form onSubmit={handleSubmit} className={cn(surfaceCardClass, "min-h-0 overflow-y-auto p-4")}>
       <fieldset disabled={submitting} className="space-y-4">
-        <legend className="font-medium">New profile</legend>
+        <legend className="sr-only">New profile</legend>
+        <SectionHeading icon={Plus} title="New profile" description="Pick a name and a PIN to lock it with." />
         <label className="block space-y-1.5">
-          <span className="text-sm">Profile name</span>
+          <span className="text-xs font-medium text-muted-foreground">Profile name</span>
           <Input name="name" autoComplete="off" maxLength={40} required autoFocus />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-sm">PIN (4–8 digits)</span>
+          <span className="text-xs font-medium text-muted-foreground">PIN (4–8 digits)</span>
           <Input
             name="pin"
             type="password"
@@ -114,10 +122,10 @@ function CreateProfileForm({ onClose }: { onClose: () => void }) {
             required
           />
         </label>
-        {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         <div className="flex gap-2">
-          <Button type="submit" variant="glass">{submitting ? "Creating…" : "Create profile"}</Button>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="glass" className="flex-1">{submitting ? "Creating…" : "Create profile"}</Button>
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
         </div>
       </fieldset>
     </form>
@@ -168,11 +176,12 @@ export function ProfileSwitcher() {
 
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-      <div className="flex shrink-0 items-center gap-3">
-        <UserCircle className="h-4 w-4 text-muted-foreground/60" />
-        <h2 className="flex-1 text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground/80">
-          Profiles
-        </h2>
+      <SectionHeading
+        icon={UserCircle}
+        title="Profiles"
+        description={`${users.length} on this device`}
+        className="shrink-0"
+        trailing={
         <Button
           variant="glass"
           size="sm"
@@ -185,7 +194,8 @@ export function ProfileSwitcher() {
           <Plus aria-hidden />
           Add profile
         </Button>
-      </div>
+        }
+      />
 
       <div className="min-h-0 space-y-2 overflow-y-auto p-1 empty:hidden">
         {users.map((u) => {
@@ -194,67 +204,76 @@ export function ProfileSwitcher() {
             <button
               key={u.id}
               onClick={() => handleSelect(u)}
+              type="button"
+              aria-current={isActive ? "true" : undefined}
               className={cn(
-                "glass w-full flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150",
-                isActive
-                  ? "ring-1 ring-primary/40 bg-primary/5"
-                  : "hover:bg-glass-highlight/30 press-scale"
+                surfaceCardInteractiveClass,
+                "flex w-full items-center gap-3 px-3.5 py-3 text-left",
+                isActive && surfaceCardSelectedClass,
+                pinPrompt?.id === u.id && "border-white/20 bg-white/[0.05]"
               )}
             >
               <UserProfileAvatar user={u} />
-              <span className="min-w-0 flex-1 break-words font-medium text-sm tracking-wide">{u.name}</span>
-              {isActive && <Check className="h-4 w-4 text-primary" />}
+              <span className="min-w-0 flex-1 break-words text-sm font-semibold text-foreground">{u.name}</span>
+              {isActive ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  <Check className="size-3" aria-hidden />
+                  Active
+                </span>
+              ) : (
+                <Lock className="size-3.5 text-muted-foreground/50" aria-hidden />
+              )}
             </button>
           )
         })}
       </div>
 
       {user ? (
-        <button
-          type="button"
-          onClick={logout}
-          className="glass-subtle w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground/75 transition-colors hover:bg-glass-highlight/25 hover:text-foreground"
-        >
+        <Button type="button" variant="outline" onClick={logout} className="w-full shrink-0 text-muted-foreground">
           <LogOut className="size-3.5" aria-hidden />
           Lock {user.name}&apos;s profile
-        </button>
+        </Button>
       ) : null}
 
       {pinPrompt && (
-        <div className="glass rounded-xl p-4 space-y-3 animate-fade-up">
+        <form
+          className={cn(surfaceCardClass, "ui-view-enter shrink-0 space-y-3 p-4")}
+          onSubmit={(e) => { e.preventDefault(); handleUnlock() }}
+        >
           <div className="flex items-center gap-2">
-            <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="text-xs text-muted-foreground">
-              Enter PIN for <strong>{pinPrompt.name}</strong>
+            <Lock className="size-3.5 text-muted-foreground" aria-hidden />
+            <span className={sectionDescriptionClass}>
+              Enter PIN for <strong className="font-semibold text-foreground">{pinPrompt.name}</strong>
             </span>
           </div>
           <div className="flex gap-2">
-            <input
+            <Input
               type="password"
               inputMode="numeric"
               maxLength={8}
               value={pin}
               onChange={(e) => { setPin(e.target.value); setPinError("") }}
-              onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
               placeholder="PIN"
+              autoComplete="current-password"
+              aria-label={`PIN for ${pinPrompt.name}`}
+              aria-invalid={pinError ? true : undefined}
               autoFocus
-              className="min-w-0 flex-1 glass-subtle rounded-lg px-3 py-2 text-sm bg-transparent outline-none focus:ring-1 focus:ring-primary/40"
+              className="flex-1"
             />
-            <button
-              onClick={handleUnlock}
-              className="glass rounded-lg px-4 py-2 text-sm font-medium hover:bg-glass-highlight/40 transition-colors"
-            >
+            <Button type="submit" variant="glass" className="min-h-10 h-10 px-4 sm:h-10">
               Unlock
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-10 h-10 px-3 text-muted-foreground sm:h-10"
               onClick={() => { setPinPrompt(null); setPin(""); setPinError("") }}
-              className="glass-subtle rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               Cancel
-            </button>
+            </Button>
           </div>
-          {pinError && <p className="text-xs text-red-400">{pinError}</p>}
-        </div>
+          {pinError && <p role="alert" className="text-xs text-destructive">{pinError}</p>}
+        </form>
       )}
     </div>
   )

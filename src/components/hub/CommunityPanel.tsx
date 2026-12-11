@@ -145,7 +145,7 @@ interface TodayPlanEditor {
   timeZone?: string | null
 }
 
-function MemberActivityCard({
+export function MemberActivityCard({
   member,
   entry,
   today,
@@ -159,7 +159,14 @@ function MemberActivityCard({
   expanded,
   dimmed,
   onToggleExpand,
+  compact = false,
 }: {
+  /**
+   * Hub overview: just the header and the day's activity. The week strip and
+   * weigh-in are left out (the hub has its own calendar and weight section), and
+   * the header opens Community instead of a month panel.
+   */
+  compact?: boolean
   member: CommunityMember
   entry?: CommunityActivity
   today: boolean
@@ -219,10 +226,14 @@ function MemberActivityCard({
             ref={headerRow}
             type="button"
             onClick={() => onToggleExpand(readHubMotionRect(headerRow.current))}
-            aria-expanded={expanded}
-            aria-controls={MEMBER_EXPAND_ID}
+            aria-expanded={compact ? undefined : expanded}
+            aria-controls={compact ? undefined : MEMBER_EXPAND_ID}
             aria-label={
-              expanded ? `Close ${member.name}’s month` : `Show ${member.name}’s month`
+              compact
+                ? `Open ${member.name} in Community`
+                : expanded
+                  ? `Close ${member.name}’s month`
+                  : `Show ${member.name}’s month`
             }
             className="-m-1 flex min-w-0 flex-1 items-start gap-2 rounded-lg p-1 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
           >
@@ -292,7 +303,9 @@ function MemberActivityCard({
                 />
               </div>
             ) : null}
-            <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
+            {!compact && (
+              <MemberWeek member={member} week={week} days={days} weightDates={weightDates} />
+            )}
           </div>
         </HubCollapse>
       </div>
@@ -780,7 +793,7 @@ function LeaderboardAverages({ averages }: { averages?: MemberAverages }) {
   )
 }
 
-function trainingDayStyle(workouts: number, cardioMinutes: number) {
+export function trainingDayStyle(workouts: number, cardioMinutes: number) {
   if (workouts > 0 && cardioMinutes > 0) {
     return {
       label: "Workout and cardio completed",
@@ -930,6 +943,7 @@ function MemberWeek({
  * Calendar header (Community calendar and member month): the eyebrow title on the left,
  * the month selector (previous month, "December 2026", next month) on the right. The
  * month name appears only in the selector. `canGoNext` is false on the current month.
+ * Without an eyebrow (the hub calendar, which has its own heading) the selector is centred.
  */
 export function CommunityMonthNav({
   eyebrow,
@@ -937,14 +951,14 @@ export function CommunityMonthNav({
   onChangeMonth,
   canGoNext,
 }: {
-  eyebrow: string
+  eyebrow?: string
   first: Date
   onChangeMonth: (n: number) => void
   canGoNext: boolean
 }) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-2">
-      <h2 className="min-w-0 truncate text-xs font-medium text-muted-foreground">{eyebrow}</h2>
+    <div className={cn("mb-4 flex items-center gap-2", eyebrow ? "justify-between" : "justify-center")}>
+      {eyebrow && <h2 className="min-w-0 truncate text-xs font-medium text-muted-foreground">{eyebrow}</h2>}
       <div role="group" aria-label="Month" className="flex shrink-0 items-center gap-0.5">
         <Button
           size="icon-sm"
@@ -988,7 +1002,7 @@ interface MonthGridDay {
  * Month grid of day cells: training colour (same encoding as the member card's "Last 7
  * days" strip), corner grade badge and optional planned label, plus the colour legend.
  */
-function CommunityMonthGrid({
+export function CommunityMonthGrid({
   first,
   activeDate,
   today,
@@ -1673,7 +1687,7 @@ function CommunityBoard({
         {error && (
           <div
             role="alert"
-            className="glass flex items-center justify-between gap-3 rounded-xl p-3 text-sm"
+            className={cn(surfaceCardClass, "flex items-center justify-between gap-3 p-3 text-sm")}
           >
             Could not refresh Community.
             <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>

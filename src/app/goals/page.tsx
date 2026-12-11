@@ -23,6 +23,13 @@ import { apiFetch } from "@/lib/api-fetch"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
+import { SectionHeading } from "@/components/hub/SectionHeading"
+import {
+  sectionPadClass,
+  surfaceCardInteractiveClass,
+  surfaceCardSelectedClass,
+} from "@/components/ui/styles"
 import { CATEGORY_THEME } from "@/lib/category-theme"
 import {
   cn,
@@ -283,20 +290,29 @@ export default function GoalsPage() {
           variant="glass"
           size="lg"
         >
-          <Plus className="h-4 w-4 mr-2" />
-          New Goal
+          <Plus className="h-4 w-4" aria-hidden />
+          New goal
         </Button>
       ) : (
-        <div className={cn(glassPanelClass, "animate-fade-up p-5")}>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="type-hud-rail text-foreground">Create Goal</h2>
-            <button
-              onClick={resetForm}
-              className="p-1.5 rounded-lg hover:bg-glass-highlight/40 transition-colors"
-            >
-              <X className="h-4 w-4 text-muted-foreground" />
-            </button>
-          </div>
+        <div className={cn(glassPanelClass, "animate-fade-up", sectionPadClass)}>
+          <SectionHeading
+            icon={Target}
+            title="Create goal"
+            description="Pick what to track, then set a target."
+            className="mb-4"
+            trailing={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={resetForm}
+                aria-label="Close"
+                className="text-muted-foreground"
+              >
+                <X aria-hidden />
+              </Button>
+            }
+          />
 
           {/* Preset picker */}
           <div className="grid grid-cols-2 gap-2 mb-4">
@@ -304,12 +320,13 @@ export default function GoalsPage() {
               <button
                 key={p.category}
                 type="button"
+                aria-pressed={selectedPreset === p.category}
                 onClick={() => selectPreset(p.category)}
-                className={`flex items-center gap-2.5 rounded-xl p-3 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-200 text-left ${
-                  selectedPreset === p.category
-                    ? "glass border-primary/30 ring-1 ring-primary/20"
-                    : "glass-subtle hover:bg-glass-highlight/30"
-                }`}
+                className={cn(
+                  surfaceCardInteractiveClass,
+                  "flex min-w-0 items-center gap-2.5 p-3 text-left",
+                  selectedPreset === p.category && surfaceCardSelectedClass,
+                )}
               >
                 <div
                   className="flex items-center justify-center w-8 h-8 rounded-lg shrink-0"
@@ -319,7 +336,7 @@ export default function GoalsPage() {
                 </div>
                 <div>
                   <p className="text-sm font-medium">{p.name}</p>
-                  <p className="text-[10px] text-muted-foreground">{p.unit}</p>
+                  <p className="text-[11px] text-muted-foreground">{p.unit}</p>
                 </div>
               </button>
             ))}
@@ -331,18 +348,19 @@ export default function GoalsPage() {
                 setGoalUnit("")
                 setGoalDirection("up")
               }}
-              className={`flex items-center gap-2.5 rounded-xl p-3 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-200 text-left col-span-2 ${
-                selectedPreset === null && showForm
-                  ? "glass border-primary/30 ring-1 ring-primary/20"
-                  : "glass-subtle hover:bg-glass-highlight/30"
-              }`}
+              aria-pressed={selectedPreset === null && showForm}
+              className={cn(
+                surfaceCardInteractiveClass,
+                "col-span-2 flex items-center gap-2.5 p-3 text-left",
+                selectedPreset === null && showForm && surfaceCardSelectedClass,
+              )}
             >
               <div className="flex items-center justify-center w-8 h-8 rounded-lg shrink-0 bg-primary/10">
                 <Crosshair className="h-4 w-4 text-primary" />
               </div>
               <div>
                 <p className="text-sm font-medium">Other</p>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   Custom goal
                 </p>
               </div>
@@ -353,8 +371,8 @@ export default function GoalsPage() {
             {/* Custom name when "other" */}
             {selectedPreset === null && (
               <div className="space-y-1.5">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Goal Name
+                <Label className="text-xs font-medium text-muted-foreground">
+                  Goal name
                 </Label>
                 <Input
                   placeholder="e.g. Pull-ups, 5K Time"
@@ -367,7 +385,7 @@ export default function GoalsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                <Label className="text-xs font-medium text-muted-foreground">
                   Target
                 </Label>
                 <Input
@@ -380,7 +398,7 @@ export default function GoalsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                <Label className="text-xs font-medium text-muted-foreground">
                   Unit
                 </Label>
                 <Input
@@ -394,8 +412,8 @@ export default function GoalsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Starting Value
+                <Label className="text-xs font-medium text-muted-foreground">
+                  Starting value
                 </Label>
                 <Input
                   type="number"
@@ -406,31 +424,20 @@ export default function GoalsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                <Label className="text-xs font-medium text-muted-foreground">
                   Direction
                 </Label>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant={goalDirection === "up" ? "default" : "outline"}
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setGoalDirection("up")}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5 mr-1" />
-                    Up
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={goalDirection === "down" ? "default" : "outline"}
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setGoalDirection("down")}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5 mr-1" />
-                    Down
-                  </Button>
-                </div>
+                <Segmented
+                  label="Direction"
+                  value={goalDirection}
+                  onChange={setGoalDirection}
+                  options={[
+                    { value: "up", label: "Up", icon: ArrowUp },
+                    { value: "down", label: "Down", icon: ArrowDown },
+                  ]}
+                  size="lg"
+                  stretch
+                />
               </div>
             </div>
 
@@ -440,7 +447,7 @@ export default function GoalsPage() {
               </p>
             )}
             <Button type="submit" variant="glass" className="w-full" size="lg">
-              Create Goal
+              Create goal
             </Button>
           </form>
         </div>
@@ -507,12 +514,16 @@ export default function GoalsPage() {
                       </p>
                     </div>
                   </div>
-                  <button
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => handleDeleteGoal(goal.id)}
-                    className="rounded-xl p-1.5 transition-colors hover:bg-destructive/10"
+                    aria-label={`Delete ${goal.name}`}
+                    className="text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive"
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground/50" />
-                  </button>
+                    <Trash2 aria-hidden />
+                  </Button>
                 </div>
 
                 {/* Current / progress row */}
@@ -609,12 +620,14 @@ export default function GoalsPage() {
               {goal.entries.length > 0 && (
                 <>
                   <button
+                    type="button"
+                    aria-expanded={isExpanded}
                     onClick={() =>
                       setExpandedGoal(isExpanded ? null : goal.id)
                     }
-                    className="type-hud-chip flex w-full items-center justify-center gap-1.5 border-t border-glass-border py-2.5 text-muted-foreground transition-colors hover:bg-glass-highlight/30"
+                    className="flex min-h-10 w-full items-center justify-center gap-1.5 border-t border-white/10 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.03] hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                   >
-                    {isExpanded ? "Hide" : "Show"} History ({goal.entries.length})
+                    {isExpanded ? "Hide" : "Show"} history ({goal.entries.length})
                     {isExpanded ? (
                       <ChevronUp className="h-3 w-3" />
                     ) : (
@@ -623,7 +636,7 @@ export default function GoalsPage() {
                   </button>
 
                   {isExpanded && (
-                    <div className="border-t border-glass-border px-4 lg:px-5 py-3 space-y-2 max-h-64 overflow-y-auto">
+                    <div className="border-t border-white/10 px-4 lg:px-5 py-3 space-y-2 max-h-64 overflow-y-auto">
                       {goal.entries.map((entry) => (
                         <div
                           key={entry.id}

@@ -3,6 +3,7 @@
 import { Plus, MessageSquare, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { sectionTitleClass, surfaceCardSelectedClass } from "@/components/ui/styles"
 import type { CoachConversationListItem } from "@/lib/coach/types"
 import { formatDistanceToNowStrict } from "date-fns"
 
@@ -26,7 +27,7 @@ export function ConversationList({
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2 px-1">
-        <span className="type-hud-rail text-muted-foreground">CHATS</span>
+        <h2 className={sectionTitleClass}>Chats</h2>
         <Button size="xs" variant="glass" onClick={onCreate} aria-label="Start new conversation">
           <Plus className="size-3.5" aria-hidden />
           <span>New</span>
@@ -56,14 +57,14 @@ export function ConversationList({
               className={cn(
                 "group/chat relative rounded-xl border border-transparent transition-[transform,background-color,border-color,color,box-shadow,opacity]",
                 isActive
-                  ? "border-primary/30 bg-primary/10"
-                  : "hover:border-glass-border hover:bg-glass-highlight/20"
+                  ? surfaceCardSelectedClass
+                  : "hover:border-white/10 hover:bg-white/[0.045]"
               )}
             >
               <button
                 type="button"
                 onClick={() => onSelect(c.id)}
-                className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <MessageSquare
                   className={cn(
@@ -86,7 +87,7 @@ export function ConversationList({
                       {c.lastMessagePreview || "No messages yet"}
                     </p>
                     {ago && (
-                      <span className="shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground/70">
+                      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
                         {ago}
                       </span>
                     )}

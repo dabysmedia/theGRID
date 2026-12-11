@@ -2,6 +2,7 @@
 
 import type { AnatomyHealthState, BodyRegionId } from "@/lib/anatomy-health/model"
 import { cn } from "@/lib/utils"
+import { sectionTitleClass, surfaceCardClass, surfaceCardInteractiveClass, surfaceCardSelectedClass } from "@/components/ui/styles"
 
 export interface ConditionRailProps {
   state: AnatomyHealthState
@@ -30,7 +31,7 @@ export function ConditionRail({
       )}
     >
         <section aria-label="Global conditions">
-          <h4 className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-1 px-0.5">
+          <h4 className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground">
             Global
           </h4>
           {state.globalConditions.length === 0 ? (
@@ -40,14 +41,11 @@ export function ConditionRail({
               {state.globalConditions.map((g) => (
                 <li
                   key={g.id}
-                  className={cn(
-                    "rounded-lg border border-border/40 bg-background/15 px-2 py-1.5",
-                    !plain && "shadow-sm shadow-black/10"
-                  )}
+                  className={cn(surfaceCardClass, "rounded-lg px-2 py-1.5")}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-foreground leading-tight">{g.title}</span>
-                    <span className="text-[9px] uppercase shrink-0 text-muted-foreground">{g.severity}</span>
+                    <span className="text-[10px] capitalize shrink-0 text-muted-foreground">{g.severity}</span>
                   </div>
                   <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug line-clamp-2">{g.summary}</p>
                 </li>
@@ -57,7 +55,7 @@ export function ConditionRail({
         </section>
 
         <section aria-label="Body-local conditions">
-          <h4 className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-1 px-0.5">
+          <h4 className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground">
             Sectors
           </h4>
           {localized.length === 0 ? (
@@ -72,15 +70,14 @@ export function ConditionRail({
                       type="button"
                       onClick={() => onPickRegion?.(r.id)}
                       className={cn(
-                        "w-full text-left rounded-lg border px-2 py-1.5 transition-colors press-scale",
-                        active
-                          ? "border-primary/35 bg-primary/10"
-                          : "border-border/35 bg-background/10 hover:bg-glass-highlight/10"
+                        surfaceCardInteractiveClass,
+                        "w-full text-left rounded-lg px-2 py-1.5",
+                        active && surfaceCardSelectedClass
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-medium text-foreground">{r.label}</span>
-                        <span className="text-[9px] uppercase text-muted-foreground tabular-nums shrink-0">
+                        <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
                           {r.injuries.length}
                         </span>
                       </div>
@@ -100,7 +97,7 @@ export function ConditionRail({
   if (plain) {
     return (
       <div className={className}>
-        <p className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-2">Signals</p>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">Signals</p>
         {inner}
       </div>
     )
@@ -109,14 +106,15 @@ export function ConditionRail({
   return (
     <div
       className={cn(
-        "glass-subtle hud-corners rounded-2xl overflow-hidden flex flex-col max-h-[min(72vh,520px)]",
+        surfaceCardClass,
+        "rounded-2xl overflow-hidden flex flex-col max-h-[min(72vh,520px)]",
         className
       )}
     >
-      <div className="shrink-0 border-b border-border/40 px-3 py-2 bg-glass-highlight/5">
-        <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+      <div className="shrink-0 border-b border-white/10 px-3 py-2.5">
+        <h3 className={cn(sectionTitleClass, "text-sm")}>
           Signals
-        </p>
+        </h3>
       </div>
       {inner}
     </div>

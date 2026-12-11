@@ -2,6 +2,8 @@
 
 import { RefreshCcw } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { surfaceCardClass } from "@/components/ui/styles"
 import type { CoachAttachmentClient } from "@/lib/coach/types"
 import { MessageImage } from "./MessageImage"
 import { CoachAvatar } from "./CoachAvatar"
@@ -45,7 +47,7 @@ export function ChatMessage({
             "mx-auto max-w-prose rounded-xl border px-3 py-2 text-center text-xs whitespace-pre-wrap break-words",
             isError
               ? "border-destructive/40 bg-destructive/10 text-destructive"
-              : "border-glass-border bg-glass-highlight/20 text-muted-foreground"
+              : "border-white/10 bg-white/[0.025] text-muted-foreground"
           )}
         >
           {content}
@@ -67,7 +69,7 @@ export function ChatMessage({
         "flex max-w-[85%] flex-col gap-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-sm sm:max-w-[75%]",
         isUser
           ? "bg-primary/15 text-foreground border border-primary/20"
-          : "glass border border-glass-border text-foreground"
+          : cn(surfaceCardClass, "rounded-2xl text-foreground")
       )}
     >
       {attachments && attachments.length > 0 && (
@@ -136,20 +138,17 @@ function RegenerateButton({
   className?: string
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="xs"
       onClick={onClick}
       disabled={disabled}
       title={label}
-      className={cn(
-        "inline-flex items-center gap-1.5 self-start rounded-lg border border-glass-border bg-glass-highlight/20 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
-        "hover:bg-white/5 hover:text-foreground",
-        "disabled:pointer-events-none disabled:opacity-50",
-        className
-      )}
+      className={cn("self-start text-[11px] text-muted-foreground", className)}
     >
       <RefreshCcw className="size-3" aria-hidden />
       {label}
-    </button>
+    </Button>
   )
 }

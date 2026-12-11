@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { cn, glassPanelAccentClass, glassPanelAccentStyle, glassPanelClass } from "@/lib/utils"
+import { statTileClass } from "@/components/ui/styles"
 
 export interface HeroMetricItem {
   label: string
@@ -34,8 +35,8 @@ function metricsGridClass(count: number): string {
 
 export function HeroMetric({ label, value, sub }: HeroMetricItem) {
   return (
-    <div className="glass-subtle min-w-0 rounded-xl px-3 py-2.5">
-      <p className="type-hud-label-soft mb-1 truncate">{label}</p>
+    <div className={statTileClass}>
+      <p className="type-hud-micro mb-1 truncate">{label}</p>
       <p className="type-hud-stat text-lg lg:text-xl">{value}</p>
       {sub && <p className="type-hud-caption mt-0.5">{sub}</p>}
     </div>
@@ -79,7 +80,7 @@ export function PageHeroStrip({
             {iconSlot ?? (Icon ? <Icon className="h-6 w-6" style={{ color }} /> : null)}
           </div>
           <div className="min-w-0">
-            <p className="type-hud-label-soft mb-1">{eyebrow}</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">{eyebrow}</p>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="type-hud-value-xl tabular-nums">{value}</span>
               {unit && <span className="type-hud-unit">{unit}</span>}

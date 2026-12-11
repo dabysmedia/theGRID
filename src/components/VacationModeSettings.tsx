@@ -9,6 +9,7 @@ import { format } from "date-fns"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { SectionHeading } from "@/components/hub/SectionHeading"
 
 export function VacationModeSettings() {
   const { user, refreshUsers } = useUser()
@@ -91,18 +92,12 @@ export function VacationModeSettings() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/30 bg-muted/15">
-          <Palmtree className="h-4 w-4 text-muted-foreground/70" />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <h3 className="text-sm font-semibold tracking-wide text-foreground">Vacation mode</h3>
-          <p className="text-[11px] leading-relaxed text-muted-foreground/80">
-            Pauses calorie and weight logging until the return date. Steps, sleep, workouts, and
-            everything else stay on.
-          </p>
-        </div>
-      </div>
+      <SectionHeading
+        icon={Palmtree}
+        tone="amber"
+        title="Vacation mode"
+        description="Pauses calorie and weight logging until the return date. Steps, sleep, workouts, and everything else stay on."
+      />
 
       {active && resumeLabel && (
         <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200/90">
@@ -111,7 +106,7 @@ export function VacationModeSettings() {
       )}
 
       <div className="space-y-1.5">
-        <Label htmlFor="vacation-return" className="text-xs uppercase tracking-wider text-muted-foreground">
+        <Label htmlFor="vacation-return" className="text-xs font-medium text-muted-foreground">
           Return date (first day you log again)
         </Label>
         <Input

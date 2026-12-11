@@ -15,6 +15,12 @@ import {
 } from "recharts"
 import { TrendingDown, TrendingUp, Minus, Weight } from "lucide-react"
 import { cn, parseLocalDate } from "@/lib/utils"
+import {
+  sectionDescriptionClass,
+  sectionPadClass,
+  sectionTitleClass,
+  statTileClass,
+} from "@/components/ui/styles"
 import { CATEGORY_THEME } from "@/lib/category-theme"
 import { addDaysToYmd } from "@/lib/steps-day"
 import {
@@ -128,7 +134,7 @@ function TrendTooltip({
     | undefined
   const isLow = raw != null && recordLow != null && Math.abs(raw - recordLow) < 0.05
   return (
-    <div className="glass rounded-xl border border-border px-3 py-2.5 font-sans text-[12px] tabular-nums space-y-1 min-w-[9rem]">
+    <div className="glass-frost min-w-[9rem] space-y-1 rounded-xl border border-white/10 px-3 py-2.5 font-sans text-[12px] tabular-nums">
       <div className="text-[11px] text-muted-foreground/80 mb-1">{formatTipDate(label)}</div>
       {average == null && projected != null && (
         <div className="flex items-center gap-1.5">
@@ -376,23 +382,23 @@ export function WeightTrendPanel({
     <div
       className={cn(
         animate ? "space-y-3" : "animate-fade-up space-y-3",
-        embedded ? "p-0" : "glass-panel p-4 sm:p-5",
+        embedded ? "p-0" : cn("glass-panel", sectionPadClass),
         className,
       )}
     >
       {showTitle && (
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
           <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: `${WEIGHT_COLOR}26` }}
+            className="flex size-10 shrink-0 items-center justify-center rounded-full border"
+            style={{ backgroundColor: `${WEIGHT_COLOR}1a`, borderColor: `${WEIGHT_COLOR}33` }}
           >
-            <Weight className="h-4 w-4" style={{ color: WEIGHT_COLOR }} />
+            <Weight className="size-4" style={{ color: WEIGHT_COLOR }} aria-hidden />
           </div>
           <div className="min-w-0">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-foreground/95">
+            <h2 className={sectionTitleClass}>
               Weight trend
             </h2>
-            <p className="type-hud-caption normal-case tracking-normal text-muted-foreground/65">
+            <p className={cn("mt-0.5", sectionDescriptionClass)}>
               7-weigh-in average · all-time low saved on its own
             </p>
           </div>
@@ -585,8 +591,8 @@ export function WeightTrendPanel({
       </div>
 
       <div className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3", !showSummary && "hidden")}>
-        <div className="rounded-xl border border-border/50 bg-muted/5 px-3 py-2.5">
-          <p className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground/75">
+        <div className={statTileClass}>
+          <p className="mb-1 text-[11px] font-medium text-muted-foreground">
             7-weigh-in avg
           </p>
           <p className="text-lg font-bold tabular-nums" style={{ color: WEIGHT_COLOR }}>
@@ -596,8 +602,8 @@ export function WeightTrendPanel({
             )}
           </p>
         </div>
-        <div className="rounded-xl border border-border/50 bg-muted/5 px-3 py-2.5">
-          <p className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground/75">
+        <div className={statTileClass}>
+          <p className="mb-1 text-[11px] font-medium text-muted-foreground">
             Average trend
           </p>
           <div className="flex items-center gap-1.5">
@@ -614,13 +620,12 @@ export function WeightTrendPanel({
         </div>
         <div
           className={cn(
-            "col-span-2 sm:col-span-1 rounded-xl border px-3 py-2.5",
-            insight.recordLowIsLatest
-              ? "border-teal-400/35 bg-teal-400/[0.08] hub-weight-atl-pulse"
-              : "border-border/50 bg-muted/5",
+            statTileClass,
+            "col-span-2 sm:col-span-1",
+            insight.recordLowIsLatest && "border-teal-400/35 bg-teal-400/[0.08] hub-weight-atl-pulse",
           )}
         >
-          <p className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground/75">
+          <p className="mb-1 text-[11px] font-medium text-muted-foreground">
             {insight.recordLowIsLatest ? "New all-time low" : "All-time low"}
           </p>
           <p className="text-lg font-bold tabular-nums" style={{ color: WEIGHT_COLOR }}>

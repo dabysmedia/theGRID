@@ -6,9 +6,11 @@ import {
   CategoryLogDialog,
   CategoryLogSubmitButton,
 } from "@/components/trackers/CategoryLogDialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
 import { useActiveDate } from "@/context/DateContext"
-import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
+import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { apiFetch } from "@/lib/api-fetch"
 import { kmToMiles, milesToKm } from "@/lib/units"
 
@@ -137,34 +139,22 @@ export function LogRunningDialog({ open, onOpenChange, onSaved }: LogRunningDial
       }
     >
       <form id="log-run-form" noValidate onSubmit={handleSubmit} className="space-y-5">
-        <div className="flex rounded-xl border border-glass-border bg-glass-highlight/20 p-1">
-          {(
-            [
-              { id: "outdoor" as const, label: "Outdoor", icon: TreePine },
-              { id: "treadmill" as const, label: "Treadmill", icon: Zap },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setEnvironment(opt.id)}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12px] font-semibold tracking-wide transition-colors touch-manipulation",
-                environment === opt.id
-                  ? "bg-background/90 text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <opt.icon className="h-3.5 w-3.5" />
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Environment"
+          value={environment}
+          onChange={setEnvironment}
+          options={[
+            { value: "outdoor", label: "Outdoor", icon: TreePine },
+            { value: "treadmill", label: "Treadmill", icon: Zap },
+          ]}
+          size="lg"
+          stretch
+        />
 
         <div
-          className="relative overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#3b82f6]/[0.08] px-4 py-5 text-center"
+          className="relative overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#3b82f6]/[0.08] px-4 py-5 text-center"
         >
-          <p className="type-hud-label-soft mb-2">Distance</p>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Distance</p>
           <input
             type="number"
             inputMode="decimal"
@@ -179,17 +169,17 @@ export function LogRunningDialog({ open, onOpenChange, onSaved }: LogRunningDial
           />
           <p className="type-hud-unit mt-1">miles</p>
           {livePace && (
-            <p className="type-hud-caption mt-2 normal-case tabular-nums text-primary">
+            <p className="mt-2 text-xs font-medium tabular-nums text-primary">
               Pace {livePace}
             </p>
           )}
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="log-run-duration" className="type-hud-label-soft">
+          <Label htmlFor="log-run-duration" className="text-xs font-medium text-muted-foreground">
             Duration (min)
           </Label>
-          <input
+          <Input
             id="log-run-duration"
             type="number"
             inputMode="numeric"
@@ -198,21 +188,21 @@ export function LogRunningDialog({ open, onOpenChange, onSaved }: LogRunningDial
             placeholder="30"
             value={duration}
             onChange={(e) => setDuration(e.target.value)}
-            className="h-12 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-base tabular-nums outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-12 text-base md:text-base"
           />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="log-run-notes" className="type-hud-label-soft">
+          <Label htmlFor="log-run-notes" className="text-xs font-medium text-muted-foreground">
             Notes
           </Label>
-          <input
+          <Input
             id="log-run-notes"
             type="text"
             placeholder="How did it feel?"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-11"
           />
         </div>
 

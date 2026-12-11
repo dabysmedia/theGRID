@@ -115,6 +115,8 @@ import { ActiveWorkoutSheet } from "@/components/workouts/ActiveWorkoutSheet"
 import { WorkoutCompleteScreen } from "@/components/workouts/WorkoutCompleteScreen"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
 import { swapSessionExercise } from "@/lib/workouts/slot-substitution"
+import { haptic } from "@/lib/app-preferences"
+import { useAppPreferences, useScreenWakeLock } from "@/lib/use-app-preferences"
 import { findTemplateForPlannedWorkout } from "@/lib/workouts/planned-workout-match"
 import {
   normalizeTrainingSplit,
@@ -1583,6 +1585,9 @@ function ActiveWorkout({
   trainingStyle: TrainingStyle
   trainingSplit: TrainingSplit
 }) {
+  // Settings → App experience: keep the screen on between sets.
+  const { prefs: appPrefs } = useAppPreferences()
+  useScreenWakeLock(appPrefs.keepAwake)
   const { activeDate } = useActiveDate()
   const { setFullscreen } = useFullscreenOverlay()
   const exercises = normalizeWorkoutSessionExercises<SessionExercise>(session.exercises)
@@ -1688,7 +1693,7 @@ function ActiveWorkout({
       }
       setRestEndsAt(null)
       setRestFlash(true)
-      navigator.vibrate?.([80, 40, 80])
+      haptic([80, 40, 80])
       if (restFlashTimerRef.current != null) clearTimeout(restFlashTimerRef.current)
       restFlashTimerRef.current = setTimeout(() => setRestFlash(false), 2600)
     }, 250)
@@ -2318,7 +2323,7 @@ function ActiveWorkout({
     } else {
       setLastLoggedSetId(setId)
       setRestFlash(false)
-      navigator.vibrate?.(12)
+      haptic(12)
       if (restConfig.enabled) {
         const sec = restConfig.seconds
         setRestTotalSec(sec)

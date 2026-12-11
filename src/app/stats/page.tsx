@@ -30,6 +30,13 @@ import {
   ChevronRight,
 } from "lucide-react"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import {
+  pillLinkClass,
+  sectionPadClass,
+  sectionTitleClass,
+  statTileClass,
+} from "@/components/ui/styles"
 import { apiFetch } from "@/lib/api-fetch"
 import { CATEGORY_THEME } from "@/lib/category-theme"
 import { WeightTrendPanel } from "@/components/stats/WeightTrendPanel"
@@ -149,7 +156,7 @@ function ChartTooltipContent({ active, payload, label, unit, formatter }: {
   const val = payload[0].value
   const display = formatter ? formatter(val) : `${val}`
   return (
-    <div className="glass-frost rounded-xl border border-border/40 px-2.5 py-1.5 font-sans text-[10px] tabular-nums">
+    <div className="glass-frost rounded-xl border border-white/10 px-2.5 py-1.5 font-sans text-[11px] tabular-nums">
       <div className="type-hud-caption">{label}</div>
       <div className="font-semibold">{display}{unit ? ` ${unit}` : ""}</div>
     </div>
@@ -163,7 +170,7 @@ function StatCard({ label, value, sub, color }: {
   color?: string
 }) {
   return (
-    <div className="glass-subtle relative space-y-0.5 overflow-hidden rounded-xl p-3">
+    <div className={cn(statTileClass, "relative space-y-0.5 overflow-hidden p-3")}>
       {color && (
         <span
           className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full"
@@ -195,23 +202,23 @@ function SectionChart({
 }) {
   return (
     <div
-      className="glass-panel animate-fade-up space-y-3 p-4 lg:p-5"
+      className={cn("glass-panel animate-fade-up space-y-3", sectionPadClass)}
       style={stagger > 0 ? { animationDelay: `${Math.min(stagger, 7) * 45}ms` } : undefined}
     >
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           <div
-            className="flex h-7 w-7 items-center justify-center rounded-lg"
-            style={{ backgroundColor: `${color}1f`, boxShadow: `inset 0 0 0 1px ${color}2e` }}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${color}1a`, boxShadow: `inset 0 0 0 1px ${color}33` }}
           >
-            <Icon className="h-3.5 w-3.5" style={{ color }} />
+            <Icon className="size-3.5" style={{ color }} aria-hidden />
           </div>
-          <h2 className="type-hud-rail text-foreground">{title}</h2>
+          <h2 className={cn(sectionTitleClass, "truncate")}>{title}</h2>
         </div>
         {href ? (
           <Link
             href={href}
-            className="press-scale type-hud-chip rounded-lg px-2 py-1.5 text-primary/70 transition-colors hover:text-primary"
+            className={cn(pillLinkClass, "text-primary/80 hover:text-primary")}
           >
             View all &rarr;
           </Link>
@@ -245,20 +252,20 @@ function GlanceTile({
   deltaTone?: "positive" | "negative" | "neutral"
 }) {
   return (
-    <div className="glass-subtle relative min-w-0 overflow-hidden rounded-xl px-3 py-2.5">
+    <div className={cn(statTileClass, "relative overflow-hidden")}>
       <div className="mb-1 flex items-center gap-1.5">
         <span
           className="h-1.5 w-1.5 shrink-0 rounded-full"
           style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}88` }}
         />
-        <span className="truncate text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground/65">
+        <span className="truncate text-[11px] font-medium text-muted-foreground">
           {label}
         </span>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-1.5">
         <span className="text-lg font-bold leading-none tabular-nums tracking-tight">{value}</span>
         {unit && (
-          <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground/60">
+          <span className="text-[11px] font-medium text-muted-foreground">
             {unit}
           </span>
         )}
@@ -409,31 +416,35 @@ export default function StatsPage() {
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        <button
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
           onClick={prevMonth}
           aria-label="Previous month"
-          className="press-scale glass-subtle flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-glass-highlight/30 touch-manipulation"
         >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
+          <ChevronLeft aria-hidden />
+        </Button>
         <div className="min-w-0 text-center">
-          <div className="truncate font-heading text-sm font-bold uppercase tracking-[0.15em]">
+          <div className="truncate text-base font-semibold text-foreground">
             {data?.monthLabel ?? month}
           </div>
           {isCurrentMonth && data && (
-            <div className="type-hud-caption mt-0.5 text-primary/70 tabular-nums">
+            <div className="mt-0.5 text-xs tabular-nums text-primary/80">
               Day {daysElapsed} of {data.daysInMonth} Â· In progress
             </div>
           )}
         </div>
-        <button
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
           onClick={nextMonth}
           disabled={isCurrentMonth}
           aria-label="Next month"
-          className="press-scale glass-subtle flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-glass-highlight/30 disabled:opacity-30"
         >
-          <ChevronRight className="h-4 w-4" />
-        </button>
+          <ChevronRight aria-hidden />
+        </Button>
       </div>
 
       {loading ? (
@@ -441,12 +452,8 @@ export default function StatsPage() {
       ) : data && s ? (
         <div className="space-y-4">
           {/* â”€â”€ MONTH AT A GLANCE â”€â”€ */}
-          <div className="glass-panel animate-fade-up space-y-3 p-4 lg:p-5">
-            <div className="flex items-center gap-2">
-              <div className="hud-divider flex-1" />
-              <span className="type-hud-rail shrink-0">MONTH AT A GLANCE</span>
-              <div className="hud-divider flex-1" />
-            </div>
+          <div className={cn("glass-panel animate-fade-up space-y-3", sectionPadClass)}>
+            <h2 className={sectionTitleClass}>Month at a glance</h2>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <GlanceTile
                 label="Weight"
@@ -597,7 +604,7 @@ export default function StatsPage() {
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="min-w-0">
-                <div className="text-[9px] uppercase tracking-[0.1em] text-muted-foreground/50 mb-1">Distance</div>
+                <div className="mb-1 text-xs font-medium text-muted-foreground">Distance</div>
                 <ResponsiveContainer width="100%" height={110}>
                   <AreaChart data={runChartData} accessibilityLayer={false}>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
@@ -613,7 +620,7 @@ export default function StatsPage() {
                 </ResponsiveContainer>
               </div>
               <div className="min-w-0">
-                <div className="text-[9px] uppercase tracking-[0.1em] text-muted-foreground/50 mb-1">Pace</div>
+                <div className="mb-1 text-xs font-medium text-muted-foreground">Pace</div>
                 <ResponsiveContainer width="100%" height={110}>
                   <LineChart data={paceChartData} accessibilityLayer={false}>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />

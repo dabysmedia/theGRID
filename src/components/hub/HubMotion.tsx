@@ -144,13 +144,20 @@ export function useHubMeasuredMorph<T extends HTMLElement>(
   useEffect(() => {
     const node = nodeRef.current
     if (!node || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => {
+    const refresh = () => {
       if (animationRef.current?.playState === "running") return
       previousRectRef.current = readHubMotionRect(node)
-    })
+    }
+    const observer = new ResizeObserver(refresh)
     observer.observe(node)
+    // The hub overview scrolls, which moves this element on screen without a
+    // render or a resize. Keep the "from" rectangle current so a morph that
+    // starts mid-scroll leaves from where the element actually is. Scroll
+    // events fire before the frame's layout work, so this read is cheap.
+    document.addEventListener("scroll", refresh, { capture: true, passive: true })
     return () => {
       observer.disconnect()
+      document.removeEventListener("scroll", refresh, { capture: true })
       animationRef.current?.cancel()
     }
   }, [])

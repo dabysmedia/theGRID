@@ -63,7 +63,7 @@ export function ProfileDialogProvider({ children }: { children: ReactNode }) {
       >
         <DialogContent
           showCloseButton={!!user}
-          className="glass-frost max-h-[min(32rem,85dvh)] max-w-md w-[calc(100vw-2rem)] flex flex-col overflow-hidden sm:w-full"
+          className="max-h-[min(36rem,88dvh)] max-w-md w-[calc(100vw-2rem)] flex flex-col overflow-hidden sm:w-full"
         >
           <DialogHeader>
             <DialogTitle className="text-lg tracking-tight">
@@ -89,7 +89,7 @@ export function ProfileHeaderTrigger({ className, onOpen }: { className?: string
   const classes = cn(
     "mt-1.5 flex shrink-0 items-center justify-center rounded-full ring-1 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 sm:mt-1",
     "min-h-10 min-w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-    user ? "p-1 ring-border/50 hover:ring-primary/35 press-scale" : "ring-primary/40 bg-glass-highlight/25 hover:bg-glass-highlight/40",
+    user ? "p-1 ring-border/50 hover:ring-primary/35 press-scale" : "ring-white/15 bg-white/[0.03] hover:bg-white/[0.07] hover:ring-white/25",
     className,
   )
   const avatar = user ? <UserProfileAvatar user={user} size="sm" /> : <UserCircle className="size-6 text-muted-foreground" aria-hidden />

@@ -24,6 +24,8 @@ import {
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { FeedSection } from "@/components/hub/HubFeed"
+import { WaterDetail } from "@/components/hub/HubWaterCardioDetails"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -57,6 +59,26 @@ interface WaterResponse {
   totalOz: number
   bottleOz: number
   goalOz: number
+}
+
+/** The tile alone, or the tile as the row of a hub feed section with its detail. */
+export function TrackerFeedSection({
+  feed,
+  label,
+  detail,
+  children,
+}: {
+  feed: TrackerFeedPlacement | undefined
+  label: string
+  detail: React.ReactNode
+  children: React.ReactNode
+}) {
+  if (!feed) return <>{children}</>
+  return (
+    <FeedSection show={feed.show} label={label} className={feed.className} detail={detail}>
+      {children}
+    </FeedSection>
+  )
 }
 
 function formatOunces(value: number): string {
@@ -105,8 +127,21 @@ function LiquidBottle({
   )
 }
 
-export function WaterTracker() {
-  const { activeDate } = useActiveDate()
+/**
+ * Hub feed placement. Given, the tracker is a full feed section: the tile is
+ * its always-visible row and a detail card grows out underneath on scroll.
+ * Without it the tracker is just the tile (and its dialog).
+ */
+export interface TrackerFeedPlacement {
+  /** False while a hub panel is expanded and this section steps aside. */
+  show: boolean
+  className?: string
+}
+
+export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
+  const { activeDate, isToday } = useActiveDate()
+  const inFeed = feed != null
+  const [history, setHistory] = useState<Array<{ date: string; totalOz: number }> | null>(null)
   const { user } = useUser()
   const [open, setOpen] = useState(false)
   const [entries, setEntries] = useState<WaterEntry[]>([])
@@ -138,6 +173,15 @@ export function WaterTracker() {
       })
       if (!response.ok) return
       const data = (await response.json()) as WaterResponse
+      if (inFeed) {
+        // The week chart rides along with every refresh; it is fine for it to land late.
+        void apiFetch(`/api/water/history?date=${activeDate}`, { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((body: { days?: Array<{ date: string; totalOz: number }> } | null) => {
+            if (Array.isArray(body?.days)) setHistory(body.days)
+          })
+          .catch(() => {})
+      }
       setEntries(Array.isArray(data.entries) ? data.entries : [])
       setTotalOz(Number.isFinite(data.totalOz) ? data.totalOz : 0)
       setBottleOz(Number.isFinite(data.bottleOz) ? data.bottleOz : DEFAULT_BOTTLE_OZ)
@@ -147,7 +191,7 @@ export function WaterTracker() {
     } finally {
       setLoading(false)
     }
-  }, [activeDate, user?.id])
+  }, [activeDate, inFeed, user?.id])
 
   useEffect(() => {
     void loadWater()
@@ -239,18 +283,39 @@ export function WaterTracker() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      <TrackerFeedSection
+        feed={feed}
+        label="Water"
+        detail={
+          <WaterDetail
+            entries={entries}
+            totalOz={totalOz}
+            goalOz={goalOz}
+            history={history}
+            date={activeDate}
+            isToday={isToday}
+            busy={busy}
+            onAdd={(amountOz) => void addWater(amountOz)}
+            onOpen={() => handleOpenChange(true)}
+          />
+        }
+      >
       <DialogTrigger
         render={
           <button
             ref={triggerRef}
             type="button"
             aria-label={`Open water tracker, ${formatOunces(totalOz)} of ${formatOunces(goalOz)} ounces`}
-            className="group relative flex min-h-[5.5rem] w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-2xl border border-cyan-200/[0.10] bg-cyan-950/[0.09] px-2 text-left max-[359px]:px-2.5 touch-manipulation transition-[border-color,background-color,transform] duration-300 hover:border-cyan-200/20 hover:bg-cyan-900/[0.13] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40 sm:min-h-[5.75rem] sm:gap-1.5 sm:px-3"
+            className={
+              inFeed
+                ? "group ui-press relative flex w-full min-w-0 items-center gap-3 rounded-2xl px-1 py-1 text-left touch-manipulation hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40"
+                : "group relative flex min-h-[5.5rem] w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-2xl border border-cyan-200/[0.10] bg-cyan-950/[0.09] px-2 text-left max-[359px]:px-2.5 touch-manipulation transition-[border-color,background-color,transform] duration-300 hover:border-cyan-200/20 hover:bg-cyan-900/[0.13] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40 sm:min-h-[5.75rem] sm:gap-1.5 sm:px-3"
+            }
           />
         }
       >
         <div
-          className="pointer-events-none absolute inset-0 opacity-35"
+          className={cn("pointer-events-none absolute inset-0 opacity-35", inFeed && "hidden")}
           aria-hidden
           style={{
             backgroundImage:
@@ -259,10 +324,20 @@ export function WaterTracker() {
             maskImage: "linear-gradient(90deg, black, transparent 82%)",
           }}
         />
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-28 bg-[radial-gradient(circle_at_40%_50%,rgba(34,211,238,0.13),transparent_68%)]" />
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-y-0 left-0 w-28 bg-[radial-gradient(circle_at_40%_50%,rgba(34,211,238,0.13),transparent_68%)]",
+            inFeed && "w-24 opacity-70",
+          )}
+        />
 
-        <div className="relative flex h-[4rem] w-[2.35rem] shrink-0 items-center justify-center overflow-visible max-[359px]:hidden sm:w-[2.8rem]">
-          <div className="translate-y-1 scale-[0.5] sm:scale-[0.58]">
+        <div
+          className={cn(
+            "relative flex h-[4rem] shrink-0 items-center justify-center overflow-visible",
+            inFeed ? "w-10" : "w-[2.35rem] max-[359px]:hidden sm:w-[2.8rem]",
+          )}
+        >
+          <div className={cn("translate-y-1", inFeed ? "scale-[0.56]" : "scale-[0.5] sm:scale-[0.58]")}>
             <LiquidBottle ounces={totalOz} capacity={goalOz} compact />
           </div>
         </div>
@@ -300,6 +375,7 @@ export function WaterTracker() {
           </div>
         </div>
       </DialogTrigger>
+      </TrackerFeedSection>
 
       <DialogContent
         showCloseButton={false}

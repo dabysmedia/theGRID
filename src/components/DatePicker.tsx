@@ -43,7 +43,7 @@ export function DatePicker({ compact = false }: { compact?: boolean }) {
             ? "min-h-8 min-w-0 truncate whitespace-nowrap px-1.5 py-1 text-[9px] tracking-[0.07em] sm:px-2 sm:text-[10px]"
             : "min-h-11 px-3 py-2.5 text-xs tracking-[0.1em] sm:min-h-0 sm:py-1.5",
           isToday
-            ? "text-muted-foreground hover:bg-glass-highlight/30 hover:text-foreground"
+            ? "text-muted-foreground hover:bg-white/5 hover:text-foreground"
             : "border border-primary/20 bg-grid-accent-dim font-semibold text-primary",
         )}
       >

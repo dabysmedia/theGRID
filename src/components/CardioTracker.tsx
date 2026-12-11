@@ -15,6 +15,10 @@ import {
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { CardioDetail } from "@/components/hub/HubWaterCardioDetails"
+import { TrackerFeedSection, type TrackerFeedPlacement } from "@/components/WaterTracker"
+import type { CardioSummary } from "@/lib/cardio-summary"
+import { plannedCardioText } from "@/lib/cardio-plan"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -108,8 +112,10 @@ function LightningBolt({
   )
 }
 
-export function CardioTracker() {
-  const { activeDate } = useActiveDate()
+export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
+  const { activeDate, isToday } = useActiveDate()
+  const inFeed = feed != null
+  const [summary, setSummary] = useState<CardioSummary | null>(null)
   const { user } = useUser()
   const [open, setOpen] = useState(false)
   const [sessions, setSessions] = useState<CardioSession[]>([])
@@ -155,6 +161,15 @@ export function CardioTracker() {
               null)
           : null,
       )
+      if (inFeed) {
+        // Four weeks of history for the feed card; fine for it to land after the day's list.
+        void apiFetch(`/api/cardio/summary?date=${activeDate}`, { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((body: CardioSummary | null) => {
+            if (body && Array.isArray(body.week?.days)) setSummary(body)
+          })
+          .catch(() => {})
+      }
       if (!response.ok) return
       const data = (await response.json()) as CardioResponse
       const nextSessions = Array.isArray(data.sessions) ? data.sessions : []
@@ -170,7 +185,7 @@ export function CardioTracker() {
     } finally {
       setLoading(false)
     }
-  }, [activeDate, user?.id])
+  }, [activeDate, inFeed, user?.id])
 
   useEffect(() => {
     void loadCardio()
@@ -302,18 +317,38 @@ export function CardioTracker() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
+      <TrackerFeedSection
+        feed={feed}
+        label="Cardio"
+        detail={
+          <CardioDetail
+            sessions={sessions}
+            totalMinutes={totalMinutes}
+            goalMinutes={goalMinutes}
+            plannedText={planned ? plannedCardioText(planned.minutes) : null}
+            summary={summary}
+            date={summary?.week.days.at(-1)?.date ?? activeDate}
+            isToday={isToday}
+            onOpen={() => handleOpenChange(true)}
+          />
+        }
+      >
       <DialogTrigger
         render={
           <button
             ref={triggerRef}
             type="button"
             aria-label={`Open cardio tracker, ${formatMinutes(totalMinutes)} of ${formatMinutes(goalMinutes)} minutes`}
-            className="group relative flex min-h-[5.5rem] w-full min-w-0 items-center max-[359px]:px-2.5 gap-1.5 overflow-hidden rounded-2xl border border-amber-200/[0.10] bg-amber-950/[0.09] px-2 text-left touch-manipulation transition-[border-color,background-color,transform] duration-300 hover:border-amber-200/20 hover:bg-amber-900/[0.13] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/40 sm:min-h-[5.75rem] sm:gap-1.5 sm:px-3"
+            className={
+              inFeed
+                ? "group ui-press relative flex w-full min-w-0 items-center gap-3 rounded-2xl px-1 py-1 text-left touch-manipulation hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/40"
+                : "group relative flex min-h-[5.5rem] w-full min-w-0 items-center max-[359px]:px-2.5 gap-1.5 overflow-hidden rounded-2xl border border-amber-200/[0.10] bg-amber-950/[0.09] px-2 text-left touch-manipulation transition-[border-color,background-color,transform] duration-300 hover:border-amber-200/20 hover:bg-amber-900/[0.13] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/40 sm:min-h-[5.75rem] sm:gap-1.5 sm:px-3"
+            }
           />
         }
       >
         <div
-          className="pointer-events-none absolute inset-0 opacity-35"
+          className={cn("pointer-events-none absolute inset-0 opacity-35", inFeed && "hidden")}
           aria-hidden
           style={{
             backgroundImage:
@@ -322,10 +357,20 @@ export function CardioTracker() {
             maskImage: "linear-gradient(90deg, black, transparent 82%)",
           }}
         />
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-28 bg-[radial-gradient(circle_at_40%_50%,rgba(250,204,21,0.13),transparent_68%)]" />
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-y-0 left-0 w-28 bg-[radial-gradient(circle_at_40%_50%,rgba(250,204,21,0.13),transparent_68%)]",
+            inFeed && "w-24 opacity-70",
+          )}
+        />
 
-        <div className="relative flex h-[4rem] w-[2.35rem] shrink-0 items-center justify-center overflow-visible max-[359px]:hidden sm:w-[2.8rem]">
-          <div className="scale-[0.45] sm:scale-[0.54]">
+        <div
+          className={cn(
+            "relative flex h-[4rem] shrink-0 items-center justify-center overflow-visible",
+            inFeed ? "w-10" : "w-[2.35rem] max-[359px]:hidden sm:w-[2.8rem]",
+          )}
+        >
+          <div className={cn(inFeed ? "scale-[0.52]" : "scale-[0.45] sm:scale-[0.54]")}>
             <LightningBolt minutes={totalMinutes} goal={goalMinutes} compact />
           </div>
         </div>
@@ -365,6 +410,7 @@ export function CardioTracker() {
           </div>
         </div>
       </DialogTrigger>
+      </TrackerFeedSection>
 
       <DialogContent
         showCloseButton={false}

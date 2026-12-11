@@ -14,7 +14,14 @@ import { apiFetch } from "@/lib/api-fetch"
 import { FoodFallbackIcon } from "@/components/calories/FoodFallbackIcon"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Segmented } from "@/components/ui/segmented"
+import {
+  pillLinkClass,
+  sectionDescriptionClass,
+  surfaceCardClass,
+  surfaceCardInteractiveClass,
+} from "@/components/ui/styles"
 import type {
   CatalogFoodResult,
   PortionSelection,
@@ -133,20 +140,20 @@ export function RestaurantMenuBrowser({
   return (
     <div className="space-y-5">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-red-200/45" />
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground/60" />
         <Input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search restaurants or menu items"
-          className="food-search-input h-12 rounded-2xl pl-10"
+          className="h-12 pl-10"
         />
       </div>
 
       <div>
         <div className="flex items-center justify-between">
-          <p className="type-hud-subsection">Restaurant menus</p>
-          <p className="type-hud-caption">{visibleRestaurants.length} restaurants</p>
+          <p className="text-sm font-semibold text-foreground">Restaurant menus</p>
+          <p className={sectionDescriptionClass}>{visibleRestaurants.length} restaurants</p>
         </div>
         <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {visibleRestaurants.map((restaurant) => {
@@ -170,12 +177,12 @@ export function RestaurantMenuBrowser({
                     setQuery("")
                   }
                 }}
-                className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.12] to-transparent p-3 text-left transition-colors hover:border-[#ef4444]/25 hover:bg-[#ef4444]/[0.04]"
+                className={cn(surfaceCardInteractiveClass, "group flex min-h-20 items-center gap-3 p-3 text-left")}
               >
                 <RestaurantMark restaurant={restaurant} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{restaurant.name}</span>
-                  <span className="type-hud-caption mt-1 block normal-case">
+                  <span className={cn("mt-1 block", sectionDescriptionClass)}>
                     {normalizedQuery && matchCount > 0
                       ? `${matchCount} matching item${matchCount === 1 ? "" : "s"}`
                       : `${menuItems.length} menu items`}
@@ -190,17 +197,17 @@ export function RestaurantMenuBrowser({
           <div className="py-10 text-center">
             <Store className="mx-auto size-6 text-muted-foreground/35" />
             <p className="mt-3 text-sm font-semibold">No restaurant found</p>
-            <p className="type-hud-caption mt-1 normal-case">
+            <p className={cn("mt-1", sectionDescriptionClass)}>
               Try a chain name or a menu item such as “nuggets”.
             </p>
           </div>
         ) : null}
       </div>
 
-      <div className="rounded-xl border border-border/20 bg-glass-highlight/[0.06] px-3 py-3">
+      <div className={cn(surfaceCardClass, "px-3 py-3")}>
         <div className="flex gap-2">
           <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#ef4444]/70" />
-          <p className="type-hud-caption normal-case leading-relaxed">
+          <p className={sectionDescriptionClass}>
             US standard menu values. Portions, recipes, and availability can vary by location.
           </p>
         </div>
@@ -238,23 +245,23 @@ function RestaurantMenuView({
       <button
         type="button"
         onClick={onBack}
-        className="flex h-9 items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+        className={cn(pillLinkClass, "-ml-1.5 min-h-9 text-xs font-semibold")}
       >
         <ChevronLeft className="size-4" />
         All restaurants
       </button>
 
-      <div className="flex items-center gap-3 rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] to-transparent p-4">
+      <div className={cn(surfaceCardClass, "flex items-center gap-3 p-4")}>
         <RestaurantMark restaurant={restaurant} large />
         <div className="min-w-0 flex-1">
           <h3 className="font-heading text-xl font-semibold">{restaurant.name}</h3>
-          <p className="type-hud-caption mt-1 normal-case">{restaurant.region} standard menu</p>
+          <p className={cn("mt-1", sectionDescriptionClass)}>{restaurant.region} standard menu</p>
         </div>
         <a
           href={restaurant.sourceUrl}
           target="_blank"
           rel="noreferrer"
-          className="flex size-9 items-center justify-center rounded-xl border border-border/25 text-muted-foreground transition-colors hover:text-foreground"
+          className={cn(buttonVariants({ variant: "outline", size: "icon" }), "shrink-0 text-muted-foreground")}
           aria-label={`Open ${restaurant.sourceLabel}`}
         >
           <ArrowUpRight className="size-4" />
@@ -262,23 +269,23 @@ function RestaurantMenuView({
       </div>
 
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-red-200/45" />
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground/60" />
         <Input
           type="search"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={`Search ${restaurant.name}'s menu`}
-          className="food-search-input h-12 rounded-2xl pl-10"
+          className="h-12 pl-10"
         />
       </div>
 
       {sections.map((section) => (
         <section key={section.id}>
-          <div className="flex items-center border-b border-border/20 pb-2">
-            <p className="type-hud-subsection">{section.name}</p>
-            <p className="type-hud-caption ml-auto">{section.items.length} items</p>
+          <div className="flex items-center border-b border-white/10 pb-2">
+            <p className="text-sm font-semibold text-foreground">{section.name}</p>
+            <p className={cn("ml-auto", sectionDescriptionClass)}>{section.items.length} items</p>
           </div>
-          <div className="divide-y divide-border/20">
+          <div className="divide-y divide-white/10">
             {section.items.map((menuItem) => (
               <button
                 key={menuItem.id}
@@ -292,7 +299,7 @@ function RestaurantMenuView({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">{menuItem.name}</span>
-                  <span className="mt-1 flex flex-wrap gap-x-2 text-[10px] tabular-nums text-muted-foreground/60">
+                  <span className="mt-1 flex flex-wrap gap-x-2 text-[11px] tabular-nums text-muted-foreground">
                     <span>{menuItem.serving}</span>
                     {menuItem.protein != null ? <span>P {menuItem.protein}g</span> : null}
                     {menuItem.carbs != null ? <span>C {menuItem.carbs}g</span> : null}
@@ -303,7 +310,7 @@ function RestaurantMenuView({
                   <span className="block text-sm font-semibold tabular-nums text-red-200/90">
                     {menuItem.calories}
                   </span>
-                  <span className="type-hud-micro block">cal</span>
+                  <span className="block text-[11px] text-muted-foreground">cal</span>
                 </span>
                 <span className="food-search-add-chip flex size-9 shrink-0 items-center justify-center rounded-full border">
                   <Plus className="size-3.5" />
@@ -317,11 +324,11 @@ function RestaurantMenuView({
       {sections.length === 0 ? (
         <div className="py-10 text-center">
           <p className="text-sm font-semibold">No menu items found</p>
-          <p className="type-hud-caption mt-1 normal-case">Try a shorter food name.</p>
+          <p className={cn("mt-1", sectionDescriptionClass)}>Try a shorter food name.</p>
         </div>
       ) : null}
 
-      <p className="type-hud-caption pb-2 normal-case leading-relaxed">
+      <p className={cn("pb-2", sectionDescriptionClass)}>
         Nutrition is estimated from {restaurant.sourceLabel}. Customizations and local
         preparation can change these values.
       </p>
@@ -357,43 +364,37 @@ function RestaurantPortionPanel({
       <button
         type="button"
         onClick={onBack}
-        className="flex h-9 items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+        className={cn(pillLinkClass, "-ml-1.5 min-h-9 text-xs font-semibold")}
       >
         <ChevronLeft className="size-4" />
         Back to menu
       </button>
       <div>
-        <p className="type-hud-label-soft">{food.brand_name}</p>
+        <p className="text-xs font-medium text-muted-foreground">{food.brand_name}</p>
         <h3 className="mt-1 font-heading text-xl font-semibold">{food.food_name}</h3>
-        <p className="type-hud-caption mt-1 normal-case">{food.serving_description}</p>
+        <p className={cn("mt-1", sectionDescriptionClass)}>{food.serving_description}</p>
       </div>
 
-      <div className="flex rounded-xl border border-glass-border bg-glass-highlight/20 p-1">
-        {units.map((option) => (
-          <button
-            key={option}
-            type="button"
-            onClick={() => {
-              setUnit(option)
-              if (option === "g") setAmount(String(food.serving_size_g ?? 100))
-              else if (option === "oz") {
-                setAmount(String(Math.round(((food.serving_size_g ?? 28.35) / 28.3495) * 10) / 10))
-              } else setAmount("1")
-            }}
-            className={cn(
-              "flex-1 rounded-lg py-2.5 text-[12px] font-semibold tracking-wide transition-colors",
-              unit === option
-                ? "bg-background/90 text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {option === "g" ? "Grams" : option === "oz" ? "Ounces" : "Servings"}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Portion unit"
+        value={unit}
+        onChange={(option) => {
+          setUnit(option)
+          if (option === "g") setAmount(String(food.serving_size_g ?? 100))
+          else if (option === "oz") {
+            setAmount(String(Math.round(((food.serving_size_g ?? 28.35) / 28.3495) * 10) / 10))
+          } else setAmount("1")
+        }}
+        options={units.map((option) => ({
+          value: option,
+          label: option === "g" ? "Grams" : option === "oz" ? "Ounces" : "Servings",
+        }))}
+        size="lg"
+        stretch
+      />
 
-      <div className="rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#ef4444]/[0.06] px-4 py-5 text-center">
-        <p className="type-hud-label-soft mb-1">Portion</p>
+      <div className="rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#ef4444]/[0.06] px-4 py-5 text-center">
+        <p className="mb-1 text-xs font-medium text-muted-foreground">Portion</p>
         <Input
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
@@ -401,13 +402,14 @@ function RestaurantPortionPanel({
           min="0.01"
           step={unit === "g" ? "1" : "0.1"}
           inputMode="decimal"
-          className="h-14 border-0 bg-transparent px-0 text-center font-heading text-5xl font-semibold tabular-nums shadow-none focus-visible:ring-0"
+          aria-label="Portion amount"
+          className="h-14 border-0 bg-transparent px-0 text-center font-heading text-5xl font-semibold shadow-none hover:border-0 focus-visible:bg-transparent focus-visible:ring-0 md:text-5xl"
           autoFocus
         />
         <p className="type-hud-unit mt-1">{measurementUnitLabel(unit, numericAmount)}</p>
       </div>
 
-      <div className="grid grid-cols-4 divide-x divide-border/25 border-y border-border/25 py-3">
+      <div className="grid grid-cols-4 divide-x divide-white/10 border-y border-white/10 py-3">
         <NutritionCell label="Calories" value={scale(food.calories)} />
         <NutritionCell label="Protein" value={scale(food.protein)} suffix="g" />
         <NutritionCell label="Carbs" value={scale(food.carbs)} suffix="g" />
@@ -463,7 +465,7 @@ function NutritionCell({
   return (
     <div className="px-1 text-center">
       <p className="type-hud-stat-sm">{value == null ? "—" : `${value}${suffix}`}</p>
-      <p className="type-hud-micro mt-1">{label}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{label}</p>
     </div>
   )
 }

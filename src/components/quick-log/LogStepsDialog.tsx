@@ -7,8 +7,9 @@ import {
   CategoryLogSubmitButton,
 } from "@/components/trackers/CategoryLogDialog"
 import { Button } from "@/components/ui/button"
+import { Segmented } from "@/components/ui/segmented"
 import { useActiveDate } from "@/context/DateContext"
-import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
+import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { apiFetch } from "@/lib/api-fetch"
 import { stepsDayKey } from "@/lib/steps-day"
 
@@ -133,33 +134,22 @@ export function LogStepsDialog({ open, onOpenChange, onSaved }: LogStepsDialogPr
       }
     >
       <form id="log-steps-form" onSubmit={handleSubmit} className="space-y-5">
-        <div className="flex rounded-xl border border-glass-border bg-glass-highlight/20 p-1">
-          {(
-            [
-              { id: "steps" as const, label: "Steps" },
-              { id: "miles" as const, label: "Miles" },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => switchInputMode(opt.id)}
-              className={cn(
-                "flex-1 rounded-lg py-2.5 text-[12px] font-semibold tracking-wide transition-colors touch-manipulation",
-                inputMode === opt.id
-                  ? "bg-background/90 text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Input mode"
+          value={inputMode}
+          onChange={switchInputMode}
+          options={[
+            { value: "steps", label: "Steps" },
+            { value: "miles", label: "Miles" },
+          ]}
+          size="lg"
+          stretch
+        />
 
         <div
-          className="relative overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#22c55e]/[0.06] px-4 py-6 text-center"
+          className="relative overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#22c55e]/[0.06] px-4 py-6 text-center"
         >
-          <p className="type-hud-label-soft mb-2">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">
             {inputMode === "steps" ? "Step count" : "Distance"}
           </p>
           <input
@@ -178,7 +168,7 @@ export function LogStepsDialog({ open, onOpenChange, onSaved }: LogStepsDialogPr
             {inputMode === "steps" ? "steps" : "miles"}
           </p>
           {stepsPreview != null && stepsPreview > 0 && (
-            <p className="type-hud-caption mt-2 normal-case tabular-nums text-muted-foreground/70">
+            <p className="mt-2 text-xs tabular-nums text-muted-foreground">
               ≈ {stepsPreview.toLocaleString()} steps
             </p>
           )}

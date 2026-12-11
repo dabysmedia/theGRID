@@ -6,6 +6,7 @@ import { Flashlight, Keyboard, Loader2, ScanBarcode, X } from "lucide-react"
 import type { IScannerControls } from "@zxing/browser"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { haptic } from "@/lib/app-preferences"
 
 interface BarcodeScannerProps {
   onClose: () => void
@@ -106,7 +107,7 @@ export function BarcodeScanner({ onClose, onDetected }: BarcodeScannerProps) {
     controls?.stop()
     controlsRef.current?.stop()
     setStatus("found")
-    if ("vibrate" in navigator) navigator.vibrate(60)
+    haptic(60)
     window.setTimeout(() => onDetected(barcode), 220)
   }, [onDetected])
 

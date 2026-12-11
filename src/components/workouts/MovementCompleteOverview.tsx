@@ -5,6 +5,10 @@ import { AlertTriangle, ArrowRight, Check, Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
+  surfaceCardClass,
+  surfaceCardInteractiveClass,
+} from "@/components/ui/styles"
+import {
   calculateNextSetRecommendation,
   formatCoachDetail,
   formatLoad,
@@ -32,7 +36,7 @@ const OUTCOME_STYLES: Record<
   { label: string; className: string }
 > = {
   progressed: { label: "Progressed", className: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400" },
-  held: { label: "Held steady", className: "border-glass-border/40 bg-glass-highlight/15 text-muted-foreground" },
+  held: { label: "Held steady", className: "border-white/10 bg-white/[0.05] text-muted-foreground" },
   adjust: { label: "Adjust", className: "border-amber-500/40 bg-amber-500/10 text-amber-400" },
 }
 
@@ -45,7 +49,7 @@ function MovementTrendChart({
 }) {
   if (points.length < 2) {
     return (
-      <div className="flex h-20 items-center justify-center border-y border-dashed border-glass-border/25 px-3 text-center text-[11px] text-muted-foreground/55">
+      <div className="flex h-20 items-center justify-center border-y border-dashed border-white/10 px-3 text-center text-[11px] text-muted-foreground">
         {summary}
       </div>
     )
@@ -217,7 +221,7 @@ export function MovementCompleteOverview({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain py-2">
-      <section className="border-b border-glass-border/25 px-1 pb-3" aria-labelledby="movement-complete-title">
+      <section className="border-b border-white/10 px-1 pb-3" aria-labelledby="movement-complete-title">
         <div className="flex items-center gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/15 ring-2 ring-primary/30">
             <Check className="size-5.5 text-primary" aria-hidden />
@@ -240,14 +244,14 @@ export function MovementCompleteOverview({
           </div>
           <span
             className={cn(
-              "shrink-0 rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-wider",
+              "shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
               outcome.className,
             )}
           >
             {outcome.label}
           </span>
         </div>
-        <div className="mt-3 grid grid-cols-4 divide-x divide-glass-border/20">
+        <div className="mt-3 grid grid-cols-4 divide-x divide-white/10">
           {[
             { label: "Sets", value: String(summary.completedSets) },
             { label: "Total reps", value: String(summary.totalReps) },
@@ -256,12 +260,12 @@ export function MovementCompleteOverview({
           ].map((stat) => (
             <div key={stat.label} className="min-w-0 px-1.5 py-1 text-center">
               <p className="text-sm font-semibold tabular-nums text-foreground">{stat.value}</p>
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/50">{stat.label}</p>
+              <p className="text-[10px] font-medium text-muted-foreground">{stat.label}</p>
             </div>
           ))}
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
-          <span className="rounded-md border border-glass-border/30 bg-glass-highlight/10 px-1.5 py-0.5 font-semibold text-muted-foreground/65">
+          <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 font-semibold text-muted-foreground">
             {TRAINING_STYLE_DEFINITIONS[trainingStyle].label}
           </span>
           {summary.bestSet ? (
@@ -279,10 +283,10 @@ export function MovementCompleteOverview({
         </div>
       </section>
 
-      <section className="border-b border-glass-border/25 pb-2" aria-labelledby="movement-trend-title">
+      <section className="border-b border-white/10 pb-2" aria-labelledby="movement-trend-title">
         <div className="flex items-end justify-between gap-3 px-1">
           <div>
-            <p id="movement-trend-title" className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/65">
+            <p id="movement-trend-title" className="text-xs font-medium text-muted-foreground">
               Recent trend
             </p>
             <p className="text-xs font-semibold text-foreground/90">{trend.metric}</p>
@@ -291,7 +295,7 @@ export function MovementCompleteOverview({
             ) : null}
           </div>
           <span className={cn(
-            "text-[10px] font-semibold uppercase tracking-wider",
+            "text-[11px] font-medium",
             trend.direction === "up"
               ? "text-emerald-400"
               : trend.direction === "down"
@@ -315,7 +319,7 @@ export function MovementCompleteOverview({
         className="rounded-xl border border-primary/20 bg-primary/[0.06] px-3 py-2.5"
         aria-label="Next time on this exercise"
       >
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary/80">
+        <p className="text-xs font-semibold text-primary">
           Next time
         </p>
         <p className="mt-0.5 text-sm font-semibold text-foreground">
@@ -340,7 +344,10 @@ export function MovementCompleteOverview({
           onClick={() =>
             onAddOptionalSet(optionalSetRec.apply!.weight, optionalSetRec.apply!.reps)
           }
-          className="glass-subtle mt-2 flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/30 px-3 text-xs font-semibold text-primary/90 transition-colors hover:bg-glass-highlight/25 touch-manipulation"
+          className={cn(
+            surfaceCardInteractiveClass,
+            "mt-2 flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 border-dashed border-primary/30 px-3 text-xs font-semibold text-primary hover:border-primary/45 touch-manipulation",
+          )}
         >
           <Plus className="size-3.5" aria-hidden />
           Optional: one more set — you had reps left on that last one
@@ -349,12 +356,15 @@ export function MovementCompleteOverview({
 
       <button
         type="button"
-        className="flex min-h-10 w-full items-center justify-between rounded-xl border border-glass-border/25 bg-glass-highlight/[0.04] px-3 text-left text-[11px] font-semibold text-muted-foreground/70 touch-manipulation"
+        className={cn(
+          surfaceCardInteractiveClass,
+          "flex min-h-10 w-full items-center justify-between px-3 text-left text-xs font-semibold text-muted-foreground touch-manipulation",
+        )}
         aria-expanded={showDetails}
         onClick={() => setShowDetails((v) => !v)}
       >
         <span>Set breakdown</span>
-        <span className="font-normal tabular-nums text-muted-foreground/45">
+        <span className="font-normal tabular-nums text-muted-foreground/70">
           {summary.setComparisons.length} {summary.setComparisons.length === 1 ? "set" : "sets"} · {showDetails ? "Hide" : "View"}
         </span>
       </button>
@@ -362,22 +372,22 @@ export function MovementCompleteOverview({
       {showDetails ? (
         <div className="grid shrink-0 gap-1.5">
           {summary.setComparisons.map((set) => (
-            <div key={set.setNumber} className="flex items-center justify-between gap-3 rounded-xl border border-glass-border/25 bg-glass-highlight/[0.04] px-3 py-2">
+            <div key={set.setNumber} className={cn(surfaceCardClass, "flex items-center justify-between gap-3 px-3 py-2")}>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-foreground">Set {set.setNumber}</p>
-                <p className="text-[10px] tabular-nums text-muted-foreground/60">
+                <p className="text-[11px] tabular-nums text-muted-foreground">
                   {set.currentWeight != null && set.currentWeight > 0 ? `${formatLoad(set.currentWeight)} lb × ` : ""}
                   {set.currentReps} reps
                   {set.previousReps != null ? ` · last ${set.previousWeight != null ? `${formatLoad(set.previousWeight)} lb × ` : ""}${set.previousReps}` : " · first baseline"}
                 </p>
               </div>
               <span className={cn(
-                "shrink-0 rounded-md border px-2 py-1 text-[10px] font-bold tabular-nums",
+                "shrink-0 rounded-full border px-2 py-1 text-[11px] font-semibold tabular-nums",
                 set.outcome === "progressed"
                   ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
                   : set.outcome === "adjust"
                     ? "border-amber-500/35 bg-amber-500/10 text-amber-400"
-                    : "border-glass-border/35 bg-glass-highlight/10 text-muted-foreground",
+                    : "border-white/10 bg-white/[0.05] text-muted-foreground",
               )}>
                 {set.label}
               </span>
@@ -401,7 +411,7 @@ export function MovementCompleteOverview({
           type="button"
           variant="glass"
           size="sm"
-          className="h-11 min-h-11 min-w-0 flex-1 gap-1.5 text-xs font-semibold press-scale touch-manipulation"
+          className="h-11 min-h-11 min-w-0 flex-1 gap-1.5 text-xs font-semibold touch-manipulation"
           onClick={onContinue}
         >
           {isLastMovement ? "Finish movement" : "Continue to next exercise"}

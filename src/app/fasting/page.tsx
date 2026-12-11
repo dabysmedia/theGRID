@@ -25,6 +25,8 @@ import {
 } from "@/lib/fasting"
 import { CATEGORY_THEME } from "@/lib/category-theme"
 import { cn, glassPanelClass } from "@/lib/utils"
+import { SectionHeading } from "@/components/hub/SectionHeading"
+import { sectionPadClass, sectionTitleClass } from "@/components/ui/styles"
 
 const FASTING_THEME = CATEGORY_THEME.fasting
 const ORANGE = FASTING_THEME.color
@@ -41,7 +43,7 @@ function BarTip({
   if (!active || !payload?.length) return null
   const v = payload[0].value
   return (
-    <div className="glass-frost rounded-xl border border-border/40 px-2.5 py-1.5 text-[10px] font-sans tabular-nums">
+    <div className="glass-frost rounded-xl border border-white/10 px-2.5 py-1.5 text-[11px] font-sans tabular-nums">
       <div className="type-hud-caption">{label}</div>
       <div className="font-semibold tabular-nums">{v.toFixed(1)} h fast</div>
     </div>
@@ -58,7 +60,7 @@ function AreaTip({
   if (!active || !payload?.length) return null
   const p = payload[0].payload
   return (
-    <div className="glass-frost rounded-xl border border-border/40 px-2.5 py-1.5 text-[10px] font-sans tabular-nums">
+    <div className="glass-frost rounded-xl border border-white/10 px-2.5 py-1.5 text-[11px] font-sans tabular-nums">
       <div className="type-hud-caption">{p.label}</div>
       <div className="font-semibold tabular-nums">{p.hours.toFixed(1)} h fast</div>
     </div>
@@ -159,15 +161,13 @@ export default function FastingPage() {
         ]}
       />
 
-      <section className={cn(glassPanelClass, "animate-fade-up stagger-1 space-y-4 p-4 lg:p-5")}>
-        <div className="flex items-center gap-2">
-          <Flame className="h-3.5 w-3.5" style={{ color: ORANGE }} />
-          <h2 className="type-hud-rail text-foreground">Daily fast hours · 14d</h2>
-        </div>
-        <p className="type-hud-caption normal-case leading-relaxed text-muted-foreground/70">
-          Hours from completed fasts ending on each day. The home timer logs a fast when you enter
-          your eating window.
-        </p>
+      <section className={cn(glassPanelClass, "animate-fade-up stagger-1 space-y-4", sectionPadClass)}>
+        <SectionHeading
+          icon={Flame}
+          tone="amber"
+          title="Daily fast hours · 14d"
+          description="Hours from completed fasts ending on each day. The home timer logs a fast when you enter your eating window."
+        />
         <div className="h-48 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={last14} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
@@ -192,11 +192,8 @@ export default function FastingPage() {
         </div>
       </section>
 
-      <section className={cn(glassPanelClass, "animate-fade-up stagger-2 space-y-4 p-4 lg:p-5")}>
-        <div className="flex items-center gap-2">
-          <Timer className="h-3.5 w-3.5 text-primary" />
-          <h2 className="type-hud-rail text-foreground">Trend · 30d</h2>
-        </div>
+      <section className={cn(glassPanelClass, "animate-fade-up stagger-2 space-y-4", sectionPadClass)}>
+        <SectionHeading icon={Timer} title="Trend · 30d" />
         <div className="h-44 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={last30Trend} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
@@ -230,20 +227,20 @@ export default function FastingPage() {
       </section>
 
       <section className="animate-fade-up stagger-3 space-y-3">
-        <h2 className="type-hud-rail px-0.5 text-muted-foreground/80">Recent fasts</h2>
+        <h2 className={cn(sectionTitleClass, "px-0.5")}>Recent fasts</h2>
         <div className={cn(glassPanelClass, "overflow-hidden")}>
           {recent.length === 0 ? (
-            <p className="p-6 text-center text-sm text-muted-foreground/70">
+            <p className="p-6 text-center text-sm text-muted-foreground">
               No fasts logged yet. Keep the home screen open when a fasting window ends to build history here.
             </p>
           ) : (
-            <ul className="divide-y divide-border/30">
+            <ul className="divide-y divide-white/[0.07]">
               {recent.map((log) => {
                 const onTarget = log.durationMinutes >= log.plannedFastHours * 60 * 0.95
                 return (
                   <li
                     key={log.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-glass-highlight/15"
+                    className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.03]"
                   >
                     <div className="min-w-0">
                       <div className="type-hud-stat tabular-nums">
@@ -252,16 +249,16 @@ export default function FastingPage() {
                           planned {log.plannedFastHours}h
                         </span>
                       </div>
-                      <div className="type-hud-caption mt-1 normal-case text-muted-foreground/55">
+                      <div className="type-hud-caption mt-1 normal-case text-muted-foreground">
                         Ended {format(new Date(log.fastEndedAt), "MMM d, h:mm a")}
                       </div>
                     </div>
                     <div
                       className={cn(
-                        "shrink-0 rounded-lg px-2.5 py-1 type-hud-chip",
+                        "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
                         onTarget
-                          ? "bg-primary/15 text-primary"
-                          : "bg-muted/30 text-muted-foreground",
+                          ? "bg-primary/10 text-primary"
+                          : "bg-white/[0.08] text-muted-foreground",
                       )}
                     >
                       {onTarget ? "On target" : "Short"}

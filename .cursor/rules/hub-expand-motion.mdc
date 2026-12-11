@@ -15,10 +15,11 @@ alwaysApply: false
 - Do **not** remount a second ProgressRing as the “centered” copy for steps/sleep; one instance per ring must morph in place.
 - Calories expand chrome (`CaloriesExpandShell`) must **not** nest a duplicate dial that replaces this bay behavior.
 
-## Protocol / Training rail
+## Protocol / Training areas
 
-- Collapsed: classic **2-column** rail with vial + **Protocol text** on the left and workout ring + **Training text** on the right. Text must remain visible when collapsed.
-- Expanded: the **compact rail collapses away** (HubCollapse); the expand panel appears at its **previous destination** with its own vial/ring hero (do **not** `hideHero`, do **not** slide rail glyphs to center).
+- Collapsed: **two separate feed areas**, each with its own header above its own detail card: the workout ring + **Training text** above the training card, and (when Protocol is enabled) the vial + **Protocol text** above the dose-cycle card. They used to share one 2-column rail; do not merge them back onto one line.
+- Each header keeps its glyph inside `ProtocolGlyphMorph` with its `captureRef` (`workoutRailGlyphRef` / `peptideRailGlyphRef`); the expand panels morph from those rects.
+- Expanded: the **compact headers step aside**; the expand panel appears at its **previous destination** with its own vial/ring hero (do **not** `hideHero`, do **not** slide header glyphs to center).
 - Animate with HubCollapse / HubPresence — do not invent a center-morph for protocol/training.
 
 ## Shared-element morph (steps bars, etc.)

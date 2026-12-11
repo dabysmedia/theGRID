@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Camera, ChevronDown, RefreshCcw, Sparkles, X } from "lucide-react"
 import { apiFetch } from "@/lib/api-fetch"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { surfaceCardClass, surfaceCardInteractiveClass } from "@/components/ui/styles"
 import type {
   CoachCalorieEstimateItem,
   CoachCalorieEstimateResponse,
@@ -217,8 +219,8 @@ export function PhotoCalorieEstimator({
           disabled={disabled}
           aria-expanded={open}
           className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-xl border border-border/25 bg-glass-highlight/[0.04] py-2.5 px-3 text-left text-[11px] font-medium text-muted-foreground transition-colors",
-            "hover:text-foreground hover:bg-glass-highlight/10",
+            surfaceCardInteractiveClass,
+            "flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground",
             "disabled:pointer-events-none disabled:opacity-45",
             (estimate || imageUrl) && "border-primary/30 text-foreground"
           )}
@@ -232,7 +234,7 @@ export function PhotoCalorieEstimator({
                 ? "Photo uploaded"
                 : "Estimate from photo"}
             </span>
-            <span className="shrink-0 text-[9px] uppercase tracking-wider text-primary/70">
+            <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
               AI
             </span>
           </span>
@@ -258,7 +260,7 @@ export function PhotoCalorieEstimator({
           className={cn(
             "space-y-2.5",
             !embedded &&
-              "rounded-xl border border-border/25 bg-glass-highlight/[0.04] p-3 animate-in fade-in slide-in-from-top-1 duration-200"
+              cn(surfaceCardClass, "p-3 animate-in fade-in slide-in-from-top-1 duration-200")
           )}
         >
           {error && (
@@ -293,7 +295,7 @@ export function PhotoCalorieEstimator({
               <img
                 src={imageUrl}
                 alt="Meal photo"
-                className="h-20 w-20 shrink-0 rounded-lg border border-glass-border object-cover"
+                className="h-20 w-20 shrink-0 rounded-lg border border-white/10 object-cover"
               />
               <div className="min-w-0 flex-1 space-y-1.5">
                 {busy && (
@@ -306,7 +308,7 @@ export function PhotoCalorieEstimator({
                   <p className="text-[11px] text-muted-foreground">
                     <span
                       className={cn(
-                        "font-semibold uppercase tracking-wider",
+                        "font-semibold",
                         CONFIDENCE_TONE[estimate.confidence]
                       )}
                     >
@@ -320,24 +322,28 @@ export function PhotoCalorieEstimator({
                   </p>
                 )}
                 <div className="flex flex-wrap gap-1.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={triggerPicker}
                     disabled={busy}
-                    className="inline-flex items-center gap-1 rounded-md border border-border/30 bg-background/40 px-2 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:border-border/55 hover:text-foreground disabled:opacity-45"
+                    className="text-muted-foreground"
                   >
-                    <RefreshCcw className="h-3 w-3" aria-hidden />
+                    <RefreshCcw aria-hidden />
                     Re-take
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() => void reset()}
                     disabled={busy}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium text-muted-foreground/70 transition-colors hover:text-destructive disabled:opacity-45"
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
-                    <X className="h-3 w-3" aria-hidden />
+                    <X aria-hidden />
                     Discard
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -345,7 +351,7 @@ export function PhotoCalorieEstimator({
 
           {!busy && estimate && (
             <div className="space-y-2">
-              <div className="grid grid-cols-4 gap-1.5 rounded-xl border border-glass-border bg-glass-highlight/30 p-2 text-center">
+              <div className={cn(surfaceCardClass, "grid grid-cols-4 gap-1.5 p-2 text-center")}>
                 <Stat label="kcal" value={Math.round(estimate.totals.kcal).toString()} />
                 <Stat label="P (g)" value={fmt(estimate.totals.protein_g)} />
                 <Stat label="C (g)" value={fmt(estimate.totals.carbs_g)} />
@@ -356,7 +362,7 @@ export function PhotoCalorieEstimator({
                 {estimate.items.map((it, idx) => (
                   <li
                     key={`${it.name}-${idx}`}
-                    className="flex items-center gap-2 rounded-lg border border-glass-border/40 bg-glass-highlight/[0.04] px-2.5 py-2 text-xs"
+                    className={cn(surfaceCardClass, "flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs")}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-foreground">
@@ -367,28 +373,32 @@ export function PhotoCalorieEstimator({
                         {fmt(it.carbs_g)} · F {fmt(it.fat_g)}
                       </div>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="glass"
+                      size="xs"
                       onClick={() => handleUseItem(it)}
-                      className="shrink-0 rounded-md border border-primary/25 bg-primary/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-primary transition-colors hover:border-primary/40 hover:bg-primary/18"
+                      className="shrink-0"
                     >
                       Use
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground/70">
+                <span className="text-[11px] text-muted-foreground">
                   Pre-fills the form below — review before adding.
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="glass"
+                  size="sm"
                   onClick={handleUseTotal}
-                  className="ml-auto inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/15 px-3 py-1.5 text-[11px] font-semibold text-primary transition-colors hover:border-primary/50 hover:bg-primary/22"
+                  className="ml-auto font-semibold"
                 >
                   Use total · {Math.round(estimate.totals.kcal).toLocaleString()} cal
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -404,7 +414,7 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="font-heading text-sm font-semibold tabular-nums text-foreground">
         {value}
       </div>
-      <div className="text-[9px] uppercase tracking-wider text-muted-foreground">
+      <div className="text-[11px] text-muted-foreground">
         {label}
       </div>
     </div>

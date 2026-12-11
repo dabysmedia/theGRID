@@ -12,7 +12,7 @@ import { ProgressBar, clampPercent } from "@/components/ui/progress-bar"
 import { Segmented } from "@/components/ui/segmented"
 import { StatTile } from "@/components/ui/stat-tile"
 import { Switch, SwitchTrack } from "@/components/ui/switch"
-import { fieldClass, surfaceCardClass } from "@/components/ui/styles"
+import { fieldClass, statTileClass } from "@/components/ui/styles"
 
 const tag = (html: string, pattern: RegExp) => html.match(pattern)?.[0] ?? ""
 
@@ -206,13 +206,13 @@ describe("fields, cards and headings share one recipe", () => {
     expect(select).toContain("appearance-none")
   })
 
-  it("StatTile is the Community inset card with wrapping values", () => {
+  it("StatTile is the Progress-style stat card with wrapping values", () => {
     const html = renderToStaticMarkup(
       <dl>
         <StatTile label="Steps" value="1,234,567" />
       </dl>,
     )
-    for (const token of surfaceCardClass.split(" ")) expect(html).toContain(token)
+    for (const token of statTileClass.split(" ")) expect(html).toContain(token)
     expect(html).toMatch(/<dt[^>]*>Steps<\/dt>/)
     expect(html).toMatch(/<dd[^>]*break-words[^>]*>1,234,567<\/dd>/)
   })

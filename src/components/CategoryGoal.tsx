@@ -4,7 +4,10 @@ import { ProgressBar } from "@/components/ui/progress-bar"
 import { useEffect, useState, useCallback } from "react"
 import { Target, Pencil, Check, X, Trash2, ChevronDown } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { pillLinkClass, surfaceCardClass } from "@/components/ui/styles"
 import { apiFetch } from "@/lib/api-fetch"
+import { cn } from "@/lib/utils"
 
 export interface GoalPreset {
   type: string
@@ -227,33 +230,40 @@ export function CategoryGoal({
   if (picking || (!goal && !editing && !picking)) {
     if (picking) {
       return (
-        <div className="glass-subtle rounded-xl px-3.5 py-3 animate-fade-up space-y-2.5">
+        <div className={cn(surfaceCardClass, "animate-fade-up space-y-2.5 px-3.5 py-3")}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Target className="h-3.5 w-3.5" style={{ color }} />
-              <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+              <Target className="h-3.5 w-3.5" style={{ color }} aria-hidden />
+              <span className="text-xs font-medium text-muted-foreground">
                 Choose goal type
               </span>
             </div>
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={handleCancel}
-              className="p-1 text-muted-foreground/40 hover:text-muted-foreground transition-colors"
+              aria-label="Cancel"
+              className="text-muted-foreground"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <X aria-hidden />
+            </Button>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {presets.map((p) => (
-              <button
+              <Button
                 key={p.type}
+                type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => handlePickPreset(p)}
-                className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.08em] rounded-md border border-glass-border text-muted-foreground/70 hover:text-foreground hover:bg-grid-accent-dim transition-colors"
+                className="text-xs text-muted-foreground"
               >
                 {p.label}
-                <span className="text-muted-foreground/30 ml-1 normal-case lowercase">
+                <span className="text-muted-foreground/60">
                   {p.unit}
                 </span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -262,8 +272,10 @@ export function CategoryGoal({
 
     // No goal, show "Set a goal"
     return (
-      <div className="glass-subtle rounded-xl px-3.5 py-3 animate-fade-up">
-        <button
+      <div className={cn(surfaceCardClass, "animate-fade-up p-1.5")}>
+        <Button
+          type="button"
+          variant="ghost"
           onClick={() => {
             if (presets.length === 1) {
               handlePickPreset(presets[0])
@@ -271,11 +283,11 @@ export function CategoryGoal({
               setPicking(true)
             }
           }}
-          className="w-full flex items-center justify-center gap-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground/40 hover:text-muted-foreground transition-colors"
+          className="w-full text-xs text-muted-foreground"
         >
-          <Target className="h-3 w-3" />
+          <Target className="size-3.5" aria-hidden />
           Set a goal
-        </button>
+        </Button>
       </div>
     )
   }
@@ -283,23 +295,24 @@ export function CategoryGoal({
   // --- Editing ---
   if (editing && activePreset) {
     return (
-      <div className="glass-subtle rounded-xl px-3.5 py-3 animate-fade-up space-y-2">
+      <div className={cn(surfaceCardClass, "animate-fade-up space-y-2 px-3.5 py-3")}>
         <div className="flex items-center gap-2 flex-wrap">
-          <Target className="h-3.5 w-3.5 shrink-0" style={{ color }} />
-          <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground shrink-0">
+          <Target className="h-3.5 w-3.5 shrink-0" style={{ color }} aria-hidden />
+          <span className="text-xs font-medium text-muted-foreground shrink-0">
             {activePreset.label}
           </span>
           {presets.length > 1 && (
             <button
+              type="button"
               onClick={handleChangeType}
-              className="text-[9px] uppercase tracking-wider text-primary/50 hover:text-primary flex items-center gap-0.5 transition-colors"
+              className={cn(pillLinkClass, "gap-0.5 text-primary/80 hover:text-primary")}
             >
-              change
-              <ChevronDown className="h-2.5 w-2.5" />
+              Change
+              <ChevronDown className="size-3" aria-hidden />
             </button>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             type={activePreset.type === "pace" ? "text" : "number"}
             min="0"
@@ -308,33 +321,45 @@ export function CategoryGoal({
             onChange={(e) => setTargetInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") handleSave() }}
             placeholder={activePreset.placeholder}
-            className="h-7 w-28 text-xs bg-background/40 border-primary/15"
+            className="w-28"
             autoFocus
           />
-          <span className="text-[10px] text-muted-foreground/50 shrink-0">{activePreset.unit}</span>
+          <span className="text-xs text-muted-foreground shrink-0">{activePreset.unit}</span>
           {activePreset.direction === "down" && (
-            <span className="text-[9px] text-muted-foreground/30 italic shrink-0">or less</span>
+            <span className="text-[11px] text-muted-foreground/70 italic shrink-0">or less</span>
           )}
           <div className="flex items-center gap-0.5 ml-auto">
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={handleSave}
-              className="p-1 text-primary hover:bg-primary/10 rounded-md transition-colors"
+              aria-label="Save goal"
+              className="text-primary hover:bg-primary/10 hover:text-primary"
             >
-              <Check className="h-3.5 w-3.5" />
-            </button>
-            <button
+              <Check aria-hidden />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={handleCancel}
-              className="p-1 text-muted-foreground/50 hover:text-muted-foreground rounded-md transition-colors"
+              aria-label="Cancel"
+              className="text-muted-foreground"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              <X aria-hidden />
+            </Button>
             {goal && (
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={handleDelete}
-                className="p-1 text-muted-foreground/30 hover:text-destructive rounded-md transition-colors"
+                aria-label="Delete goal"
+                className="text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+                <Trash2 aria-hidden />
+              </Button>
             )}
           </div>
         </div>
@@ -348,31 +373,35 @@ export function CategoryGoal({
     const displayTarget = formatDisplayValue(goal.target, goal.goalType)
 
     return (
-      <div className="glass-subtle rounded-xl px-3.5 py-3 animate-fade-up space-y-2">
+      <div className={cn(surfaceCardClass, "animate-fade-up space-y-2 px-3.5 py-3")}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Target className="h-3.5 w-3.5" style={{ color }} />
-            <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <Target className="h-3.5 w-3.5" style={{ color }} aria-hidden />
+            <span className="text-xs font-medium text-muted-foreground">
               {activePreset.label}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold tabular-nums">
               {displayCurrent}
-              <span className="text-muted-foreground/50 font-medium">
+              <span className="text-muted-foreground font-medium">
                 {" "}
                 {goal.direction === "down" ? "→" : "/"} {displayTarget}
               </span>
-              <span className="text-[10px] text-muted-foreground/40 ml-1">
+              <span className="text-[11px] text-muted-foreground/70 ml-1">
                 {goal.unit}
               </span>
             </span>
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={handleStartEdit}
-              className="p-1 text-muted-foreground/30 hover:text-muted-foreground transition-colors"
+              aria-label="Edit goal"
+              className="text-muted-foreground/70"
             >
-              <Pencil className="h-3 w-3" />
-            </button>
+              <Pencil aria-hidden />
+            </Button>
           </div>
         </div>
         <ProgressBar
@@ -383,7 +412,7 @@ export function CategoryGoal({
         />
         {complete && (
           <p
-            className="text-[10px] font-semibold uppercase tracking-[0.12em] text-center animate-count-up"
+            className="text-center text-xs font-semibold animate-count-up"
             style={{ color }}
           >
             Goal reached

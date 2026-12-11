@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { format, isToday, isYesterday } from "date-fns"
-import { Calendar, ChevronDown, PersonStanding, Plus, Trash2 } from "lucide-react"
+import { Calendar, LineChart as LineChartIcon, PersonStanding, Plus, Trash2 } from "lucide-react"
 import { apiFetch } from "@/lib/api-fetch"
 import {
   ResponsiveContainer,
@@ -20,6 +20,12 @@ import { PageHeroStrip } from "@/components/PageHeroStrip"
 import { useActiveDate } from "@/context/DateContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Disclosure } from "@/components/ui/disclosure"
+import {
+  sectionDescriptionClass,
+  sectionTitleClass,
+  surfaceCardClass,
+} from "@/components/ui/styles"
 import { LogRunningDialog } from "@/components/quick-log/LogRunningDialog"
 import {
   cn,
@@ -89,14 +95,14 @@ function RunningHistoryDayGroup({
       {showDayHeader && (
         <div className="flex items-center gap-2 px-1 pt-1">
           <Calendar className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             {formatHeader(dateKey)}
           </span>
         </div>
       )}
       <div className="space-y-1.5">
         {dayEntries.map((entry) => (
-          <div key={entry.id} className="glass-subtle rounded-xl p-3.5 flex items-center justify-between group">
+          <div key={entry.id} className={cn(surfaceCardClass, "group flex items-center justify-between p-3.5")}>
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#3b82f6]/10 shrink-0">
                 <PersonStanding className="h-3.5 w-3.5 text-[#3b82f6]" />
@@ -317,7 +323,7 @@ export default function RunningPage() {
         />
         <div className="relative space-y-4">
           <div className="min-w-0">
-            <p className="type-hud-label-soft mb-1">Today</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Today</p>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="type-hud-value-xl tabular-nums">
                 {todayMiles > 0 ? todayMiles.toFixed(1) : "—"}
@@ -325,7 +331,7 @@ export default function RunningPage() {
               <span className="type-hud-unit">mi</span>
             </div>
             {todayRuns.length > 0 && (
-              <p className="type-hud-caption mt-1.5 normal-case">
+              <p className="mt-1.5 text-xs text-muted-foreground">
                 {todayRuns.length} run{todayRuns.length === 1 ? "" : "s"} logged
               </p>
             )}
@@ -344,29 +350,23 @@ export default function RunningPage() {
         </div>
       </div>
 
-      <details
-        className={cn(
-          glassPanelClass,
-          glassPanelAccentClass,
-          "animate-fade-up stagger-2 overflow-hidden [&[open]_summary_.run-trend-chevron]:rotate-180",
-        )}
-        style={glassPanelAccentStyle(RUN_COLOR)}
+      <Disclosure
+        icon={LineChartIcon}
+        tone="teal"
+        title="Distance & pace trends"
+        description={
+          <span className="tabular-nums">
+            {hasDistanceChart || hasPaceChart
+              ? `${stats.count} run${stats.count === 1 ? "" : "s"} · ${stats.totalMi.toFixed(1)} mi total`
+              : "Expand to view trends"}
+          </span>
+        }
+        className={cn(glassPanelAccentClass, "animate-fade-up stagger-2 overflow-hidden [--panel-accent:#3b82f6]")}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-glass-highlight/10 lg:px-5 [&::-webkit-details-marker]:hidden">
-          <div className="min-w-0">
-            <p className="type-hud-label-soft">Distance & pace trends</p>
-            <p className="type-hud-caption mt-0.5 normal-case tabular-nums">
-              {hasDistanceChart || hasPaceChart
-                ? `${stats.count} run${stats.count === 1 ? "" : "s"} · ${stats.totalMi.toFixed(1)} mi total`
-                : "Expand to view trends"}
-            </p>
-          </div>
-          <ChevronDown className="run-trend-chevron h-4 w-4 shrink-0 text-muted-foreground/45 transition-transform duration-200" />
-        </summary>
-        <div className="border-t border-border/20 px-4 pb-4 pt-3 lg:px-5 lg:pb-5">
+        <div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="min-h-[12rem] min-w-0">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider">
+              <h2 className="mb-3 text-sm font-semibold text-foreground">
                 Distance trend
               </h2>
               {hasDistanceChart ? (
@@ -434,7 +434,7 @@ export default function RunningPage() {
             </div>
 
             <div className="min-h-[12rem] min-w-0">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider">
+              <h2 className="mb-3 text-sm font-semibold text-foreground">
                 Pace trend
               </h2>
               {hasPaceChart ? (
@@ -503,18 +503,18 @@ export default function RunningPage() {
             </div>
           </div>
         </div>
-      </details>
+      </Disclosure>
 
       <div className="animate-fade-up stagger-3 space-y-3">
         <div className="px-0.5">
-          <h2 className="type-hud-title">History</h2>
-          <p className="type-hud-caption mt-1 normal-case">
+          <h2 className={sectionTitleClass}>History</h2>
+          <p className={cn("mt-0.5", sectionDescriptionClass)}>
             {entries.length === 0 ? "Nothing logged yet" : `${entries.length} entries`}
           </p>
         </div>
         {entries.length === 0 && (
           <div className={cn(glassPanelClass, "p-8 text-center")}>
-            <p className="type-hud-caption normal-case text-muted-foreground">
+            <p className={sectionDescriptionClass}>
               Tap Log run to add your first entry.
             </p>
           </div>

@@ -32,6 +32,11 @@ import { PageHeroStrip } from "@/components/PageHeroStrip"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
+  sectionTitleClass,
+  surfaceCardInteractiveClass,
+  surfaceCardSelectedClass,
+} from "@/components/ui/styles"
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -328,13 +333,13 @@ function HabitTracker() {
           </p>
           <Button type="button" variant="glass" onClick={openCreate} className="mx-auto">
             <Plus className="mr-1.5 h-4 w-4" />
-            New Habit
+            New habit
           </Button>
         </div>
       ) : (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-3 px-0.5">
-            <p className="type-hud-rail">Today&apos;s checklist</p>
+            <p className={sectionTitleClass}>Today&apos;s checklist</p>
             <Button
               type="button"
               variant="ghost"
@@ -343,7 +348,7 @@ function HabitTracker() {
               className="h-8 gap-1.5 rounded-xl px-2.5 text-primary hover:bg-primary/10"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span className="type-hud-chip">New</span>
+              <span>New</span>
             </Button>
           </div>
 
@@ -418,15 +423,17 @@ function HabitTracker() {
                     </div>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => openEdit(habit)}
-                    className="shrink-0 rounded-xl p-2 opacity-40 transition-colors hover:bg-glass-highlight/40 hover:opacity-100 touch-manipulation"
+                    className="text-muted-foreground"
                     title="Edit"
                     aria-label={`Edit ${habit.name}`}
                   >
                     <Pencil className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="grid grid-cols-7 gap-1">
@@ -450,7 +457,7 @@ function HabitTracker() {
                           "flex h-7 items-center justify-center rounded-md text-[10px] tabular-nums leading-none",
                           isFuture && "text-muted-foreground/15",
                           isActive && !isDone && "ring-1 ring-primary/40",
-                          !isDone && !isFuture && "bg-glass-highlight/[0.06]",
+                          !isDone && !isFuture && "bg-white/[0.03]",
                         )}
                         style={{
                           backgroundColor: isDone ? habit.color : undefined,
@@ -476,9 +483,9 @@ function HabitTracker() {
         }}
       >
         <DialogContent className="mx-auto max-w-[400px] gap-0 overflow-hidden p-0">
-          <DialogHeader className="border-b border-border/30 px-4 py-3.5">
-            <DialogTitle className="type-hud-label text-foreground">
-              {editingHabit ? "Edit Habit" : "New Habit"}
+          <DialogHeader className="border-b border-white/10 px-4 py-3.5">
+            <DialogTitle className={sectionTitleClass}>
+              {editingHabit ? "Edit habit" : "New habit"}
             </DialogTitle>
           </DialogHeader>
 
@@ -507,7 +514,7 @@ function HabitTracker() {
               />
 
               <div>
-                <p className="type-hud-label-soft mb-2">Icon</p>
+                <p className="mb-2 text-xs font-medium text-muted-foreground">Icon</p>
                 <div className="flex flex-wrap gap-1.5">
                   {ICON_OPTIONS.map((key) => {
                     const Ic = ICON_MAP[key]
@@ -516,11 +523,12 @@ function HabitTracker() {
                         key={key}
                         type="button"
                         onClick={() => setFormIcon(key)}
+                        aria-label={`Icon ${key}`}
+                        aria-pressed={formIcon === key}
                         className={cn(
-                          "flex h-10 w-10 items-center justify-center rounded-xl transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation sm:h-9 sm:w-9",
-                          formIcon === key
-                            ? "bg-primary/10 ring-1 ring-primary/40"
-                            : "glass-subtle hover:bg-glass-highlight/30",
+                          surfaceCardInteractiveClass,
+                          "flex h-10 w-10 items-center justify-center touch-manipulation sm:h-9 sm:w-9",
+                          formIcon === key && surfaceCardSelectedClass,
                         )}
                       >
                         <Ic className="h-3.5 w-3.5" style={{ color: formIcon === key ? formColor : undefined }} />
@@ -531,7 +539,7 @@ function HabitTracker() {
               </div>
 
               <div>
-                <p className="type-hud-label-soft mb-2">Color</p>
+                <p className="mb-2 text-xs font-medium text-muted-foreground">Color</p>
                 <div className="flex flex-wrap gap-2">
                   {COLOR_OPTIONS.map((c) => (
                     <button
@@ -550,14 +558,14 @@ function HabitTracker() {
               </div>
 
               <Button type="submit" variant="glass" className="w-full" disabled={!formName.trim()}>
-                {editingHabit ? "Save Changes" : "Create Habit"}
+                {editingHabit ? "Save changes" : "Create habit"}
               </Button>
 
               {editingHabit && (
                 <Button
                   type="button"
-                  variant="outline"
-                  className="w-full border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  variant="destructive"
+                  className="w-full"
                   onClick={() => setDeleteConfirm(true)}
                 >
                   <Trash2 className="mr-1.5 h-3.5 w-3.5" />

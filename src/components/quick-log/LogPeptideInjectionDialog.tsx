@@ -8,8 +8,9 @@ import {
   CategoryLogSubmitButton,
 } from "@/components/trackers/CategoryLogDialog"
 import { PeptideVialGraphic } from "@/components/PeptideVialGraphic"
-import { GlassChip } from "@/components/GlassChip"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
 import { useActiveDate } from "@/context/DateContext"
 import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { apiFetch } from "@/lib/api-fetch"
@@ -128,52 +129,45 @@ export function LogPeptideInjectionDialog({
     >
       <form id="log-peptide-injection-form" onSubmit={handleSubmit} className="space-y-5">
         <div
-          className="relative overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#94a3b8]/[0.08] px-4 py-5 text-center"
+          className="relative overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#94a3b8]/[0.08] px-4 py-5 text-center"
         >
           <div className="mb-3 flex justify-center">
             <PeptideVialGraphic color={PEPTIDE_COLOR} doseMg={previewDoseMg} size="md" />
           </div>
-          <p className="type-hud-label-soft mb-1">Dose</p>
+          <p className="mb-1 text-xs font-medium text-muted-foreground">Dose</p>
           <p className="font-heading text-5xl font-semibold tabular-nums tracking-tight text-foreground">
             {valid ? effectiveDose : "—"}
           </p>
           <p className="type-hud-unit mt-1">mg</p>
           {lastSiteUsed ? (
-            <p className="mt-3 type-hud-caption normal-case tracking-normal text-muted-foreground/65">
+            <p className="mt-3 text-xs text-muted-foreground">
               Last site · {injectionSiteLabel(lastSiteUsed)} — rotate suggested
             </p>
           ) : null}
         </div>
 
         <div className="space-y-2">
-          <Label className="type-hud-label-soft">Compound</Label>
-          <div className="flex flex-wrap gap-2">
-            {COMPOUNDS.map((c) => (
-              <GlassChip
-                key={c.id}
-                selected={compound === c.id}
-                onClick={() => setCompound(c.id)}
-              >
-                {c.label}
-              </GlassChip>
-            ))}
-          </div>
+          <Label className="text-xs font-medium text-muted-foreground">Compound</Label>
+          <Segmented
+            label="Compound"
+            value={compound}
+            onChange={setCompound}
+            options={COMPOUNDS.map((c) => ({ value: c.id, label: c.label }))}
+            size="lg"
+          />
         </div>
 
         <div className="space-y-2">
-          <Label className="type-hud-label-soft">Dose presets</Label>
-          <div className="flex flex-wrap gap-2">
-            {DOSE_PRESETS_MG.map((mg) => (
-              <GlassChip
-                key={mg}
-                selected={doseMg === mg && !customDose}
-                onClick={() => selectDosePreset(mg)}
-              >
-                {mg} mg
-              </GlassChip>
-            ))}
-          </div>
-          <input
+          <Label className="text-xs font-medium text-muted-foreground">Dose presets</Label>
+          <Segmented
+            label="Dose presets"
+            value={customDose ? "" : String(doseMg)}
+            onChange={(v) => selectDosePreset(Number(v))}
+            options={DOSE_PRESETS_MG.map((mg) => ({ value: String(mg), label: `${mg} mg` }))}
+            size="lg"
+            stretch
+          />
+          <Input
             type="number"
             step="0.1"
             min="0.1"
@@ -181,50 +175,47 @@ export function LogPeptideInjectionDialog({
             placeholder="Custom dose (mg)"
             value={customDose}
             onChange={(e) => setCustomDose(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            aria-label="Custom dose (mg)"
+            className="h-11"
           />
         </div>
 
         <div className="space-y-2">
-          <Label className="type-hud-label-soft">Injection site</Label>
-          <div className="flex flex-wrap gap-2">
-            {INJECTION_SITES.map((site) => (
-              <GlassChip
-                key={site.id}
-                selected={injectionSite === site.id}
-                onClick={() => setInjectionSite(site.id)}
-                className="min-w-[4.5rem]"
-              >
-                {site.shortLabel}
-              </GlassChip>
-            ))}
-          </div>
+          <Label className="text-xs font-medium text-muted-foreground">Injection site</Label>
+          <Segmented
+            label="Injection site"
+            value={injectionSite}
+            onChange={setInjectionSite}
+            options={INJECTION_SITES.map((site) => ({ value: site.id, label: site.shortLabel }))}
+            size="lg"
+            stretch
+          />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="log-peptide-injection-time" className="type-hud-label-soft">
+          <Label htmlFor="log-peptide-injection-time" className="text-xs font-medium text-muted-foreground">
             Injection time
           </Label>
-          <input
+          <Input
             id="log-peptide-injection-time"
             type="time"
             value={injectionTime}
             onChange={(e) => setInjectionTime(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-lg tabular-nums tracking-widest outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-11"
           />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="log-peptide-injection-notes" className="type-hud-label-soft">
+          <Label htmlFor="log-peptide-injection-notes" className="text-xs font-medium text-muted-foreground">
             Notes
           </Label>
-          <input
+          <Input
             id="log-peptide-injection-notes"
             type="text"
             placeholder="Optional — titration, vial, etc."
             value={injectionNotes}
             onChange={(e) => setInjectionNotes(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-11"
           />
         </div>
       </form>

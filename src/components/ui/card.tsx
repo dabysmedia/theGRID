@@ -84,7 +84,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-footer"
       className={cn(
-        "flex items-center rounded-b-2xl border-t border-glass-border bg-background/50 p-4 backdrop-blur-md group-data-[size=sm]/card:p-3",
+        "flex items-center rounded-b-2xl border-t border-white/10 bg-background/50 p-4 backdrop-blur-md group-data-[size=sm]/card:p-3",
         className
       )}
       {...props}

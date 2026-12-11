@@ -52,7 +52,7 @@ export const coachMarkdownComponents: Components = {
       {children}
     </blockquote>
   ),
-  hr: () => <hr className="my-3 border-glass-border/60" />,
+  hr: () => <hr className="my-3 border-white/10" />,
   a: ({ href, children }) => (
     <a
       href={href}
@@ -76,7 +76,7 @@ export const coachMarkdownComponents: Components = {
     }
     return (
       <code
-        className="rounded border border-glass-border/50 bg-muted/45 px-1 py-0.5 font-mono text-[12px] text-foreground/95"
+        className="rounded-md border border-white/10 bg-white/[0.05] px-1 py-0.5 font-mono text-[12px] text-foreground/95"
         {...props}
       >
         {children}
@@ -84,17 +84,17 @@ export const coachMarkdownComponents: Components = {
     )
   },
   pre: ({ children }) => (
-    <pre className="my-2 max-h-[min(50vh,22rem)] overflow-x-auto overflow-y-auto rounded-lg border border-glass-border/50 bg-muted/35 p-3 font-mono text-[12px] leading-snug text-foreground/95">
+    <pre className="my-2 max-h-[min(50vh,22rem)] overflow-x-auto overflow-y-auto rounded-lg border border-white/10 bg-white/[0.03] p-3 font-mono text-[12px] leading-snug text-foreground/95">
       {children}
     </pre>
   ),
   table: ({ children }) => (
-    <div className="my-2 w-full overflow-x-auto rounded-lg border border-glass-border/40">
+    <div className="my-2 w-full overflow-x-auto rounded-lg border border-white/10">
       <table className="w-full min-w-[12rem] border-collapse text-left text-[12px]">{children}</table>
     </div>
   ),
-  thead: ({ children }) => <thead className="border-b border-glass-border/50 bg-muted/25">{children}</thead>,
-  tbody: ({ children }) => <tbody className="divide-y divide-glass-border/35">{children}</tbody>,
+  thead: ({ children }) => <thead className="border-b border-white/10 bg-white/[0.03]">{children}</thead>,
+  tbody: ({ children }) => <tbody className="divide-y divide-white/[0.06]">{children}</tbody>,
   tr: ({ children }) => <tr>{children}</tr>,
   th: ({ children }) => (
     <th className="px-2 py-1.5 font-semibold text-foreground/90">{children}</th>

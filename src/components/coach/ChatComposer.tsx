@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react"
 import { Paperclip, Send, X, StopCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { fieldClass } from "@/components/ui/styles"
 import { apiFetch } from "@/lib/api-fetch"
 import type { CoachAttachmentClient } from "@/lib/coach/types"
 import type { CoachToneId } from "@/lib/coach/tones"
@@ -104,7 +105,7 @@ export function ChatComposer({
   }, [canSubmit, text, attachments, onSubmit])
 
   return (
-    <div className="glass-panel relative flex flex-col gap-2 border border-glass-border p-3 shadow-lg shadow-black/30">
+    <div className="glass-panel relative flex flex-col gap-2 p-3 shadow-lg shadow-black/30">
       {error && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
           {error}
@@ -116,7 +117,7 @@ export function ChatComposer({
           {attachments.map((a) => (
             <div
               key={a.path}
-              className="group/att relative overflow-hidden rounded-lg border border-glass-border"
+              className="group/att relative overflow-hidden rounded-lg border border-white/10"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -149,10 +150,8 @@ export function ChatComposer({
         }}
         placeholder={placeholder}
         rows={2}
-        className={cn(
-          "min-h-[3.25rem] w-full resize-none rounded-xl border border-glass-border bg-glass-highlight/30 px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground/60",
-          "focus:border-primary/40 focus:ring-2 focus:ring-primary/20"
-        )}
+        aria-label="Message your coach"
+        className={cn(fieldClass, "min-h-[3.25rem] resize-none rounded-xl py-2")}
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +180,7 @@ export function ChatComposer({
 
         <TonePicker value={tone} onChange={onToneChange} disabled={busy} />
 
-        <span className="hidden text-[10px] uppercase tracking-wider text-muted-foreground/60 sm:inline">
+        <span className="hidden text-[11px] text-muted-foreground/60 sm:inline">
           Cmd/Ctrl + Enter
         </span>
 

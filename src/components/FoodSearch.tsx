@@ -6,6 +6,8 @@ import { Search, Plus, X, Loader2, Check, Minus, ScanBarcode, ArrowRight, Bookma
 import { Input } from "@/components/ui/input"
 import { apiFetch } from "@/lib/api-fetch"
 import { Button } from "@/components/ui/button"
+import { Segmented } from "@/components/ui/segmented"
+import { sectionDescriptionClass } from "@/components/ui/styles"
 import { BarcodeScanner } from "@/components/calories/BarcodeScanner"
 import { cn } from "@/lib/utils"
 
@@ -260,7 +262,7 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
       {!compact && (
         <div className="flex items-center gap-2 mb-2">
           <div className="status-dot" style={{ width: 4, height: 4 }} />
-          <span className="text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Open Food Facts
           </span>
         </div>
@@ -281,7 +283,7 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium leading-tight truncate">{selected.food_name}</p>
               {selected.brand_name && (
-                <p className="text-[10px] text-muted-foreground/70 uppercase tracking-wider mt-0.5 truncate">
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                   {selected.brand_name}
                 </p>
               )}
@@ -292,98 +294,88 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                 </p>
               )}
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={handleCancel}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground/40 hover:bg-white/[0.04] hover:text-muted-foreground"
+              className="rounded-full text-muted-foreground/60 hover:text-muted-foreground"
               aria-label="Close selected food"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
 
           {/* Mode toggle */}
-          <div className="flex rounded-xl border border-glass-border overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setPortionMode("servings")}
-              className={`flex-1 py-2.5 text-xs font-medium uppercase tracking-[0.12em] transition-colors touch-manipulation ${
-                portionMode === "servings"
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground/50 hover:text-muted-foreground hover:bg-glass-highlight/20"
-              }`}
-            >
-              Servings
-            </button>
-            <button
-              type="button"
-              onClick={() => setPortionMode("grams")}
-              className={`flex-1 py-2.5 text-xs font-medium uppercase tracking-[0.12em] border-l border-glass-border transition-colors touch-manipulation ${
-                portionMode === "grams"
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground/50 hover:text-muted-foreground hover:bg-glass-highlight/20"
-              }`}
-            >
-              Grams
-            </button>
-          </div>
+          <Segmented
+            label="Portion mode"
+            value={portionMode}
+            onChange={setPortionMode}
+            options={[
+              { value: "servings", label: "Servings" },
+              { value: "grams", label: "Grams" },
+            ]}
+            size="lg"
+            stretch
+          />
 
           {/* Controls */}
           {portionMode === "servings" ? (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => adjustServings(-0.25)}
                   disabled={parseFloat(servings) <= 0.25}
-                  className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl border border-glass-border transition-colors hover:bg-grid-accent-dim disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:w-8"
+                  aria-label="Decrease servings"
+                  className="touch-manipulation sm:h-8 sm:w-8"
                 >
                   <Minus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                </button>
+                </Button>
                 <Input
                   type="number"
                   min="0.25"
                   step="0.25"
                   value={servings}
                   onChange={(e) => setServings(e.target.value)}
-                  className="w-20 text-center text-lg font-semibold tabular-nums bg-background/40 border-primary/15"
+                  aria-label="Servings"
+                  className="w-20 text-center text-lg font-semibold md:text-lg"
                 />
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => adjustServings(0.25)}
-                  className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl border border-glass-border transition-colors hover:bg-grid-accent-dim sm:h-8 sm:w-8"
+                  aria-label="Increase servings"
+                  className="touch-manipulation sm:h-8 sm:w-8"
                 >
                   <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                </button>
-                <div className="flex gap-1.5 ml-1">
-                  {[0.5, 1, 1.5, 2].map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setServings(String(v))}
-                      className={`px-2.5 py-2 text-xs tabular-nums rounded-md border transition-colors touch-manipulation ${
-                        parseFloat(servings) === v
-                          ? "bg-primary/15 border-primary/30 text-primary font-semibold"
-                          : "border-glass-border text-muted-foreground/60 hover:bg-grid-accent-dim hover:text-foreground"
-                      }`}
-                    >
-                      {v}x
-                    </button>
-                  ))}
-                </div>
+                </Button>
+                <Segmented
+                  label="Quick servings"
+                  value={String(parseFloat(servings))}
+                  onChange={setServings}
+                  options={[0.5, 1, 1.5, 2].map((v) => ({ value: String(v), label: `${v}x` }))}
+                  className="ml-1 tabular-nums"
+                />
               </div>
             </div>
           ) : (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => adjustGrams(-10)}
                   disabled={parseFloat(grams) <= 10}
-                  className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl border border-glass-border transition-colors hover:bg-grid-accent-dim disabled:cursor-not-allowed disabled:opacity-30 sm:h-8 sm:w-8"
+                  aria-label="Decrease grams"
+                  className="touch-manipulation sm:h-8 sm:w-8"
                 >
                   <Minus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                </button>
+                </Button>
                 <div className="relative">
                   <Input
                     type="number"
@@ -391,36 +383,31 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                     step="1"
                     value={grams}
                     onChange={(e) => setGrams(e.target.value)}
-                    className="w-24 text-center text-lg font-semibold tabular-nums bg-background/40 border-primary/15 pr-7"
+                    aria-label="Grams"
+                    className="w-24 pr-7 text-center text-lg font-semibold md:text-lg"
                   />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground/50 font-medium">g</span>
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-muted-foreground">g</span>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => adjustGrams(10)}
-                  className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl border border-glass-border transition-colors hover:bg-grid-accent-dim sm:h-8 sm:w-8"
+                  aria-label="Increase grams"
+                  className="touch-manipulation sm:h-8 sm:w-8"
                 >
                   <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                </button>
-                <div className="flex gap-1.5 ml-1">
-                  {[50, 100, 150, 200].map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setGrams(String(v))}
-                      className={`px-2.5 py-2 text-xs tabular-nums rounded-md border transition-colors touch-manipulation ${
-                        parseFloat(grams) === v
-                          ? "bg-primary/15 border-primary/30 text-primary font-semibold"
-                          : "border-glass-border text-muted-foreground/60 hover:bg-grid-accent-dim hover:text-foreground"
-                      }`}
-                    >
-                      {v}g
-                    </button>
-                  ))}
-                </div>
+                </Button>
+                <Segmented
+                  label="Quick grams"
+                  value={String(parseFloat(grams))}
+                  onChange={setGrams}
+                  options={[50, 100, 150, 200].map((v) => ({ value: String(v), label: `${v}g` }))}
+                  className="ml-1 tabular-nums"
+                />
               </div>
               {!selected.serving_size_g && (
-                <p className="text-[9px] text-muted-foreground/40 italic">
+                <p className="text-[11px] italic text-muted-foreground/70">
                   No serving weight available — using per 100g basis
                 </p>
               )}
@@ -432,25 +419,25 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
             {selected.calories != null && (
               <div className="min-w-[4rem] px-2.5 py-1 text-center">
                 <p className="text-sm font-bold tabular-nums">{Math.round(scaleVal(selected.calories, mult)!)}</p>
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground/60">cal</p>
+                <p className="text-[11px] text-muted-foreground">Cal</p>
               </div>
             )}
             {selected.protein != null && (
               <div className="min-w-[3.5rem] px-2.5 py-1 text-center">
                 <p className="text-sm font-bold tabular-nums text-blue-400/90">{Math.round(scaleVal(selected.protein, mult)!)}g</p>
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground/60">protein</p>
+                <p className="text-[11px] text-muted-foreground">Protein</p>
               </div>
             )}
             {selected.carbs != null && (
               <div className="min-w-[3.5rem] px-2.5 py-1 text-center">
                 <p className="text-sm font-bold tabular-nums text-amber-400/90">{Math.round(scaleVal(selected.carbs, mult)!)}g</p>
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground/60">carbs</p>
+                <p className="text-[11px] text-muted-foreground">Carbs</p>
               </div>
             )}
             {selected.fat != null && (
               <div className="min-w-[3.5rem] px-2.5 py-1 text-center">
                 <p className="text-sm font-bold tabular-nums text-rose-400/90">{Math.round(scaleVal(selected.fat, mult)!)}g</p>
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground/60">fat</p>
+                <p className="text-[11px] text-muted-foreground">Fat</p>
               </div>
             )}
           </div>
@@ -488,14 +475,14 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
             <div className="border-b border-white/[0.07] px-1 pb-3">
             <div className="mb-2.5 flex items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/45">
+                <p className="text-sm font-semibold text-foreground">
                   Global food database
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground/65">
+                <p className={cn("mt-0.5", sectionDescriptionClass)}>
                   Search a product or brand, or scan its package.
                 </p>
               </div>
-              <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.025] px-2 py-1 text-[8px] font-bold uppercase tracking-[0.12em] text-muted-foreground/60">
+              <span className="shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 Open Food Facts
               </span>
             </div>
@@ -511,17 +498,19 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                   value={query}
                   onChange={(e) => handleInput(e.target.value)}
                   onFocus={() => { if (results.length > 0 || error) setOpen(true) }}
-                  className="h-12 border-white/[0.09] bg-black/20 pl-9 pr-9 text-base focus-visible:border-primary/35 focus-visible:ring-primary/10 sm:text-sm"
+                  className="h-12 pl-9 pr-9"
                 />
                 {query && !loading && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={handleClear}
                     aria-label="Clear food search"
-                    className="absolute right-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground/45 transition-colors hover:bg-white/[0.05] hover:text-muted-foreground"
+                    className="absolute right-1.5 top-1/2 size-9 min-h-0 min-w-0 -translate-y-1/2 text-muted-foreground/60 hover:text-muted-foreground sm:size-9"
                   >
                     <X className="size-4" />
-                  </button>
+                  </Button>
                 )}
                 {loading && (
                   <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-primary/70" />
@@ -532,35 +521,40 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                 variant="outline"
                 aria-label="Search food database"
                 disabled={query.trim().length < 2 || loading}
-                className="size-12 shrink-0 border-white/[0.08] bg-white/[0.025] p-0 text-primary hover:border-white/[0.13] hover:bg-white/[0.05] hover:text-primary"
+                size="icon-lg"
+                className="shrink-0 text-primary hover:text-primary sm:h-12 sm:w-12"
               >
                 <ArrowRight className="size-4.5" />
               </Button>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon-lg"
                 onClick={() => setScannerOpen(true)}
                 aria-label="Scan a food barcode"
-                className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-primary/80 transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-white/[0.13] hover:bg-white/[0.05] hover:text-primary active:scale-95 touch-manipulation"
+                className="shrink-0 text-primary/80 hover:text-primary sm:h-12 sm:w-12"
               >
                 <ScanBarcode className="size-5" />
-              </button>
+              </Button>
             </form>
 
             {recentQueries.length > 0 && !open && (
               <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <span className="shrink-0 text-[9px] font-medium uppercase tracking-[0.12em] text-muted-foreground/35">Recent</span>
+                <span className="shrink-0 text-[11px] font-medium text-muted-foreground/70">Recent</span>
                 {recentQueries.map((recent) => (
-                  <button
+                  <Button
                     key={recent}
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => {
                       setQuery(recent)
                       void search(recent)
                     }}
-                    className="h-7 shrink-0 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 text-[10px] text-muted-foreground/65 transition-colors hover:text-foreground touch-manipulation"
+                    className="h-7 min-h-7 shrink-0 px-2.5 text-[11px] font-normal text-muted-foreground sm:h-7"
                   >
                     {recent}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
@@ -572,16 +566,15 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                 "z-[100] mt-2 max-h-[390px] overflow-y-auto overscroll-contain",
                 compact
                   ? "border-t border-white/[0.07]"
-                  : "absolute left-0 right-0 rounded-2xl border border-glass-border glass-strong shadow-xl",
+                  : "absolute left-0 right-0 rounded-xl border border-white/10 bg-popover shadow-[0_18px_48px_-16px_rgb(0_0_0/0.7)]",
               )}
-              style={compact ? undefined : { backdropFilter: "blur(24px)" }}
             >
               {source && results.length > 0 && (
-                <div className="flex items-center justify-between border-b border-glass-border/50 px-3.5 py-2">
-                  <span className="text-[9px] font-medium uppercase tracking-[0.12em] text-muted-foreground/40">
+                <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2">
+                  <span className="text-[11px] font-medium text-muted-foreground/70">
                     {results.length} best matches
                   </span>
-                  <span className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground/40">
+                  <span className="text-[11px] text-muted-foreground/70">
                     {source === "openfoodfacts"
                       ? "Open Food Facts"
                       : source === "fatsecret"
@@ -629,7 +622,7 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                 return (
                   <div
                     key={food.food_id}
-                    className="group flex min-h-[6rem] items-stretch gap-1 border-b border-glass-border/50 px-2 py-2.5 last:border-0 transition-colors hover:bg-grid-accent-dim"
+                    className="group flex min-h-[6rem] items-stretch gap-1 border-b border-white/10 px-2 py-2.5 last:border-0 transition-colors hover:bg-white/[0.04]"
                   >
                     <button
                       type="button"
@@ -652,14 +645,14 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                           {food.food_name}
                         </span>
                         {food.brand_name && (
-                          <span className="mt-0.5 block truncate text-[10px] uppercase tracking-wider text-muted-foreground/70">
+                          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                             {food.brand_name}
                           </span>
                         )}
                         <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           {food.calories != null ? (
                             <span className="text-sm font-bold tabular-nums text-foreground/90">
-                              {Math.round(food.calories)} <span className="text-[8px] font-medium uppercase tracking-wider text-muted-foreground/50">cal</span>
+                              {Math.round(food.calories)} <span className="text-[10px] font-medium text-muted-foreground/70">cal</span>
                             </span>
                           ) : null}
                           {food.serving_description ? (
@@ -677,12 +670,14 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                     </button>
                     <div className="flex w-11 shrink-0 flex-col items-center justify-center gap-1">
                       {onSave ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon"
                           onClick={() => void handleSave(food)}
                           disabled={saving || saved}
                           className={cn(
-                            "flex size-10 items-center justify-center rounded-xl transition-colors touch-manipulation",
+                            "size-10 min-h-0 min-w-0 touch-manipulation disabled:opacity-100 sm:size-10",
                             saved
                               ? "bg-primary/10 text-primary"
                               : saveFailed
@@ -692,7 +687,7 @@ export function FoodSearch({ onSelect, onSave, compact = false, instantAdd = fal
                           aria-label={saved ? `${food.food_name} saved` : saveFailed ? `Retry saving ${food.food_name}` : `Save ${food.food_name}`}
                         >
                           {saving ? <Loader2 className="size-4 animate-spin" /> : saved ? <Check className="size-4" /> : saveFailed ? <X className="size-4" /> : <Bookmark className="size-4" />}
-                        </button>
+                        </Button>
                       ) : null}
                       <button
                         type="button"

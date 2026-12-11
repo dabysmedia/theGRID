@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { cn } from "@/lib/utils"
+import { surfaceCardInteractiveClass } from "@/components/ui/styles"
 
 interface MessageImageProps {
   src: string
@@ -17,7 +18,8 @@ export function MessageImage({ src, alt, className }: MessageImageProps) {
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          "group relative block overflow-hidden rounded-xl border border-glass-border bg-glass-highlight/30 outline-none transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/40",
+          surfaceCardInteractiveClass,
+          "group relative block overflow-hidden",
           className
         )}
         aria-label="Expand image"

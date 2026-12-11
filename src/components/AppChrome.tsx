@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { BottomNav } from "@/components/BottomNav"
 import { EdgeBackGesture } from "@/components/EdgeBackGesture"
@@ -9,6 +9,7 @@ import { PullToRefresh } from "@/components/PullToRefresh"
 import { useFullscreenOverlay } from "@/context/FullscreenOverlayContext"
 import { isAgentPublicPath } from "@/lib/agent/public-routes"
 import { cn } from "@/lib/utils"
+import { useAppPreferences } from "@/lib/use-app-preferences"
 
 /** Root shell: main column padding + bottom nav, coordinated with fullscreen overlays. */
 export function AppChrome({ children }: { children: ReactNode }) {
@@ -17,6 +18,13 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const agentPublic = isAgentPublicPath(pathname)
   const isHub = pathname === "/"
   const isHubSurface = isHub || pathname === "/journal"
+  const { prefs } = useAppPreferences()
+
+  // Settings → App experience → Reduce motion: one class on <html> that the
+  // global stylesheet uses to stop animations and transitions app-wide.
+  useEffect(() => {
+    document.documentElement.classList.toggle("grid-reduce-motion", prefs.reduceMotion)
+  }, [prefs.reduceMotion])
 
   return (
     <EdgeBackGesture
@@ -62,7 +70,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
             isHubSurface ? "hub-route-enter" : "route-enter",
           )}
         >
-          <PullToRefresh disabled={fullscreen || agentPublic}>
+          <PullToRefresh disabled={fullscreen || agentPublic || !prefs.pullToRefresh}>
             {children}
             {!fullscreen && !agentPublic && !isHubSurface && <PageFooter />}
           </PullToRefresh>

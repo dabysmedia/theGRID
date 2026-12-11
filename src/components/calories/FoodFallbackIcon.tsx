@@ -45,7 +45,7 @@ export function FoodFallbackIcon({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center border border-white/[0.06] bg-glass-highlight/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.035)]",
+        "flex shrink-0 items-center justify-center border border-white/10 bg-white/[0.025]",
         large ? "size-24 rounded-2xl text-4xl" : "size-12 rounded-2xl text-xl",
         className,
       )}

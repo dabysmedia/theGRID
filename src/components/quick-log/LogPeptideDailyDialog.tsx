@@ -6,8 +6,9 @@ import {
   CategoryLogDialog,
   CategoryLogSubmitButton,
 } from "@/components/trackers/CategoryLogDialog"
-import { GlassChip } from "@/components/GlassChip"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
 import { useActiveDate } from "@/context/DateContext"
 import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { apiFetch } from "@/lib/api-fetch"
@@ -92,9 +93,9 @@ export function LogPeptideDailyDialog({
     >
       <form id="log-peptide-daily-form" onSubmit={handleSubmit} className="space-y-5">
         <div
-          className="relative overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#94a3b8]/[0.08] px-4 py-6 text-center"
+          className="relative overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#94a3b8]/[0.08] px-4 py-6 text-center"
         >
-          <p className="type-hud-label-soft mb-2">Hunger</p>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Hunger</p>
           <p className="font-heading text-5xl font-semibold tabular-nums tracking-tight text-foreground">
             {hungerLevel}
           </p>
@@ -102,32 +103,32 @@ export function LogPeptideDailyDialog({
         </div>
 
         <div className="space-y-2">
-          <Label className="type-hud-label-soft">Hunger level</Label>
-          <div className="flex flex-wrap gap-2">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-              <GlassChip
-                key={n}
-                selected={hungerLevel === n}
-                onClick={() => setHungerLevel(n)}
-                className="min-w-10 px-0"
-              >
-                {n}
-              </GlassChip>
-            ))}
-          </div>
+          <Label className="text-xs font-medium text-muted-foreground">Hunger level</Label>
+          <Segmented
+            label="Hunger level"
+            value={String(hungerLevel)}
+            onChange={(v) => setHungerLevel(Number(v))}
+            options={Array.from({ length: 10 }, (_, i) => i + 1).map((n) => ({
+              value: String(n),
+              label: String(n),
+            }))}
+            size="lg"
+            stretch
+            className="tabular-nums"
+          />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="log-peptide-daily-notes" className="type-hud-label-soft">
+          <Label htmlFor="log-peptide-daily-notes" className="text-xs font-medium text-muted-foreground">
             Notes
           </Label>
-          <input
+          <Input
             id="log-peptide-daily-notes"
             type="text"
             placeholder="How's appetite today?"
             value={dailyNotes}
             onChange={(e) => setDailyNotes(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-11"
           />
         </div>
       </form>

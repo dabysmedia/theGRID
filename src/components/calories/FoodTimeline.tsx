@@ -1,7 +1,7 @@
 "use client"
 /* eslint-disable @next/next/no-img-element -- food art comes from user uploads and food databases */
 
-import { useMemo } from "react"
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react"
 import { Loader2, Pencil, Plus, Utensils } from "lucide-react"
 import { FoodFallbackIcon } from "@/components/calories/FoodFallbackIcon"
 import type { CalorieEntry } from "@/lib/calories/log-food"
@@ -15,6 +15,7 @@ import {
   resolveMealSlot,
   type MealSlot,
 } from "@/lib/calories/meal-slots"
+import { feedFanStack } from "@/lib/hub-feed"
 import { cn } from "@/lib/utils"
 
 const CALORIE_COLOR = "#ef4444"
@@ -160,17 +161,17 @@ function EntryRow({
       <button
         type="button"
         onClick={() => onEditBlock(slot)}
-        className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+        className="ui-press flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
         aria-label={`Edit ${MEAL_SLOT_LABEL[slot].toLowerCase()} — ${label}`}
       >
         {entry.imageUrl ? (
           <img
             src={entry.imageUrl}
             alt=""
-            className="size-10 shrink-0 rounded-lg object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
+            className="size-9 shrink-0 rounded-lg object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
           />
         ) : (
-          <FoodFallbackIcon label={label} className="size-10 shrink-0" />
+          <FoodFallbackIcon label={label} className="size-9 shrink-0" />
         )}
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 block text-[13px] font-medium leading-snug text-foreground/92">
@@ -238,7 +239,7 @@ function SuggestionStrip({
               disabled={pending}
               onClick={() => onQuickAdd(slot, food)}
               className={cn(
-                "group/chip inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] py-1.5 pl-2 pr-3",
+                "group/chip ui-press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] py-1.5 pl-2 pr-3",
                 "text-[11px] text-foreground/80 transition-colors",
                 "hover:border-red-300/25 hover:bg-red-400/[0.06] hover:text-red-50",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300/25",
@@ -275,9 +276,12 @@ export function FoodTimeline({
   onEditBlock,
   onQuickAdd,
   onRetry,
+  target,
   className,
 }: {
   entries: CalorieEntry[]
+  /** Daily calorie goal: each block's bar shows its share of it. */
+  target?: number
   status: "loading" | "ready" | "error"
   /** Block the user is living in right now — highlighted on the rail. */
   currentSlot: MealSlot
@@ -291,6 +295,37 @@ export function FoodTimeline({
   className?: string
 }) {
   const groups = useMemo(() => groupEntriesBySlot(entries), [entries])
+  const listRef = useRef<HTMLOListElement>(null)
+
+  // Hub feed only: as the section closes, the blocks slide up into a fanned
+  // stack rather than being cut off from below. The CSS (.food-fan) does the
+  // moving from the section's --p; this only tells it how far each block has to
+  // travel and how fast, which depends on how tall the blocks are right now.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const detail = list?.closest<HTMLElement>("[data-feed-detail-inner]")
+    if (!list || !detail) return
+    const blocks = Array.from(list.children) as HTMLElement[]
+    const measure = () => {
+      // offsetTop / offsetHeight ignore transforms, so a half-stacked deck measures the same.
+      const { shifts, trims, rate } = feedFanStack(
+        blocks.map((block) => ({ top: block.offsetTop, height: block.offsetHeight })),
+        detail.offsetHeight,
+      )
+      list.style.setProperty("--fan-rate", rate.toFixed(4))
+      blocks.forEach((block, index) => {
+        block.style.setProperty("--fan-shift", shifts[index].toFixed(1))
+        block.style.setProperty("--fan-trim", trims[index].toFixed(1))
+        // Cards further down the deck sit on top; the ones under them shrink back a touch.
+        block.style.setProperty("--fan-depth", String(blocks.length - 1 - index))
+      })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(detail)
+    for (const block of blocks) observer.observe(block)
+    return () => observer.disconnect()
+  }, [status])
 
   if (status === "loading") {
     return (
@@ -322,16 +357,24 @@ export function FoodTimeline({
     )
   }
 
+  const dayCalories = groups.reduce((sum, group) => sum + group.totals.calories, 0)
+  const barScale = Math.max(target ?? 0, dayCalories, 1)
+
   return (
-    <div className={cn("relative", className)}>
+    // --feed-*: in the hub feed each block rises and its bar grows as the
+    // section scrolls open (see HubFeedEngine); elsewhere they are simply shown.
+    <div
+      className={cn("relative", className)}
+      style={{ "--feed-step": 0.14, "--feed-span": 0.28 } as CSSProperties}
+    >
       {/* Spine down the whole day, so empty blocks still read as part of it. */}
       <div
-        className="pointer-events-none absolute bottom-3 left-[7px] top-3 w-px bg-gradient-to-b from-white/[0.03] via-white/[0.09] to-white/[0.03]"
+        className="pointer-events-none absolute bottom-3 left-[6px] top-3 w-px bg-gradient-to-b from-white/[0.03] via-white/[0.1] to-white/[0.03]"
         aria-hidden
       />
 
-      <ol className="space-y-1">
-        {groups.map(({ slot, entries: slotEntries, totals }) => {
+      <ol ref={listRef} className="space-y-2">
+        {groups.map(({ slot, entries: slotEntries, totals }, index) => {
           const accent = MEAL_SLOT_ACCENT[slot]
           const isCurrent = slot === currentSlot
           const slotSuggestions = suggestions[slot] ?? []
@@ -340,10 +383,10 @@ export function FoodTimeline({
           const showSuggestions = slotEntries.length === 0 || isCurrent
 
           return (
-            <li key={slot} className="relative pl-7">
+            <li key={slot} className="food-fan relative pl-6" style={{ "--i": index } as CSSProperties}>
               <span
                 className={cn(
-                  "absolute left-0 top-[11px] size-[15px] rounded-full border-[3px] border-[#0b0e13] transition-shadow",
+                  "absolute left-0 top-[13px] size-[13px] rounded-full border-[3px] border-background transition-shadow",
                   isCurrent && "shadow-[0_0_0_3px_rgba(239,68,68,0.14)]",
                 )}
                 style={{
@@ -352,24 +395,23 @@ export function FoodTimeline({
                 aria-hidden
               />
 
+              {/* food-fan-card: a solid dark card washed with the block's own colour
+                  (solid so the blocks can overlap when the section folds). */}
               <div
-                className={cn(
-                  "rounded-2xl border px-3 py-2.5 transition-colors sm:px-3.5",
-                  isCurrent
-                    ? "border-white/[0.1] bg-white/[0.028]"
-                    : "border-white/[0.06] bg-white/[0.012]",
-                )}
+                className="food-fan-card rounded-xl border px-3 py-2.5"
+                data-current={isCurrent ? "" : undefined}
+                style={{ "--slot-accent": accent } as CSSProperties}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <h4
-                        className="text-[11px] font-bold uppercase tracking-[0.14em]"
+                        className="text-[10px] font-semibold uppercase tracking-[0.14em]"
                         style={{ color: accent }}
                       >
                         {MEAL_SLOT_LABEL[slot]}
                       </h4>
-                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/40">
+                      <span className="text-[9px] uppercase tracking-wider text-muted-foreground/45">
                         {MEAL_SLOT_RANGE_LABEL[slot]}
                       </span>
                       {isCurrent ? (
@@ -381,7 +423,7 @@ export function FoodTimeline({
                     {slotEntries.length > 0 ? (
                       <MacroRow totals={totals} className="mt-1" />
                     ) : (
-                      <p className="mt-1 text-[11px] text-muted-foreground/45">
+                      <p className="mt-1 text-[11px] text-muted-foreground/50">
                         Nothing logged yet
                       </p>
                     )}
@@ -394,44 +436,57 @@ export function FoodTimeline({
                       type="button"
                       onClick={() => onAdd(slot)}
                       className={cn(
-                        "flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors",
-                        "border-white/[0.08] text-muted-foreground/70",
-                        "hover:border-white/[0.2] hover:bg-white/[0.05] hover:text-foreground",
+                        "ui-press flex size-10 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        "border-white/10 bg-white/[0.03] text-muted-foreground",
+                        "hover:border-white/20 hover:bg-white/[0.06] hover:text-foreground",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20",
                       )}
                       aria-label={`Add food to ${MEAL_SLOT_LABEL[slot].toLowerCase()}`}
                     >
-                      <Plus className="size-5" />
+                      <Plus className="size-[18px]" />
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => onEditBlock(slot)}
                       className={cn(
-                        "flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 transition-colors",
-                        "border-white/[0.09] bg-white/[0.025] type-hud-micro text-foreground/75",
-                        "hover:border-white/[0.2] hover:bg-white/[0.05] hover:text-foreground",
+                        "ui-press flex size-10 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        "border-white/10 bg-white/[0.03] text-muted-foreground",
+                        "hover:border-white/20 hover:bg-white/[0.06] hover:text-foreground",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20",
                       )}
                       aria-label={`Edit ${MEAL_SLOT_LABEL[slot].toLowerCase()}`}
+                      title="Edit"
                     >
-                      <Pencil className="size-3.5" />
-                      Edit
+                      <Pencil className="size-4" />
                     </button>
                   )}
                 </div>
 
                 {slotEntries.length > 0 ? (
-                  <ul className="mt-1.5 space-y-0.5 border-t border-white/[0.05] pt-1.5">
-                    {slotEntries.map((entry) => (
-                      <EntryRow
-                        key={entry.id}
-                        entry={entry}
-                        slot={slot}
-                        onEditBlock={onEditBlock}
+                  <>
+                    {/* This block's share of the day's goal. */}
+                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
+                      <div
+                        className="feed-grow-x h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, (totals.calories / barScale) * 100)}%`,
+                          background: accent,
+                          boxShadow: `0 0 8px color-mix(in srgb, ${accent} 55%, transparent)`,
+                        }}
                       />
-                    ))}
-                  </ul>
+                    </div>
+                    <ul className="mt-1.5 space-y-0.5">
+                      {slotEntries.map((entry) => (
+                        <EntryRow
+                          key={entry.id}
+                          entry={entry}
+                          slot={slot}
+                          onEditBlock={onEditBlock}
+                        />
+                      ))}
+                    </ul>
+                  </>
                 ) : null}
 
                 {showSuggestions ? (
@@ -447,7 +502,7 @@ export function FoodTimeline({
                   <button
                     type="button"
                     onClick={() => onAdd(slot)}
-                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/[0.09] py-2.5 text-[11px] text-muted-foreground/50 transition-colors hover:border-red-300/20 hover:bg-red-400/[0.04] hover:text-red-100/75"
+                    className="ui-press mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/10 py-2.5 text-[11px] text-muted-foreground/60 transition-colors hover:border-red-300/20 hover:bg-red-400/[0.04] hover:text-red-100/75"
                   >
                     <Utensils className="size-3.5" aria-hidden />
                     Add {MEAL_SLOT_LABEL[slot].toLowerCase()} food

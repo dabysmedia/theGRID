@@ -23,7 +23,7 @@ export const surfaceCardInteractiveClass =
 export const surfaceCardSelectedClass = "border-primary/35 bg-primary/[0.07] hover:border-primary/45 hover:bg-primary/[0.09]"
 
 /** Small read-only stat tile (label over value). */
-export const statTileClass = "min-w-0 rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2.5"
+export const statTileClass = "min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5"
 
 /** Padding rhythm of a full-width section card (`glass-panel`). */
 export const sectionPadClass = "p-4 sm:p-5 lg:p-6"

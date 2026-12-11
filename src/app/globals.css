@@ -1010,6 +1010,31 @@ html {
     -webkit-backdrop-filter: none;
   }
 
+  /* Nested section cards take the flat Community/Progress card look — a quiet
+     hairline + faint fill — instead of stacking a second heavy glass gradient,
+     drop shadow and HUD corner brackets inside the outer card. */
+  .glass-panel .glass-panel,
+  .dark .glass-panel .glass-panel {
+    background: oklch(1 0 0 / 3%);
+    border: 1px solid oklch(1 0 0 / 7%);
+    box-shadow: none;
+  }
+
+  .glass-panel .glass-panel.glass-panel-accent,
+  .dark .glass-panel .glass-panel.glass-panel-accent {
+    background:
+      linear-gradient(
+        to bottom right,
+        transparent 55%,
+        color-mix(in srgb, var(--panel-accent) 8%, transparent)
+      ),
+      oklch(1 0 0 / 3%);
+  }
+
+  .glass-panel .glass-panel::after {
+    content: none;
+  }
+
   .glass-panel::after {
     content: '';
     position: absolute;
@@ -3130,4 +3155,165 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   .grade-badge-s, .grade-badge-s__letter { animation: none; }
+}
+
+/*
+ * Settings → App experience → Reduce motion. An in-app override for people who
+ * want a still interface without changing their OS setting. Near-zero durations
+ * (not `none`) so animations and transitions still land on their end state and
+ * transitionend/animationend handlers keep firing.
+ */
+html.grid-reduce-motion *,
+html.grid-reduce-motion *::before,
+html.grid-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+html.grid-reduce-motion::view-transition-group(*),
+html.grid-reduce-motion::view-transition-old(*),
+html.grid-reduce-motion::view-transition-new(*) {
+  animation: none !important;
+}
+
+/* ── Hub feed: sections that grow as you scroll to them ───────────────────
+   HubFeedEngine writes --p (0 collapsed … 1 open) on each .hub-feed-section
+   and the pixel height of its .hub-feed-detail, straight from scroll position.
+   Everything below is a pure function of --p: no timers, no transitions, so
+   scrolling back plays the same frames in reverse. */
+.hub-feed-scroller {
+  overflow-anchor: none;
+}
+
+.hub-feed-section {
+  --p: 0;
+}
+
+.hub-feed-detail {
+  overflow: hidden;
+}
+
+.hub-feed-detail[inert] {
+  visibility: hidden;
+}
+
+.hub-feed-detail-inner {
+  opacity: clamp(0, calc(var(--p) * 1.5 - 0.2), 1);
+  transform: translateY(calc((1 - var(--p)) * 12px)) scale(calc(0.97 + var(--p) * 0.03));
+  transform-origin: 50% 0;
+}
+
+/* Growth of one mark. --i staggers marks; a chart sets --feed-step (delay per
+   mark) and --feed-span (= step × last index) so the last mark still lands at
+   exactly --p = 1. */
+.feed-grow-y,
+.feed-grow-x,
+.feed-fade,
+.feed-rise,
+.feed-wipe-x {
+  --g: clamp(
+    0,
+    calc(var(--p, 1) * (1 + var(--feed-span, 0)) - var(--i, 0) * var(--feed-step, 0)),
+    1
+  );
+}
+
+.feed-grow-y {
+  transform: scaleY(var(--g));
+  transform-origin: 50% 100%;
+}
+
+.feed-grow-x {
+  transform: scaleX(var(--g));
+  transform-origin: 0 50%;
+}
+
+.feed-fade {
+  opacity: var(--g);
+}
+
+.feed-rise {
+  opacity: var(--g);
+  transform: translateY(calc((1 - var(--g)) * 10px));
+}
+
+.feed-wipe-x {
+  clip-path: inset(-12px calc((1 - var(--g)) * 100%) -12px -12px);
+}
+
+/* Food timeline: as its section closes, the time blocks slide up over each
+   other into a fanned stack (each block's title strip showing above the next)
+   instead of being cut off from below. FoodTimeline measures --fan-shift (px
+   each block travels), --fan-trim (px cut off the bottom of a block taller
+   than the one on top of it) and --fan-rate (how fast to stack, so the bottom
+   block rides the section's closing edge); --fan-depth is how many blocks lie
+   on top. Outside the feed none of these are set and the blocks simply sit there. */
+.food-fan {
+  --fan-s: clamp(0, calc((1 - var(--p, 1)) * var(--fan-rate, 0)), 1);
+  transform: translateY(calc(var(--fan-s) * var(--fan-shift, 0) * -1px))
+    scale(calc(1 - var(--fan-s) * var(--fan-depth, 0) * 0.03));
+  transform-origin: 50% 0;
+  clip-path: inset(-24px -24px calc(var(--fan-s) * var(--fan-trim, 0) * 1px) -24px);
+}
+
+/* One time block: a solid dark card (so stacked blocks hide each other) washed
+   from the corner with the block's own colour. */
+.food-fan-card {
+  --slot-wash: 15%;
+  border-color: color-mix(in srgb, var(--slot-accent, #ffffff) 22%, rgb(255 255 255 / 5%));
+  background:
+    radial-gradient(
+      120% 150% at 0% 0%,
+      color-mix(in srgb, var(--slot-accent, transparent) var(--slot-wash), transparent),
+      transparent 64%
+    ),
+    linear-gradient(180deg, oklch(0.19 0.014 258), oklch(0.15 0.012 258));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 5%),
+    0 -12px 22px -8px rgb(0 0 0 / calc(var(--fan-s, 0) * 0.6));
+}
+
+.food-fan-card[data-current] {
+  --slot-wash: 26%;
+  border-color: color-mix(in srgb, var(--slot-accent, #ffffff) 42%, transparent);
+}
+
+/* The deck should still be there to look at while it forms, so the food
+   detail fades out later than the other sections' charts do. */
+.hub-feed-detail-inner.hub-feed-detail-deck {
+  opacity: clamp(0, calc(var(--p) * 3.2 - 0.12), 1);
+}
+
+/* Grade hero: the day's grade colour washes the card. */
+.hub-grade-hero {
+  background:
+    radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--grade-color) 17%, transparent), transparent 58%),
+    radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--grade-color) 7%, transparent), transparent 62%),
+    oklch(1 0 0 / 3%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 8%);
+}
+
+
+/* Sections that return to the feed after a panel closes fade in rather than
+   pop. Opacity only (never transform): the ring and steps morphs measure
+   positions in the same frame. `backwards`, so no stacking context lingers. */
+@media (prefers-reduced-motion: no-preference) {
+  .hub-feed-section {
+    animation: hub-feed-section-in 420ms ease-out backwards;
+  }
+}
+
+@keyframes hub-feed-section-in {
+  from { opacity: 0; }
+}
+
+/* Scrolled feed: content dissolves under the pinned header instead of being
+   cut off by it. Off at the very top so the first card keeps a clean edge. */
+.hub-feed-scroller[data-feed-scrolled] {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 1.15rem);
+  mask-image: linear-gradient(180deg, transparent 0, #000 1.15rem);
 }

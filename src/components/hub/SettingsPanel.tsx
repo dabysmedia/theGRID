@@ -1,12 +1,10 @@
 "use client"
 
 import { Suspense } from "react"
-import { BellRing, CalendarRange, KeyRound, PlugZap, SlidersHorizontal } from "lucide-react"
+import { BellRing, KeyRound, PlugZap, Sparkles } from "lucide-react"
 import { SectionHeading } from "@/components/hub/SectionHeading"
 import { AgentAccessSettings } from "@/components/AgentAccessSettings"
-import { TrackingTargetSettings } from "@/components/TrackingTargetSettings"
-import { TrainingStyleSettings } from "@/components/TrainingStyleSettings"
-import { TrainingSplitSettings } from "@/components/TrainingSplitSettings"
+import { AppPreferencesSettings } from "@/components/AppPreferencesSettings"
 import { ProtocolSettings } from "@/components/ProtocolSettings"
 import { VacationModeSettings } from "@/components/VacationModeSettings"
 import { WorkCycleSettings } from "@/components/WorkCycleSettings"
@@ -19,85 +17,76 @@ import { sectionPadClass } from "@/components/ui/styles"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser } from "@/context/UserContext"
 
+/**
+ * App settings — how THEGRID behaves, not what you're training for. Training
+ * plan, goals and targets live on the profile (Profile → Program).
+ */
 export function SettingsPanel() {
   const { user } = useUser()
   if (!user) return <h2 className="font-kelly-slab text-2xl">Settings</h2>
   return <SettingsContent key={user.id} />
 }
 
+const sectionClass = (stagger: number) =>
+  cn(glassPanelClass, "animate-fade-up space-y-5", sectionPadClass, `stagger-${stagger}`)
+
 function SettingsContent() {
   return (
     <div className="space-y-6">
       <h2 className="font-kelly-slab text-2xl">Settings</h2>
 
-      <section className={cn(glassPanelClass, "animate-fade-up space-y-5", sectionPadClass)}>
-        <SectionHeading
-          icon={SlidersHorizontal}
-          title="Targets & training"
-          description="These values drive dashboard rings, remaining totals, goal nights, hydration, recovery, and training progress."
-        />
-        <div className="hud-divider" />
-        <TrackingTargetSettings />
-        <div className="hud-divider" />
-        <TrainingStyleSettings />
-        <div className="hud-divider" />
-        <TrainingSplitSettings />
-        <div className="hud-divider" />
-        <ProtocolSettings />
-        <div className="hud-divider" />
+      <section className={sectionClass(1)}>
         <WorkCycleSettings />
+        <div className="hud-divider" />
+        <VacationModeSettings />
       </section>
 
-      <div>
-        <section
-          className={cn(glassPanelClass, "animate-fade-up stagger-2 space-y-5", sectionPadClass)}
-        >
-          <SectionHeading
-            icon={CalendarRange}
-            title="Schedule controls"
-            description="Pause selected tracking during time away without deleting or rewriting existing history."
-          />
-          <div className="hud-divider" />
-          <VacationModeSettings />
-        </section>
-      </div>
+      <section className={sectionClass(2)}>
+        <SectionHeading
+          icon={Sparkles}
+          title="App experience"
+          description="How the app feels on this device. Saved per profile."
+        />
+        <div className="hud-divider" />
+        <AppPreferencesSettings />
+      </section>
 
-      <section
-        className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5", sectionPadClass)}
-      >
+      <section className={sectionClass(3)}>
+        <ProtocolSettings />
+      </section>
+
+      <section className={sectionClass(4)}>
         <SectionHeading
           icon={PlugZap}
-          title="Connections & alerts"
-          description="Control health-data sync and decide which notifications THEGRID can send."
+          title="Connections"
+          description="Sync steps, sleep, heart rate and workouts from your health apps and devices."
         />
-        <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground [&>svg]:text-muted-foreground">
-              <PlugZap className="h-3.5 w-3.5" />
-              Health connection
-            </div>
-            <Suspense fallback={null}>
-              <GoogleHealthSettings />
-            </Suspense>
-            <GarminSettings />
-            <Suspense fallback={null}>
-              <StravaSettings />
-            </Suspense>
-            <Suspense fallback={null}>
-              <WhoopSettings />
-            </Suspense>
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground [&>svg]:text-muted-foreground">
-              <BellRing className="h-3.5 w-3.5" />
-              Notifications
-            </div>
-            <PushNotificationManager />
-          </div>
+        <div className="hud-divider" />
+        <div className="space-y-4">
+          <Suspense fallback={null}>
+            <GoogleHealthSettings />
+          </Suspense>
+          <GarminSettings />
+          <Suspense fallback={null}>
+            <StravaSettings />
+          </Suspense>
+          <Suspense fallback={null}>
+            <WhoopSettings />
+          </Suspense>
         </div>
       </section>
 
-      <section className={cn(glassPanelClass, "animate-fade-up stagger-3 space-y-5", sectionPadClass)}>
+      <section className={sectionClass(5)}>
+        <SectionHeading
+          icon={BellRing}
+          title="Alerts"
+          description="Choose which reminders and notifications THEGRID can send."
+        />
+        <div className="hud-divider" />
+        <PushNotificationManager />
+      </section>
+
+      <section className={sectionClass(6)}>
         <SectionHeading
           icon={KeyRound}
           title="Agent access"

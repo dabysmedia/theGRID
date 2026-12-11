@@ -7,7 +7,10 @@ import {
 } from "@/components/trackers/CategoryLogDialog"
 import { BowelToiletIcon } from "@/components/BowelToiletIcon"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
+import { surfaceCardSelectedClass } from "@/components/ui/styles"
 import { useActiveDate } from "@/context/DateContext"
 import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { apiFetch } from "@/lib/api-fetch"
@@ -87,7 +90,7 @@ export function LogBowelDialog({ open, onOpenChange, onSaved }: LogBowelDialogPr
     >
       <form id="log-bowel-form" onSubmit={handleSubmit} className="space-y-5">
         <div
-          className="relative flex flex-col items-center overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#92400e]/[0.08] px-4 py-6 text-center"
+          className="relative flex flex-col items-center overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#92400e]/[0.08] px-4 py-6 text-center"
         >
           <BowelToiletIcon
             value={bristolScale === 0 ? "—" : bristolScale}
@@ -97,51 +100,47 @@ export function LogBowelDialog({ open, onOpenChange, onSaved }: LogBowelDialogPr
           <p className="font-heading text-xl font-semibold tracking-tight">
             {bristolLabels[bristolScale]}
           </p>
-          <p className="type-hud-caption mt-1 normal-case text-muted-foreground/65">
+          <p className="mt-1 text-xs text-muted-foreground">
             {bristolScale === 0 ? "No movement check-in" : `Bristol type ${bristolScale}`}
           </p>
         </div>
 
         <div className="space-y-2">
-          <Label className="type-hud-label-soft">Bristol scale</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Bristol scale</Label>
           <Button
             type="button"
-            variant={bristolScale === 0 ? "default" : "outline"}
-            className="h-11 w-full touch-manipulation"
+            variant="outline"
+            aria-pressed={bristolScale === 0}
+            className={cn(
+              "h-11 w-full touch-manipulation",
+              bristolScale === 0 && cn(surfaceCardSelectedClass, "text-primary hover:text-primary"),
+            )}
             onClick={() => setBristolScale(0)}
           >
             No poop
           </Button>
-          <div className="grid grid-cols-7 gap-1.5">
-            {[1, 2, 3, 4, 5, 6, 7].map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setBristolScale(s)}
-                className={cn(
-                  "flex h-11 items-center justify-center rounded-xl border text-sm font-semibold tabular-nums transition-colors touch-manipulation active:scale-[0.97]",
-                  bristolScale === s
-                    ? "border-primary/40 bg-primary/15 text-primary"
-                    : "border-border/30 bg-glass-highlight/15 text-muted-foreground hover:border-border/50",
-                )}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Bristol type"
+            value={String(bristolScale)}
+            onChange={(v) => setBristolScale(Number(v))}
+            options={[1, 2, 3, 4, 5, 6, 7].map((s) => ({ value: String(s), label: String(s) }))}
+            size="lg"
+            stretch
+            className="tabular-nums"
+          />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="log-bowel-notes" className="type-hud-label-soft">
+          <Label htmlFor="log-bowel-notes" className="text-xs font-medium text-muted-foreground">
             Notes
           </Label>
-          <input
+          <Input
             id="log-bowel-notes"
             type="text"
             placeholder="Optional notes…"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20"
+            className="h-11"
           />
         </div>
       </form>

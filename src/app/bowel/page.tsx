@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { format, subDays } from "date-fns"
-import { Calendar, ChevronDown, Plus, Trash2 } from "lucide-react"
+import { BarChart3, Calendar, Plus, Trash2 } from "lucide-react"
 import { BowelToiletIcon } from "@/components/BowelToiletIcon"
 import {
   Bar,
@@ -18,6 +18,12 @@ import { apiFetch } from "@/lib/api-fetch"
 import { PageHeader } from "@/components/PageHeader"
 import { PageHeroStrip } from "@/components/PageHeroStrip"
 import { Button } from "@/components/ui/button"
+import { Disclosure } from "@/components/ui/disclosure"
+import {
+  sectionDescriptionClass,
+  sectionTitleClass,
+  surfaceCardClass,
+} from "@/components/ui/styles"
 import { LogBowelDialog } from "@/components/quick-log/LogBowelDialog"
 import {
   cn,
@@ -88,7 +94,7 @@ function BowelHistoryDayGroup({
       {showCalendarHeader && (
         <div className="flex items-center gap-2 mb-1.5 px-1">
           <Calendar className="h-3 w-3 text-muted-foreground/40 shrink-0" />
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/60">
+          <span className="text-xs font-medium text-muted-foreground">
             {dateGroupLabel(dateKey, today, yesterday)}
           </span>
         </div>
@@ -97,7 +103,7 @@ function BowelHistoryDayGroup({
         {items.map((entry) => (
           <div
             key={entry.id}
-            className="glass-subtle rounded-xl p-3.5 flex items-center justify-between gap-3 group"
+            className={cn(surfaceCardClass, "group flex items-center justify-between gap-3 p-3.5")}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <BowelToiletIcon
@@ -265,7 +271,7 @@ export default function BowelPage() {
           <div className="flex flex-col items-center text-center sm:flex-row sm:items-center sm:gap-4 sm:text-left">
             <BowelToiletIcon value={todayCount} size="md" className="mb-2 sm:mb-0" />
             <div className="min-w-0">
-              <p className="type-hud-label-soft mb-1">Today</p>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Today</p>
               <div className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 sm:justify-start">
                 <span className="type-hud-value-xl tabular-nums">{todayCount}</span>
                 <span className="type-hud-unit">entries</span>
@@ -286,26 +292,20 @@ export default function BowelPage() {
         </div>
       </div>
 
-      <details
-        className={cn(
-          glassPanelClass,
-          glassPanelAccentClass,
-          "animate-fade-up stagger-2 overflow-hidden [&[open]_summary_.bowel-trend-chevron]:rotate-180",
-        )}
-        style={glassPanelAccentStyle(BOWEL_COLOR)}
+      <Disclosure
+        icon={BarChart3}
+        tone="amber"
+        title="7-day entries"
+        description={
+          <span className="tabular-nums">
+            {hasChartData
+              ? `${weekCount} this week`
+              : "Expand to view your week"}
+          </span>
+        }
+        className={cn(glassPanelAccentClass, "animate-fade-up stagger-2 overflow-hidden [--panel-accent:#92400e]")}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-glass-highlight/10 lg:px-5 [&::-webkit-details-marker]:hidden">
-          <div className="min-w-0">
-            <p className="type-hud-label-soft">7-day entries</p>
-            <p className="type-hud-caption mt-0.5 normal-case tabular-nums">
-              {hasChartData
-                ? `${weekCount} this week`
-                : "Expand to view your week"}
-            </p>
-          </div>
-          <ChevronDown className="bowel-trend-chevron h-4 w-4 shrink-0 text-muted-foreground/45 transition-transform duration-200" />
-        </summary>
-        <div className="border-t border-border/20 px-4 pb-4 pt-3 lg:px-5 lg:pb-5">
+        <div>
           {hasChartData ? (
             <div className="h-40 w-full lg:h-48">
               <ResponsiveContainer width="100%" height="100%">
@@ -344,18 +344,18 @@ export default function BowelPage() {
             </div>
           )}
         </div>
-      </details>
+      </Disclosure>
 
       <div className="animate-fade-up stagger-3 space-y-3">
         <div className="px-0.5">
-          <h2 className="type-hud-title">History</h2>
-          <p className="type-hud-caption mt-1 normal-case">
+          <h2 className={sectionTitleClass}>History</h2>
+          <p className={cn("mt-0.5", sectionDescriptionClass)}>
             {entries.length === 0 ? "Nothing logged yet" : `${entries.length} entries`}
           </p>
         </div>
         {entries.length === 0 && (
           <div className={cn(glassPanelClass, "p-8 text-center")}>
-            <p className="type-hud-caption normal-case text-muted-foreground">
+            <p className={sectionDescriptionClass}>
               Tap Log entry to add your first check-in.
             </p>
           </div>

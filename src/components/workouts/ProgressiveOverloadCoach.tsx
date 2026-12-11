@@ -3,6 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, HeartPulse, HelpCircle, TrendingUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Disclosure } from "@/components/ui/disclosure"
+import { Segmented } from "@/components/ui/segmented"
+import {
+  surfaceCardClass,
+  surfaceCardInteractiveClass,
+  surfaceCardSelectedClass,
+} from "@/components/ui/styles"
 import {
   Dialog,
   DialogContent,
@@ -49,7 +56,7 @@ export interface SetEffortPatch {
 const STATUS_BADGE_CLASSES: Record<CoachStatus, string> = {
   calibration: "border-amber-500/40 bg-amber-500/10 text-amber-400",
   push: "border-primary/40 bg-primary/12 text-primary",
-  hold: "border-glass-border/40 bg-glass-highlight/15 text-muted-foreground",
+  hold: "border-white/10 bg-white/[0.05] text-muted-foreground",
   "back-off": "border-rose-500/40 bg-rose-500/10 text-rose-400",
   "on-track": "border-emerald-500/40 bg-emerald-500/10 text-emerald-400",
   "new-best": "border-primary/50 bg-primary/15 text-primary",
@@ -242,12 +249,12 @@ export function ProgressiveOverloadCoach({
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <TrendingUp className="size-3.5 shrink-0 text-primary/80" aria-hidden />
-            <h4 className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
+            <h4 className="truncate text-xs font-semibold text-foreground">
               {trainingStyle === "classic" ? "Classic overload" : "Progress & next step"}
             </h4>
             <span
               className={cn(
-                "rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider",
+                "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
                 STATUS_BADGE_CLASSES[rec.status],
               )}
             >
@@ -255,20 +262,22 @@ export function ProgressiveOverloadCoach({
             </span>
           </div>
           <div className="flex shrink-0 items-center">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => setWhyOpen(true)}
-              className="flex size-8 items-center justify-center rounded-md text-muted-foreground/50 transition-colors hover:bg-glass-highlight/25 hover:text-foreground touch-manipulation"
+              className="text-muted-foreground"
               aria-label="Why this recommendation?"
             >
-              <HelpCircle className="size-3.5" aria-hidden />
-            </button>
+              <HelpCircle aria-hidden />
+            </Button>
           </div>
         </div>
 
         {setComparisons.length > 0 ? (
           <div aria-label="Progress by set">
-            <p className="mb-1 text-[10px] font-medium text-muted-foreground/60">
+            <p className="mb-1 text-[11px] text-muted-foreground">
               Compared with the same set last time
             </p>
             <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
@@ -276,12 +285,12 @@ export function ProgressiveOverloadCoach({
                 <div
                   key={comparison.setNumber}
                   className={cn(
-                    "min-w-fit rounded-lg border px-2 py-1.5 text-[10px] font-semibold tabular-nums",
+                    "min-w-fit rounded-lg border px-2 py-1.5 text-[11px] font-semibold tabular-nums",
                     comparison.outcome === "progressed"
                       ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
                       : comparison.outcome === "adjust"
                         ? "border-amber-500/35 bg-amber-500/10 text-amber-400"
-                        : "border-glass-border/30 bg-glass-highlight/[0.07] text-muted-foreground/80",
+                        : "border-white/10 bg-white/[0.025] text-muted-foreground",
                   )}
                 >
                   Set {comparison.setNumber}: {comparison.label}
@@ -291,7 +300,7 @@ export function ProgressiveOverloadCoach({
           </div>
         ) : null}
 
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary/80">
+        <p className="text-xs font-semibold text-primary">
           {rec.kind === "next-set" ? "Do this next" : "Start here today"}
         </p>
         <div className="flex items-end justify-between gap-3">
@@ -304,7 +313,7 @@ export function ProgressiveOverloadCoach({
             >
               {rec.headline}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground/65">
+            <p className="mt-1 text-[11px] text-muted-foreground">
               {formatCoachDetail(rec, scale)}
             </p>
           </div>
@@ -316,8 +325,8 @@ export function ProgressiveOverloadCoach({
         </div>
 
         {contextLine ? (
-          <p className="text-[11px] leading-snug text-muted-foreground/65">
-            <span className="font-semibold text-muted-foreground/85">Why: </span>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            <span className="font-semibold text-foreground/85">Why: </span>
             {contextLine}
           </p>
         ) : null}
@@ -327,7 +336,7 @@ export function ProgressiveOverloadCoach({
             type="button"
             variant="glass"
             size="sm"
-            className="h-10 w-full text-xs font-semibold press-scale touch-manipulation"
+            className="h-10 w-full text-xs font-semibold"
             onClick={() => {
               onAddOptionalSet(apply.weight, apply.reps)
               postRecommendationEvent(rec, sessionId, exercise.name, "applied")
@@ -336,7 +345,7 @@ export function ProgressiveOverloadCoach({
             {apply.label}
           </Button>
         ) : apply ? (
-          <p className="rounded-lg border border-primary/10 bg-primary/[0.065] px-2 py-1.5 text-[10px] font-medium text-primary/85">
+          <p className="rounded-lg border border-primary/20 bg-primary/[0.07] px-2.5 py-1.5 text-[11px] font-medium text-primary">
             Ready to log: this target is already filled into your next set.
           </p>
         ) : null}
@@ -382,7 +391,7 @@ function EffortRatingDialog({
         aria-label={`Rate effort for set ${set.setNumber}`}
       >
         <div className="px-4 pb-3 pt-5 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
+          <p className="text-xs font-semibold text-primary">
             Set {set.setNumber} logged
           </p>
           <DialogTitle className="mt-1 text-xl">
@@ -406,16 +415,17 @@ function EffortRatingDialog({
                 type="button"
                 onClick={() => onRecord(choice.rir)}
                 className={cn(
-                  "flex min-h-16 flex-col items-center justify-center rounded-xl border px-2 font-bold tabular-nums transition-[transform,background-color,border-color,color,box-shadow,opacity] touch-manipulation active:scale-[0.96]",
+                  surfaceCardInteractiveClass,
+                  "flex min-h-16 flex-col items-center justify-center px-2 font-bold tabular-nums touch-manipulation",
                   classicPrimary || (trainingStyle !== "classic" && selectedTarget)
-                    ? "border-primary/55 bg-primary/15 text-primary ring-1 ring-primary/30"
+                    ? cn(surfaceCardSelectedClass, "text-primary")
                     : classicSecondary
-                      ? "border-primary/40 bg-transparent text-primary/80"
-                    : "border-glass-border/35 bg-glass-highlight/[0.07] text-foreground hover:border-primary/35",
+                      ? "border-primary/30 text-primary/85"
+                      : "text-foreground",
                 )}
               >
                 <span className="text-lg leading-none">{choice.label}</span>
-                <span className="mt-1 text-[9px] font-medium text-muted-foreground/70">
+                <span className="mt-1 text-[11px] font-medium text-muted-foreground">
                   {classicPrimary || (trainingStyle !== "classic" && selectedTarget)
                     ? "Target effort"
                     : classicSecondary
@@ -428,34 +438,36 @@ function EffortRatingDialog({
         </div>
 
         <div className="mt-3 flex gap-2 px-4">
-          <button
+          <Button
             type="button"
+            variant="outline"
             aria-pressed={flags.technique}
             onClick={() => onFlagsChange({ ...flags, technique: !flags.technique })}
             className={cn(
-              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold touch-manipulation",
+              "min-h-10 flex-1 text-xs font-semibold sm:h-10",
               flags.technique
-                ? "border border-amber-500/45 bg-amber-500/15 text-amber-400"
-                : "bg-glass-highlight/[0.07] text-muted-foreground",
+                ? "border-amber-300/40 bg-amber-300/10 text-amber-200 hover:border-amber-300/50 hover:bg-amber-300/15 hover:text-amber-200"
+                : "text-muted-foreground",
             )}
           >
             <AlertTriangle className="size-3.5" aria-hidden />
             Form slipped
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
             aria-pressed={flags.pain}
             onClick={() => onFlagsChange({ ...flags, pain: !flags.pain })}
             className={cn(
-              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold touch-manipulation",
+              "min-h-10 flex-1 text-xs font-semibold sm:h-10",
               flags.pain
-                ? "border border-rose-500/45 bg-rose-500/15 text-rose-400"
-                : "bg-glass-highlight/[0.07] text-muted-foreground",
+                ? "border-rose-300/40 bg-rose-300/10 text-rose-200 hover:border-rose-300/50 hover:bg-rose-300/15 hover:text-rose-200"
+                : "text-muted-foreground",
             )}
           >
             <HeartPulse className="size-3.5" aria-hidden />
             Pain
-          </button>
+          </Button>
         </div>
 
         <div className="h-4" aria-hidden />
@@ -511,6 +523,12 @@ function CoachWhyDialog({
     sessionId,
   ])
 
+  const activeRepPreset = REP_RANGE_PRESETS.find(
+    (p) =>
+      (override?.repMin ?? rec.repMin) === p.repMin &&
+      (override?.repMax ?? rec.repMax) === p.repMax,
+  )
+
   const plainReasons = rec.reasonCodes
     .map((code) => REASON_CODE_LABELS[code])
     .filter((reason): reason is string => Boolean(reason))
@@ -549,31 +567,38 @@ function CoachWhyDialog({
           </div>
 
           <div className="space-y-2.5 px-4 pb-4">
-            <dl className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-              <div className="border-b border-glass-border/20 px-3 py-2.5">
-                <dt className="text-[10px] font-semibold uppercase tracking-wider text-primary/75">Why</dt>
+            <dl className={cn(surfaceCardClass, "overflow-hidden")}>
+              <div className="border-b border-white/10 px-3 py-2.5">
+                <dt className="text-xs font-medium text-primary">Why</dt>
                 <dd className="mt-0.5 text-xs leading-relaxed text-foreground/85">
                   {plainReasons.length > 0 ? plainReasons.join(". ") : rec.explanation[0] ?? "This best matches your current target."}
                 </dd>
               </div>
-              <div className="border-b border-glass-border/20 px-3 py-2.5">
-                <dt className="text-[10px] font-semibold uppercase tracking-wider text-primary/75">Effort</dt>
+              <div className="border-b border-white/10 px-3 py-2.5">
+                <dt className="text-xs font-medium text-primary">Effort</dt>
                 <dd className="mt-0.5 text-xs leading-relaxed text-foreground/85">{effortTarget}</dd>
               </div>
               <div className="px-3 py-2.5">
-                <dt className="text-[10px] font-semibold uppercase tracking-wider text-primary/75">Based on</dt>
+                <dt className="text-xs font-medium text-primary">Based on</dt>
                 <dd className="mt-0.5 text-xs leading-relaxed text-foreground/85">{recommendationBasis}</dd>
               </div>
             </dl>
 
-            <p className="px-1 text-[10px] leading-relaxed text-muted-foreground/60">{modeContext}</p>
+            <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">{modeContext}</p>
 
             {history.length > 0 ? (
-              <details className="group rounded-xl border border-glass-border/30 bg-white/[0.02]">
-                <summary className="cursor-pointer list-none px-3 py-2.5 text-[11px] font-semibold text-muted-foreground/75 touch-manipulation">
-                  Recent workout data <span className="font-normal text-muted-foreground/45">({history.length})</span>
-                </summary>
-                <div className="divide-y divide-glass-border/20 border-t border-glass-border/20">
+              <div className={cn(surfaceCardClass, "px-3 py-1.5")}>
+                <Disclosure
+                  variant="inline"
+                  title={
+                    <>
+                      Recent workout data{" "}
+                      <span className="font-normal text-muted-foreground/60">({history.length})</span>
+                    </>
+                  }
+                  contentClassName="-mx-3 pt-1"
+                >
+                <div className="divide-y divide-white/10 border-t border-white/10">
                   {history.map((exp) => (
                     <div
                       key={exp.sessionId}
@@ -590,95 +615,72 @@ function CoachWhyDialog({
                     </div>
                   ))}
                 </div>
-              </details>
+                </Disclosure>
+              </div>
             ) : null}
 
             {/* Keep movement controls available without crowding the explanation. */}
-            <details className="group rounded-xl border border-glass-border/30 bg-white/[0.02]">
-              <summary className="cursor-pointer list-none px-3 py-2.5 touch-manipulation">
-                <span className="block text-[11px] font-semibold text-muted-foreground/80">
-                  Customize recommendation
-                </span>
-                <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground/50">
-                  Change this exercise’s rep range, effort target, or coach visibility.
-                </span>
-              </summary>
-              <div className="space-y-2 border-t border-glass-border/20 px-3 pb-3 pt-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+            <div className={cn(surfaceCardClass, "px-3 py-1.5")}>
+              <Disclosure
+                variant="inline"
+                title={
+                  <>
+                    <span className="block">Customize recommendation</span>
+                    <span className="mt-0.5 block text-[11px] font-normal leading-snug text-muted-foreground/70">
+                      Change this exercise’s rep range, effort target, or coach visibility.
+                    </span>
+                  </>
+                }
+                contentClassName="-mx-3"
+              >
+              <div className="space-y-2.5 border-t border-white/10 px-3 pb-1.5 pt-2.5">
+              <p className="text-xs font-medium text-muted-foreground">
                 Settings for this movement
               </p>
-              <div className="flex flex-wrap gap-1.5">
-                {REP_RANGE_PRESETS.map((p) => {
-                  const active =
-                    (override?.repMin ?? rec.repMin) === p.repMin &&
-                    (override?.repMax ?? rec.repMax) === p.repMax
-                  return (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() =>
-                        onPrefsChange(
-                          saveExerciseOverride(exercise.name, {
-                            repMin: p.repMin,
-                            repMax: p.repMax,
-                          }),
-                        )
-                      }
-                      className={cn(
-                        "min-h-9 rounded-lg px-3 text-[11px] font-semibold transition-colors touch-manipulation",
-                        active
-                          ? "glass-panel-accent text-primary ring-1 ring-primary/35 [--panel-accent:var(--primary)]"
-                          : "glass-subtle text-muted-foreground/75 hover:text-foreground",
-                      )}
-                    >
-                      {p.label} reps
-                    </button>
+              <Segmented
+                label="Rep range"
+                variant="plain"
+                className="flex-wrap"
+                value={activeRepPreset?.label ?? ""}
+                onChange={(label) => {
+                  const preset = REP_RANGE_PRESETS.find((p) => p.label === label)
+                  if (!preset) return
+                  onPrefsChange(
+                    saveExerciseOverride(exercise.name, {
+                      repMin: preset.repMin,
+                      repMax: preset.repMax,
+                    }),
                   )
-                })}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(trainingStyle === "classic" ? [0, 1, 2, 3] : [1, 2, 3]).map((rir) => {
-                  const active = (override?.targetRir ?? rec.targetRir) === rir
-                  return (
-                    <button
-                      key={rir}
-                      type="button"
-                      onClick={() =>
-                        onPrefsChange(
-                          saveExerciseOverride(exercise.name, { targetRir: rir }),
-                        )
-                      }
-                      className={cn(
-                        "min-h-9 rounded-lg px-3 text-[11px] font-semibold transition-colors touch-manipulation",
-                        active
-                          ? "glass-panel-accent text-primary ring-1 ring-primary/35 [--panel-accent:var(--primary)]"
-                          : "glass-subtle text-muted-foreground/75 hover:text-foreground",
-                      )}
-                    >
-                      {rir} RIR{rir === 0 ? " · failure" : ""}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="flex gap-1.5">
-                {(["rir", "rpe"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => onPrefsChange(saveProgressionPrefs({ effortScale: mode }))}
-                    className={cn(
-                      "min-h-9 flex-1 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors touch-manipulation",
-                      prefs.effortScale === mode
-                        ? "glass-panel-accent text-primary ring-1 ring-primary/35 [--panel-accent:var(--primary)]"
-                        : "glass-subtle text-muted-foreground/75 hover:text-foreground",
-                    )}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-              <button
+                }}
+                options={REP_RANGE_PRESETS.map((p) => ({ value: p.label, label: `${p.label} reps` }))}
+              />
+              <Segmented
+                label="Effort target"
+                variant="plain"
+                className="flex-wrap"
+                value={String(override?.targetRir ?? rec.targetRir)}
+                onChange={(rir) =>
+                  onPrefsChange(saveExerciseOverride(exercise.name, { targetRir: Number(rir) }))
+                }
+                options={(trainingStyle === "classic" ? [0, 1, 2, 3] : [1, 2, 3]).map((rir) => ({
+                  value: String(rir),
+                  label: `${rir} RIR${rir === 0 ? " · failure" : ""}`,
+                }))}
+              />
+              <Segmented
+                label="Effort scale"
+                stretch
+                value={prefs.effortScale}
+                onChange={(mode) => onPrefsChange(saveProgressionPrefs({ effortScale: mode }))}
+                options={[
+                  { value: "rir", label: "RIR" },
+                  { value: "rpe", label: "RPE" },
+                ]}
+              />
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() =>
                   onPrefsChange(
                     saveExerciseOverride(exercise.name, {
@@ -686,12 +688,13 @@ function CoachWhyDialog({
                     }),
                   )
                 }
-                className="w-full rounded-lg py-2 text-[11px] font-semibold text-muted-foreground/60 transition-colors hover:text-foreground touch-manipulation"
+                className="w-full text-xs text-muted-foreground"
               >
                 {override?.disabled ? "Re-enable coach for this movement" : "Hide coach for this movement"}
-              </button>
+              </Button>
               </div>
-            </details>
+              </Disclosure>
+            </div>
           </div>
         </div>
       </DialogContent>

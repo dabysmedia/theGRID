@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { NativeSelect } from "@/components/ui/native-select"
 import { cn } from "@/lib/utils"
 import { CONDITIONS, type ConditionDef, getConditionById } from "@/lib/recovery-catalog"
 import type { BodyRegionId } from "@/lib/anatomy-health/model"
@@ -585,9 +586,10 @@ function NewEventStep({
             />
           )}
           <div className="space-y-1">
-            <Label className="text-[10px] uppercase text-muted-foreground">Body sector (optional)</Label>
-            <select
-              className="w-full rounded-md border border-border/45 bg-black/30 text-sm py-2 px-2"
+            <Label className="text-xs font-medium text-muted-foreground">Body sector (optional)</Label>
+            <NativeSelect
+              className="w-full"
+              aria-label="Body sector"
               value={form.bodyRegion}
               onChange={(e) =>
                 setForm((f) => ({ ...f, bodyRegion: (e.target.value as BodyRegionId) || "" }))
@@ -599,10 +601,10 @@ function NewEventStep({
                   {o.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="space-y-1">
-            <Label className="text-[10px] uppercase text-muted-foreground">Severity</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Severity</Label>
             <div className="flex flex-wrap gap-1">
               {(["mild", "moderate", "severe"] as const).map((s) => (
                 <Button

@@ -2,6 +2,7 @@
 
 import type { BodyRegionId, BodyRegionState } from "@/lib/anatomy-health/model"
 import { cn } from "@/lib/utils"
+import { surfaceCardClass } from "@/components/ui/styles"
 
 export interface RegionInspectorProps {
   regionId: BodyRegionId | null
@@ -28,12 +29,12 @@ export function RegionInspector({
         className={cn(
           plain
             ? "py-1"
-            : "glass-subtle hud-corners rounded-2xl p-4 min-h-[160px] relative overflow-hidden flex flex-col justify-center",
+            : cn(surfaceCardClass, "rounded-2xl p-4 min-h-[160px] relative overflow-hidden flex flex-col justify-center"),
           className
         )}
       >
         {!plain && (
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
+          <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
             <span className="status-dot" style={{ width: 4, height: 4 }} />
             Selection
           </p>
@@ -48,14 +49,14 @@ export function RegionInspector({
   return (
     <div
       className={cn(
-        plain ? "py-1" : "glass-subtle hud-corners rounded-2xl p-4 relative overflow-hidden",
+        plain ? "py-1" : cn(surfaceCardClass, "rounded-2xl p-4 relative overflow-hidden"),
         className
       )}
     >
       <div className={cn("space-y-3", plain && "space-y-2")}>
         <div>
           {!plain && (
-            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground mb-1 flex items-center gap-1.5">
+            <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1.5">
               <span className="status-dot" style={{ width: 4, height: 4 }} />
               Selection
             </p>
@@ -91,14 +92,11 @@ export function RegionInspector({
             {region.injuries.map((inj) => (
               <li
                 key={inj.id}
-                className={cn(
-                  "rounded-lg border border-border/40 bg-background/20 px-2.5 py-1.5",
-                  !plain && "shadow-inner shadow-black/10"
-                )}
+                className={cn(surfaceCardClass, "rounded-lg px-2.5 py-1.5")}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-xs font-medium text-foreground leading-snug">{inj.title}</span>
-                  <span className="shrink-0 text-[9px] uppercase text-muted-foreground">{inj.status}</span>
+                  <span className="shrink-0 text-[10px] capitalize text-muted-foreground">{inj.status}</span>
                 </div>
               </li>
             ))}
@@ -109,7 +107,7 @@ export function RegionInspector({
 
         {region.symptoms.length > 0 && (
           <div>
-            <p className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+            <p className="text-xs font-medium text-muted-foreground mb-1">
               Symptoms
             </p>
             <ul className="flex flex-wrap gap-1.5">
@@ -127,12 +125,12 @@ export function RegionInspector({
 
         {region.treatmentSuggestions.length > 0 && (
           <div>
-            <p className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-1">
+            <p className="text-xs font-medium text-muted-foreground mb-1">
               Ideas
             </p>
             <ul className="space-y-0.5">
               {region.treatmentSuggestions.map((t) => (
-                <li key={t.id} className="text-[11px] text-muted-foreground pl-2 border-l border-border/40">
+                <li key={t.id} className="text-[11px] text-muted-foreground pl-2 border-l border-white/10">
                   {t.label}
                 </li>
               ))}

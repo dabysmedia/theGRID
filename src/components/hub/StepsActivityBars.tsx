@@ -208,6 +208,12 @@ type Props = {
   chartVisible?: boolean
   /** Collapsed hub: use viewport-scaled bar area (`--hub-bar-area`) instead of fixed px. */
   scaleToFit?: boolean
+  /**
+   * Hub scene this instance is in. Set when readiness and steps are shown as
+   * two separate instances (each with the other half hidden for good), so the
+   * panel still morphs between the overview and its own focused scene.
+   */
+  scene?: "overview" | "steps" | "vitals"
   className?: string
 }
 
@@ -235,6 +241,7 @@ export function StepsActivityBars({
   hideReadiness = false,
   hideSteps = false,
   scaleToFit = false,
+  scene,
   className,
 }: Props) {
   const { openQuickLog } = useQuickLog()
@@ -287,7 +294,9 @@ export function StepsActivityBars({
   const stepsInteractive = Boolean(onStepsClick) && !hideSteps
   /** Chart surface expands when collapsed; collapse via ring / back / title. */
   const chartExpandsOnTap = stepsInteractive && !expanded
-  const sceneKey = hideReadiness
+  const sceneKey = scene
+    ? scene
+    : hideReadiness
     ? "steps"
     : hideSteps
       ? "vitals"

@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { surfaceCardInteractiveClass } from "@/components/ui/styles"
 import { CoachAvatar } from "@/components/coach/CoachAvatar"
 
 interface CoachLaunchTileProps {
@@ -11,7 +12,7 @@ interface CoachLaunchTileProps {
 
 /**
  * Compact entry point for the AI Coach. Designed to live in the home dashboard
- * between primary widgets — uses the same `glass` look as `Card` but lays out
+ * between primary widgets — an interactive kit surface card, primary-tinted, laid out
  * inline so it doesn't occupy a full square in the SYSTEMS grid.
  */
 export function CoachLaunchTile({ className }: CoachLaunchTileProps) {
@@ -19,12 +20,13 @@ export function CoachLaunchTile({ className }: CoachLaunchTileProps) {
     <Link
       href="/coach"
       className={cn(
-        "glass group/coach relative flex items-center gap-3 overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/10 via-transparent to-transparent px-4 py-3 transition-[transform,background-color,border-color,color,box-shadow,opacity] hover:border-primary/45 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+        surfaceCardInteractiveClass,
+        "group/coach relative flex items-center gap-3 overflow-hidden rounded-2xl border-primary/25 bg-gradient-to-r from-primary/10 via-transparent to-transparent px-4 py-3 hover:border-primary/45 hover:bg-primary/10",
         className
       )}
       aria-label="Open AI Coach"
     >
-      <span className="flex size-10 shrink-0 overflow-hidden rounded-xl border border-border/40 bg-muted/20">
+      <span className="flex size-10 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
         <CoachAvatar className="size-10" />
       </span>
       <div className="min-w-0 flex-1">
@@ -32,7 +34,7 @@ export function CoachLaunchTile({ className }: CoachLaunchTileProps) {
           <span className="font-heading text-sm font-medium text-foreground">
             AI Coach
           </span>
-          <span className="text-[10px] uppercase tracking-wider text-primary/80">
+          <span className="rounded-full bg-primary/10 px-1.5 py-px text-[11px] font-medium text-primary">
             New
           </span>
         </div>

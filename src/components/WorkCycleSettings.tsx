@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CalendarRange } from "lucide-react"
+import { CalendarDays, CalendarRange, MoonStar } from "lucide-react"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
 import {
@@ -12,8 +12,17 @@ import {
 import { stepsDayKey } from "@/lib/steps-day"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { OptionCard } from "@/components/ui/option-card"
+import { SectionHeading } from "@/components/hub/SectionHeading"
+import { cn } from "@/lib/utils"
 
+const labelClass = "text-xs font-medium text-muted-foreground"
+
+/**
+ * Work schedule: a regular 7-day Monday–Friday week (default) or the 8-day
+ * 2 days · 2 nights · 4 off rotation. The choice sets the tracking period that
+ * workout goals and training load run on across the app (`getTrackingPeriod`).
+ */
 export function WorkCycleSettings() {
   const { user, refreshUsers } = useUser()
   const [enabled, setEnabled] = useState(false)
@@ -21,6 +30,7 @@ export function WorkCycleSettings() {
   const [goal, setGoal] = useState(3)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
+  const [error, setError] = useState("")
 
   useEffect(() => {
     if (!user) return
@@ -40,10 +50,17 @@ export function WorkCycleSettings() {
     [enabled, anchorDate, goal],
   )
 
+  const dirty =
+    !!user &&
+    (enabled !== (user.workCycleEnabled ?? false) ||
+      (enabled && anchorDate !== (user.workCycleAnchorDate ?? DEFAULT_WORK_CYCLE_ANCHOR)) ||
+      goal !== (user.workoutGoalPerCycle ?? 3))
+
   const save = useCallback(async () => {
     if (!user) return
     setBusy(true)
     setMessage("")
+    setError("")
     try {
       const response = await apiFetch("/api/user/work-cycle", {
         method: "PATCH",
@@ -52,15 +69,17 @@ export function WorkCycleSettings() {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        setMessage(typeof data.error === "string" ? data.error : "Could not save rotation.")
+        setError(typeof data.error === "string" ? data.error : "Could not save your work schedule.")
         return
       }
       await refreshUsers()
       setMessage(
         enabled
-          ? `Training target saved: ${goal} sessions per 8-day rotation.`
-          : `Training target saved: ${goal} sessions per calendar week.`,
+          ? `Saved: 8-day rotation, ${goal} training sessions per rotation.`
+          : `Saved: standard week, ${goal} training sessions per week.`,
       )
+    } catch {
+      setError("Could not reach the server. Try again.")
     } finally {
       setBusy(false)
     }
@@ -70,59 +89,77 @@ export function WorkCycleSettings() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/30 bg-muted/15">
-          <CalendarRange className="h-4 w-4 text-muted-foreground/70" />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <h3 className="text-sm font-semibold tracking-wide text-foreground">Training cadence</h3>
-          <p className="text-[11px] leading-relaxed text-muted-foreground/80">
-            Set session volume for a calendar week or align it to your repeating work rotation.
-          </p>
-        </div>
+      <SectionHeading
+        icon={CalendarRange}
+        title="Work schedule"
+        description="Sets the week your training goals and load reset on. Other schedule-aware features follow it too."
+      />
+
+      <div role="radiogroup" aria-label="Work schedule" className="grid gap-2 sm:grid-cols-2">
+        <OptionCard
+          selected={!enabled}
+          icon={CalendarDays}
+          title="Standard week"
+          description="Monday–Friday work week. Goals run on a 7-day week starting Monday."
+          onClick={() => setEnabled(false)}
+          disabled={busy}
+        />
+        <OptionCard
+          selected={enabled}
+          icon={MoonStar}
+          title="8-day rotation"
+          description="2 day shifts, 2 night shifts, 4 days off. Goals run on each 8-day rotation."
+          onClick={() => setEnabled(true)}
+          disabled={busy}
+        />
       </div>
 
-      <div className="grid grid-cols-8 gap-1" aria-label="Eight-day work rotation">
+      <div
+        className={cn("grid gap-1", enabled ? "grid-cols-8" : "grid-cols-7")}
+        aria-label={enabled ? "Your 8-day rotation" : "Your week"}
+      >
         {preview.labels.map((label, index) => (
           <div
             key={`${label}-${index}`}
-            className={`flex aspect-square items-center justify-center rounded-md border text-[10px] font-semibold tabular-nums ${
-              enabled && index === preview.dayIndex
-                ? "border-primary/50 bg-primary/15 text-primary"
-                : "border-border/30 bg-muted/10 text-muted-foreground/70"
-            }`}
+            className={cn(
+              "flex aspect-square items-center justify-center rounded-lg border text-[10px] font-semibold tabular-nums",
+              index === preview.dayIndex
+                ? "border-primary/45 bg-primary/10 text-primary"
+                : "border-white/10 bg-white/[0.025] text-muted-foreground",
+            )}
+            aria-current={index === preview.dayIndex ? "date" : undefined}
           >
             {label}
           </div>
         ))}
       </div>
 
-      {enabled && (
-        <p className="rounded-lg border border-primary/15 bg-primary/5 px-3 py-2 text-[11px] text-muted-foreground">
-          Today is <span className="font-semibold text-foreground">cycle day {preview.dayNumber}</span>
-          {preview.phase !== "calendar" ? ` · ${preview.phaseLabel}` : ""}.
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground">
+        {enabled ? (
+          <>
+            Today is <span className="font-semibold text-foreground">rotation day {preview.dayNumber}</span>
+            {preview.phase !== "calendar" ? ` · ${preview.phaseLabel}` : ""}.
+          </>
+        ) : (
+          <>Your week resets every Monday.</>
+        )}
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="work-cycle-anchor" className="text-xs uppercase tracking-wider text-muted-foreground">
-            Rotation day 1
-          </Label>
+        {enabled && (
+          <label className="block space-y-1.5">
+            <span className={labelClass}>Rotation day 1</span>
+            <Input
+              type="date"
+              value={anchorDate}
+              onChange={(event) => setAnchorDate(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+        )}
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Training sessions per {enabled ? "rotation" : "week"}</span>
           <Input
-            id="work-cycle-anchor"
-            type="date"
-            value={anchorDate}
-            onChange={(event) => setAnchorDate(event.target.value)}
-            disabled={busy || !enabled}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="work-cycle-goal" className="text-xs uppercase tracking-wider text-muted-foreground">
-            Sessions / {enabled ? "8-day cycle" : "week"}
-          </Label>
-          <Input
-            id="work-cycle-goal"
             type="number"
             min={1}
             max={14}
@@ -130,25 +167,18 @@ export function WorkCycleSettings() {
             onChange={(event) => setGoal(Number(event.target.value))}
             disabled={busy}
           />
-        </div>
+        </label>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="glass" size="sm" disabled={busy} onClick={() => void save()}>
-          {busy ? "Saving…" : "Save rotation"}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="glass" disabled={busy || !dirty} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save schedule"}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => setEnabled((value) => !value)}
-        >
-          {enabled ? "Use calendar weeks" : "Use 8-day rotation"}
-        </Button>
+        {message && !dirty && (
+          <p role="status" className="text-xs text-muted-foreground">{message}</p>
+        )}
       </div>
-
-      {message && <p className="text-[11px] leading-snug text-muted-foreground/90">{message}</p>}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     </div>
   )
 }

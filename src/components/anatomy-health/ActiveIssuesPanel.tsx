@@ -9,6 +9,7 @@ import {
   type TreatmentSuggestionRef,
 } from "@/lib/anatomy-health/model"
 import { cn } from "@/lib/utils"
+import { sectionTitleClass, surfaceCardClass, surfaceCardInteractiveClass, surfaceCardSelectedClass } from "@/components/ui/styles"
 
 export interface ActiveIssuesPanelProps {
   state: AnatomyHealthState
@@ -47,27 +48,21 @@ function collectRegionalIssues(state: AnatomyHealthState): RegionalIssue[] {
   return out
 }
 
-function GlobalIssueRow({ g, plain }: { g: GlobalCondition; plain: boolean }) {
+function GlobalIssueRow({ g }: { g: GlobalCondition; plain: boolean }) {
   return (
-    <li
-      className={cn(
-        "rounded-lg border border-border/40 bg-background/15 px-2 py-1.5",
-        !plain && "shadow-sm shadow-black/10"
-      )}
-    >
+    <li className={cn(surfaceCardClass, "rounded-lg px-2 py-1.5")}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-foreground leading-tight">{g.title}</span>
-        <span className="text-[9px] uppercase shrink-0 text-muted-foreground">{g.severity}</span>
+        <span className="text-[10px] capitalize shrink-0 text-muted-foreground">{g.severity}</span>
       </div>
       <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug line-clamp-2">{g.summary}</p>
-      <p className="text-[9px] text-muted-foreground/80 mt-1 uppercase tracking-wider">Global</p>
+      <p className="mt-1 text-[10px] text-muted-foreground/80">Global</p>
     </li>
   )
 }
 
 function RegionalIssueRow({
   item,
-  plain,
   active,
   onPick,
 }: {
@@ -83,7 +78,7 @@ function RegionalIssueRow({
     <>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-foreground leading-tight">{injury.title}</span>
-        <span className="text-[9px] uppercase shrink-0 text-muted-foreground">{injury.status}</span>
+        <span className="text-[10px] capitalize shrink-0 text-muted-foreground">{injury.status}</span>
       </div>
       <p className="text-[10px] text-muted-foreground mt-0.5 truncate">
         <span className="text-muted-foreground/90">{regionLabel}</span>
@@ -104,10 +99,9 @@ function RegionalIssueRow({
           type="button"
           onClick={() => onPick?.(regionId)}
           className={cn(
-            "w-full text-left rounded-lg border px-2 py-1.5 transition-colors press-scale",
-            active
-              ? "border-primary/35 bg-primary/10"
-              : "border-border/35 bg-background/10 hover:bg-glass-highlight/10"
+            surfaceCardInteractiveClass,
+            "w-full text-left rounded-lg px-2 py-1.5",
+            active && surfaceCardSelectedClass
           )}
         >
           {body}
@@ -117,12 +111,7 @@ function RegionalIssueRow({
   }
 
   return (
-    <li
-      className={cn(
-        "rounded-lg border border-border/40 bg-background/15 px-2 py-1.5",
-        !plain && "shadow-sm shadow-black/10"
-      )}
-    >
+    <li className={cn(surfaceCardClass, "rounded-lg px-2 py-1.5")}>
       {body}
     </li>
   )
@@ -144,7 +133,7 @@ export function ActiveIssuesPanel({
   const inner = (
     <div className={cn("space-y-4", plain ? "" : "overflow-y-auto flex-1 min-h-0 p-2")}>
       <section aria-label="Active issues">
-        <h3 className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-2 px-0.5">
+        <h3 className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground">
           Active issues
         </h3>
         {!hasIssues ? (
@@ -168,7 +157,7 @@ export function ActiveIssuesPanel({
       </section>
 
       <section aria-label="Treatment">
-        <h3 className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground mb-2 px-0.5">
+        <h3 className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground">
           Treatment
         </h3>
         {treatments.length === 0 ? (
@@ -196,14 +185,15 @@ export function ActiveIssuesPanel({
   return (
     <div
       className={cn(
-        "glass-subtle hud-corners rounded-2xl overflow-hidden flex flex-col max-h-[min(72vh,520px)]",
+        surfaceCardClass,
+        "rounded-2xl overflow-hidden flex flex-col max-h-[min(72vh,520px)]",
         className
       )}
     >
-      <div className="shrink-0 border-b border-border/40 px-3 py-2 bg-glass-highlight/5">
-        <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+      <div className="shrink-0 border-b border-white/10 px-3 py-2.5">
+        <h2 className={cn(sectionTitleClass, "text-sm")}>
           Care overview
-        </p>
+        </h2>
       </div>
       {inner}
     </div>

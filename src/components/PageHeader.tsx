@@ -29,8 +29,8 @@ export function PageHeader({ title }: PageHeaderProps) {
                 "flex size-9 shrink-0 items-center justify-center rounded-full ring-1 transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                 isHome
-                  ? "bg-glass-highlight/25 ring-primary/40 text-primary"
-                  : "ring-border/50 text-muted-foreground hover:ring-primary/35 hover:text-foreground press-scale",
+                  ? "bg-primary/10 ring-primary/35 text-primary"
+                  : "ring-white/15 text-muted-foreground hover:bg-white/5 hover:ring-white/25 hover:text-foreground press-scale",
               )}
             >
               <Home className="size-[18px]" aria-hidden strokeWidth={2} />

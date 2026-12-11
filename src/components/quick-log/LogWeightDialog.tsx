@@ -6,6 +6,7 @@ import {
   CategoryLogDialog,
   CategoryLogSubmitButton,
 } from "@/components/trackers/CategoryLogDialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useActiveDate } from "@/context/DateContext"
 import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
@@ -109,9 +110,9 @@ export function LogWeightDialog({
     >
       <form id="log-weight-form" onSubmit={handleSubmit} className="space-y-5">
         <div
-          className="relative overflow-hidden rounded-2xl border border-border/25 bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-[#22c55e]/[0.08] px-4 py-6 text-center"
+          className="relative overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.04] via-transparent to-[#22c55e]/[0.08] px-4 py-6 text-center"
         >
-          <p className="type-hud-label-soft mb-2">Weight</p>
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Weight</p>
           <input
             type="number"
             inputMode="decimal"
@@ -129,17 +130,17 @@ export function LogWeightDialog({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="log-weight-notes" className="type-hud-label-soft">
+          <Label htmlFor="log-weight-notes" className="text-xs font-medium text-muted-foreground">
             Notes
           </Label>
-          <input
+          <Input
             id="log-weight-notes"
             type="text"
             placeholder="Optional"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={disabled}
-            className="h-11 w-full rounded-xl border border-border/40 bg-glass-highlight/20 px-3 text-sm outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20 disabled:opacity-50"
+            className="h-11"
           />
         </div>
 

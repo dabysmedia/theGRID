@@ -9,6 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { buttonVariants } from "@/components/ui/button"
+import { sectionPadClass, surfaceCardClass } from "@/components/ui/styles"
 import { apiFetch } from "@/lib/api-fetch"
 import { useUser } from "@/context/UserContext"
 import { cn } from "@/lib/utils"
@@ -98,22 +100,10 @@ export function ProgressionSummaryHero({
         className={cn(
           isHud
             ? "relative overflow-hidden px-0 py-0"
-            : "glass-panel relative overflow-hidden bg-gradient-to-b from-glass-highlight/[0.14] via-transparent to-primary/[0.04] px-5 py-4 dark:from-glass-highlight/[0.1] dark:to-primary/[0.06]",
+            : cn("glass-panel relative overflow-hidden", sectionPadClass),
           className,
         )}
       >
-        {!isHud ? (
-          <>
-            <div
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_-8%,oklch(1_0_0/14%),transparent_58%)] dark:bg-[radial-gradient(ellipse_90%_50%_at_50%_-6%,oklch(1_0_0/10%),transparent_55%)]"
-              aria-hidden
-            />
-            <div
-              className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-glass-highlight/45 to-transparent dark:via-white/12"
-              aria-hidden
-            />
-          </>
-        ) : null}
         <div className="relative z-10">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -125,7 +115,7 @@ export function ProgressionSummaryHero({
                 className={cn(
                   isHud
                     ? "type-hud-caption truncate"
-                    : "truncate text-[10px] font-medium uppercase tracking-[0.15em] text-muted-foreground/70",
+                    : "truncate text-sm font-semibold text-foreground",
                 )}
               >
                 Progressive overload
@@ -136,7 +126,7 @@ export function ProgressionSummaryHero({
                 "shrink-0 tabular-nums",
                 isHud
                   ? "type-hud-micro text-muted-foreground/50"
-                  : "text-[10px] text-muted-foreground/55",
+                  : "text-[11px] text-muted-foreground",
               )}
             >
               {data.dateKey}
@@ -170,7 +160,7 @@ export function ProgressionSummaryHero({
                   "flex shrink-0 items-center gap-1.5",
                   isHud
                     ? "px-0 py-0"
-                    : "rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-1.5",
+                    : "rounded-full bg-primary/10 px-2.5 py-1",
                 )}
               >
                 <Trophy
@@ -250,10 +240,9 @@ export function ProgressionSummaryHero({
             type="button"
             onClick={() => setReportOpen(true)}
             className={cn(
-              "mt-2.5 flex min-h-9 w-full items-center justify-center gap-1 touch-manipulation transition-colors focus-visible:outline-none focus-visible:ring-2",
               isHud
-                ? "h-9 rounded-xl border border-white/10 bg-white/[0.03] type-hud-micro text-muted-foreground/90 hover:border-[#c4d632]/30 hover:bg-[#c4d632]/[0.06] hover:text-[#e8f07a] focus-visible:ring-[#c4d632]/30"
-                : "rounded-lg border border-glass-border/35 bg-glass-highlight/10 px-3 text-[11px] font-semibold text-muted-foreground/75 hover:bg-glass-highlight/20 hover:text-foreground",
+                ? "mt-2.5 flex h-9 min-h-9 w-full items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] type-hud-micro text-muted-foreground/90 touch-manipulation transition-colors hover:border-[#c4d632]/30 hover:bg-[#c4d632]/[0.06] hover:text-[#e8f07a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4d632]/30"
+                : cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3 w-full text-xs text-muted-foreground"),
             )}
           >
             Full workout report
@@ -290,11 +279,11 @@ export function ProgressionSummaryHero({
               </DialogHeader>
             </div>
             <div className="space-y-0 px-4 pb-4">
-              <div className="mb-3 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+              <div className={cn(surfaceCardClass, "mb-3 px-3 py-2.5")}>
+                <p className="text-xs font-medium text-muted-foreground">
                   Current coach · {trainingStyleDefinition.label}
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/70">
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                   {trainingStyle === "classic"
                     ? "New workouts use two hard sets, 6–10 reps, and a 1 RIR target. The movement recommendations below are preserved from this completed session."
                     : trainingStyleDefinition.description}
@@ -311,7 +300,7 @@ export function ProgressionSummaryHero({
                             "border-b border-white/[0.05] py-2.5 last:border-b-0",
                             i === 0 && "border-t border-white/[0.05]",
                           )
-                        : "glass-subtle mb-2 rounded-xl border border-glass-border/30 px-3 py-2",
+                        : cn(surfaceCardClass, "mb-2 px-3 py-2"),
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -327,7 +316,7 @@ export function ProgressionSummaryHero({
                       </p>
                       <span
                         className={cn(
-                          "flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider",
+                          "flex shrink-0 items-center gap-1 text-[11px] font-semibold",
                           meta.className,
                         )}
                       >
@@ -358,12 +347,12 @@ export function ProgressionSummaryHero({
                       <span className="font-semibold">Next:</span> {m.nextRecText}
                     </p>
                     {m.lowConfidenceSource ? (
-                      <p className="mt-0.5 text-[10px] font-medium text-amber-400/85">
+                      <p className="mt-0.5 text-[11px] font-medium text-amber-400/85">
                         {m.lowConfidenceSource}
                       </p>
                     ) : null}
                     {m.flagged ? (
-                      <p className="mt-0.5 text-[10px] font-medium text-amber-400/85">
+                      <p className="mt-0.5 text-[11px] font-medium text-amber-400/85">
                         Pain or technique flagged this session
                       </p>
                     ) : null}

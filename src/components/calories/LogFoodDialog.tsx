@@ -29,6 +29,14 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { IconChip } from "@/components/ui/icon-chip"
+import { Segmented } from "@/components/ui/segmented"
+import {
+  pillLinkClass,
+  sectionDescriptionClass,
+  surfaceCardClass,
+  toneActiveClass,
+} from "@/components/ui/styles"
 import { useActiveDate } from "@/context/DateContext"
 import { cn, formatDisplayDate, parseLocalDate } from "@/lib/utils"
 import { UnifiedFoodSearch } from "@/components/calories/UnifiedFoodSearch"
@@ -218,37 +226,23 @@ export function LogFoodDialog(props: LogFoodDialogProps) {
                 </span>
               ) : null}
             </DialogTitle>
-            <DialogDescription className="type-hud-caption mt-0.5 normal-case text-muted-foreground/60">
+            <DialogDescription className={cn("mt-0.5", sectionDescriptionClass)}>
               {description}
             </DialogDescription>
           </DialogHeader>
 
           {!portionOpen && !editingSaved && !editingEntry && !BUILDER_SCREENS.has(visibleScreen) ? (
-            <nav
-              className="-mx-1 mt-3 grid grid-cols-3 gap-0.5 px-1"
-              aria-label="Food logging method"
-            >
-              {COMPOSER_TABS.map(({ id, label, icon: Icon }) => {
-                const active = visibleScreen === id
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleTab(id)}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "relative flex h-11 min-w-0 items-center justify-center gap-1.5 px-2 type-hud-micro transition-colors",
-                      "after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:rounded-full after:transition-colors",
-                      active
-                        ? "text-foreground after:bg-foreground/75"
-                        : "text-muted-foreground/55 after:bg-transparent hover:text-foreground/85",
-                    )}
-                  >
-                    <Icon className="size-3.5" />
-                    {label}
-                  </button>
-                )
-              })}
+            <nav className="mt-3 pb-3" aria-label="Food logging method">
+              <Segmented
+                label="Food logging method"
+                value={visibleScreen}
+                onChange={(id) => {
+                  if (id === "search" || id === "library" || id === "manual") handleTab(id)
+                }}
+                options={COMPOSER_TABS.map(({ id, label, icon }) => ({ value: id, label, icon }))}
+                size="lg"
+                stretch
+              />
             </nav>
           ) : null}
         </header>
@@ -376,32 +370,36 @@ function FoodSearchBar({
           enterKeyHint="search"
           autoComplete="off"
           placeholder={placeholder}
-          className="food-search-input h-11 rounded-xl pl-10 pr-9 text-base"
+          className="h-11 pl-10 pr-9"
           aria-label={placeholder}
         />
         {query ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={() => {
               onQueryChange("")
               inputRef.current?.focus()
             }}
-            className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+            className="absolute right-1.5 top-1/2 size-8 min-h-0 min-w-0 -translate-y-1/2 rounded-full text-muted-foreground sm:size-8"
             aria-label="Clear search"
           >
             <X className="size-3.5" />
-          </button>
+          </Button>
         ) : null}
       </div>
 
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="icon"
         onClick={onScan}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.025] text-foreground/75 transition-colors hover:border-white/[0.2] hover:bg-white/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+        className="shrink-0 rounded-full text-foreground/75 sm:h-11 sm:w-11"
         aria-label="Scan a barcode"
       >
         <Barcode className="size-5" />
-      </button>
+      </Button>
     </div>
   )
 }
@@ -500,7 +498,7 @@ function MealTray({
   const blocked = editingMeal ? state.vacationBlocksEditingEntry : state.vacationBlocksLog
 
   return (
-    <div className="mb-2 overflow-hidden rounded-2xl border border-white/[0.09] bg-white/[0.022]">
+    <div className={cn(surfaceCardClass, "mb-2 overflow-hidden")}>
       <div className="flex items-center gap-2 px-3.5">
         <button type="button" aria-expanded={showItems} aria-controls="food-meal-items"
           onClick={() => { if (keyboardOpen) (document.activeElement as HTMLElement)?.blur(); setExpanded(!showItems) }}
@@ -508,28 +506,30 @@ function MealTray({
           aria-label={showItems ? "Collapse meal" : "Review meal"}>
         <ChevronDown className={cn("size-4 shrink-0 transition-transform", showItems && "rotate-180")} />
         <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span className="truncate text-[12px] font-semibold uppercase tracking-[0.1em] text-foreground/75">
+          <span className="truncate text-[13px] font-semibold text-foreground">
             {buildingRecipe ? "Recipe" : slotLabel}
           </span>
-          <span aria-live="polite" className="shrink-0 text-[11px] font-medium text-muted-foreground/55">
+          <span aria-live="polite" className="shrink-0 text-[11px] font-medium text-muted-foreground">
             {items.length} {buildingRecipe ? "ingredient" : "item"}
             {items.length === 1 ? "" : "s"}
           </span>
         </p>
         <span className="shrink-0 text-[13px] font-bold tabular-nums text-red-200/85">
           {state.draftTotals.calories.toLocaleString()}
-          <span className="ml-0.5 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/50">
+          <span className="ml-0.5 text-[10px] font-medium text-muted-foreground/70">
             cal
           </span>
         </span>
         </button>
-        {showItems ? <button
+        {showItems ? <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => state.setDraftMealItems([])}
-          className="ml-0.5 flex h-9 shrink-0 items-center rounded-lg px-2.5 type-hud-micro text-muted-foreground/55 transition-colors hover:bg-white/[0.05] hover:text-foreground/80"
+          className="ml-0.5 h-9 min-h-9 shrink-0 text-xs text-muted-foreground sm:h-9"
         >
           Clear
-        </button> : null}
+        </Button> : null}
       </div>
 
       {/* Capped so a long meal never swallows the results above it. */}
@@ -580,7 +580,7 @@ function MealTray({
                       <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} />
                     ) : null}
                     {portion ? (
-                      <span className="truncate text-[10px] text-muted-foreground/50">
+                      <span className="truncate text-[11px] text-muted-foreground/70">
                         · {portion}
                       </span>
                     ) : null}
@@ -591,44 +591,50 @@ function MealTray({
                   <p className="text-[13px] font-semibold tabular-nums text-red-100/90">
                     {totals.calories.toLocaleString()}
                   </p>
-                  <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/45">
+                  <p className="text-[10px] font-medium text-muted-foreground/70">
                     cal
                   </p>
                 </div>
               </div>
 
               <div className="mt-1.5 flex items-center gap-1 pl-[3.125rem]">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   disabled={actualAmount <= step}
                   onClick={() => updateAmount(Math.max(step, actualAmount - step))}
-                  className="flex size-9 items-center justify-center rounded-lg border border-white/[0.09] text-muted-foreground/75 transition-colors hover:border-white/[0.2] hover:bg-white/[0.05] hover:text-foreground disabled:opacity-25"
+                  className="size-9 min-h-0 min-w-0 text-muted-foreground sm:size-9"
                   aria-label={`Decrease ${label} quantity`}
                 >
                   <Minus className="size-3.5" />
-                </button>
-                <Input key={`${item.id}-${actualAmount}`} defaultValue={actualAmount} type="number" min="0.01" step="any" inputMode="decimal" aria-label={`${label} amount in ${actualUnit}`} onFocus={(event) => event.currentTarget.select()} onBlur={(event) => { const value = Number(event.target.value); if (value > 0) updateAmount(value); else event.target.value = String(actualAmount) }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }} className="h-11 w-20 rounded-lg text-center tabular-nums" />
+                </Button>
+                <Input key={`${item.id}-${actualAmount}`} defaultValue={actualAmount} type="number" min="0.01" step="any" inputMode="decimal" aria-label={`${label} amount in ${actualUnit}`} onFocus={(event) => event.currentTarget.select()} onBlur={(event) => { const value = Number(event.target.value); if (value > 0) updateAmount(value); else event.target.value = String(actualAmount) }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur() }} className="h-11 w-20 text-center" />
                 <span className="text-xs text-muted-foreground">{actualUnit}</span>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   onClick={() => updateAmount(actualAmount + step)}
-                  className="flex size-9 items-center justify-center rounded-lg border border-white/[0.09] text-muted-foreground/75 transition-colors hover:border-white/[0.2] hover:bg-white/[0.05] hover:text-foreground"
+                  className="size-9 min-h-0 min-w-0 text-muted-foreground sm:size-9"
                   aria-label={`Increase ${label} quantity`}
                 >
                   <Plus className="size-3.5" />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   onClick={() =>
                     state.setDraftMealItems((current) =>
                       current.filter((candidate) => candidate.id !== item.id),
                     )
                   }
-                  className="ml-auto flex size-9 items-center justify-center rounded-lg text-muted-foreground/45 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  className="ml-auto size-9 min-h-0 min-w-0 text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive sm:size-9"
                   aria-label={`Remove ${label}`}
                 >
                   <X className="size-4" />
-                </button>
+                </Button>
               </div>
             </li>
           )
@@ -636,7 +642,7 @@ function MealTray({
       </ul>
       </div></div>
 
-      <div className="border-t border-white/[0.06] p-2">
+      <div className="border-t border-white/10 p-2">
         {buildingRecipe ? (
           <Button
             type="button"
@@ -679,18 +685,18 @@ function SavedFoodEditor({ state }: { state: DialogState }) {
   ] as const
   return (
     <form className="mx-auto max-w-lg space-y-5" onSubmit={(event) => { event.preventDefault(); void state.handleUpdateSavedMeal() }}>
-      <button type="button" onClick={state.cancelEditSavedMeal} className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground"><ChevronLeft className="size-4" /> Back to foods</button>
-      <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+      <button type="button" onClick={state.cancelEditSavedMeal} className={cn(pillLinkClass, "-ml-1.5 min-h-11 text-sm")}><ChevronLeft className="size-4" /> Back to foods</button>
+      <div className={cn(surfaceCardClass, "p-4")}>
         <p className="text-sm font-medium">Your food, your numbers</p>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Nutrition per {food ? `${food.servingAmount} ${food.servingUnit}` : "serving"}. Changes apply to future additions; your logged meals stay as they are.</p>
       </div>
       <div className="grid grid-cols-2 gap-4">
-        {fields.map(([label, value, setValue, type], index) => <label key={label} className={cn("space-y-2 text-xs text-muted-foreground", index === 0 && "col-span-2")}>
-          <span>{label}</span><Input aria-label={label} value={value} type={type} min={type === "number" ? 0 : undefined} step="any" required={index < 2} onChange={(event) => setValue(event.target.value)} className="h-12 rounded-xl" />
+        {fields.map(([label, value, setValue, type], index) => <label key={label} className={cn("space-y-2 text-xs font-medium text-muted-foreground", index === 0 && "col-span-2")}>
+          <span>{label}</span><Input aria-label={label} value={value} type={type} min={type === "number" ? 0 : undefined} step="any" required={index < 2} onChange={(event) => setValue(event.target.value)} className="h-12" />
         </label>)}
       </div>
       <div>
-        <p className="text-xs text-muted-foreground">Category</p>
+        <p className="text-xs font-medium text-muted-foreground">Category</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {SAVED_FOOD_CATEGORIES.map((category) => {
             const active = state.editSavedCategory === category.id
@@ -701,10 +707,10 @@ function SavedFoodEditor({ state }: { state: DialogState }) {
                 onClick={() => state.setEditSavedCategory(category.id)}
                 aria-pressed={active}
                 className={cn(
-                  "h-8 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+                  "ui-press h-8 rounded-full border px-2.5 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-primary",
                   active
-                    ? "border-foreground/30 bg-white/[0.08] text-foreground"
-                    : "border-white/[0.08] text-muted-foreground/70 hover:border-white/[0.16] hover:text-foreground",
+                    ? cn("border-primary/30", toneActiveClass.primary)
+                    : "border-white/15 bg-white/[0.03] text-muted-foreground hover:border-white/25 hover:text-foreground",
                 )}
               >
                 {category.label}
@@ -718,7 +724,7 @@ function SavedFoodEditor({ state }: { state: DialogState }) {
       {state.pendingSavedDelete ? <div className="space-y-3 rounded-xl border border-destructive/25 bg-destructive/5 p-4">
         <p className="text-sm">Delete “{state.pendingSavedDelete.name}” from your library? Previously logged meals will remain.</p>
         <div className="flex gap-2"><Button type="button" variant="outline" className="h-11 flex-1" disabled={state.pendingSavedDeleteBusy} onClick={() => state.setPendingSavedDelete(null)}>Keep food</Button><Button type="button" variant="destructive" className="h-11 flex-1" disabled={state.pendingSavedDeleteBusy} onClick={() => void state.executePendingSavedDelete()}>{state.pendingSavedDeleteBusy ? "Deleting…" : "Delete food"}</Button></div>
-      </div> : <button type="button" disabled={state.savingSavedMealEdit} onClick={() => { if (food) state.requestDeleteSavedMeal(food.id, food.name) }} className="flex min-h-11 w-full items-center justify-center gap-2 text-sm text-destructive"><Trash2 className="size-4" /> Delete saved food</button>}
+      </div> : <Button type="button" variant="ghost" disabled={state.savingSavedMealEdit} onClick={() => { if (food) state.requestDeleteSavedMeal(food.id, food.name) }} className="h-11 w-full text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-11"><Trash2 className="size-4" /> Delete saved food</Button>}
     </form>
   )
 }
@@ -739,21 +745,21 @@ function RecipeCreator({
       <button
         type="button"
         onClick={onBack}
-        className="flex h-9 items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+        className={cn(pillLinkClass, "-ml-1.5 min-h-9 text-xs font-semibold")}
       >
         <ChevronLeft className="size-4" />
         Back to library
       </button>
 
       <div>
-        <p className="type-hud-subsection">New recipe</p>
+        <p className="text-xs font-medium text-muted-foreground">New recipe</p>
         <h3 className="mt-1 font-heading text-lg font-semibold">
           Build it once, log it in a tap
         </h3>
       </div>
 
       <div>
-        <Label htmlFor="recipe-name" className="type-hud-label-soft">Recipe name</Label>
+        <Label htmlFor="recipe-name" className="text-xs font-medium text-muted-foreground">Recipe name</Label>
         <Input
           id="recipe-name"
           value={state.recipeName}
@@ -764,7 +770,7 @@ function RecipeCreator({
         />
       </div>
 
-      <label className="group relative flex aspect-[16/9] cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-border/30 bg-glass-highlight/[0.04] text-center transition-colors hover:border-white/[0.18] hover:bg-white/[0.03]">
+      <label className="group relative flex aspect-[16/9] cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-white/15 bg-white/[0.025] text-center transition-colors hover:border-white/25 hover:bg-white/[0.045] focus-within:outline-2 focus-within:outline-primary">
         {state.recipeImageUrl ? (
           <>
             <img src={state.recipeImageUrl} alt="" className="absolute inset-0 size-full object-cover" />
@@ -776,7 +782,7 @@ function RecipeCreator({
           <span className="flex flex-col items-center">
             <ImagePlus className="size-6 text-muted-foreground/60" />
             <span className="mt-2 text-xs font-semibold">Add a recipe picture</span>
-            <span className="type-hud-caption mt-1 normal-case">JPEG, PNG or WebP · 6 MB max</span>
+            <span className={cn("mt-1", sectionDescriptionClass)}>JPEG, PNG or WebP · 6 MB max</span>
           </span>
         )}
         <input
@@ -791,9 +797,9 @@ function RecipeCreator({
         />
       </label>
 
-      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3.5">
+      <div className={cn(surfaceCardClass, "px-4 py-3.5")}>
         <div className="flex items-baseline justify-between gap-3">
-          <p className="type-hud-label-soft">Ingredients</p>
+          <p className="text-xs font-medium text-muted-foreground">Ingredients</p>
           <p className="text-[11px] tabular-nums text-muted-foreground/60">
             {state.draftTotals.calories.toLocaleString()} cal
           </p>
@@ -825,14 +831,15 @@ function RecipeCreator({
             })}
           </ul>
         )}
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={onAddIngredients}
-          className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/[0.12] type-hud-micro text-muted-foreground/75 transition-colors hover:border-white/[0.22] hover:bg-white/[0.03] hover:text-foreground/85"
+          className="mt-3 h-10 min-h-10 w-full border-dashed text-xs text-muted-foreground sm:h-10"
         >
           <Plus className="size-3.5" />
           {state.draftMealItems.length === 0 ? "Add ingredients" : "Add another ingredient"}
-        </button>
+        </Button>
       </div>
 
       {state.recipeError ? (
@@ -894,22 +901,20 @@ function ManualEntryPanel({
       {/* Photo estimation only ever fills in this form, so it lives here
           rather than behind its own tab. */}
       {!state.editingEntry ? (
-        <div className="rounded-2xl border border-white/[0.07] bg-white/[0.018]">
+        <div className={surfaceCardClass}>
           <button
             type="button"
             onClick={onTogglePhoto}
             disabled={state.vacationBlocksLog}
             aria-expanded={photoOpen}
-            className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.02] disabled:opacity-50"
+            className="flex w-full items-center gap-2.5 rounded-[inherit] px-3.5 py-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
           >
-            <span className="flex size-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-foreground/70">
-              <Camera className="size-4" />
-            </span>
+            <IconChip icon={Camera} size="sm" tone="neutral" />
             <span className="min-w-0 flex-1">
-              <span className="block text-[12px] font-medium text-foreground/85">
+              <span className="block text-sm font-medium text-foreground">
                 Estimate from a photo
               </span>
-              <span className="block type-hud-caption normal-case tracking-normal">
+              <span className={cn("block", sectionDescriptionClass)}>
                 Fills the fields below for you
               </span>
             </span>
@@ -921,7 +926,7 @@ function ManualEntryPanel({
             />
           </button>
           {photoOpen ? (
-            <div className="border-t border-white/[0.06] p-3">
+            <div className="border-t border-white/10 p-3">
               <PhotoCalorieEstimator
                 open
                 embedded
@@ -936,8 +941,8 @@ function ManualEntryPanel({
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-4 text-center">
-        <Label htmlFor="calories" className="type-hud-label-soft">Calories</Label>
+      <div className={cn(surfaceCardClass, "px-4 py-4 text-center")}>
+        <Label htmlFor="calories" className="text-xs font-medium text-muted-foreground">Calories</Label>
         <Input
           id="calories"
           type="number"
@@ -947,14 +952,14 @@ function ManualEntryPanel({
           placeholder="0"
           required
           disabled={disabled}
-          className="h-16 border-0 bg-transparent px-0 text-center font-heading text-5xl font-semibold tabular-nums tracking-tight shadow-none focus-visible:ring-0"
+          className="h-16 border-0 bg-transparent px-0 text-center font-heading text-5xl font-semibold tracking-tight shadow-none hover:border-0 focus-visible:bg-transparent focus-visible:ring-0 md:text-5xl"
           autoFocus
         />
         <p className="type-hud-unit">cal</p>
       </div>
 
       <div>
-        <Label htmlFor="food-description" className="type-hud-label-soft">Food description</Label>
+        <Label htmlFor="food-description" className="text-xs font-medium text-muted-foreground">Food description</Label>
         <Input
           id="food-description"
           value={state.description}
@@ -966,8 +971,8 @@ function ManualEntryPanel({
       </div>
 
       <div>
-        <p className="type-hud-label-soft">
-          Macros <span className="normal-case tracking-normal">(optional)</span>
+        <p className="text-xs font-medium text-muted-foreground">
+          Macros <span className="font-normal text-muted-foreground/70">(optional)</span>
         </p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           <MacroInput label="Protein" value={state.protein} onChange={state.setProtein} disabled={disabled} />
@@ -1025,7 +1030,7 @@ function MacroInput({
 }) {
   return (
     <label>
-      <span className="type-hud-micro">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className="relative mt-1 block">
         <Input
           type="number"
@@ -1037,7 +1042,7 @@ function MacroInput({
           disabled={disabled}
           className="h-12 pr-7"
         />
-        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
           g
         </span>
       </span>
