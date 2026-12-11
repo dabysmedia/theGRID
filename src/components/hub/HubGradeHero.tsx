@@ -25,7 +25,7 @@ import {
 import { CommunityPlanDay } from "@/components/hub/CommunityPlanDay"
 import { GradeRulesInfo } from "@/components/hub/GradeRulesInfo"
 import { HubCollapse } from "@/components/hub/HubMotion"
-import { FeedMoreToggle } from "@/components/hub/HubFeed"
+import { FeedAreaTitle, FeedMoreToggle } from "@/components/hub/HubFeed"
 import { HubLeaderboard } from "@/components/hub/HubLeaderboard"
 import type { GradeSuggestionResponse } from "@/components/hub/useHubFeedData"
 import { useActiveDate } from "@/context/DateContext"
@@ -514,10 +514,10 @@ export function HubTodayActivity({ crewOpen, onCrewOpenChange, ...props }: CrewF
   const hasMore = model.others.length > CREW_PEEK_COUNT
   return (
     <div className="flex min-h-9 items-center justify-between gap-2 px-0.5">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-        <Users className="size-4 text-teal-200" aria-hidden />
-        {viewingToday ? "Today’s activity" : "Activity that day"}
-      </h3>
+      <span className="flex min-w-0 items-center gap-2">
+        <Users className="size-5 shrink-0" style={{ color: CREW_COLOR }} aria-hidden />
+        <FeedAreaTitle color={CREW_COLOR}>{viewingToday ? "Today’s activity" : "Activity that day"}</FeedAreaTitle>
+      </span>
       {hasMore && (
         <FeedMoreToggle
           open={crewOpen}

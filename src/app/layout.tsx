@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google"
 import { AppChrome } from "@/components/AppChrome"
 import { Providers } from "@/components/Providers"
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister"
+import { AppUpdateWatch } from "@/components/AppUpdateWatch"
+import { serverBuildId } from "@/lib/build-id"
 import { MotionOrchestrator } from "@/components/MotionOrchestrator"
 import "./globals.css"
 
@@ -15,6 +17,11 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 })
+
+// Every page is rendered per request and sent as no-store. A prerendered page
+// went out cacheable, and a phone restoring the installed app could load that
+// stale copy, and with it an old build of the whole app.
+export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "THEGRID",
@@ -80,6 +87,7 @@ export default function RootLayout({
           </Providers>
         </div>
         <ServiceWorkerRegister />
+        <AppUpdateWatch build={serverBuildId()} />
       </body>
     </html>
   )

@@ -542,6 +542,34 @@ export function FeedSection({
   )
 }
 
+/**
+ * An area’s name in its header, large enough to tell at a glance which area is
+ * on screen (and which one a held header belongs to). Every area header uses it,
+ * so the feed reads as a run of clearly named areas, each in a light tint of its
+ * own colour. `as="span"` inside a button.
+ */
+export function FeedAreaTitle({
+  children,
+  color,
+  className,
+  as: Tag = "h3",
+}: {
+  children: ReactNode
+  /** The area’s accent; the title wears a light tint of it. */
+  color?: string
+  className?: string
+  as?: "h3" | "span"
+}) {
+  return (
+    <Tag
+      className={cn("feed-area-title block min-w-0 truncate", className)}
+      style={color ? { color: `color-mix(in srgb, ${color} 58%, white)` } : undefined}
+    >
+      {children}
+    </Tag>
+  )
+}
+
 /** Compact title row for a section that has no instrument of its own. */
 export function FeedSectionHeader({
   icon: Icon,
@@ -581,10 +609,10 @@ export function FeedSectionHeader({
         <Icon className="size-[18px]" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="type-hud-micro block">{title}</span>
-        <span className="mt-0.5 flex items-baseline gap-1.5">
+        <FeedAreaTitle as={onOpen ? "span" : "h3"} color={color}>{title}</FeedAreaTitle>
+        <span className="mt-1 flex items-baseline gap-1.5">
           {value != null && (
-            <span className="text-xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
+            <span className="text-lg font-semibold leading-none tracking-tight tabular-nums text-foreground">
               {value}
             </span>
           )}

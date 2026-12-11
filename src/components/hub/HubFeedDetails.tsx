@@ -1,8 +1,10 @@
 "use client"
 
-import { useId, type CSSProperties, type ReactNode } from "react"
-import { Activity, ArrowDown, ArrowUp, Check, Dumbbell, Heart, HeartPulse, Minus, Plus, type LucideIcon } from "lucide-react"
-import { FeedDetailCard, FeedOpenButton } from "@/components/hub/HubFeed"
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react"
+import { Activity, ArrowDown, ArrowUp, Check, Dumbbell, Heart, HeartPulse, Maximize2, Minimize2, Minus, Plus, type LucideIcon } from "lucide-react"
+import { FeedAreaTitle, FeedDetailCard, FeedOpenButton } from "@/components/hub/HubFeed"
+import { FeedTrendChart, revealInFeed } from "@/components/hub/FeedTrendChart"
+import { HubCollapse, HUB_MOTION_MS } from "@/components/hub/HubMotion"
 import type { VitalsDay } from "@/components/hub/useHubFeedData"
 import { compareToUsual, type UsualComparison, type UsualVerdict } from "@/lib/hub-body-feed"
 import { READINESS_BAND_ACCENT, READINESS_BAND_LABEL, readinessBand, type ReadinessBand } from "@/lib/readiness-score"
@@ -128,12 +130,19 @@ export function UsualDelta({ comparison }: { comparison: UsualComparison }) {
   )
 }
 
+/** "Nov 27" from yyyy-MM-dd. */
+function shortDay(ymd: string): string {
+  const day = parseLocalDate(ymd)
+  return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][day.getMonth()]} ${day.getDate()}`
+}
+
 /**
  * A recovery signal as its own tile: the value, how far it sits from the
  * person's usual, and the last two weeks drawn so that usual is visible.
  * Tiles are told apart by colour, icon and chart: `line` runs through the
  * shaded usual band, `bars` stand against the dashed usual line. The last
- * point is the viewed day.
+ * point is the viewed day; the dates under the graph say what it spans.
+ * With `zoom` the tile is a button that grows the full-size chart in place.
  */
 export function VitalTile({
   label,
@@ -143,8 +152,10 @@ export function VitalTile({
   unit,
   comparison,
   series,
+  dates,
   chart,
   index,
+  zoom,
 }: {
   label: string
   icon: LucideIcon
@@ -154,8 +165,12 @@ export function VitalTile({
   comparison: UsualComparison | null
   /** Oldest first, ending on the viewed day; null where there was no reading. */
   series: Array<number | null>
+  /** yyyy-MM-dd for each point of `series`, to label the graph's span. */
+  dates?: string[]
   chart: "line" | "bars"
   index: number
+  /** Tapping the tile opens its full-size chart (`controls` is that chart's id). */
+  zoom?: { open: boolean; controls: string; onToggle: () => void }
 }) {
   const points = series
     .map((reading, position) => ({ position, reading }))
@@ -171,125 +186,157 @@ export function VitalTile({
   const x = (position: number) => (series.length > 1 ? (position / (series.length - 1)) * 100 : 50)
   const end = points[points.length - 1]
   const tint = (amount: number) => `color-mix(in srgb, ${color} ${amount}%, transparent)`
+  const hasGraph = points.length >= 3
 
-  let graph: ReactNode = null
-  if (points.length >= 3 && chart === "line") {
-    graph = (
-      <>
-        <div className="relative mt-3 h-9">
-          {comparison && (
-            <span
-              className="feed-fade absolute inset-x-0 rounded"
-              style={{
-                top: `${y(comparison.high)}%`,
-                height: `${Math.max(y(comparison.low) - y(comparison.high), 8)}%`,
-                background: tint(20),
-              }}
-            />
-          )}
-          <svg className="feed-wipe-x absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <path
-              d={points.map((point, at) => `${at ? "L" : "M"}${x(point.position).toFixed(2)},${y(point.reading).toFixed(2)}`).join(" ")}
-              fill="none"
-              stroke={color}
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </svg>
+  let plot: ReactNode = null
+  let legend: ReactNode = null
+  if (hasGraph && chart === "line") {
+    plot = (
+      <div className="relative mt-3 h-9">
+        {comparison && (
           <span
-            className="feed-fade absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
-            style={{ left: `${x(end.position)}%`, top: `${y(end.reading)}%`, background: color, boxShadow: `0 0 8px ${color}` }}
+            className="feed-fade absolute inset-x-0 rounded"
+            style={{
+              top: `${y(comparison.high)}%`,
+              height: `${Math.max(y(comparison.low) - y(comparison.high), 8)}%`,
+              background: tint(20),
+            }}
           />
-        </div>
-        {comparison && (
-          <p className="mt-2 flex items-center gap-1.5 whitespace-nowrap text-[10px] tabular-nums text-muted-foreground/80">
-            <span className="h-2 w-3 shrink-0 rounded-sm" style={{ background: tint(34) }} />
-            usual {comparison.low}–{comparison.high}
-          </p>
         )}
-      </>
+        <svg className="feed-wipe-x absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path
+            d={points.map((point, at) => `${at ? "L" : "M"}${x(point.position).toFixed(2)},${y(point.reading).toFixed(2)}`).join(" ")}
+            fill="none"
+            stroke={color}
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <span
+          className="feed-fade absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background"
+          style={{ left: `${x(end.position)}%`, top: `${y(end.reading)}%`, background: color, boxShadow: `0 0 8px ${color}` }}
+        />
+      </div>
     )
-  } else if (points.length >= 3) {
-    graph = (
-      <>
-        <div className="relative mt-3 h-9">
-          <div
-            className="absolute inset-0 grid items-end gap-[2px]"
-            style={
-              { gridTemplateColumns: `repeat(${series.length}, minmax(0, 1fr))`, "--feed-step": 0.03, "--feed-span": 0.4 } as Vars
-            }
-          >
-            {series.map((reading, position) => (
-              <span
-                key={position}
-                className="feed-grow-y rounded-[2px]"
-                style={
-                  {
-                    "--i": position,
-                    height: reading != null && reading > 0 ? `${Math.max(100 - y(reading), 8)}%` : "0%",
-                    background: position === end.position ? color : tint(34),
-                    boxShadow: position === end.position ? `0 0 8px ${tint(60)}` : undefined,
-                  } as Vars
-                }
-              />
-            ))}
-          </div>
-          {comparison && (
+    if (comparison) {
+      legend = (
+        <p className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[10px] tabular-nums text-muted-foreground/80">
+          <span className="h-2 w-3 shrink-0 rounded-sm" style={{ background: tint(34) }} />
+          usual {comparison.low}–{comparison.high}
+        </p>
+      )
+    }
+  } else if (hasGraph) {
+    plot = (
+      <div className="relative mt-3 h-9">
+        <div
+          className="absolute inset-0 grid items-end gap-[2px]"
+          style={
+            { gridTemplateColumns: `repeat(${series.length}, minmax(0, 1fr))`, "--feed-step": 0.03, "--feed-span": 0.4 } as Vars
+          }
+        >
+          {series.map((reading, position) => (
             <span
-              className="feed-fade pointer-events-none absolute inset-x-0 border-t border-dashed border-white/60"
-              style={{ top: `${y(comparison.usual)}%` }}
+              key={position}
+              className="feed-grow-y rounded-[2px]"
+              style={
+                {
+                  "--i": position,
+                  height: reading != null && reading > 0 ? `${Math.max(100 - y(reading), 8)}%` : "0%",
+                  background: position === end.position ? color : tint(34),
+                  boxShadow: position === end.position ? `0 0 8px ${tint(60)}` : undefined,
+                } as Vars
+              }
             />
-          )}
+          ))}
         </div>
         {comparison && (
-          <p className="mt-2 flex items-center gap-1.5 whitespace-nowrap text-[10px] tabular-nums text-muted-foreground/80">
-            <span className="w-3 shrink-0 border-t border-dashed border-white/60" />
-            usual {comparison.usual}
-          </p>
+          <span
+            className="feed-fade pointer-events-none absolute inset-x-0 border-t border-dashed border-white/60"
+            style={{ top: `${y(comparison.usual)}%` }}
+          />
         )}
-      </>
+      </div>
+    )
+    if (comparison) {
+      legend = (
+        <p className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[10px] tabular-nums text-muted-foreground/80">
+          <span className="w-3 shrink-0 border-t border-dashed border-white/60" />
+          usual {comparison.usual}
+        </p>
+      )
+    }
+  }
+  // What the graph spans, under it: its first day and its last.
+  const axis =
+    hasGraph && dates && dates.length === series.length ? (
+      <p className="mt-1 flex justify-between gap-1 whitespace-nowrap text-[9px] tabular-nums text-muted-foreground/55">
+        <span>{shortDay(dates[0])}</span>
+        <span>{shortDay(dates[dates.length - 1])}</span>
+      </p>
+    ) : null
+
+  const description =
+    value == null
+      ? `${label}: no reading yet`
+      : comparison
+        ? `${label}: ${value} ${unit}, ${
+            comparison.delta === 0 ? "at" : `${Math.abs(comparison.delta)} ${comparison.delta > 0 ? "above" : "below"}`
+          } the usual ${comparison.usual}; usual range ${comparison.low} to ${comparison.high}`
+        : `${label}: ${value} ${unit}`
+  const ZoomIcon = zoom?.open ? Minimize2 : Maximize2
+  const body = (
+    <div aria-hidden>
+      <p className="flex items-center gap-1.5">
+        <span className="grid size-5 shrink-0 place-items-center rounded-full" style={{ background: tint(20) }}>
+          <Icon className="size-3" style={{ color }} />
+        </span>
+        <span className="type-hud-micro min-w-0 flex-1 truncate max-[359px]:text-[8px] max-[359px]:tracking-[0.04em]">{label}</span>
+        {zoom && hasGraph && <ZoomIcon className="size-3.5 shrink-0 text-muted-foreground/70" />}
+      </p>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-x-1.5 gap-y-1 max-[359px]:gap-x-1">
+        <p className="flex items-baseline gap-1 whitespace-nowrap max-[359px]:gap-0.5">
+          <span className="text-2xl font-semibold leading-none tabular-nums text-foreground max-[359px]:text-lg">{value ?? "—"}</span>
+          {value != null && <span className="text-[11px] text-muted-foreground max-[359px]:text-[10px]">{unit}</span>}
+        </p>
+        {comparison && <UsualDelta comparison={comparison} />}
+      </div>
+      {plot}
+      {axis}
+      {legend}
+    </div>
+  )
+  const frame = {
+    "--i": index,
+    borderColor: zoom?.open ? tint(70) : `color-mix(in srgb, ${color} 24%, rgb(255 255 255 / 7%))`,
+    background: `radial-gradient(130% 100% at 0% 0%, ${tint(zoom?.open ? 24 : 16)}, transparent 72%), rgb(0 0 0 / 18%)`,
+    boxShadow: zoom?.open ? `0 0 14px ${tint(28)}` : undefined,
+  } as Vars
+  const frameClass = "feed-rise min-w-0 rounded-xl border px-3 py-2.5 max-[359px]:px-2"
+
+  if (zoom && hasGraph) {
+    return (
+      <button
+        type="button"
+        onClick={zoom.onToggle}
+        aria-expanded={zoom.open}
+        aria-controls={zoom.controls}
+        aria-label={`${description}. ${zoom.open ? "Hide" : "Show"} the full ${label} chart`}
+        className={cn(
+          frameClass,
+          "ui-press w-full touch-manipulation text-left transition-[border-color,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2",
+        )}
+        style={{ ...frame, outlineColor: color }}
+      >
+        {body}
+      </button>
     )
   }
-
   return (
-    <div
-      className="feed-rise min-w-0 rounded-xl border px-3 py-2.5 max-[359px]:px-2"
-      style={
-        {
-          "--i": index,
-          borderColor: `color-mix(in srgb, ${color} 24%, rgb(255 255 255 / 7%))`,
-          background: `radial-gradient(130% 100% at 0% 0%, ${tint(16)}, transparent 72%), rgb(0 0 0 / 18%)`,
-        } as Vars
-      }
-      role="img"
-      aria-label={
-        value == null
-          ? `${label}: no reading yet`
-          : comparison
-            ? `${label}: ${value} ${unit}, ${
-                comparison.delta === 0 ? "at" : `${Math.abs(comparison.delta)} ${comparison.delta > 0 ? "above" : "below"}`
-              } the usual ${comparison.usual}; usual range ${comparison.low} to ${comparison.high}`
-            : `${label}: ${value} ${unit}`
-      }
-    >
-      <div aria-hidden>
-        <p className="flex items-center gap-1.5">
-          <span className="grid size-5 shrink-0 place-items-center rounded-full" style={{ background: tint(20) }}>
-            <Icon className="size-3" style={{ color }} />
-          </span>
-          <span className="type-hud-micro truncate max-[359px]:text-[8px] max-[359px]:tracking-[0.04em]">{label}</span>
-        </p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-x-1.5 gap-y-1 max-[359px]:gap-x-1">
-          <p className="flex items-baseline gap-1 whitespace-nowrap max-[359px]:gap-0.5">
-            <span className="text-2xl font-semibold leading-none tabular-nums text-foreground max-[359px]:text-lg">{value ?? "—"}</span>
-            {value != null && <span className="text-[11px] text-muted-foreground max-[359px]:text-[10px]">{unit}</span>}
-          </p>
-          {comparison && <UsualDelta comparison={comparison} />}
-        </div>
-        {graph}
-      </div>
+    <div className={frameClass} style={frame} role="img" aria-label={description}>
+      {body}
     </div>
   )
 }
@@ -408,9 +455,15 @@ export function ReadinessHeader({
         </span>
 
         <span className="min-w-0 flex-1">
-          {/* The band drops under the label on the narrowest phones rather than being cut. */}
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="type-hud-micro">Readiness</span>
+          <FeedAreaTitle color={accent}>Readiness</FeedAreaTitle>
+          {/* The band sits beside the score; the vitals wrap under them on narrow phones. */}
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="flex items-baseline gap-1">
+              <span className="text-xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
+                {score ?? "—"}
+              </span>
+              <span className="text-xs text-muted-foreground">/ 100</span>
+            </span>
             {band && (
               <span
                 className="shrink-0 whitespace-nowrap rounded-full px-1.5 py-px text-[10px] font-semibold"
@@ -419,14 +472,6 @@ export function ReadinessHeader({
                 {READINESS_BAND_LABEL[band]}
               </span>
             )}
-          </span>
-          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="flex items-baseline gap-1">
-              <span className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
-                {score ?? "—"}
-              </span>
-              <span className="text-xs text-muted-foreground">/ 100</span>
-            </span>
             {trailing != null && vitalChips}
           </span>
         </span>
@@ -537,6 +582,28 @@ export function HeartDetail({
     higherIsBetter: false,
     tolerance: 2,
   })
+  const trendDates = [...usualDays.map((day) => day.date), date]
+  const restingSeries = [...usualDays.map((day) => day.restingHeartRate), resting]
+  const hrvSeries = [...usualDays.map((day) => day.hrvMs), hrv]
+
+  // A tapped tile grows its full-size chart under the pair; the last one shown
+  // stays mounted while it closes, so it does not blank mid-collapse.
+  const [zoom, setZoom] = useState<"resting" | "hrv" | null>(null)
+  const [zoomShown, setZoomShown] = useState<"resting" | "hrv" | null>(null)
+  const zoomId = useId()
+  const toggleZoom = (metric: "resting" | "hrv") => {
+    if (zoom === metric) {
+      setZoom(null)
+      return
+    }
+    setZoom(metric)
+    setZoomShown(metric)
+  }
+  useEffect(() => {
+    if (!zoom) return
+    const timer = window.setTimeout(() => revealInFeed(document.getElementById(zoomId)), HUB_MOTION_MS * 0.6)
+    return () => window.clearTimeout(timer)
+  }, [zoom, zoomId])
 
   // Chart geometry in a 0–100 box; the SVG stretches to the plot. The day's low sits a fifth of
   // the way up, which leaves room under it for its label.
@@ -700,8 +767,10 @@ export function HeartDetail({
           value={resting}
           unit="bpm"
           comparison={restingUsual}
-          series={[...usualDays.map((day) => day.restingHeartRate), resting]}
+          series={restingSeries}
+          dates={trendDates}
           chart="line"
+          zoom={{ open: zoom === "resting", controls: zoomId, onToggle: () => toggleZoom("resting") }}
         />
         <VitalTile
           index={1}
@@ -711,10 +780,44 @@ export function HeartDetail({
           value={hrv}
           unit="ms"
           comparison={hrvUsual}
-          series={[...usualDays.map((day) => day.hrvMs), hrv]}
+          series={hrvSeries}
+          dates={trendDates}
           chart="bars"
+          zoom={{ open: zoom === "hrv", controls: zoomId, onToggle: () => toggleZoom("hrv") }}
         />
       </div>
+      <HubCollapse open={zoom != null} className={cn(zoom != null && "mt-2")}>
+        <div id={zoomId} inert={zoom == null}>
+          {zoomShown === "resting" && (
+            <FeedTrendChart
+              key={`resting-${date}`}
+              title="Resting heart rate"
+              span={`Last ${trendDates.length} nights`}
+              unit="bpm"
+              color={HEART_COLOR}
+              kind="line"
+              points={trendDates.map((day, at) => ({ date: day, value: restingSeries[at] ?? null }))}
+              usual={restingUsual}
+              todayDate={isToday ? date : undefined}
+              onClose={() => setZoom(null)}
+            />
+          )}
+          {zoomShown === "hrv" && (
+            <FeedTrendChart
+              key={`hrv-${date}`}
+              title="Heart rate variability"
+              span={`Last ${trendDates.length} nights`}
+              unit="ms"
+              color={HRV_COLOR}
+              kind="bars"
+              points={trendDates.map((day, at) => ({ date: day, value: hrvSeries[at] ?? null }))}
+              usual={hrvUsual}
+              todayDate={isToday ? date : undefined}
+              onClose={() => setZoom(null)}
+            />
+          )}
+        </div>
+      </HubCollapse>
 
     </FeedDetailCard>
   )

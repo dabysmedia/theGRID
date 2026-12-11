@@ -8,7 +8,7 @@ import { ProfilePanel } from "@/components/hub/ProfilePanel"
 import { SettingsPanel } from "@/components/hub/SettingsPanel"
 import { HabitsPanel } from "@/components/hub/HabitsPanel"
 import { HubFoodSection } from "@/components/hub/HubFoodSection"
-import { FeedMore, FeedMoreToggle, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
+import { FeedAreaTitle, FeedMore, FeedMoreToggle, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
 import { READINESS_BAND_ACCENT, readinessBand } from "@/lib/readiness-score"
 import { HeartDetail, ReadinessHeader, SleepDetail, StepsDetail, TrainingDetail } from "@/components/hub/HubFeedDetails"
 import { CREW_COLOR, HubCrewPeek, HubGradeHero, HubTodayActivity } from "@/components/hub/HubGradeHero"
@@ -870,22 +870,17 @@ export function WeeklyHero({
               />
             </span>
             <span className="min-w-0 flex-1">
-              <span
-                className={cn(
-                  "type-hud-micro flex items-center gap-1.5",
-                  primaryPlan ? "font-semibold text-[#dce95c]" : "text-muted-foreground/70",
-                )}
-              >
+              <span className="flex min-w-0 items-center gap-2">
+                <FeedAreaTitle color={TRAINING_COLOR}>Training</FeedAreaTitle>
                 {primaryPlan && (
-                  <span
-                    className="size-1.5 shrink-0 rounded-full bg-[#c4d632] shadow-[0_0_7px_#c4d632]"
-                    aria-hidden
-                  />
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#c4d632]/[0.12] px-1.5 py-0.5 text-[10px] font-semibold text-[#dce95c]">
+                    <span className="size-1.5 shrink-0 rounded-full bg-[#c4d632] shadow-[0_0_7px_#c4d632]" aria-hidden />
+                    {isToday ? "Planned today" : "Planned"}
+                  </span>
                 )}
-                {primaryPlan ? `Planned ${isToday ? "today" : "this day"}` : "Training"}
               </span>
               <span
-                className="mt-0.5 line-clamp-2 block break-words text-base font-semibold leading-tight text-foreground/90 sm:text-lg"
+                className="mt-1 line-clamp-2 block break-words text-base font-semibold leading-tight text-foreground/90"
                 style={woMet ? { color: "#c4d632" } : undefined}
               >
                 {workoutCue}
@@ -1100,10 +1095,10 @@ export function WeeklyHero({
               />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="type-hud-micro block text-violet-200/70">Protocol</span>
+              <FeedAreaTitle color={PEPTIDE_COLOR}>Protocol</FeedAreaTitle>
               <span
                 className={cn(
-                  "mt-0.5 line-clamp-2 block break-words text-base font-semibold leading-tight text-violet-100/90 sm:text-lg",
+                  "mt-1 line-clamp-2 block break-words text-base font-semibold leading-tight text-violet-100/90",
                   peptideNext?.overdue && "text-negative",
                   peptideNext?.dueToday && "text-primary",
                 )}

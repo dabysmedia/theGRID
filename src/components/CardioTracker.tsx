@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { CARDIO_COLOR, CardioDetail, cardioHasMore } from "@/components/hub/HubWaterCardioDetails"
-import { FeedMoreToggle, useFeedMore } from "@/components/hub/HubFeed"
+import { FeedAreaTitle, FeedMoreToggle, useFeedMore } from "@/components/hub/HubFeed"
 import { TrackerFeedSection, TrackerTile, type TrackerFeedPlacement } from "@/components/WaterTracker"
 import type { CardioSummary } from "@/lib/cardio-summary"
 import { plannedCardioText } from "@/lib/cardio-plan"
@@ -386,10 +386,14 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
 
         <div className="relative min-w-0 flex-1 py-2">
           <div className="flex items-center justify-between gap-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <Zap className="h-3.5 w-3.5 shrink-0 text-amber-300/75" aria-hidden />
-              <p className="type-hud-label truncate tracking-[0.09em] text-amber-100/75">Cardio</p>
-            </div>
+            {inFeed ? (
+              <FeedAreaTitle color={CARDIO_COLOR}>Cardio</FeedAreaTitle>
+            ) : (
+              <div className="flex min-w-0 items-center gap-1">
+                <Zap className="h-3.5 w-3.5 shrink-0 text-amber-300/75" aria-hidden />
+                <p className="type-hud-label truncate tracking-[0.09em] text-amber-100/75">Cardio</p>
+              </div>
+            )}
             {inFeed ? (
               <div className="flex shrink-0 items-center gap-1.5">
                 {hasMore && <FeedMoreToggle {...more} color={CARDIO_COLOR} title="Cardio" shape="pill" />}

@@ -3348,6 +3348,23 @@ html.grid-reduce-motion::view-transition-new(*) {
   from { opacity: 0; }
 }
 
+/* An area's name in its header (FeedAreaTitle): big enough to read which area
+   is on screen at a glance, tinted with the area's colour inline. 20px, 18px
+   on the narrowest phones so the toggle beside it keeps its room. */
+.feed-area-title {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  color: var(--foreground);
+}
+
+@media (max-width: 359px) {
+  .feed-area-title {
+    font-size: 1.125rem;
+  }
+}
+
 .feed-more-rule {
   background: linear-gradient(
     90deg,
@@ -3369,6 +3386,32 @@ html.grid-reduce-motion::view-transition-new(*) {
 .hub-rank-chip[data-open] {
   background: color-mix(in srgb, var(--grade-color, #94a3b8) 18%, transparent);
   border-color: color-mix(in srgb, var(--grade-color, #94a3b8) 45%, transparent);
+}
+
+/* A mini graph's full-size chart (FeedTrendChart) draws in when it opens:
+   bars rise left to right, the line wipes across. */
+.feed-trend-bar {
+  transform-origin: 50% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feed-trend-bar {
+    animation: feed-trend-grow 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 24ms + 140ms);
+  }
+
+  .feed-trend-line {
+    animation: feed-trend-wipe 760ms cubic-bezier(0.33, 1, 0.68, 1) 140ms backwards;
+  }
+}
+
+@keyframes feed-trend-grow {
+  from { transform: scaleY(0); }
+}
+
+@keyframes feed-trend-wipe {
+  from { clip-path: inset(-10% 100% -10% 0); }
+  to { clip-path: inset(-10% 0 -10% 0); }
 }
 
 /* Leaderboard XP bars grow in, one after another, the first time it opens. */

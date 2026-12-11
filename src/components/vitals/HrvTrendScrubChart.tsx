@@ -51,6 +51,14 @@ function pathThrough(
   return parts.join(" ")
 }
 
+/** The value a gridline at `stop` (0 = top of the plot, 1 = bottom) stands for. */
+function valueAtStop(stop: number, min: number, max: number): number {
+  return Math.round(max - stop * (max - min))
+}
+
+/** Where the gridlines sit, top to bottom; each is labelled on both sides. */
+const GRID_STOPS = [0.2, 0.5, 0.8]
+
 function signed(value: number): string {
   return value > 0 ? `+${value}` : `${value}`
 }
@@ -170,7 +178,7 @@ export function HrvTrendScrubChart({
                   <stop offset="100%" stopColor={HRV_COLOR} stopOpacity="0" />
                 </linearGradient>
               </defs>
-              {[0.2, 0.5, 0.8].map((stop) => (
+              {GRID_STOPS.map((stop) => (
                 <line
                   key={stop}
                   x1={PLOT_LEFT}
@@ -236,6 +244,42 @@ export function HrvTrendScrubChart({
                 )
               })}
             </svg>
+            {/* The scales: HRV (ms) on the left, resting HR (bpm) on the right, each in its line's colour. */}
+            <div className="pointer-events-none absolute inset-0 text-[9px] font-semibold tabular-nums" aria-hidden>
+              {GRID_STOPS.map((stop) => {
+                const top = `${((PLOT_TOP + PLOT_HEIGHT * stop) / 200) * 100}%`
+                return (
+                  <span key={stop}>
+                    {hrvKnown.length > 0 && (
+                      <span
+                        className="absolute left-0 -translate-y-1/2 rounded bg-background/75 px-1"
+                        style={{ top, color: HRV_COLOR }}
+                      >
+                        {valueAtStop(stop, hrvMin, hrvMax)}
+                      </span>
+                    )}
+                    {rhrKnown.length > 0 && (
+                      <span
+                        className="absolute right-0 -translate-y-1/2 rounded bg-background/75 px-1"
+                        style={{ top, color: RHR_COLOR }}
+                      >
+                        {valueAtStop(stop, rhrMin, rhrMax)}
+                      </span>
+                    )}
+                  </span>
+                )
+              })}
+              {hrvKnown.length > 0 && (
+                <span className="absolute left-0 top-0 px-1 text-[8px] uppercase tracking-[0.12em]" style={{ color: HRV_COLOR }}>
+                  ms
+                </span>
+              )}
+              {rhrKnown.length > 0 && (
+                <span className="absolute right-0 top-0 px-1 text-[8px] uppercase tracking-[0.12em]" style={{ color: RHR_COLOR }}>
+                  bpm
+                </span>
+              )}
+            </div>
             {isScrubbing ? (
               <div className="pointer-events-none absolute inset-0" aria-hidden>
                 <div
@@ -260,11 +304,11 @@ export function HrvTrendScrubChart({
             <span className="inline-flex items-center gap-3 normal-case tracking-normal">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-3.5 rounded-full bg-[#d8e84c]" />
-                HRV
+                HRV ms
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0 w-3.5 border-t border-dashed border-[#fb7185]/70" />
-                RHR
+                RHR bpm
               </span>
             </span>
             <span>

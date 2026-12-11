@@ -53,4 +53,4 @@ Local dev needs no `.env`: the DB defaults to the local SQLite file `prisma/dev.
 
 ## Deployment
 
-Railway, SQLite-on-volume (not Railway's Postgres plugin) via `Dockerfile` and `output: "standalone"`. `scripts/prod-entry.mjs` runs `prisma db push`, symlinks `public/uploads/*` to the volume, and seeds the default user on boot. See `README.md` for the full Railway/Google Health OAuth setup if you need to touch deployment or Google Health config.
+Railway, SQLite-on-volume (not Railway's Postgres plugin) via `Dockerfile` and `output: "standalone"`. `scripts/prod-entry.mjs` runs `prisma db push`, symlinks `public/uploads/*` to the volume, and seeds the default user on boot. The root layout is `force-dynamic` on purpose: a prerendered page went out with a year-long `s-maxage`, and a resumed PWA could load that stale HTML and with it an old build. `AppUpdateWatch` also asks `/api/build` (the `.next/BUILD_ID`, see `src/lib/build-id.ts`) when the app returns to the foreground and reloads the hub after a deploy. Don't make pages static again. See `README.md` for the full Railway/Google Health OAuth setup if you need to touch deployment or Google Health config.

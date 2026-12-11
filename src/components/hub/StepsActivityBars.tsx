@@ -6,6 +6,7 @@ import { useQuickLog } from "@/context/QuickLogContext"
 import { cn } from "@/lib/utils"
 import { useCountUp } from "@/components/useCountUp"
 import { useHubMeasuredMorph } from "@/components/hub/HubMotion"
+import { FeedAreaTitle } from "@/components/hub/HubFeed"
 import {
   READINESS_BAND_ACCENT,
   READINESS_BAND_LABEL,
@@ -154,9 +155,12 @@ function StepActivityBar({
 function StepsGoalLine({
   bottom,
   motionKey,
+  tagSide = "right",
 }: {
   bottom: string | number
   motionKey: string
+  /** The end that has the shorter bar, so the tag is never drawn over a bar. */
+  tagSide?: "left" | "right"
 }) {
   const lineRef = useHubMeasuredMorph<HTMLDivElement>(motionKey, {
     durationMs: 640,
@@ -173,7 +177,12 @@ function StepsGoalLine({
         className="mx-0.5 h-0 border-t-[1.5px] border-dashed border-amber-300/90"
         style={{ boxShadow: "0 0 8px #fbbf2466" }}
       />
-      <span className="absolute -top-3 right-0 text-[8px] font-semibold uppercase tracking-[0.14em] text-amber-300/85">
+      <span
+        className={cn(
+          "absolute -top-3 text-[8px] font-semibold uppercase tracking-[0.14em] text-amber-300/85",
+          tagSide === "right" ? "right-0" : "left-0",
+        )}
+      >
         Goal
       </span>
     </div>
@@ -254,6 +263,9 @@ export function StepsActivityBars({
   const barAreaPx = expanded ? BAR_AREA_EXPANDED_PX : BAR_AREA_PX
   const barMaxPx = expanded ? BAR_MAX_EXPANDED_PX : BAR_MAX_PX
   const barFillRatio = barMaxPx / barAreaPx
+  // The hub's steps area names every day's count under its letter, clear of
+  // the goal line and its tag.
+  const countsUnderDays = scene === "overview" && !expanded
   const barAreaStyle = useScaledBars
     ? ({ height: "var(--hub-bar-area)" } as const)
     : ({ height: barAreaPx } as const)
@@ -531,6 +543,8 @@ export function StepsActivityBars({
             >
               Steps Activity
             </button>
+          ) : scene === "overview" ? (
+            <FeedAreaTitle color="#22c55e" className="shrink">Steps</FeedAreaTitle>
           ) : (
             <p className="min-w-0 shrink type-hud-subsection">Steps Activity</p>
           )}
@@ -629,6 +643,7 @@ export function StepsActivityBars({
                     : goalLineBottomPx!
                 }
                 motionKey={`${sceneKey}-${goalLineBottomPct ?? goalLineBottomPx}`}
+                tagSide={(values[values.length - 1] ?? 0) > (values[0] ?? 0) ? "left" : "right"}
               />
             ) : null}
 
@@ -677,6 +692,16 @@ export function StepsActivityBars({
                   )}
                 >
                   {labels[i] ?? ""}
+                  {countsUnderDays && (
+                    <span
+                      className={cn(
+                        "mt-0.5 block truncate text-[9px] font-semibold tabular-nums tracking-normal sm:text-[10px]",
+                        isToday ? "text-emerald-200" : "text-muted-foreground/75",
+                      )}
+                    >
+                      {formatBarSteps(values[i] ?? 0)}
+                    </span>
+                  )}
                 </span>
               )
             })}

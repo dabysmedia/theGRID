@@ -16,6 +16,9 @@ alwaysApply: false
 - The three rings are shortcuts: a tap glides to the area (`focusFeedSection`), opening its full view where it has one. One ProgressRing instance each; never remount them. `HubRingBay` stays mounted with `expanded={null}`.
 - `?expand=<panel>` deep links land on the matching area (see `DEEP_LINK_AREA` in `WeeklyHero.tsx`).
 - `FeedMore` mounts its full view on first open and keeps it mounted (closing must never respawn it). The toggle's glide re-aims a few times because content above can still be loading, and a newer glide cancels an older one.
+- Every area header names its area with `FeedAreaTitle` (`HubFeed.tsx`): the big title in a tint of the area's colour (`.feed-area-title`, 1.25rem, 1.125rem under 360px). Keep the area name the first and largest thing in a header; the value line sits under it.
+- A mini graph that stands for a longer series is a button that grows its full-size chart in place, under its own card, with `HubCollapse` (the Heart and readiness HRV / resting HR tiles open `FeedTrendChart`: labelled axes, usual range, tap a day, close). Only one open at a time; never a sheet or a new screen. A mini graph whose full chart already lives in the area's full view (the weigh-in sparkline) glides there with `focusFeedSection` instead.
+- Full-size charts carry their own scale: y-axis values with units and day labels on the x axis. Do not ship an unlabelled chart into a full view.
 
 ## Training / Protocol areas
 

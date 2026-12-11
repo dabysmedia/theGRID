@@ -24,7 +24,7 @@ import {
   type DialogMotionOrigin,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { FeedMoreToggle, FeedSection, useFeedMore } from "@/components/hub/HubFeed"
+import { FeedAreaTitle, FeedMoreToggle, FeedSection, useFeedMore } from "@/components/hub/HubFeed"
 import { WATER_COLOR, WaterDetail } from "@/components/hub/HubWaterCardioDetails"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -392,10 +392,14 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
 
         <div className="relative min-w-0 flex-1 py-2">
           <div className="flex items-center justify-between gap-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <Droplets className="h-3.5 w-3.5 shrink-0 text-cyan-300/75" aria-hidden />
-              <p className="type-hud-label truncate tracking-[0.09em] text-cyan-100/75">Water</p>
-            </div>
+            {inFeed ? (
+              <FeedAreaTitle color={WATER_COLOR}>Water</FeedAreaTitle>
+            ) : (
+              <div className="flex min-w-0 items-center gap-1">
+                <Droplets className="h-3.5 w-3.5 shrink-0 text-cyan-300/75" aria-hidden />
+                <p className="type-hud-label truncate tracking-[0.09em] text-cyan-100/75">Water</p>
+              </div>
+            )}
             {inFeed ? (
               <div className="flex shrink-0 items-center gap-1.5">
                 <FeedMoreToggle {...more} color={WATER_COLOR} title="Water" shape="pill" />

@@ -16,6 +16,7 @@ import { format } from "date-fns"
 import { parseLocalDate } from "@/lib/utils"
 import { useCountUp } from "@/components/useCountUp"
 import { useHubMeasuredMorph } from "@/components/hub/HubMotion"
+import { FeedAreaTitle, focusFeedSection } from "@/components/hub/HubFeed"
 import { GradeLetterBadge } from "@/components/progress/DailyGradeBadge"
 import type { CrewDayGrade } from "@/lib/community"
 
@@ -77,6 +78,8 @@ interface WeightTrendSummary {
   recordLowIsLatest?: boolean
 }
 
+/** The weight area's colour in the hub. */
+const WEIGHT_ACCENT = "#2dd4bf"
 const SPARK_W = 88
 const SPARK_H = 24
 
@@ -475,6 +478,13 @@ export function DailyWeighIn({
     ? "type-hud-subsection"
     : "text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/85"
   const titleText = logged ? "Logged weight" : "Weigh-in"
+  /** In the hub the header names the area, like every other area header. */
+  const title = (inButton: boolean) =>
+    embedded ? (
+      <FeedAreaTitle as={inButton ? "span" : "h3"} color={WEIGHT_ACCENT}>Weight</FeedAreaTitle>
+    ) : (
+      <p className={cn(titleClass, inButton && "transition-colors group-hover:text-foreground/90")}>{titleText}</p>
+    )
   const lastHint =
     logged && previousWeight != null ? (
       <p className="text-[11px] text-muted-foreground/65">
@@ -517,7 +527,8 @@ export function DailyWeighIn({
   const weekSparkline = spark ? (
     <span
       className={cn(
-        "relative mx-1 block min-w-[3.5rem] flex-1 origin-center overflow-visible max-[359px]:hidden motion-reduce:transition-none sm:min-w-[4.5rem]",
+        "relative block origin-center overflow-visible motion-reduce:transition-none",
+        embedded ? "w-full" : "mx-1 min-w-[3.5rem] flex-1 max-[359px]:hidden sm:min-w-[4.5rem]",
         "transition-[opacity,transform,height,max-width] duration-[680ms] ease-[cubic-bezier(0.22,0.7,0.18,1)]",
         graphFocused
           ? "h-10 max-w-none scale-x-[1.4] scale-y-110 opacity-0"
@@ -566,6 +577,26 @@ export function DailyWeighIn({
     </span>
   ) : null
 
+  // In the hub the sparkline is a shortcut to its full-size version: tapping it
+  // glides the area up, which grows the 30-day chart in its detail.
+  const sparkDays = weightTrend?.last7 && weightTrend.last7.filter((v) => v != null).length >= 2
+  const trendSpark =
+    weekSparkline && embedded ? (
+      <button
+        type="button"
+        onClick={(event) => focusFeedSection(event.currentTarget)}
+        aria-label={`Weight, ${sparkDays ? "last 7 days" : "recent weigh-ins"}: show the full trend chart`}
+        className="ui-press group mx-1 flex min-w-[3.5rem] flex-1 touch-manipulation flex-col items-center gap-1 rounded-lg px-1 py-1 hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 max-[359px]:hidden sm:min-w-[4.5rem]"
+      >
+        {weekSparkline}
+        <span className="text-[8px] font-semibold uppercase leading-none tracking-[0.14em] text-muted-foreground/55 transition-colors group-hover:text-teal-200/80">
+          {sparkDays ? "7 days" : "Recent"}
+        </span>
+      </button>
+    ) : (
+      weekSparkline
+    )
+
   const formInner = (
     <div className={cn(embedded ? "space-y-1.5" : "space-y-3.5")}>
       {onActivate ? (
@@ -576,9 +607,7 @@ export function DailyWeighIn({
           className="group flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 text-left transition-colors hover:bg-white/[0.03] active:bg-white/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/25"
         >
           <div className="min-w-0 shrink-0 space-y-0.5">
-            <p className={cn(titleClass, "transition-colors group-hover:text-foreground/90")}>
-              {titleText}
-            </p>
+            {title(true)}
             {lastHint}
           </div>
           {weekSparkline}
@@ -597,10 +626,10 @@ export function DailyWeighIn({
       ) : (
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0 shrink-0 space-y-0.5">
-            <p className={titleClass}>{titleText}</p>
+            {title(false)}
             {lastHint}
           </div>
-          {weekSparkline}
+          {trendSpark}
           <div className="flex min-w-0 shrink-0 flex-col items-end sm:flex-row sm:items-center sm:gap-1.5">
             {atlChip}
             {trendChip}

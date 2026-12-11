@@ -34,6 +34,14 @@ function xFor(t: number, start: number, end: number): number {
   return PLOT_LEFT + ((t - start) / span) * PLOT_WIDTH
 }
 
+/** Round bpm levels for the scale: three or four of them inside [min, max]. */
+function bpmTicks(min: number, max: number): number[] {
+  const step = [10, 20, 25, 40, 50].find((candidate) => (max - min) / candidate <= 4) ?? 50
+  const ticks: number[] = []
+  for (let tick = Math.ceil(min / step) * step; tick <= max; tick += step) ticks.push(tick)
+  return ticks
+}
+
 function signed(value: number): string {
   return value > 0 ? `+${Math.round(value)}` : `${Math.round(value)}`
 }
@@ -200,6 +208,19 @@ export function HeartRateDayChart({
                 />
               ))}
 
+              {bpmTicks(yMin, yMax).map((tick) => (
+                <line
+                  key={tick}
+                  x1={PLOT_LEFT}
+                  x2={PLOT_RIGHT}
+                  y1={yFor(tick, yMin, yMax)}
+                  y2={yFor(tick, yMin, yMax)}
+                  stroke="rgba(255,255,255,0.05)"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+
               {restingHeartRate != null ? (
                 <line
                   x1={PLOT_LEFT}
@@ -225,6 +246,19 @@ export function HeartRateDayChart({
                 />
               ) : null}
             </svg>
+            {/* The bpm scale, at the gridlines. */}
+            <div className="pointer-events-none absolute inset-0 text-[9px] font-semibold tabular-nums text-muted-foreground/75" aria-hidden>
+              {bpmTicks(yMin, yMax).map((tick) => (
+                <span
+                  key={tick}
+                  className="absolute left-0 -translate-y-1/2 rounded bg-background/75 px-1"
+                  style={{ top: `${(yFor(tick, yMin, yMax) / 200) * 100}%` }}
+                >
+                  {tick}
+                </span>
+              ))}
+              <span className="absolute left-0 top-0 px-1 text-[8px] uppercase tracking-[0.12em]">bpm</span>
+            </div>
             {isScrubbing && sample ? (
               <div className="pointer-events-none absolute inset-0" aria-hidden>
                 <div
