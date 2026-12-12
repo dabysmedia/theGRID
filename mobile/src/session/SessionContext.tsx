@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { ApiError, setActiveUserId, setUnauthorizedHandler } from "~/api/client"
-import { endSession, restoreSession, unlockProfile, type Profile } from "~/api/session"
+import { endSession, restoreSession, unlockProfile, type SessionUser } from "~/api/session"
 
 type SessionState =
   | { status: "loading" }
   | { status: "signedOut" }
-  | { status: "signedIn"; user: Profile }
+  | { status: "signedIn"; user: SessionUser }
 
 type SessionValue = {
   state: SessionState
@@ -21,7 +21,7 @@ const SessionContext = createContext<SessionValue | null>(null)
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: "loading" })
 
-  const apply = useCallback((user: Profile | null) => {
+  const apply = useCallback((user: SessionUser | null) => {
     setActiveUserId(user?.id ?? null)
     setState(user ? { status: "signedIn", user } : { status: "signedOut" })
   }, [])
@@ -77,4 +77,11 @@ export function useSession(): SessionValue {
   const value = useContext(SessionContext)
   if (!value) throw new Error("useSession must be used inside SessionProvider")
   return value
+}
+
+/** The signed-in profile. Only for screens behind the unlock guard. */
+export function useUser(): SessionUser {
+  const { state } = useSession()
+  if (state.status !== "signedIn") throw new Error("useUser needs a signed-in session")
+  return state.user
 }

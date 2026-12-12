@@ -52,3 +52,35 @@ A release build has no default server. It only talks to the one named in `EXPO_P
 npm run typecheck
 npx expo export --platform ios   # proves the app bundles
 ```
+
+## Porting a web screen
+
+The goal is a native copy of the web app: the same content, hierarchy, colours and numbers, built from native views. Read the web source for the screen first (`../src/components`, `../src/app`); it is the specification.
+
+**Where things go**
+
+| What | Where |
+| --- | --- |
+| Routes (one file per screen) | `src/app/` |
+| A feature's components and data hooks | `src/features/<feature>/` |
+| Hub areas (one component per area, no props) | `src/features/hub/areas/` |
+| Shared controls | `src/ui/` |
+| Theme tokens | `src/theme.ts` |
+
+**Sizes and colours.** The web app's root font size is 18px on phones, so use the helpers in `src/theme.ts` with the numbers from the web source: `rem(1)` for `1rem`, `sp(4)` for Tailwind `p-4`, `px(11)` for `text-[11px]`. For colour mixes use `tint(color, 58)` (`color-mix(... 58%, white)`), `wash(color, 10)` (`... 10%, transparent)`), `alpha(hex, 0.12)`, `white(0.08)`, `fg()`, `mutedFg()`.
+
+**Text** always goes through `<T>` (`src/ui/Text.tsx`): `v` picks a named style (`hudMicro`, `hudLabel`, `areaTitle`, `sm`, `lg`, …), `w` the weight, `c` the colour, `size` an exact size, `tabular` for numbers. Geist is loaded per weight, so never set `fontWeight` directly.
+
+**Touch.** Every tappable thing is a `<Press>` (`src/ui/Press.tsx`): it sinks under the finger and gives a haptic tick. Give it an `accessibilityLabel` when its content is not text, and keep targets at least 44pt (`hitSlop` for small ones). Use `haptic("success")` after a save.
+
+**Data.** `useApi<T>(path)` (`src/data/query.tsx`) GETs a web API path for the signed-in profile and caches it; pass `null` to hold. Write with `apiSend("POST", path, body)`, then call the function from `useLogSaved()` so every screen refetches. The viewed day is `useActiveDate()`; the signed-in profile is `useUser()`. The hub's shared payload is `useDashboard()` (`src/features/hub/data.ts`).
+
+**Shared logic.** Import pure helpers and types from the web app as `@/lib/...` rather than rewriting them. Files that import Prisma, `server-only`, Next or Node cannot be shared; if a type lives in one, copy the type.
+
+**Hub areas.** An area is a `FeedSection` (`src/features/hub/feed/Feed.tsx`): its header is the children, its `detail` is one or more `FeedDetailCard`s, and a full view goes in `FeedMore` with a `FeedMoreToggle` in the header. Nothing in the feed opens a screen of its own; actions (log, add) may open a `Sheet`. Chart marks grow as the area scrolls in: wrap them in `GrowY` / `GrowX` / `Fade` / `Rise` / `Pop` from `feed/marks.tsx`, which also has `DetailHeading`, `MiniStat`, `StatChip` and `GoalLine`. `areas/SleepArea.tsx` is the reference example.
+
+**Charts** are drawn with `react-native-svg` or plain views. SVG gradient ids are global in the browser build, so make them unique with `useId()`.
+
+**Sheets and forms.** `Sheet`, `Button`, `Field` and `Segmented` are in `src/ui/`.
+
+**Checking your work.** `npm run typecheck`, then look at it: the app also runs in a browser (`npx expo start --web`), which is how screens are checked on a machine without a Mac.

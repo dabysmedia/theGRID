@@ -4,7 +4,8 @@
     "strict": true,
     "paths": {
       "~/*": ["./src/*"],
-      "@/lib/*": ["../src/lib/*"]
+      "@/lib/*": ["../src/lib/*"],
+      "lucide-react": ["./node_modules/lucide-react-native"]
     }
   },
   "include": [

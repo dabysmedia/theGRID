@@ -1,36 +1,69 @@
+import {
+  Geist_400Regular,
+  Geist_500Medium,
+  Geist_600SemiBold,
+  Geist_700Bold,
+  Geist_800ExtraBold,
+} from "@expo-google-fonts/geist"
+import { KellySlab_400Regular } from "@expo-google-fonts/kelly-slab"
+import { useFonts } from "expo-font"
 import { Stack } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import { useEffect } from "react"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 
+import { QueryProvider } from "~/data/query"
 import { SessionProvider, useSession } from "~/session/SessionContext"
+import { ActiveDateProvider } from "~/state/ActiveDate"
 import { colors } from "~/theme"
 
 SplashScreen.preventAutoHideAsync()
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    Geist_700Bold,
+    Geist_800ExtraBold,
+    KellySlab_400Regular,
+  })
+
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      <RootStack />
-    </SessionProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+      <QueryProvider>
+        <SessionProvider>
+          <ActiveDateProvider>
+            <StatusBar style="light" />
+            <RootStack fontsReady={fontsLoaded || fontError != null} />
+          </ActiveDateProvider>
+        </SessionProvider>
+      </QueryProvider>
+    </GestureHandlerRootView>
   )
 }
 
-function RootStack() {
+function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const { state } = useSession()
   const signedIn = state.status === "signedIn"
+  const ready = fontsReady && state.status !== "loading"
 
-  // The splash screen covers the app until the stored session has been checked,
-  // so a signed-in user never sees the unlock screen flash by.
+  // The splash screen covers the app until the fonts are in and the stored
+  // session has been checked, so nothing flashes by in the wrong face or state.
   useEffect(() => {
-    if (state.status !== "loading") SplashScreen.hideAsync()
-  }, [state.status])
+    if (ready) SplashScreen.hideAsync()
+  }, [ready])
+
+  // Nothing renders until then: a screen never sees a half-restored session.
+  if (!ready) return null
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="habits" />
+        <Stack.Screen name="profile" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="unlock" />

@@ -1,0 +1,454 @@
+/**
+ * The hub feed's shell: the native counterpart of the web app's
+ * `src/components/hub/HubFeed.tsx`.
+ *
+ * The hub is one scrolling feed of areas. Each area has an always-visible
+ * header (`children` of FeedSection), a detail that comes alive as it scrolls
+ * into view, and optionally a full view grown in place by the More / Less
+ * toggle in its header (FeedMore + FeedMoreToggle). Nothing in the feed opens a
+ * screen of its own.
+ */
+import type { LucideIcon } from "lucide-react-native"
+import { ChevronDown, ChevronRight } from "lucide-react-native"
+import { createContext, useCallback, useContext, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
+import Animated, {
+  interpolate,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  scrollTo,
+  runOnUI,
+  type SharedValue,
+} from "react-native-reanimated"
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
+
+import { colors, mutedFg, px, rem, sp, tint, wash, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
+import { Press } from "~/ui/Press"
+import { T } from "~/ui/Text"
+
+/* ── Scroll context ─────────────────────────────────────────────────────── */
+
+type FeedContextValue = {
+  scrollY: SharedValue<number>
+  viewport: SharedValue<number>
+  contentHeight: SharedValue<number>
+  /** Glide the section with this label to the top of the feed (the web app's `focusFeedSection`). */
+  focusSection: (label: string) => void
+  registerSection: (label: string, top: number) => void
+}
+
+const FeedContext = createContext<FeedContextValue | null>(null)
+
+function useFeed(): FeedContextValue {
+  const value = useContext(FeedContext)
+  if (!value) throw new Error("Feed components must be inside FeedScroll")
+  return value
+}
+
+/** Glide to an area by its label, e.g. from a ring: `const focus = useFocusSection(); focus("Sleep")`. */
+export function useFocusSection() {
+  return useFeed().focusSection
+}
+
+/** The scrolling feed. Its direct children should be FeedSections (or anything else that stacks). */
+export function FeedScroll({
+  children,
+  header,
+  contentStyle,
+  refreshControl,
+}: {
+  children: ReactNode
+  /** Rendered above the sections, inside the scroll content. */
+  header?: ReactNode
+  contentStyle?: StyleProp<ViewStyle>
+  refreshControl?: React.ReactElement
+}) {
+  const ref = useAnimatedRef<Animated.ScrollView>()
+  const scrollY = useSharedValue(0)
+  const viewport = useSharedValue(800)
+  const contentHeight = useSharedValue(0)
+  const tops = useRef(new Map<string, number>())
+  const feedTop = useRef(0)
+
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y
+  })
+
+  const registerSection = useCallback((label: string, top: number) => {
+    tops.current.set(label, top)
+  }, [])
+
+  const focusSection = useCallback(
+    (label: string) => {
+      const top = tops.current.get(label)
+      if (top == null) return
+      const y = Math.max(0, feedTop.current + top - sp(2))
+      runOnUI(() => {
+        "worklet"
+        scrollTo(ref, 0, y, true)
+      })()
+    },
+    [ref],
+  )
+
+  const value = useMemo(
+    () => ({ scrollY, viewport, contentHeight, focusSection, registerSection }),
+    [scrollY, viewport, contentHeight, focusSection, registerSection],
+  )
+
+  return (
+    <FeedContext.Provider value={value}>
+      <Animated.ScrollView
+        ref={ref}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
+        onLayout={(event) => {
+          viewport.value = event.nativeEvent.layout.height
+        }}
+        onContentSizeChange={(_, height) => {
+          contentHeight.value = height
+        }}
+        contentContainerStyle={contentStyle}
+      >
+        {header}
+        <View
+          style={styles.feed}
+          onLayout={(event) => {
+            feedTop.current = event.nativeEvent.layout.y
+          }}
+        >
+          {children}
+        </View>
+      </Animated.ScrollView>
+    </FeedContext.Provider>
+  )
+}
+
+/* ── Section ────────────────────────────────────────────────────────────── */
+
+const SectionProgress = createContext<SharedValue<number> | null>(null)
+
+/**
+ * How far the surrounding area has come into view, 0 → 1 (the web feed's `--p`).
+ * Charts read it to grow their marks as the area arrives:
+ *
+ *   const p = useFeedProgress()
+ *   const bar = useAnimatedStyle(() => ({ transform: [{ scaleY: p.value }] }))
+ */
+export function useFeedProgress(): SharedValue<number> {
+  const value = useContext(SectionProgress)
+  const fallback = useSharedValue(1)
+  return value ?? fallback
+}
+
+export function FeedSection({
+  label,
+  show = true,
+  children,
+  detail,
+  accent,
+  style,
+}: {
+  /** The area's name: its accessibility label and its key for `useFocusSection`. */
+  label: string
+  /** Not rendered when false. */
+  show?: boolean
+  /** The always-visible header block. */
+  children: ReactNode
+  /** The part that comes alive on scroll (usually FeedDetailCards, then a FeedMore). */
+  detail?: ReactNode
+  /** The area's colour (reserved for the held header bar). */
+  accent?: string
+  style?: StyleProp<ViewStyle>
+}) {
+  const { scrollY, viewport, contentHeight, registerSection } = useFeed()
+  const reduced = useReducedMotion()
+  const top = useSharedValue(0)
+  const measured = useSharedValue(0)
+
+  const p = useDerivedValue(() => {
+    if (reduced) return 1
+    if (!measured.value) return 0
+    // Fully arrived once the section's top has risen from the bottom edge to
+    // a little past the middle of the screen, or the feed can scroll no further.
+    if (scrollY.value + viewport.value >= contentHeight.value - 4 && contentHeight.value > 0) return 1
+    const into = scrollY.value + viewport.value - top.value
+    return interpolate(into, [viewport.value * 0.08, viewport.value * 0.4], [0, 1], "clamp")
+  })
+
+  const detailStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, Math.min(1, p.value * 1.5 - 0.2)),
+    transform: [{ translateY: (1 - p.value) * 12 }, { scale: 0.97 + p.value * 0.03 }],
+  }))
+
+  if (!show) return null
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const y = event.nativeEvent.layout.y
+    top.value = y
+    measured.value = 1
+    registerSection(label, y)
+  }
+
+  return (
+    <SectionProgress.Provider value={p}>
+      <View accessibilityLabel={label} onLayout={onLayout} style={style}>
+        <View>{children}</View>
+        {detail != null && detail !== false && (
+          <Animated.View style={[styles.detail, detailStyle]}>{detail}</Animated.View>
+        )}
+      </View>
+    </SectionProgress.Provider>
+  )
+}
+
+/* ── Headers ────────────────────────────────────────────────────────────── */
+
+/** An area's name: the first and largest thing in its header, in a light tint of its colour. */
+export function FeedAreaTitle({ children, color }: { children: ReactNode; color?: string }) {
+  return (
+    <T v="areaTitle" c={color ? tint(color, 58) : colors.foreground} numberOfLines={1} accessibilityRole="header">
+      {children}
+    </T>
+  )
+}
+
+/** Title row for an area with no instrument of its own: icon tile, name, value line, caption, trailing control. */
+export function FeedSectionHeader({
+  icon: Icon,
+  title,
+  value,
+  unit,
+  caption,
+  color,
+  trailing,
+}: {
+  icon: LucideIcon
+  title: string
+  value?: ReactNode
+  unit?: ReactNode
+  caption?: ReactNode
+  /** Accent colour for the icon tile and title. */
+  color: string
+  trailing?: ReactNode
+}) {
+  return (
+    <View style={styles.headerRow}>
+      <View style={[styles.iconTile, { borderColor: wash(color, 28), backgroundColor: wash(color, 10) }]}>
+        <Icon size={px(18)} color={color} strokeWidth={2} />
+      </View>
+      <View style={styles.headerText}>
+        <FeedAreaTitle color={color}>{title}</FeedAreaTitle>
+        <View style={styles.valueLine}>
+          {value != null && (
+            <T v="lg" w="semibold" tabular style={{ lineHeight: rem(1.25), letterSpacing: rem(1.125) * -0.025 }}>
+              {value}
+            </T>
+          )}
+          {unit != null && (
+            <T v="xs" c={colors.mutedForeground}>
+              {unit}
+            </T>
+          )}
+        </View>
+        {caption != null && (
+          <T size={px(11)} c={mutedFg(0.75)} numberOfLines={1} style={{ marginTop: sp(1) }}>
+            {caption}
+          </T>
+        )}
+      </View>
+      {trailing}
+    </View>
+  )
+}
+
+/** Card that holds an area's grown-out detail, with an optional colour wash in its top-left corner. */
+export function FeedDetailCard({
+  children,
+  accent,
+  style,
+}: {
+  children: ReactNode
+  accent?: string
+  style?: StyleProp<ViewStyle>
+}) {
+  // SVG ids are global on the web build, so each card needs its own.
+  const washId = "wash" + useId().replace(/[^a-zA-Z0-9]/g, "")
+  return (
+    <View style={[styles.detailCard, style]}>
+      {accent && (
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id={washId} cx="0" cy="0" rx="1.2" ry="0.9" gradientUnits="objectBoundingBox">
+              <Stop offset="0" stopColor={accent} stopOpacity={0.11} />
+              <Stop offset="0.62" stopColor={accent} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${washId})`} />
+        </Svg>
+      )}
+      {children}
+    </View>
+  )
+}
+
+/* ── More / Less ────────────────────────────────────────────────────────── */
+
+/** What an area's More / Less toggle and its full view share. */
+export interface FeedMoreState {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function useFeedMore(): FeedMoreState {
+  const [open, setOpen] = useState(false)
+  return { open, onOpenChange: setOpen }
+}
+
+/**
+ * An area's full view, grown in place below its detail. Mounts on first open
+ * and stays mounted, so closing and reopening never respawns anything.
+ */
+export function FeedMore({ open, children, accent }: Pick<FeedMoreState, "open"> & { children: ReactNode; accent?: string }) {
+  return (
+    <Collapse open={open} lazy>
+      <View style={styles.more}>
+        {/* Hairline in the area's colour: the detail ends, its full view begins. */}
+        <View style={[styles.moreRule, { backgroundColor: wash(accent ?? "#94a3b8", 30) }]} />
+        {children}
+      </View>
+    </Collapse>
+  )
+}
+
+/**
+ * The More / Less control in an area's header, drawn in the area's colour.
+ * `tile` sits beside a rounded-square glyph, `pill` beside a round button.
+ * Opening glides the area to the top of the feed.
+ */
+export function FeedMoreToggle({
+  open,
+  onOpenChange,
+  color,
+  title,
+  label = "More",
+  icon: Icon,
+  shape = "tile",
+}: FeedMoreState & {
+  color: string
+  /** Area name, for the accessible label and for gliding to it. */
+  title: string
+  label?: string
+  /** Leading icon while closed (e.g. Play for "Start"). */
+  icon?: LucideIcon
+  shape?: "tile" | "pill"
+}) {
+  const { focusSection } = useFeed()
+  const text = open ? tint(color, 35) : tint(color, 68)
+  const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: 300 }), [open])
+  const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
+  return (
+    <Press
+      onPress={() => {
+        const next = !open
+        onOpenChange(next)
+        if (next) setTimeout(() => focusSection(title), 60)
+      }}
+      accessibilityLabel={open ? `Show less ${title.toLowerCase()}` : `${label === "More" ? "See more" : label} ${title.toLowerCase()}`}
+      accessibilityState={{ expanded: open }}
+      hitSlop={6}
+      style={[
+        styles.toggle,
+        shape === "pill" ? styles.togglePill : styles.toggleTile,
+        {
+          backgroundColor: wash(color, open ? 22 : 9),
+          borderColor: wash(color, open ? 48 : 26),
+        },
+      ]}
+    >
+      {Icon && !open && <Icon size={sp(3.5)} color={text} strokeWidth={2.2} />}
+      <T size={px(12)} w="semibold" c={text}>
+        {open ? "Less" : label}
+      </T>
+      <Animated.View style={chevron}>
+        <ChevronDown size={sp(3.5)} color={text} strokeWidth={2.2} />
+      </Animated.View>
+    </Press>
+  )
+}
+
+/** An action at the foot of a detail card (log, start): it opens a sheet or another screen. */
+export function FeedOpenButton({
+  children,
+  onPress,
+  color = colors.primary,
+  icon: Icon,
+}: {
+  children: ReactNode
+  onPress: () => void
+  color?: string
+  /** Leading icon for an action (log, add); without one the button ends in a chevron. */
+  icon?: LucideIcon
+}) {
+  const text = tint(color, 62)
+  return (
+    <Press
+      onPress={onPress}
+      feedback="light"
+      style={[styles.openButton, { backgroundColor: wash(color, 13), borderColor: wash(color, 26) }]}
+    >
+      {Icon && <Icon size={sp(4)} color={text} strokeWidth={2} />}
+      <T size={px(13)} w="semibold" c={text}>
+        {children}
+      </T>
+      {!Icon && <ChevronRight size={sp(4)} color={text} strokeWidth={2} />}
+    </Press>
+  )
+}
+
+const styles = StyleSheet.create({
+  feed: { gap: rem(2.25), paddingBottom: sp(6) },
+  detail: { paddingTop: sp(4), transformOrigin: "top" },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3), paddingHorizontal: sp(1), paddingVertical: sp(1) },
+  iconTile: {
+    width: sp(10),
+    height: sp(10),
+    borderRadius: rem(0.75),
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerText: { flex: 1, minWidth: 0 },
+  valueLine: { flexDirection: "row", alignItems: "baseline", gap: sp(1.5), marginTop: sp(1) },
+  detailCard: {
+    overflow: "hidden",
+    borderRadius: rem(1),
+    borderWidth: 1,
+    borderColor: white(0.08),
+    backgroundColor: white(0.03),
+    padding: sp(3.5),
+  },
+  more: { paddingTop: sp(3), paddingBottom: sp(1) },
+  moreRule: { height: 1, marginBottom: sp(3) },
+  toggle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1), borderWidth: 1, paddingLeft: sp(2.5), paddingRight: sp(2) },
+  toggleTile: { height: sp(9), borderRadius: rem(0.75) },
+  togglePill: { height: sp(8), borderRadius: 9999 },
+  openButton: {
+    minHeight: sp(10),
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: sp(1.5),
+    borderRadius: rem(0.75),
+    borderWidth: 1,
+    paddingHorizontal: sp(3),
+  },
+})
