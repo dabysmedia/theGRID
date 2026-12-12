@@ -14,6 +14,7 @@ import { useEffect } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { QueryProvider } from "~/data/query"
+import { QuickLogProvider } from "~/features/quicklog/QuickLog"
 import { SessionProvider, useSession } from "~/session/SessionContext"
 import { ActiveDateProvider } from "~/state/ActiveDate"
 import { colors } from "~/theme"
@@ -35,8 +36,10 @@ export default function RootLayout() {
       <QueryProvider>
         <SessionProvider>
           <ActiveDateProvider>
-            <StatusBar style="light" />
-            <RootStack fontsReady={fontsLoaded || fontError != null} />
+            <QuickLogProvider>
+              <StatusBar style="light" />
+              <RootStack fontsReady={fontsLoaded || fontError != null} />
+            </QuickLogProvider>
           </ActiveDateProvider>
         </SessionProvider>
       </QueryProvider>
