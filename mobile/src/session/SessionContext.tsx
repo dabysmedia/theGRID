@@ -1,0 +1,80 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+
+import { ApiError, setActiveUserId, setUnauthorizedHandler } from "~/api/client"
+import { endSession, restoreSession, unlockProfile, type Profile } from "~/api/session"
+
+type SessionState =
+  | { status: "loading" }
+  | { status: "signedOut" }
+  | { status: "signedIn"; user: Profile }
+
+type SessionValue = {
+  state: SessionState
+  /** Ask the server who the stored session belongs to. True when signed in. */
+  restore: () => Promise<boolean>
+  unlock: (userId: string, pin: string) => Promise<void>
+  signOut: () => Promise<void>
+}
+
+const SessionContext = createContext<SessionValue | null>(null)
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<SessionState>({ status: "loading" })
+
+  const apply = useCallback((user: Profile | null) => {
+    setActiveUserId(user?.id ?? null)
+    setState(user ? { status: "signedIn", user } : { status: "signedOut" })
+  }, [])
+
+  const restore = useCallback(async () => {
+    try {
+      const user = await restoreSession()
+      apply(user)
+      return user !== null
+    } catch {
+      // Unreachable server: show the unlock screen, which reports the problem
+      // and retries from there.
+      apply(null)
+      return false
+    }
+  }, [apply])
+
+  const unlock = useCallback(
+    async (userId: string, pin: string) => {
+      await unlockProfile(userId, pin)
+      // Read the profile back through the new session, as the web app does.
+      // This also proves the cookie was kept and is being sent.
+      const user = await restoreSession()
+      if (!user) {
+        throw new ApiError("Signed in, but the session was not kept on this device.", 401)
+      }
+      apply(user)
+    },
+    [apply],
+  )
+
+  const signOut = useCallback(async () => {
+    try {
+      await endSession()
+    } catch {
+      // Signing out locally still stands if the server can't be reached.
+    }
+    apply(null)
+  }, [apply])
+
+  useEffect(() => {
+    // Mirrors the web app's `grid:session-expired`: any 401 ends the session.
+    setUnauthorizedHandler(() => apply(null))
+    void restore()
+    return () => setUnauthorizedHandler(null)
+  }, [apply, restore])
+
+  const value = useMemo(() => ({ state, restore, unlock, signOut }), [state, restore, unlock, signOut])
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+}
+
+export function useSession(): SessionValue {
+  const value = useContext(SessionContext)
+  if (!value) throw new Error("useSession must be used inside SessionProvider")
+  return value
+}
