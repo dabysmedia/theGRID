@@ -1,8 +1,12 @@
 /**
- * The Steps area's header: its name, today's count against the goal, and the
- * last seven days as bars under the dashed goal line with each day's count
- * beneath its letter. Port of `StepsActivityBars` as the hub feed mounts it
- * (overview scene, readiness hidden) in src/components/hub/StepsActivityBars.tsx.
+ * The last seven days as bars under the dashed goal line, with each day's
+ * count beneath its letter. Port of `StepsActivityBars` as the hub feed mounts
+ * it (overview scene, readiness hidden) in src/components/hub/StepsActivityBars.tsx.
+ *
+ * Phone-only: the web heads the area with this chart; here it is the first
+ * thing in the area's detail, so like every other area's chart its bars grow
+ * in, left to right, as the area arrives, and settle back down as it folds
+ * away. The name and today's count are the area's header (StepsArea).
  */
 import { LinearGradient } from "expo-linear-gradient"
 import { useEffect } from "react"
@@ -18,9 +22,7 @@ import Animated, {
 } from "react-native-reanimated"
 import Svg, { Line } from "react-native-svg"
 
-import { Footprints } from "lucide-react-native"
-
-import { FeedAreaTitle, FeedIconTile } from "~/features/hub/feed/Feed"
+import { Fade, GrowY } from "~/features/hub/feed/marks"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
@@ -39,7 +41,6 @@ import {
   BAR_TODAY_STOPS,
   EMERALD_200,
   EMERALD_300,
-  STEPS_COLOR,
 } from "./palette"
 
 /** The web's fixed chart box the bar heights are worked out against. */
@@ -50,6 +51,8 @@ const BAR_MIN = 10 / BAR_AREA_PX
 const BAR_MAX_WIDTH = 32
 
 const EASE = Easing.bezier(0.22, 0.7, 0.18, 1)
+/** The bars' stagger as the area arrives (the sleep week's). */
+const STAGGER = { step: 0.07, span: 0.42 }
 const LETTER = px(10)
 const COUNT = px(9)
 
@@ -81,38 +84,12 @@ export function StepsWeekBars({
   // The goal is part of the scale, so its line always sits inside the chart.
   const scaleMax = Math.max(...values, goalValue ?? 0, 1)
   const todayIndex = values.length - 1
-  const todaySteps = values[todayIndex] ?? 0
-  const remaining = goalValue != null ? Math.max(0, Math.round(goalValue - todaySteps)) : null
   const goalBottom = goalValue != null ? Math.max(0.04, (goalValue / scaleMax) * BAR_FILL) * barArea : null
   // The tag sits at the end with the shorter bar, so it is never drawn over a tall one.
   const tagSide = (values[todayIndex] ?? 0) > (values[0] ?? 0) ? "left" : "right"
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.titleRow}>
-        <View style={styles.titleLead}>
-          <FeedIconTile icon={Footprints} color={STEPS_COLOR} />
-          <FeedAreaTitle color={STEPS_COLOR}>Steps</FeedAreaTitle>
-        </View>
-        <T size={LETTER} c={mutedFg(0.55)} tabular numberOfLines={1} style={styles.summary}>
-          {state === "loading" ? (
-            "—"
-          ) : state === "failed" ? (
-            "Could not load steps"
-          ) : (
-            <>
-              {todaySteps > 0 ? `${count(todaySteps)} today` : "No steps yet"}
-              {remaining != null && (
-                <T size={LETTER} c={alpha(colors.amber, 0.7)} tabular style={styles.summaryPart}>
-                  {" · "}
-                  {remaining === 0 ? "goal met" : `${count(remaining)} left`}
-                </T>
-              )}
-            </>
-          )}
-        </T>
-      </View>
-
       <View
         accessible
         accessibilityRole="image"
@@ -127,14 +104,21 @@ export function StepsWeekBars({
         <View style={[styles.bars, { height: barArea }]}>
           {values.map((value, index) => (
             <View key={index} style={styles.column}>
-              <DayBar
-                index={index}
-                height={Math.max(BAR_MIN, (value / scaleMax) * BAR_FILL) * barArea}
-                today={index === todayIndex}
-              />
+              {/* Grows with the area; the bar inside still glides to a new count by itself. */}
+              <GrowY index={index} {...STAGGER} style={styles.grow}>
+                <DayBar
+                  index={index}
+                  height={Math.max(BAR_MIN, (value / scaleMax) * BAR_FILL) * barArea}
+                  today={index === todayIndex}
+                />
+              </GrowY>
             </View>
           ))}
-          {goalBottom != null && <WeekGoalLine bottom={goalBottom} tagSide={tagSide} />}
+          {goalBottom != null && (
+            <Fade style={styles.goalLayer} index={0}>
+              <WeekGoalLine bottom={goalBottom} tagSide={tagSide} />
+            </Fade>
+          )}
         </View>
 
         <LinearGradient
@@ -281,19 +265,10 @@ function WeekGoalLine({ bottom, tagSide }: { bottom: number; tagSide: "left" | "
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingTop: sp(1.5), paddingBottom: sp(1) },
-  titleRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: sp(1.5),
-    rowGap: sp(0.5),
-    marginBottom: sp(2),
-  },
-  titleLead: { flexDirection: "row", alignItems: "center", gap: sp(3) },
-  summary: { marginLeft: "auto", flexShrink: 0, lineHeight: lineHeightFor(LETTER), letterSpacing: 0 },
-  summaryPart: { lineHeight: lineHeightFor(LETTER), letterSpacing: 0 },
+  // Room above the tallest bar for the goal line's tag.
+  wrap: { paddingTop: sp(3), paddingHorizontal: sp(1) },
+  grow: { width: "100%", alignItems: "center", justifyContent: "flex-end" },
+  goalLayer: { ...absoluteFill },
   bars: { flexDirection: "row", alignItems: "flex-end", gap: sp(1), paddingHorizontal: sp(0.5) },
   column: { flex: 1, minWidth: 0, height: "100%", alignItems: "center", justifyContent: "flex-end" },
   bar: {

@@ -3,6 +3,9 @@
  * rotation's) sessions grow out below, and More / Start holds the scheduled
  * workout and the routines. Port of the Training FeedSection in the web app's
  * WeeklyHero.tsx, fed the way HubDashboard.tsx builds `workoutSummary`.
+ * Phone-only: the web's third header line (the rotation day, the recovery
+ * score) is gone, since the ring and the detail say it, so the name and the
+ * cue sit level with the ring's middle.
  */
 import { Play } from "lucide-react-native"
 import { StyleSheet, View, useWindowDimensions } from "react-native"
@@ -62,15 +65,6 @@ export function TrainingArea() {
       : count === 0
         ? "Not yet"
         : `${count}/${goal} ${periodLabel}`
-  const caption = primaryPlan
-    ? `${count}/${goal} ${periodLabel}`
-    : rotation
-      ? `Day ${summary.periodDayNumber} · ${summary.periodPhaseLabel}`
-      : summary.recoveryScore != null
-        ? `Recovery ${summary.recoveryScore}/10`
-        : count === 0
-          ? "No sessions yet"
-          : `${count} logged`
 
   // The web app's --hub-protocol-glyph, which eases down on mid-height phones.
   const compact = width < 640 && height <= 880
@@ -117,9 +111,6 @@ export function TrainingArea() {
           <T v="base" w="semibold" c={!ready ? mutedFg(0.5) : met ? LIME : fg(0.9)} numberOfLines={2} style={styles.cue}>
             {ready ? cue : "—"}
           </T>
-          <T size={px(11)} c={mutedFg(0.75)} tabular numberOfLines={1} style={styles.caption}>
-            {ready ? caption : " "}
-          </T>
         </View>
         {/* A plan for today: the full view is where it starts. */}
         <FeedMoreToggle
@@ -156,5 +147,4 @@ const styles = StyleSheet.create({
     boxShadow: "0 0 7px #c4d632",
   },
   cue: { marginTop: sp(1), lineHeight: rem(1) * 1.25 },
-  caption: { marginTop: sp(1) },
 })

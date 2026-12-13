@@ -15,8 +15,6 @@ import { useActiveDate } from "~/state/ActiveDate"
 
 /** The area's colour in the hub (header, detail card). */
 export const WEIGHT_COLOR = "#2dd4bf"
-/** The weight category colour the full view's chart and figures use (the web's CATEGORY_THEME.weight). */
-export const WEIGHT_CHART_COLOR = "#14b8a6"
 
 type WeighInEntry = { value: number; notes?: string | null }
 

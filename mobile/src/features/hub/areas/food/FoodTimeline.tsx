@@ -34,7 +34,7 @@ import {
   MEAL_SLOT_RANGE_LABEL,
   type MealSlot,
 } from "@/lib/calories/meal-slots"
-import { feedFanStack } from "@/lib/hub-feed"
+import { FEED_FAN_TUCK, feedFanStack } from "@/lib/hub-feed"
 
 import type { FoodLogStatus, SlotGroup, SuggestionMap } from "~/features/hub/areas/food/foodLog"
 import {
@@ -133,8 +133,20 @@ export function FoodTimeline({
 }
 
 type Block = { top: number; height: number }
-/** Where each block sits in the stacked deck: how far it rises, how deep it lies, and the travel that finishes the deck. */
-type Fan = { shift: number; depth: number; saved: number }
+/**
+ * Where each block sits in the stacked deck: how far it rises, how much of its
+ * bottom is trimmed away there, how deep it lies, and the travel that finishes the deck.
+ */
+type Fan = { shift: number; trim: number; depth: number; saved: number }
+
+/**
+ * A block taller than the one on top of it would show its edge in the top
+ * block's rounded bottom corners, so it is trimmed past the corner's curve, not
+ * just the web's tuck.
+ */
+const TRIM_EXTRA = Math.max(0, ROUND.xl + 3 - FEED_FAN_TUCK)
+/** Room around a block's trim clip for its shadow, its spine dot and the dot's ring. */
+const TRIM_BLEED = 24
 
 function TimelineBlocks({
   groups,
@@ -177,9 +189,15 @@ function TimelineBlocks({
     const laid = groups.map((_, index) => blocks[index])
     if (laid.some((block) => !block)) return groups.map(() => null)
     // With a detail height of 1, the stack's rate is 1 / the travel that completes it.
-    const { shifts, rate } = feedFanStack(laid as Block[], 1)
+    const { shifts, trims, rate } = feedFanStack(laid as Block[], 1)
     const saved = rate > 0 ? 1 / rate : 0
-    return shifts.map((shift, index) => ({ shift, depth: groups.length - 1 - index, saved }))
+    const last = groups.length - 1
+    return shifts.map((shift, index) => ({
+      shift,
+      trim: index === last ? 0 : trims[index] + TRIM_EXTRA,
+      depth: last - index,
+      saved,
+    }))
   }, [blocks, groups])
 
   return (
@@ -257,12 +275,19 @@ function SlotBlock({
   const washId = "slot" + useId().replace(/[^a-zA-Z0-9]/g, "")
 
   const shift = fan?.shift ?? 0
+  const trim = fan?.trim ?? 0
   const saved = fan?.saved ?? 0
   const stacked = useDerivedValue(() => (saved > 0 ? Math.min(1, Math.max(0, lead.value / saved)) : 0))
   // Blocks further down the deck sit on top. The web also shrinks the ones
   // underneath a touch; a phone keeps them full size, since a scaled card's
   // text and art are resampled on iOS and go soft. The shadow gives the depth.
   const fanStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -stacked.value * shift }] }))
+  // A block taller than the one on top of it is trimmed from the bottom as the
+  // deck forms (the web's clip-path), so no edge of it shows past the top
+  // block. Done with transforms only, so nothing is laid out again mid-fold:
+  // the clip rises by the trim and the block inside it comes back down.
+  const trimUp = useAnimatedStyle(() => ({ transform: [{ translateY: -stacked.value * trim }] }))
+  const trimDown = useAnimatedStyle(() => ({ transform: [{ translateY: stacked.value * trim }] }))
   // The block on top casts a shadow up onto the one it covers.
   const shadowStyle = useAnimatedStyle(() => ({ shadowOpacity: stacked.value * 0.6 }))
 
@@ -270,7 +295,10 @@ function SlotBlock({
   // reports where the block sits for the deck); the inner one carries the fan.
   return (
     <Animated.View layout={layout.smooth} onLayout={(event) => onMeasure(index, event)}>
-      <Animated.View style={[styles.block, styles.fan, fanStyle]}>
+      <Animated.View style={[styles.fan, fanStyle]}>
+      {/* Its bleed overlaps the block above: only the block itself takes touches. */}
+      <Animated.View style={[styles.trimClip, trimUp]} pointerEvents="box-none">
+      <Animated.View style={[styles.block, trimDown]}>
         <Animated.View style={[styles.shadowPlate, shadowStyle]} pointerEvents="none" />
         <View
           style={[styles.dot, { backgroundColor: filled || isCurrent ? accent : EMPTY_DOT }, isCurrent && styles.dotCurrent]}
@@ -386,6 +414,8 @@ function SlotBlock({
             </Animated.View>
           ) : null}
         </Animated.View>
+      </Animated.View>
+      </Animated.View>
       </Animated.View>
     </Animated.View>
   )
@@ -535,6 +565,14 @@ const styles = StyleSheet.create({
   blocks: { gap: sp(2) },
   block: { paddingLeft: sp(6) },
   fan: { transformOrigin: "50% 0%" },
+  // Clips only at the bottom: it reaches out past the block on the other sides.
+  trimClip: {
+    overflow: "hidden",
+    marginTop: -TRIM_BLEED,
+    paddingTop: TRIM_BLEED,
+    marginHorizontal: -TRIM_BLEED,
+    paddingHorizontal: TRIM_BLEED,
+  },
   // A solid plate under the card that carries its shadow (the card itself clips):
   // `0 -12px 22px -8px rgb(0 0 0 / <stacked * 0.6>)` on the web; the opacity rides the fold.
   shadowPlate: {

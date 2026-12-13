@@ -1,7 +1,7 @@
 /**
- * Food in the hub feed. The header is the whole day at a glance: calories
- * eaten, how that sits against the target, and the day's protein, fat and
- * carbs. The day's timeline (Morning, Afternoon, Evening, each with its foods)
+ * Food in the hub feed. The header is the whole day at a glance, in one line
+ * under the area's name: calories eaten, the day's protein, fat and carbs, and
+ * what is left against the target. The day's timeline (Morning, Afternoon, Evening, each with its foods)
  * grows out underneath as it scrolls in, and stacks into a deck as it folds.
  * Tapping a block opens it (add when empty, edit otherwise); the + logs food.
  *
@@ -9,18 +9,19 @@
  * and `FoodLogPausedNote` from CaloriesExpandShell.tsx. Phone-only: the web
  * heads the area with three block tiles and repeats the day's macros over the
  * timeline; on a phone both are the timeline's own job, so the header carries
- * the macros and the tiles are gone.
+ * the macros and the tiles are gone. The web's three header lines (eaten,
+ * status, foods) fold into that one line here.
  *
  * Motion: the calories eaten count to their new total after a log, and the
  * macro line grows in with the day's first food and settles to new totals.
  */
 import { Plus, Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
-import { Platform, StyleSheet, View, useWindowDimensions } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
 import {
   FALLBACK_CALORIE_GOAL_MODE,
-  calorieDayStatusLine,
+  isCalorieGoalHit,
   parseCalorieGoalMode,
   type CalorieGoalMode,
 } from "@/lib/calorie-goal-mode"
@@ -31,7 +32,7 @@ import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 import { useLogSaved } from "~/data/query"
 import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditMealSheet"
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
-import { useFoodLog, type FoodLog } from "~/features/hub/areas/food/foodLog"
+import { useFoodLog, type FoodLog, type SlotTotals } from "~/features/hub/areas/food/foodLog"
 import { FOOD_COLOR, MacroRow, RED, ROUND, Tx } from "~/features/hub/areas/food/parts"
 import { useCountTo } from "~/features/hub/areas/water/motion"
 import { useDashboard } from "~/features/hub/data"
@@ -39,8 +40,7 @@ import { FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
-import { alpha, mutedFg, px, sp, ui } from "~/theme"
-import { Collapse } from "~/ui/Collapse"
+import { alpha, colors, mutedFg, px, rem, sp, ui } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -51,7 +51,6 @@ export function FoodArea() {
   const { data } = useDashboard()
   const { activeDate } = useActiveDate()
   const user = useUser()
-  const { width } = useWindowDimensions()
   const { openQuickLog } = useQuickLog()
   const logSaved = useLogSaved()
   const log = useFoodLog()
@@ -88,8 +87,6 @@ export function FoodArea() {
 
   const ready = log.status === "ready"
   const foods = log.entries.length
-  const narrow = width < 360
-  const statusLine = calorieDayStatusLine(consumed, target, mode)
   // The day's macros, once a food with them is in.
   const macros = ready && foods > 0 && log.dayTotals.hasMacros
 
@@ -106,40 +103,37 @@ export function FoodArea() {
         )
       }
     >
-      <View style={styles.headerRow}>
-        <View style={styles.headerMain}>
-          <FeedSectionHeader
-            icon={Utensils}
-            title="Food"
-            value={shownCalories > 0 ? shownCalories.toLocaleString() : "0"}
-            unit="cal eaten"
-            caption={
-              vacationBlocked
-                ? "Vacation mode — food tracking paused"
-                : `${statusLine}${ready && foods > 0 && !narrow ? ` · ${foods} ${foods === 1 ? "food" : "foods"}` : ""}`
-            }
-            below={
-              vacationBlocked ? null : (
-                <Collapse open={macros}>
-                  <MacroRow totals={log.dayTotals} calories={false} style={styles.macros} />
-                </Collapse>
-              )
-            }
-            color={FOOD_COLOR}
-          />
-        </View>
-        {!vacationBlocked && (
-          <Press
-            onPress={() => addFood(log.currentSlot)}
-            feedback="light"
-            accessibilityLabel={`Log food to ${MEAL_SLOT_LABEL[log.currentSlot].toLowerCase()}`}
-            hitSlop={4}
-            style={styles.plus}
-          >
-            <Plus size={ui(18)} color={RED[200]} strokeWidth={2} />
-          </Press>
-        )}
-      </View>
+      <FeedSectionHeader
+        icon={Utensils}
+        title="Food"
+        color={FOOD_COLOR}
+        below={
+          vacationBlocked ? (
+            <T size={px(11)} c={mutedFg(0.75)} numberOfLines={1}>
+              Vacation mode — food tracking paused
+            </T>
+          ) : (
+            <FoodDayLine
+              calories={shownCalories}
+              left={compactCalorieStatus(consumed, target, mode)}
+              totals={macros ? log.dayTotals : null}
+            />
+          )
+        }
+        trailing={
+          vacationBlocked ? null : (
+            <Press
+              onPress={() => addFood(log.currentSlot)}
+              feedback="light"
+              accessibilityLabel={`Log food to ${MEAL_SLOT_LABEL[log.currentSlot].toLowerCase()}`}
+              hitSlop={4}
+              style={styles.plus}
+            >
+              <Plus size={ui(18)} color={RED[200]} strokeWidth={2} />
+            </Press>
+          )
+        }
+      />
 
       {editing ? (
         <EditMealSheet
@@ -161,6 +155,44 @@ export function FoodArea() {
       ) : null}
     </FeedSection>
   )
+}
+
+/**
+ * The header's one line: calories eaten, the day's macros (once a food with
+ * them is in; they settle in and to new totals), and what is left.
+ */
+function FoodDayLine({ calories, left, totals }: { calories: number; left: string; totals: SlotTotals | null }) {
+  return (
+    <View style={styles.dayLine}>
+      <View style={styles.eaten} accessible accessibilityLabel={`${calories.toLocaleString()} calories eaten`}>
+        <T v="lg" w="semibold" tabular style={styles.eatenNumber}>
+          {calories > 0 ? calories.toLocaleString() : "0"}
+        </T>
+        <T v="xs" c={colors.mutedForeground}>
+          cal
+        </T>
+      </View>
+      {totals ? <MacroRow totals={totals} calories={false} size="large" /> : null}
+      <T v="xs" c={mutedFg(0.75)} numberOfLines={1}>
+        {left}
+      </T>
+    </View>
+  )
+}
+
+/**
+ * The web's day status line (calorieDayStatusLine), cut down to fit the
+ * header's one line: "1,620 left", "520 over", "830 to go", "on target".
+ */
+function compactCalorieStatus(consumed: number, target: number, mode: CalorieGoalMode): string {
+  const over = Math.max(0, Math.round(consumed - target))
+  const left = Math.max(0, Math.round(target - consumed))
+  if (mode === "bulk") {
+    if (consumed >= target) return over > 0 ? `${over.toLocaleString()} over` : "target hit"
+    return `${left.toLocaleString()} to go`
+  }
+  if (mode === "maintain" && isCalorieGoalHit(consumed, target, mode)) return "on target"
+  return over > 0 ? `${over.toLocaleString()} over` : `${left.toLocaleString()} left`
 }
 
 /* ── Detail: the day's timeline ─────────────────────────────────────── */
@@ -214,8 +246,9 @@ function FoodLogPausedNote() {
 }
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: "row", alignItems: "center", gap: sp(2) },
-  headerMain: { flex: 1, minWidth: 0 },
+  dayLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: sp(3), rowGap: sp(1) },
+  eaten: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  eatenNumber: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
   plus: {
     width: sp(10),
     height: sp(10),
@@ -226,8 +259,6 @@ const styles = StyleSheet.create({
     borderColor: alpha(RED[300], 0.25),
     backgroundColor: alpha(RED[400], 0.1),
   },
-
-  macros: { marginTop: sp(1.5) },
 
   detail: { paddingHorizontal: sp(0.5) },
   plainCaption: { letterSpacing: 0 },

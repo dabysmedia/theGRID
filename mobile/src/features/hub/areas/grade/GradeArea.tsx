@@ -69,11 +69,16 @@ export function GradeArea() {
   // Your own month is the grade calendar's: your name in the hero opens it too.
   const [monthOpen, setMonthOpen] = useState(false)
   return (
-    <FeedSection label="Daily grade" style={styles.section}>
-      <View style={styles.stack}>
-        <GradeHero model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
-        <GradeCalendar model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
-      </View>
+    // The calendar is the area's detail, so as it goes up under the header it
+    // plays out the way the crew's cards below it do.
+    <FeedSection
+      label="Daily grade"
+      style={styles.section}
+      fold={false}
+      leaveUnder
+      detail={<GradeCalendar model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />}
+    >
+      <GradeHero model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
     </FeedSection>
   )
 }
@@ -459,7 +464,6 @@ const styles = StyleSheet.create({
   // The crew title sits as close to the calendar as the calendar does to the
   // grade card: the hero takes back the rest of the feed's gap.
   section: { marginBottom: rem(0.5) - FEED_GAP },
-  stack: { gap: sp(4) },
   hero: {
     overflow: "hidden",
     borderRadius: round["3xl"],

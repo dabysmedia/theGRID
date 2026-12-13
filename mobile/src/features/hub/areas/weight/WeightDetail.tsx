@@ -1,12 +1,20 @@
 /**
- * The card that grows out of the Weight area: the 30-day trend, the road to
- * the goal, the trend's change week by week and which days had a weigh-in.
- * Port of `WeightDetail` in src/components/hub/HubBodyDetails.tsx. Every mark
- * reads the section's scroll progress, so nothing here runs on a timer.
+ * The card that grows out of the Weight area: the 30-day trend and the road to
+ * the goal (how much is left and when the trend gets there), then, grown in
+ * place by the area's More, the trend's change week by week and which days had
+ * a weigh-in, and at its foot the way to log a weigh-in. Port of `WeightDetail`
+ * in src/components/hub/HubBodyDetails.tsx. Every mark reads the section's
+ * scroll progress, so nothing here runs on a timer.
+ *
+ * Phone-only: the web's road carries five figures (where you are, done, left,
+ * start, goal) and its More opens a second, wordy panel (ranges, readouts,
+ * trajectory). Here the road says what is left and when, the header already
+ * gives today's weight, and More just grows this card. The goal weight is
+ * changed from the road's goal end.
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
-import { Flag } from "lucide-react-native"
+import { Flag, Pencil, Plus } from "lucide-react-native"
 import { useId, useState, type ReactNode } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, { useAnimatedStyle } from "react-native-reanimated"
@@ -17,11 +25,14 @@ import { addDaysToYmd } from "@/lib/steps-day"
 
 import { WEIGHT_COLOR, type WeightFeed } from "~/features/hub/areas/weight/data"
 import { dayLabel, signed, trim } from "~/features/hub/areas/weight/format"
-import { FeedDetailCard } from "~/features/hub/feed/Feed"
+import { GoalWeightSheet } from "~/features/hub/areas/weight/LogWeightSheet"
+import { FeedDetailCard, FeedOpenButton } from "~/features/hub/feed/Feed"
 import { DetailHeading, Fade, GrowX, Strong, useGrow, type Stagger } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { DashedLine } from "~/ui/DashedLine"
+import { Press } from "~/ui/Press"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
 
@@ -61,14 +72,25 @@ function anchor(left: number, top: number): ViewStyle {
 export function WeightDetail({
   weight,
   ready,
+  expanded,
+  loggedToday,
+  onLog,
 }: {
   weight: WeightFeed | null
   /** False while the weight payload is still loading. */
   ready: boolean
+  /** The area's More is open: the week by week and the weigh-ins grow in. */
+  expanded: boolean
+  /** The viewed day already has a weigh-in, so the button edits it. */
+  loggedToday: boolean
+  /** Open the log sheet for the viewed day. */
+  onLog: () => void
 }) {
   const gradientId = "weightFeed" + useId().replace(/[^a-zA-Z0-9]/g, "")
   // The card's inner width: the plot, the road and the grids are all drawn across it.
   const [width, setWidth] = useState(0)
+  const [goalOpen, setGoalOpen] = useState(false)
+  const goalId = weight?.goalId ?? null
 
   const view = weightFeedWindow(weight?.points ?? [])
   const unit = weight?.unit ?? "lbs"
@@ -247,7 +269,15 @@ export function WeightDetail({
                 <Strong color={EMERALD_200}>Goal reached</Strong>
               ) : (
                 <>
-                  <Strong>{Math.round(progress.fraction * 100)}%</Strong> there
+                  <Strong>{trim(remaining ?? 0)}</Strong> {unit} to go
+                  {goalDetail.startsWith("by ") ? (
+                    <>
+                      {" · "}
+                      <Strong color={alpha(AMBER_200, 0.95)}>{goalDetail}</Strong>
+                    </>
+                  ) : goalDetail === "moving away" || goalDetail === "holding steady" ? (
+                    ` · ${goalDetail}`
+                  ) : null}
                 </>
               )}
             </DetailHeading>
@@ -266,54 +296,43 @@ export function WeightDetail({
                 />
               </GrowX>
               <Fade style={[styles.roadKnob, { left: `${progress.fraction * 100}%` }]} />
-              {width > 0 && (
-                <Fade
-                  style={[
-                    styles.roadValue,
-                    { left: Math.min(Math.max(progress.fraction * width, rem(1.5)), width - rem(1.5)) },
-                  ]}
-                >
-                  <View style={styles.roadValuePill}>
-                    <T size={px(11)} w="semibold" c="#000000" tabular numberOfLines={1}>
-                      {trim(current)}
-                    </T>
-                  </View>
-                </Fade>
-              )}
               {!progress.reached && <Flag size={sp(3.5)} color={colors.amber} strokeWidth={2} style={styles.roadFlag} />}
             </View>
-            {/* Each amount sits under its own stretch of the road. */}
-            <View style={styles.roadAmounts} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <View style={[styles.roadAmount, { flexGrow: Math.max(progress.fraction, 0.01) }]}>
-                <T size={px(11)} c={colors.mutedForeground} tabular numberOfLines={1}>
-                  <T size={px(11)} w="semibold" c={WEIGHT_COLOR} tabular>
-                    {signed(current - start)}
-                  </T>{" "}
-                  {unit}
-                </T>
-              </View>
-              {!progress.reached && (
-                <View style={[styles.roadAmount, { flexGrow: Math.max(1 - progress.fraction, 0.01) }]}>
-                  <T size={px(11)} c={colors.mutedForeground} tabular numberOfLines={1}>
-                    <Strong>{trim(remaining ?? 0)}</Strong> to go
-                  </T>
-                </View>
-              )}
-            </View>
-            <View style={styles.roadEnds} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <T size={px(10)} c={mutedFg(0.7)} tabular>
+            <View style={styles.roadEnds}>
+              <T size={px(10)} c={mutedFg(0.7)} tabular importantForAccessibility="no" accessibilityElementsHidden>
                 Start {trim(start)}
               </T>
-              <T size={px(10)} c={mutedFg(0.7)} tabular style={styles.right}>
-                Goal{" "}
-                <T size={px(10)} w="semibold" c={alpha(AMBER_200, 0.9)} tabular>
-                  {trim(target)}
+              {/* The goal end changes the goal weight. */}
+              <Press
+                onPress={() => setGoalOpen(true)}
+                disabled={goalId == null}
+                accessibilityLabel={`Goal ${trim(target)} ${unit}. Change goal weight`}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 4 }}
+                pressedOpacity={0.6}
+                style={styles.goalEnd}
+              >
+                <T size={px(10)} c={mutedFg(0.7)} tabular>
+                  Goal{" "}
+                  <T size={px(10)} w="semibold" c={alpha(AMBER_200, 0.9)} tabular>
+                    {trim(target)}
+                  </T>
                 </T>
-                {!progress.reached && goalDetail.startsWith("by ") ? ` · ${goalDetail}` : ""}
-              </T>
+                {goalId != null && <Pencil size={sp(2.5)} color={mutedFg(0.5)} strokeWidth={2} />}
+              </Press>
             </View>
           </View>
         )}
+        {ready && target == null && goalId != null && (
+          <Press onPress={() => setGoalOpen(true)} pressedOpacity={0.6} style={[styles.block, styles.setGoal]}>
+            <Flag size={sp(3.5)} color={colors.amber} strokeWidth={2} />
+            <T size={px(11)} c={mutedFg(0.75)}>
+              Set a goal weight
+            </T>
+          </Press>
+        )}
+
+        {/* Grown in place by the area's More. */}
+        <Collapse open={expanded}>
 
         {/* The trend's change week by week: which way each went, and by how much. */}
         {weekChanges.length > 1 && (
@@ -436,7 +455,16 @@ export function WeightDetail({
             </View>
           </View>
         )}
+        </Collapse>
+
+        <View style={styles.block}>
+          <FeedOpenButton onPress={onLog} color={WEIGHT_COLOR} icon={loggedToday ? Pencil : Plus}>
+            {loggedToday ? "Edit this weigh-in" : "Log weight"}
+          </FeedOpenButton>
+        </View>
       </View>
+
+      <GoalWeightSheet open={goalOpen} onClose={() => setGoalOpen(false)} goalId={goalId} target={target} unit={unit} />
     </FeedDetailCard>
   )
 }
@@ -497,7 +525,7 @@ const styles = StyleSheet.create({
   },
   emptyText: { textAlign: "center", lineHeight: px(11) * 1.625 },
   block: { marginTop: sp(5) },
-  road: { height: sp(2), marginTop: sp(9), borderRadius: 9999, backgroundColor: white(0.07) },
+  road: { height: sp(2), marginTop: sp(6), borderRadius: 9999, backgroundColor: white(0.07) },
   roadFill: {
     position: "absolute",
     left: 0,
@@ -518,25 +546,10 @@ const styles = StyleSheet.create({
     borderColor: WEIGHT_COLOR,
     backgroundColor: colors.white,
   },
-  // Centred on its point: a fixed-width box shifted back by half.
-  roadValue: {
-    position: "absolute",
-    bottom: sp(2) + sp(2.5),
-    width: LABEL_WIDTH,
-    marginLeft: -LABEL_WIDTH / 2,
-    alignItems: "center",
-  },
-  roadValuePill: {
-    borderRadius: radius.md,
-    backgroundColor: WEIGHT_COLOR,
-    paddingHorizontal: sp(1.5),
-    paddingVertical: sp(0.5),
-  },
   roadFlag: { position: "absolute", right: 0, top: -sp(1) - sp(3.5) },
-  roadAmounts: { flexDirection: "row", gap: sp(2), marginTop: sp(2) },
-  roadAmount: { flexBasis: 0, minWidth: px(11) * 5.4, alignItems: "center" },
-  roadEnds: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: sp(2), marginTop: sp(1) },
-  right: { textAlign: "right" },
+  roadEnds: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(2), marginTop: sp(2) },
+  goalEnd: { flexDirection: "row", alignItems: "center", gap: sp(1) },
+  setGoal: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   weeks: { height: WEEKS_HEIGHT, marginTop: sp(2) },
   zeroLine: { position: "absolute", left: 0, right: 0, borderTopWidth: 1, borderTopColor: white(0.15) },
   weekColumns: { ...absoluteFill, flexDirection: "row", gap: sp(2) },

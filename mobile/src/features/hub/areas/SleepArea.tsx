@@ -1,6 +1,7 @@
 /**
- * Sleep: last night's hours head the area; the last seven nights grow out
- * below, and More grows the full view (areas/sleep/SleepFocus.tsx) in place.
+ * Sleep: last night's hours sit beside the area's name; the last seven nights
+ * grow out below (with the week's average, which the web puts in the header),
+ * and More grows the full view (areas/sleep/SleepFocus.tsx) in place.
  * Port of the Sleep FeedSection in WeeklyHero.tsx and `SleepDetail` in
  * HubFeedDetails.tsx.
  */
@@ -38,9 +39,6 @@ export function SleepArea() {
   const goal = data.sleep.goal ?? TRACKING_TARGET_DEFAULTS.sleep
   const last7 = data.sleep.last7
   const value = data.sleep.todayValue
-  const logged = last7.filter((hours) => hours > 0)
-  const weekAvg = logged.length ? logged.reduce((sum, hours) => sum + hours, 0) / logged.length : 0
-  const goalDays = last7.filter((hours) => hours >= goal).length
   const labels = lastNWeekdayLabels(parseDayKey(activeDate), last7.length)
 
   return (
@@ -61,11 +59,6 @@ export function SleepArea() {
         title="Sleep"
         value={value > 0 ? value.toFixed(1) : "—"}
         unit={isToday ? "hrs last night" : "hrs that night"}
-        caption={
-          logged.length
-            ? `7-day avg ${weekAvg.toFixed(1)}h · ${goalDays}/${last7.length} at goal`
-            : "No sleep logged this week"
-        }
         color={SLEEP_COLOR}
         trailing={<FeedMoreToggle {...more} color={SLEEP_COLOR} title="Sleep" />}
       />
@@ -77,13 +70,15 @@ function SleepDetail({ last7, labels, goal }: { last7: number[]; labels: string[
   const ceiling = Math.max(goal * 1.18, ...last7, 1)
   const lastIndex = last7.length - 1
   const logged = last7.filter((hours) => hours > 0)
+  const weekAvg = logged.length ? logged.reduce((sum, hours) => sum + hours, 0) / logged.length : 0
 
   return (
     <FeedDetailCard accent={SLEEP_COLOR}>
       <DetailHeading title="Last 7 nights">
         {logged.length ? (
           <>
-            <Strong>{last7.filter((hours) => hours >= goal).length}</Strong> of {last7.length} at goal
+            <Strong>{weekAvg.toFixed(1)}h</Strong> avg · <Strong>{last7.filter((hours) => hours >= goal).length}</Strong> of{" "}
+            {last7.length} at goal
           </>
         ) : (
           "Nothing logged"

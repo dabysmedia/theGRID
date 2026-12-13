@@ -3,6 +3,9 @@
  * day's heart rate (both scrubbable), the training load mapped onto the body,
  * and the minutes spent in each heart-rate zone. Port of `HubVitalsExpand` in
  * HubExpandPanels.tsx.
+ *
+ * Not mounted on the phone's hub for now (the reader asked for the readiness
+ * area without it); kept, with the training load body map, to be used elsewhere.
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"

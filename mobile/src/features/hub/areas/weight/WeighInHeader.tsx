@@ -1,22 +1,25 @@
 /**
- * The Weight area's header: the viewed day's weigh-in with the week's
- * sparkline, the all-time low and the trend beside it. Port of the embedded
- * `DailyWeighIn` (src/components/DailyWeighIn.tsx). Tapping the number reveals
- * "Edit weight", which opens the log sheet (the web edits in place).
+ * The Weight area's header, in the shape every area's has: the icon and the
+ * name, the viewed day's weight right beside it (the latest one, dimmed,
+ * before today's weigh-in), the week's sparkline and More at the end, and
+ * under the name the week in words ("Down 0.7 lb this week"). Port of the
+ * embedded `DailyWeighIn` (src/components/DailyWeighIn.tsx).
  *
- * Motion: the weight counts up to each new value (the web's useCountUp, 1s),
- * the sparkline wipes in once (`hub-weight-spark-reveal`) and "Edit weight"
- * fades in (`animate-in fade-in duration-200`). Phone-only, where the web
- * swaps: a new weigh-in crossfades the sparkline to its new shape, the change
- * vs last fades in and settles, and "Edit weight" fades out again.
+ * Phone-only: the web's header also repeats the weight as "Last 195.9", shows
+ * the all-time low and the change vs the last weigh-in, and edits the weight
+ * in place. Here the low is named on the 30-day chart below, and the log
+ * button sits at the foot of the area's card.
+ *
+ * Motion: the weight counts up to each new value (the web's useCountUp, 1s)
+ * and the sparkline wipes in once (`hub-weight-spark-reveal`). Phone-only,
+ * where the web swaps: a new weigh-in crossfades the sparkline to its new shape.
  */
 import { format } from "date-fns"
-import { ArrowDown, ArrowUp, Minus, TrendingDown, TrendingUp } from "lucide-react-native"
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { Minus, Scale, TrendingDown, TrendingUp } from "lucide-react-native"
+import { useEffect, useId, type ReactNode } from "react"
 import { StyleSheet, View, useWindowDimensions } from "react-native"
 import Animated, {
   Easing,
-  FadeIn,
   LayoutAnimationConfig,
   ReduceMotion,
   useAnimatedStyle,
@@ -28,13 +31,12 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg"
 
 import { WEIGHT_COLOR, useWeighIn } from "~/features/hub/areas/weight/data"
 import { useDashboard } from "~/features/hub/data"
-import { FeedAreaTitle, useFocusSection } from "~/features/hub/feed/Feed"
+import { FeedSectionHeader, useFocusSection } from "~/features/hub/feed/Feed"
 import { useUser } from "~/session/SessionContext"
-import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { parseDayKey } from "~/state/ActiveDate"
+import { alpha, colors, fg, mutedFg, px, rem, sp, UI_SCALE } from "~/theme"
 import { Press } from "~/ui/Press"
-import { T, fontFamily } from "~/ui/Text"
-import { Settle } from "~/features/hub/areas/water/motion"
+import { T } from "~/ui/Text"
 import { enter, exit, useCountUp, useMotionReduced } from "~/ui/motion"
 
 const SPARK_W = 88
@@ -53,8 +55,6 @@ const AMBER_100 = "#fef3c7"
 const AMBER_500 = "#f59e0b"
 /** The ring around the sparkline's last dot (`oklch(0.16 0.01 250)`). */
 const SPARK_DOT_RING = "#0a0e11"
-/** "Edit weight": `animate-in fade-in duration-200`. */
-const EDIT_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.System)
 
 type Spark = { line: string; area: string; lastX: number; lastY: number; dots: { x: number; y: number }[] }
 
@@ -79,18 +79,12 @@ function weightWeekSpark(values: number[]): Spark | null {
   return { line, area, lastX: last.x, lastY: last.y, dots }
 }
 
-/** The large read-only weight; never a text field, so it cannot raise the keyboard. */
-function WeightReadout({ value, color }: { value: number | null; color: string }) {
+/** The weight beside the name, counting up to each new value; dimmed until the viewed day has a weigh-in. */
+function WeightReadout({ value, logged }: { value: number | null; logged: boolean }) {
   const animated = useCountUp(value)
   const decimals = value != null && String(value).includes(".") ? 1 : 0
   return (
-    <T
-      v="3xl"
-      c={color}
-      tabular
-      numberOfLines={1}
-      style={[styles.readout, { fontFamily: "Geist_200ExtraLight" }]}
-    >
+    <T v="lg" w="semibold" c={logged ? fg(0.95) : mutedFg(0.6)} tabular>
       {value == null ? "—" : (animated ?? 0).toFixed(decimals)}
     </T>
   )
@@ -144,24 +138,12 @@ function WeekSparkline({ spark, color }: { spark: Spark; color: string }) {
   )
 }
 
-export function WeighInHeader({
-  trailing,
-  onEdit,
-}: {
-  /** The area's More toggle, at the end of the weight row. */
-  trailing?: ReactNode
-  /** Open the log sheet for the viewed day. */
-  onEdit: () => void
-}) {
+export function WeighInHeader({ trailing }: { /** The area's More toggle, at the end of the row. */ trailing?: ReactNode }) {
   const user = useUser()
-  const { activeDate } = useActiveDate()
   const { width: screenWidth } = useWindowDimensions()
   const focus = useFocusSection()
   const { data: dashboard } = useDashboard()
   const { data: weighIn, vacation } = useWeighIn()
-  // Tapped the readout: reveal the Edit button. Moving to another day hides it again.
-  const [revealedOn, setRevealedOn] = useState<string | null>(null)
-  const editRevealed = revealedOn === activeDate
 
   if (vacation && user.vacationResumeDate) {
     return (
@@ -186,193 +168,75 @@ export function WeighInHeader({
   const unit = weighIn?.unit ?? "lbs"
   const dayWeight = weighIn?.dayWeight ?? null
   const latestWeight = weighIn?.latestWeight ?? null
-  const previousWeight = weighIn?.previousWeight ?? null
   const logged = dayWeight != null
   const shownWeight = dayWeight ?? latestWeight
 
-  const delta = logged && previousWeight != null ? Math.round((dayWeight - previousWeight) * 10) / 10 : null
-
   const trend = weightTrend?.baselineTrend ?? null
-  const trendDelta = weightTrend?.vsBaselineLb ?? 0
+  const trendDelta = Math.abs(weightTrend?.vsBaselineLb ?? 0)
   const trendAverages = (weightTrend?.last7 ?? []).filter((v): v is number => v != null)
   const sparkDays = trendAverages.length >= 2
   const spark = weightWeekSpark(sparkDays ? trendAverages : (weighIn?.recentValues ?? []))
   const trendColor = trend === "losing" ? LOSING : trend === "gaining" ? GAINING : STEADY
   const TrendIcon = trend === "losing" ? TrendingDown : trend === "gaining" ? TrendingUp : Minus
-  const trendIconColor = trend === "losing" ? LOSING : trend === "gaining" ? GAINING : "#64748b"
-  const trendLabel =
-    trend === "losing" ? "Losing" : trend === "gaining" ? "Gaining" : trend === "maintaining" ? "Maintaining" : null
-  const trendValue = trendLabel != null ? `${trendLabel} ${trendDelta > 0 ? `+${trendDelta}` : trendDelta} lb` : null
+  // The week in words: the trend now against a week ago (the web's chip, "Losing -0.7 lb").
+  const trendLine =
+    trend === "losing"
+      ? `Down ${trendDelta} lb this week`
+      : trend === "gaining"
+        ? `Up ${trendDelta} lb this week`
+        : trend === "maintaining"
+          ? "Steady this week"
+          : null
+  // The sparkline needs the room a Pro Max's width gives once the name, the weight and More are in.
+  const roomForSpark = screenWidth / UI_SCALE >= 430
 
   return (
-    <View style={styles.header}>
-      <View style={styles.top}>
-        <View style={styles.titleBlock}>
-          <FeedAreaTitle color={WEIGHT_COLOR}>Weight</FeedAreaTitle>
-          {logged && previousWeight != null ? (
-            <T size={px(11)} c={mutedFg(0.65)} numberOfLines={1}>
-              Last recorded{" "}
-              <T size={px(11)} c={fg(0.75)} tabular>
-                {previousWeight} {unit}
-              </T>
+    <FeedSectionHeader
+      icon={Scale}
+      title="Weight"
+      color={WEIGHT_COLOR}
+      value={<WeightReadout value={shownWeight} logged={logged} />}
+      unit={unit}
+      below={
+        trendLine ? (
+          <View style={styles.trend} accessible accessibilityLabel={`Trend: ${trendLine}`}>
+            <TrendIcon size={sp(3.5)} color={trendColor} strokeWidth={2} />
+            <T v="xs" c={alpha(trendColor, 0.9)} tabular numberOfLines={1}>
+              {trendLine}
             </T>
-          ) : !logged && latestWeight != null ? (
-            <T v="hudCaption" numberOfLines={1}>
-              Last{" "}
-              <T v="hudCaption" c={fg(0.75)} tabular>
-                {latestWeight}
-              </T>{" "}
-              {unit}
-            </T>
-          ) : null}
-        </View>
-
-        {/* The sparkline is a shortcut to its full-size version: it glides the area up, which grows the 30-day chart. */}
-        {spark && screenWidth >= 360 ? (
-          <Press
-            onPress={() => focus("Weight")}
-            accessibilityLabel={`Weight, ${sparkDays ? "last 7 days" : "recent weigh-ins"}: show the full trend chart`}
-            hitSlop={{ top: 8, bottom: 4 }}
-            pressedOpacity={0.7}
-            style={styles.sparkButton}
-          >
-            <WeekSparkline spark={spark} color={trendColor} />
-            <T size={px(8)} w="semibold" c={mutedFg(0.55)} style={styles.sparkLabel}>
-              {sparkDays ? "7 DAYS" : "RECENT"}
-            </T>
-          </Press>
-        ) : (
-          <View style={styles.sparkButton} />
-        )}
-
-        <View style={styles.chips}>
-          {weightTrend?.recordLow != null && (
-            <View
-              style={styles.chip}
-              accessible
-              accessibilityLabel={`All-time low ${weightTrend.recordLow} ${unit}${weightTrend.recordLowIsLatest ? ", set by the latest weigh-in" : ""}`}
-            >
-              <T v="hudMicro" c={mutedFg(0.6)}>
-                Low
-              </T>
-              <T v="hudMicro" tabular>
-                {weightTrend.recordLow}
-              </T>
-            </View>
-          )}
-          {trendValue && (
-            <View style={styles.chip} accessible accessibilityLabel={`Trend: ${trendValue}`}>
-              <TrendIcon size={sp(3.5)} color={trendIconColor} strokeWidth={2} />
-              <T v="hudMicro" tabular>
-                {trendValue}
-              </T>
-            </View>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.body}>
-        <View style={styles.valueRow}>
-          <Press
-            onPress={() => setRevealedOn(editRevealed ? null : activeDate)}
-            accessibilityLabel={logged ? `Logged weight ${dayWeight} ${unit}` : "Weigh-in"}
-            accessibilityState={{ expanded: editRevealed }}
-            accessibilityHint="Shows the edit button"
-            pressedScale={0.99}
-            pressedOpacity={0.8}
-            hitSlop={{ top: 6, bottom: 6 }}
-            style={styles.readoutButton}
-          >
-            <WeightReadout value={shownWeight} color={logged ? fg(0.9) : mutedFg(0.6)} />
-          </Press>
-          <T v="hudUnit" style={styles.unit}>
-            {unit}
+          </View>
+        ) : !logged && latestWeight != null ? (
+          <T v="xs" c={colors.mutedForeground} numberOfLines={1}>
+            Last weigh-in
           </T>
-          {editRevealed && (
-            <Animated.View entering={EDIT_IN} exiting={exit.fade} style={styles.editSlot}>
-              <Press
-                onPress={() => {
-                  setRevealedOn(null)
-                  onEdit()
-                }}
-                feedback="light"
-                hitSlop={8}
-                style={styles.editButton}
-              >
-                <T v="hudMicro">Edit weight</T>
-              </Press>
-            </Animated.View>
-          )}
-          {trailing != null && <View style={styles.trailing}>{trailing}</View>}
+        ) : null
+      }
+      trailing={
+        <View style={styles.trailing}>
+          {/* The sparkline is a shortcut to its full-size version: it glides the area up, which grows the 30-day chart. */}
+          {spark && roomForSpark ? (
+            <Press
+              onPress={() => focus("Weight")}
+              accessibilityLabel={`Weight, ${sparkDays ? "last 7 days" : "recent weigh-ins"}: show the full trend chart`}
+              hitSlop={{ top: 8, bottom: 8 }}
+              pressedOpacity={0.7}
+            >
+              <WeekSparkline spark={spark} color={trendColor} />
+            </Press>
+          ) : null}
+          {trailing}
         </View>
-
-        <View style={styles.deltaRow}>
-          <LayoutAnimationConfig skipEntering>
-            {delta != null && delta !== 0 && (
-              <Animated.View entering={enter.fade} exiting={exit.fade}>
-                <Settle value={delta} rise={3} style={styles.delta}>
-                  {delta > 0 ? (
-                    <ArrowUp size={sp(3)} color={alpha("#f87171", 0.9)} strokeWidth={2} />
-                  ) : (
-                    <ArrowDown size={sp(3)} color={LOSING} strokeWidth={2} />
-                  )}
-                  <T v="xs" c={colors.mutedForeground} tabular numberOfLines={1}>
-                    {Math.abs(delta)} {unit} vs last
-                  </T>
-                </Settle>
-              </Animated.View>
-            )}
-          </LayoutAnimationConfig>
-        </View>
-      </View>
-    </View>
+      }
+    />
   )
 }
 
 const styles = StyleSheet.create({
-  header: { gap: sp(1.5) },
-  top: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: sp(2) },
-  titleBlock: { flexShrink: 0, gap: sp(0.5) },
-  sparkButton: {
-    flex: 1,
-    minWidth: rem(3.5),
-    marginHorizontal: sp(1),
-    alignItems: "center",
-    gap: sp(1),
-    padding: sp(1),
-    borderRadius: rem(0.5),
-  },
-  sparkBox: { width: SPARK_BOX_W, maxWidth: "100%", height: SPARK_BOX_H },
+  sparkBox: { width: SPARK_BOX_W, height: SPARK_BOX_H },
   sparkWipe: { position: "absolute", left: -SPARK_BLEED, top: -SPARK_BLEED, bottom: -SPARK_BLEED, overflow: "hidden" },
   sparkLayer: { position: "absolute", left: 0, top: 0 },
-  sparkLabel: { letterSpacing: px(8) * 0.14, lineHeight: px(8) },
-  chips: { flexShrink: 0, alignItems: "flex-end" },
-  chip: { flexDirection: "row", alignItems: "center", gap: sp(1), paddingHorizontal: sp(1), paddingVertical: sp(0.5) },
-  body: { paddingVertical: sp(0.5) },
-  valueRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: sp(2),
-    paddingBottom: sp(1.5),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.06),
-  },
-  readoutButton: { flex: 1, minWidth: 0 },
-  readout: { lineHeight: rem(1.875), letterSpacing: rem(1.875) * -0.025 },
-  unit: { paddingBottom: sp(1.5) },
-  editSlot: { alignSelf: "center" },
-  editButton: {
-    height: sp(7),
-    justifyContent: "center",
-    paddingHorizontal: sp(2.5),
-    borderRadius: rem(0.5),
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.03),
-  },
-  trailing: { alignSelf: "center" },
-  deltaRow: { flexDirection: "row", alignItems: "center", marginTop: sp(2) },
-  delta: { flexDirection: "row", alignItems: "center", gap: sp(1) },
+  trailing: { flexDirection: "row", alignItems: "center", gap: sp(3) },
+  trend: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   vacation: { gap: sp(3) },
   vacationTitle: { textTransform: "uppercase", letterSpacing: px(11) * 0.2 },
   vacationNote: {

@@ -105,9 +105,12 @@ export function HeartDetail({
   const hrvSeries = [...usualDays.map((day) => day.hrvMs), hrv]
 
   // A tapped tile grows its full-size chart under the pair; the last one shown
-  // stays mounted while it closes, so it does not blank mid-collapse.
+  // stays mounted while it closes, so it does not blank mid-collapse. Each
+  // opening is a fresh chart, so it draws itself in again even when it is the
+  // same one that was just closed.
   const [zoom, setZoom] = useState<Metric | null>(null)
   const [zoomShown, setZoomShown] = useState<Metric | null>(null)
+  const [zoomSession, setZoomSession] = useState(0)
   const toggleZoom = (metric: Metric) => {
     if (zoom === metric) {
       setZoom(null)
@@ -115,6 +118,7 @@ export function HeartDetail({
     }
     setZoom(metric)
     setZoomShown(metric)
+    setZoomSession((session) => session + 1)
   }
 
   // Chart geometry. The day's low sits a fifth of the way up, which leaves room under it for its label.
@@ -312,7 +316,7 @@ export function HeartDetail({
         <View style={styles.zoom}>
           {zoomShown === "resting" && (
             <FeedTrendChart
-              key={`resting-${date}`}
+              key={`resting-${date}-${zoomSession}`}
               title="Resting heart rate"
               span={`Last ${trendDates.length} nights`}
               unit="bpm"
@@ -326,7 +330,7 @@ export function HeartDetail({
           )}
           {zoomShown === "hrv" && (
             <FeedTrendChart
-              key={`hrv-${date}`}
+              key={`hrv-${date}-${zoomSession}`}
               title="Heart rate variability"
               span={`Last ${trendDates.length} nights`}
               unit="ms"

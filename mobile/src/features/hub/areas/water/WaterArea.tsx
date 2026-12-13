@@ -1,5 +1,6 @@
 /**
- * Water: the bottle and today's ounces head the area, the day's intake grows
+ * Water: the bottle, which fills as the day does, and today's ounces beside
+ * the area's name head the area; the day's intake grows
  * out below with one-tap drinks, and More adds the week. The "+" opens the
  * tracker sheet. Port of `WaterTracker` (its hub feed placement) in
  * WaterTracker.tsx.
@@ -25,7 +26,6 @@ export function WaterArea() {
   const { totalOz, goalOz, loading, failed } = water
 
   const percent = Math.min(100, Math.round((totalOz / goalOz) * 100))
-  const remainingOz = Math.max(0, goalOz - totalOz)
 
   return (
       <FeedSection
@@ -58,17 +58,7 @@ export function WaterArea() {
           logLabel="Log water"
           value={loading || failed ? "—" : formatOunces(totalOz)}
           unit={`/ ${formatOunces(goalOz)} oz`}
-          caption={
-            water.error
-              ? water.error
-              : failed
-                ? "Could not load water"
-                : loading
-                  ? "Syncing"
-                  : totalOz >= goalOz
-                    ? "Goal met"
-                    : `${percent}% · ${formatOunces(remainingOz)} oz left`
-          }
+          note={water.error ? water.error : failed ? "Could not load water" : null}
           percent={percent}
         />
         <WaterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} water={water} />

@@ -1,9 +1,10 @@
 /**
  * The hub's header: the THEGRID wordmark, the Habits shortcut and the profile
  * avatar (the header block of WeeklyHero.tsx). It floats over the feed, which
- * scrolls up under it: clear while the feed is at the top; once there is
- * something beneath it, the feed blurs as it passes under the bar, full behind
- * the status bar and fading out just below the bar, so there is no edge and
+ * scrolls up under it: clear while the feed is at the top; as the feed moves
+ * under it, a thin, translucent blur comes in gradually over the first stretch
+ * of scroll (eased, so it never snaps on), full behind the status bar and
+ * feathering out over a long soft edge below the bar, so there is no line and
  * no dark band (the iOS scroll-edge look). Tapping the wordmark glides back
  * to the top. Habits and Profile push their own screens here (with the native
  * back swipe) instead of replacing the feed.
@@ -12,7 +13,7 @@ import { LinearGradient as Fade } from "expo-linear-gradient"
 import { useRouter } from "expo-router"
 import { ListChecks, RotateCcw } from "lucide-react-native"
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native"
-import Animated, { interpolate, useAnimatedStyle, useDerivedValue } from "react-native-reanimated"
+import Animated, { useAnimatedStyle, useDerivedValue } from "react-native-reanimated"
 import Svg, { Defs, LinearGradient, Rect, Stop, Text as SvgText } from "react-native-svg"
 
 import { Avatar } from "~/components/Avatar"
@@ -29,10 +30,12 @@ import { T, kellySlab } from "~/ui/Text"
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 const AMBER = "#fcd34d"
 /** Scroll over which the blur comes in. Worklets can only read numbers here, not call sp(). */
-const FROST = sp(6)
+const FROST = sp(30)
+/** How strong the blur gets: a thin material, so the feed still shows through. */
+const BLUR_MAX = 70
 /** The blur runs on past the bar by this much, fading out, and is full down to this far above the bar's bottom. */
-const FEATHER_BELOW = sp(2)
-const FEATHER_ABOVE = sp(3)
+const FEATHER_BELOW = sp(7)
+const FEATHER_ABOVE = sp(6)
 
 /** Height of the header's row, below the status bar. */
 export const HUB_BAR = sp(14)
@@ -76,9 +79,14 @@ export function HubHeader({ height }: { /** Status bar plus HUB_BAR. */ height: 
   const viewed = parseDayKey(activeDate)
   const { scrolled, scrollToTop } = useFeedScroll()
 
-  // Clear at the top; blurred once the feed has moved a little under it.
-  const veil = useAnimatedStyle(() => ({ opacity: interpolate(scrolled.value, [0, FROST], [0, 1], "clamp") }))
-  const blur = useDerivedValue(() => interpolate(scrolled.value, [0, FROST], [0, 55], "clamp"))
+  // Clear at the top; the blur comes in on a smooth curve over the first stretch
+  // of scroll, so it starts as a whisper and is only full once the feed is well under.
+  const frost = useDerivedValue(() => {
+    const t = Math.max(0, Math.min(1, scrolled.value / FROST))
+    return t * t * (3 - 2 * t)
+  })
+  const veil = useAnimatedStyle(() => ({ opacity: frost.value }))
+  const blur = useDerivedValue(() => frost.value * BLUR_MAX)
   const glassHeight = height + FEATHER_BELOW
 
   return (
@@ -86,12 +94,17 @@ export function HubHeader({ height }: { /** Status bar plus HUB_BAR. */ height: 
       {/* The blur, fading out at its bottom edge, with only a whisper of the page's dark behind the status bar. */}
       <View style={[styles.glass, { height: glassHeight }]} pointerEvents="none">
         {Platform.OS === "android" ? null : (
-          <ProgressiveBlur solidUntil={(height - FEATHER_ABOVE) / glassHeight} intensity={blur} style={absoluteFill} />
+          <ProgressiveBlur
+            solidUntil={(height - FEATHER_ABOVE) / glassHeight}
+            tint="systemUltraThinMaterialDark"
+            intensity={blur}
+            style={absoluteFill}
+          />
         )}
         <Animated.View style={[absoluteFill, veil]}>
           <Fade
-            colors={[alpha(colors.background, 0.3), alpha(colors.background, 0.1), alpha(colors.background, 0)]}
-            locations={[0, 0.55, 1]}
+            colors={[alpha(colors.background, 0.22), alpha(colors.background, 0.08), alpha(colors.background, 0)]}
+            locations={[0, 0.5, 1]}
             style={absoluteFill}
           />
         </Animated.View>

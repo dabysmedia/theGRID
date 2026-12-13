@@ -18,21 +18,6 @@ export function trim(value: number): string {
   return String(Math.round(value * 10) / 10)
 }
 
-/** A rate to two decimals with a real minus sign: "−0.79", "+0.5", "0". */
-export function formatSignedLb(lb: number): string {
-  const abs = Math.abs(lb).toFixed(2).replace(/0$/, "").replace(/\.$/, "")
-  if (lb < 0) return `−${abs}`
-  if (lb > 0) return `+${abs}`
-  return "0"
-}
-
-/** The trend chart's change readout: "+1.2", "-3.9" (as the web's `signedLb`). */
-export function signedLb(n: number): string {
-  const rounded = Math.round(n * 10) / 10
-  if (rounded > 0) return `+${rounded}`
-  return `${rounded}`
-}
-
 /** A yyyy-MM-dd day in a date-fns pattern; the raw string if it does not parse. */
 export function formatYmd(ymd: string | null | undefined, pattern: string): string {
   if (!ymd) return ""

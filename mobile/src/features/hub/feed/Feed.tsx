@@ -29,7 +29,7 @@ import Animated, {
 import { LinearGradient } from "expo-linear-gradient"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
-import { alpha, colors, mutedFg, px, radius, rem, sp, tint, wash, white } from "~/theme"
+import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -290,6 +290,7 @@ export function FeedSection({
   held: heldProp,
   onRelease,
   fold = true,
+  leaveUnder = false,
   deck = false,
   style,
 }: {
@@ -316,6 +317,12 @@ export function FeedSection({
    * for an area that simply scrolls off while its detail plays out, like the crew.
    */
   fold?: boolean
+  /**
+   * For an area that does not fold: its detail plays out as it goes up under
+   * the header, the way the crew's cards do, rather than from the fold line
+   * (which comes early for a tall area). The grade calendar uses this.
+   */
+  leaveUnder?: boolean
   /** The detail is a deck of cards that stacks as it folds (the food log): it folds from the moment its header stops. */
   deck?: boolean
   style?: StyleProp<ViewStyle>
@@ -387,7 +394,9 @@ export function FeedSection({
     if (!pins) {
       // The web's range for an area that scrolls off: its marks play out once
       // its bottom edge has come up to the fold line.
-      const closeStart = Math.min(pinTop, foldLine - height, restOnScreen)
+      const closeStart = leaveUnder
+        ? Math.min(pinTop, restOnScreen) - headerHeight.value
+        : Math.min(pinTop, foldLine - height, restOnScreen)
       return { pin: 0, lead: 0, passed: Math.max(0, Math.min(detailHeight, closeStart - onScreen)), span: detailHeight }
     }
     const pin = Math.max(0, Math.min(detailHeight, past))
@@ -548,7 +557,6 @@ export function FeedAreaTitle({ children, color }: { children: ReactNode; color?
   )
 }
 
-/** Title row for an area with no instrument of its own: icon tile, name, value line, caption, trailing control. */
 /** An area's icon in its tinted tile, as it leads the area's header. */
 export function FeedIconTile({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
   return (
@@ -558,52 +566,57 @@ export function FeedIconTile({ icon: Icon, color }: { icon: LucideIcon; color: s
   )
 }
 
+/**
+ * Header for an area with no instrument of its own. The icon tile and the
+ * area's name share one line, so the name sits level with its icon, and the
+ * area's headline figure (value and unit) follows right beside the name, with
+ * the trailing control at the end. Anything more goes in `below`: one line
+ * under the name (phone-only; the web stacks name, value and caption).
+ */
 export function FeedSectionHeader({
   icon,
   title,
   value,
   unit,
-  caption,
   below,
   color,
   trailing,
 }: {
   icon: LucideIcon
   title: string
+  /** The headline figure, beside the name. */
   value?: ReactNode
   unit?: ReactNode
-  caption?: ReactNode
-  /** A line under the caption, in the text column (the food area's macros). */
+  /** One line under the name, in line with it (the food area's day). */
   below?: ReactNode
   /** Accent colour for the icon tile and title. */
   color: string
   trailing?: ReactNode
 }) {
   return (
-    <View style={styles.headerRow}>
-      <FeedIconTile icon={icon} color={color} />
-      <View style={styles.headerText}>
-        <FeedAreaTitle color={color}>{title}</FeedAreaTitle>
-        <View style={styles.valueLine}>
+    <View style={styles.headerBlock}>
+      <View style={styles.headerRow}>
+        <FeedIconTile icon={icon} color={color} />
+        <View style={styles.titleLine}>
+          <View style={styles.titleName}>
+            <FeedAreaTitle color={color}>{title}</FeedAreaTitle>
+          </View>
           {value != null && (
-            <T v="lg" w="semibold" tabular style={{ lineHeight: rem(1.25), letterSpacing: rem(1.125) * -0.025 }}>
-              {value}
-            </T>
-          )}
-          {unit != null && (
-            <T v="xs" c={colors.mutedForeground}>
-              {unit}
-            </T>
+            <View style={styles.inlineValue}>
+              <T v="lg" w="semibold" tabular style={styles.inlineNumber}>
+                {value}
+              </T>
+              {unit != null && (
+                <T v="xs" c={colors.mutedForeground} numberOfLines={1} style={styles.inlineUnit}>
+                  {unit}
+                </T>
+              )}
+            </View>
           )}
         </View>
-        {caption != null && (
-          <T size={px(11)} c={mutedFg(0.75)} numberOfLines={1} style={{ marginTop: sp(1) }}>
-            {caption}
-          </T>
-        )}
-        {below}
+        {trailing}
       </View>
-      {trailing}
+      {below != null && <View style={styles.below}>{below}</View>}
     </View>
   )
 }
@@ -782,7 +795,15 @@ const styles = StyleSheet.create({
   detailInClip: { paddingHorizontal: FOLD_BLEED_X },
   pinGlowWrap: { position: "absolute", left: 0, right: 0, bottom: -1, height: 1 },
   pinGlow: { position: "absolute", left: "8%", right: "8%", top: 0, height: 1 },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3), paddingHorizontal: sp(1), paddingVertical: sp(1) },
+  headerBlock: { paddingHorizontal: sp(1), paddingVertical: sp(1) },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
+  titleLine: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: sp(2.5) },
+  titleName: { flexShrink: 0 },
+  inlineValue: { flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  inlineNumber: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
+  inlineUnit: { flexShrink: 1 },
+  // Under the name: past the icon tile and the gap beside it.
+  below: { marginLeft: sp(10) + sp(3), marginTop: sp(1) },
   iconTile: {
     width: sp(10),
     height: sp(10),
@@ -791,8 +812,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  headerText: { flex: 1, minWidth: 0 },
-  valueLine: { flexDirection: "row", alignItems: "baseline", gap: sp(1.5), marginTop: sp(1) },
   detailCard: {
     overflow: "hidden",
     borderRadius: radius["2xl"],

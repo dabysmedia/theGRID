@@ -1,7 +1,10 @@
 /**
  * Weight: the day's weigh-in heads the area; the 30-day trend and the road to
- * the goal grow out below, and More holds the full trend chart, the projection
- * and the energy balance. Port of the Weight FeedSection in WeeklyHero.tsx.
+ * the goal (with the day the trend gets there) grow out below, and More grows
+ * the same card with the week by week and the weigh-ins. Port of the Weight
+ * FeedSection in WeeklyHero.tsx. Phone-only: the web's More opens a second
+ * panel (chart ranges, readouts, trajectory, energy balance); on a phone that
+ * was more reading than the area needs, so it is gone and More grows the card.
  *
  * Weight privacy (WeightPrivacySettings) only changes what the crew sees of
  * this profile; the profile's own hub always shows its numbers, as on the web.
@@ -12,8 +15,7 @@ import { WEIGHT_COLOR, useWeighIn, useWeightFeed } from "~/features/hub/areas/we
 import { LogWeightSheet } from "~/features/hub/areas/weight/LogWeightSheet"
 import { WeighInHeader } from "~/features/hub/areas/weight/WeighInHeader"
 import { WeightDetail } from "~/features/hub/areas/weight/WeightDetail"
-import { WeightExpand } from "~/features/hub/areas/weight/WeightExpand"
-import { FeedMore, FeedMoreToggle, FeedSection, useFeedMore } from "~/features/hub/feed/Feed"
+import { FeedMoreToggle, FeedSection, useFeedMore } from "~/features/hub/feed/Feed"
 
 export function WeightArea() {
   const more = useFeedMore()
@@ -31,18 +33,16 @@ export function WeightArea() {
         label="Weight"
         accent={WEIGHT_COLOR}
         detail={
-          <>
-            <WeightDetail weight={weight.data} ready={weight.ready} />
-            <FeedMore open={more.open} accent={WEIGHT_COLOR}>
-              <WeightExpand onLog={openLog} />
-            </FeedMore>
-          </>
+          <WeightDetail
+            weight={weight.data}
+            ready={weight.ready}
+            expanded={more.open}
+            loggedToday={dayWeight != null}
+            onLog={openLog}
+          />
         }
       >
-        <WeighInHeader
-          onEdit={openLog}
-          trailing={<FeedMoreToggle {...more} color={WEIGHT_COLOR} title="Weight" shape="pill" />}
-        />
+        <WeighInHeader trailing={<FeedMoreToggle {...more} color={WEIGHT_COLOR} title="Weight" shape="pill" />} />
       </FeedSection>
 
       <LogWeightSheet

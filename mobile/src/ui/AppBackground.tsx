@@ -11,17 +11,21 @@ import { absoluteFill } from "~/ui/layout"
  * phone's width, so here the glass is the page itself: a smooth steel-to-black
  * wash fills the middle where the content is read, and the faint 32pt grid
  * shows only at the far left and right, fading in toward the screen's edges.
- * The glass starts below the header: behind the status bar and the Dynamic
- * Island the page stays plain and dark, and the glass fades in over the next
- * stretch, so it never reads as a panel standing up into the bar. The
- * ladder-yellow glow still falls in from the top. Static, so it costs nothing
- * while scrolling.
+ * Above the content the page is whole: behind the status bar and the header
+ * the grid runs the full width, unfrosted, as the web's page shows above its
+ * card, and the glass only fades in below the bar where the content starts.
+ * Scrolled, the header's own blur covers this. The ladder-yellow glow still
+ * falls in from the top. Static, so it costs nothing while scrolling.
  */
 export function AppBackground() {
   const { top } = useSafeAreaInsets()
-  // Clear down to just under the status bar, full a header's height further on.
-  const glassFrom = top + sp(4)
-  const glassFull = top + sp(30)
+  // The header's row ends here: above it the page is the bare grid, below it the glass fades in.
+  const barBottom = top + BAR
+  const glassFrom = barBottom - sp(1)
+  const glassFull = barBottom + sp(20)
+  // The full-width grid gives way to the side grid as the glass comes in.
+  const gridWholeTo = barBottom - sp(3)
+  const gridSidesFrom = barBottom + sp(12)
   return (
     <View style={styles.fill} pointerEvents="none">
       <Svg width="100%" height="100%">
@@ -41,8 +45,15 @@ export function AppBackground() {
             <Stop offset="0.965" stopColor="#b8b8b8" />
             <Stop offset="1" stopColor="#ffffff" />
           </LinearGradient>
+          {/* Over the top of the page the grid runs the whole width, giving way to the sides below the bar. */}
+          <LinearGradient id="bgGridTop" x1="0" y1={gridWholeTo} x2="0" y2={gridSidesFrom} gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#ffffff" stopOpacity={1} />
+            <Stop offset="0.45" stopColor="#ffffff" stopOpacity={0.45} />
+            <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+          </LinearGradient>
           <Mask id="bgEdges" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
             <Rect width="100%" height="100%" fill="url(#bgEdgeFade)" />
+            <Rect width="100%" height="100%" fill="url(#bgGridTop)" />
           </Mask>
           {/* And the glass the other way round: full in the middle, gone at the edges. */}
           <LinearGradient id="bgMiddleFade" x1="0" y1="0" x2="1" y2="0">
@@ -116,6 +127,9 @@ export function AppBackground() {
     </View>
   )
 }
+
+/** The header row's height under the status bar (the hub's HUB_BAR). */
+const BAR = sp(14)
 
 const styles = StyleSheet.create({
   fill: { ...absoluteFill, backgroundColor: colors.background },

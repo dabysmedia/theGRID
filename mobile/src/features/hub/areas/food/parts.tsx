@@ -42,13 +42,31 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10
 }
 
-export function MacroPill({ value, letter, color }: { value: number; letter: string; color: string }) {
+/** How big the macro readout is: `small` in a block, `large` in the area's header. */
+type MacroSize = "small" | "large"
+const MACRO_TEXT: Record<MacroSize, { value: number; letter: number; tone: number }> = {
+  small: { value: px(11), letter: px(9), tone: 0.75 },
+  large: { value: rem(0.8125), letter: px(10), tone: 0.88 },
+}
+
+export function MacroPill({
+  value,
+  letter,
+  color,
+  size = "small",
+}: {
+  value: number
+  letter: string
+  color: string
+  size?: MacroSize
+}) {
+  const text = MACRO_TEXT[size]
   return (
     <View style={styles.pill} accessible accessibilityLabel={`${round1(value)}${letter}`}>
-      <Tx size={px(11)} w="semibold" c={fg(0.75)} tabular>
+      <Tx size={text.value} w="semibold" c={fg(text.tone)} tabular>
         {round1(value)}
       </Tx>
-      <Tx size={px(9)} w="bold" c={color}>
+      <Tx size={text.letter} w="bold" c={color}>
         {letter}
       </Tx>
     </View>
@@ -59,10 +77,12 @@ export function MacroPill({ value, letter, color }: { value: number; letter: str
 export function MacroRow({
   totals,
   calories = true,
+  size = "small",
   style,
 }: {
   totals: SlotTotals
   calories?: boolean
+  size?: MacroSize
   style?: StyleProp<ViewStyle>
 }) {
   const key = totals.hasMacros
@@ -82,9 +102,9 @@ export function MacroRow({
       ) : null}
       {totals.hasMacros ? (
         <>
-          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} />
-          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} />
-          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} />
+          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} size={size} />
+          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} size={size} />
+          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} size={size} />
         </>
       ) : null}
     </Settle>
