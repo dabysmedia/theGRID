@@ -4,6 +4,7 @@
  * food. Port of `ManualEntryPanel` in LogFoodDialog.tsx.
  */
 import { Camera, Check, ChevronRight, Plus, Save } from "lucide-react-native"
+import { useEffect, useRef, type ComponentRef } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
 
 import { FOOD_PRIMARY, GUTTER, LabeledInput, SurfaceCard, cleanDecimal } from "~/features/foodlog/parts"
@@ -16,6 +17,7 @@ import { T, fontFamily } from "~/ui/Text"
 
 export function QuickAddPanel({
   state,
+  active,
   onOpenPhoto,
   onAdded,
 }: {
@@ -24,7 +26,20 @@ export function QuickAddPanel({
   onOpenPhoto: () => void
   /** What was typed went into the meal. */
   onAdded: () => void
+  /**
+   * It is the page in view. The calories field takes the focus each time it
+   * comes into view (the web focuses it as the tab opens); a page waiting off
+   * to the side must not, or it would pull the keyboard up from another page.
+   */
+  active: boolean
 }) {
+  const caloriesRef = useRef<ComponentRef<typeof TextInput>>(null)
+  useEffect(() => {
+    if (!active) return
+    // Once the page has settled into view.
+    const timer = setTimeout(() => caloriesRef.current?.focus(), 120)
+    return () => clearTimeout(timer)
+  }, [active])
   const editing = state.editingEntry != null
   const disabled = (state.vacationBlocksLog && !editing) || state.vacationBlocksEditingEntry
   // Held so a cleared error folds away with its words still on it.
@@ -80,7 +95,7 @@ export function QuickAddPanel({
           placeholderTextColor={mutedFg(0.6)}
           selectionColor={FOOD_PRIMARY}
           editable={!disabled}
-          autoFocus
+          ref={caloriesRef}
           maxFontSizeMultiplier={1.25}
           accessibilityLabel="Calories"
           style={styles.calories}

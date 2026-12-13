@@ -106,6 +106,8 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="journal" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="hub-layout" />
+          {/* Its pages swipe sideways, so going back is the edge swipe only (and off while a view is slid over them). */}
+          <Stack.Screen name="log-food" options={{ fullScreenGestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="unlock" />

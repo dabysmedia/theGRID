@@ -1,48 +1,65 @@
 /**
- * The log-food sheet: three places to get a food (Search, Library, Quick
- * add), the portion view, the saved-food editor and the recipe builder, with
- * the meal being built pinned underneath. One sheet; the views switch inside
- * it. Port of src/components/calories/LogFoodDialog.tsx.
- *
- * Three views belong to the components in `features/foodlog/capture/`
- * (search this file for "MOUNT POINT"): the barcode scanner, the photo
- * estimator and the restaurant menus, mounted by `CaptureHandOff`.
+ * The log-food screen: three places to get a food (Search, Library, Quick
+ * add) side by side, swiped between or picked from the tabs, with the meal
+ * being built pinned underneath. A food's portion, the saved-food editor, the
+ * recipe builder and the capture views (barcode, photo, restaurant menus)
+ * slide in over the whole screen, each swiped back from the left edge or
+ * closed with the back control, onto the list that is still underneath. The
+ * screen itself is pushed like any other, so the back swipe from the edge
+ * leaves it. Port of src/components/calories/LogFoodDialog.tsx; the web
+ * presents it as a dialog, a phone as a screen of its own.
  */
 import { format } from "date-fns"
-import { Barcode, BookOpen, PencilLine, Search, X, type LucideIcon } from "lucide-react-native"
+import { useNavigation } from "expo-router"
+import { Barcode, BookOpen, ChevronLeft, PencilLine, Search, X, type LucideIcon } from "lucide-react-native"
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
   type ComponentRef,
   type Dispatch,
+  type ReactNode,
   type RefObject,
   type SetStateAction,
 } from "react"
-import { Keyboard, Platform, StyleSheet, TextInput, View, type LayoutChangeEvent } from "react-native"
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from "react-native"
 import Animated, {
   FadeIn,
-  ReduceMotion,
+  runOnJS,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useDerivedValue,
-  withTiming,
+  useSharedValue,
+  type SharedValue,
 } from "react-native-reanimated"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { DraftMealItem } from "@/lib/calories/log-food"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, MEAL_SLOT_RANGE_LABEL } from "@/lib/calories/meal-slots"
 
 import { Tx } from "~/features/hub/areas/food/parts"
-import { Reveal, Settle, TintSwap, useSwapped } from "~/features/profile/motion"
+import { Reveal, TintSwap } from "~/features/profile/motion"
 import { FoodBrowser } from "~/features/foodlog/FoodBrowser"
 import { MealTray } from "~/features/foodlog/MealTray"
 import { FOOD_PRIMARY, GUTTER } from "~/features/foodlog/parts"
+import { PortionPanel, usePortion } from "~/features/foodlog/portion"
 import { BarcodeScanner } from "~/features/foodlog/capture/BarcodeScanner"
 import { PhotoCalorieEstimator } from "~/features/foodlog/capture/PhotoCalorieEstimator"
 import { RestaurantMenuBrowser } from "~/features/foodlog/capture/RestaurantMenuBrowser"
 import { QuickAddPanel } from "~/features/foodlog/QuickAddPanel"
 import { RecipeCreator } from "~/features/foodlog/RecipeCreator"
 import { SavedFoodEditor } from "~/features/foodlog/SavedFoodEditor"
+import { SlideOver } from "~/features/foodlog/SlideOver"
 import type {
   BarcodeScannerProps,
   FoodLogRequest,
@@ -55,13 +72,11 @@ import { alpha, colors, fg, mutedFg, px, radius, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
-import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
-import { ease, easeGlide, exit } from "~/ui/motion"
+import { ease, exit } from "~/ui/motion"
 
 type SearchInput = ComponentRef<typeof TextInput>
-type ComposerScreen = "search" | "library" | "manual" | "recipe"
-type ComposerTab = Exclude<ComposerScreen, "recipe">
+type ComposerTab = "search" | "library" | "manual"
 /** A view handed to one of the capture components. */
 type Capture = "barcode" | "photo" | "restaurant"
 
@@ -75,52 +90,129 @@ const COMPOSER_TABS: ReadonlyArray<{ id: ComposerTab; label: string; icon: Lucid
   { id: "library", label: "Library", icon: BookOpen },
   { id: "manual", label: "Quick add", icon: PencilLine },
 ]
+const pageOf = (tab: ComposerTab) => COMPOSER_TABS.findIndex((entry) => entry.id === tab)
 
 const displayDate = (day: string) => format(parseDayKey(day), "EEEE, MMMM d")
 
 export function LogFoodComposer({
-  open,
   request,
   draftMealItems,
   setDraftMealItems,
   onClose,
   onSaved,
 }: {
-  open: boolean
   request: FoodLogRequest
   draftMealItems: DraftMealItem[]
   setDraftMealItems: Dispatch<SetStateAction<DraftMealItem[]>>
+  /** Leave the screen. */
   onClose: () => void
   onSaved: () => void
 }) {
   const { activeDate } = useActiveDate()
+  const navigation = useNavigation()
+  const { width } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   const state = useLogFood({ request, draftMealItems, setDraftMealItems, onSaved })
-  const [screen, setScreen] = useState<ComposerScreen>("search")
+  const [tab, setTab] = useState<ComposerTab>("search")
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [capture, setCapture] = useState<Capture | null>(null)
-  const [portionOpen, setPortionOpen] = useState(false)
-  const [query, setQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [libraryQuery, setLibraryQuery] = useState("")
   const [barcodeScan, setBarcodeScan] = useState<{ code: string; id: number } | null>(null)
+  const [added, setAdded] = useState<{ name: string; id: number } | null>(null)
   const keyboardOpen = useKeyboardOpen()
   const searchInputRef = useRef<SearchInput>(null)
+  const libraryInputRef = useRef<SearchInput>(null)
+
+  const portion = usePortion({
+    onAddCatalog: state.handleFoodSelect,
+    onAddSaved: state.handleUseSavedMeal,
+    onAddFrequent: state.handleUseFrequentFood,
+    onAdded: (name) => setAdded({ name, id: Date.now() }),
+  })
 
   const editingEntry = state.editingEntry != null
   const editingMeal = state.editingMeal != null
-  const visibleScreen: ComposerScreen = editingEntry ? "manual" : screen
   const editingSaved = state.editingSavedMealId != null
   const slot = state.mealSlot
   const slotLabel = MEAL_SLOT_LABEL[slot]
-  const browsing = (visibleScreen === "search" || visibleScreen === "library") && !editingSaved && capture == null
+  const portionOpen = portion.selected != null
+  /** Something has slid in over the pages: the back swipe belongs to it, not to the screen. */
+  const covered = portionOpen || capture != null || editingSaved || recipeOpen
 
-  function showScreen(next: ComposerScreen) {
-    state.cancelEditSavedMeal()
-    setCapture(null)
-    setScreen(next)
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !covered })
+  }, [navigation, covered])
+
+  // Leaving by the back swipe skips close(); a meal being edited or a recipe's
+  // ingredients are still not a meal to log later.
+  const discardOnLeave = useRef(false)
+  discardOnLeave.current = editingMeal || state.showRecipeCreator
+  useEffect(
+    () => () => {
+      if (discardOnLeave.current) setDraftMealItems([])
+    },
+    [setDraftMealItems],
+  )
+
+  /* ── The pages ─────────────────────────────────────────────────────── */
+
+  const pager = useAnimatedRef<Animated.ScrollView>()
+  // Each page is sized to the pager outright: flex would collapse them inside a sideways scroller.
+  const [pagerHeight, setPagerHeight] = useState(0)
+  const scrollX = useSharedValue(0)
+  const pagePosition = useDerivedValue(() => scrollX.value / Math.max(1, width))
+  // Library and Quick add mount a moment after the screen, so a swipe finds them ready.
+  const [warm, setWarm] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setWarm(true), 350)
+    return () => clearTimeout(timer)
+  }, [])
+
+  /** Where a swipe came to rest. */
+  const settledAt = (x: number) => {
+    const next = COMPOSER_TABS[Math.max(0, Math.min(COMPOSER_TABS.length - 1, Math.round(x / Math.max(1, width))))].id
+    if (next === tab) return
+    Keyboard.dismiss()
+    haptic("select")
+    setTab(next)
+  }
+  const onPagerScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollX.value = event.contentOffset.x
+    },
+    onMomentumEnd: (event) => {
+      runOnJS(settledAt)(event.contentOffset.x)
+    },
+  })
+
+  function goTo(next: ComposerTab, animated = true) {
+    setTab(next)
+    pager.current?.scrollTo({ x: pageOf(next) * width, animated })
   }
 
-  function close() {
+  /* ── Back, and leaving ─────────────────────────────────────────────── */
+
+  function closeRecipe() {
+    setDraftMealItems([])
+    state.resetRecipeCreator()
+    setRecipeOpen(false)
+    goTo("library", false)
+  }
+
+  function leave() {
     // A meal being edited, or ingredients gathered for a recipe, are not a meal to log later.
     if (editingMeal || state.showRecipeCreator) setDraftMealItems([])
     onClose()
+  }
+
+  /** The header's back control: whatever slid in last goes first. */
+  function back() {
+    if (portionOpen) portion.close()
+    else if (capture != null) setCapture(null)
+    else if (editingSaved) state.cancelEditSavedMeal()
+    else if (recipeOpen) closeRecipe()
+    else leave()
   }
 
   /* ── What the three capture components hand back ─────────────────────── */
@@ -128,8 +220,8 @@ export function LogFoodComposer({
   /** BarcodeScanner `onDetected`: back to Search, with that code looked up. */
   const handleBarcodeDetected: BarcodeScannerProps["onDetected"] = (value) => {
     setCapture(null)
-    setScreen("search")
-    setQuery(value)
+    goTo("search", false)
+    setSearchQuery(value)
     setBarcodeScan({ code: value, id: Date.now() })
   }
 
@@ -140,13 +232,9 @@ export function LogFoodComposer({
   }
 
   /** RestaurantMenuBrowser `onAdd`: the menu item goes into the meal tray, like any search result. */
-  const handleRestaurantAdd: RestaurantMenuBrowserProps["onAdd"] = (food, portion) => {
-    state.handleFoodSelect(food, portion)
+  const handleRestaurantAdd: RestaurantMenuBrowserProps["onAdd"] = (food, portionChoice) => {
+    state.handleFoodSelect(food, portionChoice)
   }
-
-  const closeCapture = () => setCapture(null)
-
-  const handlePortionChange = useCallback((value: boolean) => setPortionOpen(value), [])
 
   const title = portionOpen
     ? "Food details"
@@ -160,23 +248,19 @@ export function LogFoodComposer({
   const editedDay = (state.editingEntry ?? state.editingMeal?.entries[0])?.date.split("T")[0]
   const subtitle = editedDay ? `${displayDate(editedDay)} · ${slotLabel}` : displayDate(activeDate)
 
-  const showTabs = !portionOpen && !editingSaved && !editingEntry && visibleScreen !== "recipe" && capture == null
-  // Which view fills the body: a change settles the new one in (the web's `food-browse-in`).
-  const bodyKey = capture ?? (editingSaved ? "saved" : visibleScreen === "manual" || visibleScreen === "recipe" ? visibleScreen : "browse")
-  const bodySwapped = useSwapped(bodyKey)
   // The tray holds the meal; the recipe builder and the editors carry their own buttons.
   const showTray =
     !editingEntry &&
     !editingSaved &&
     !portionOpen &&
-    visibleScreen !== "recipe" &&
+    !recipeOpen &&
     capture !== "barcode" &&
     capture !== "photo" &&
     (draftMealItems.length > 0 || editingMeal)
 
   const footer = editingEntry ? (
     <View style={styles.editButtons}>
-      <Button variant="outline" size="lg" onPress={close} style={styles.fill}>
+      <Button variant="outline" size="lg" onPress={leave} style={styles.fill}>
         Cancel
       </Button>
       <Button
@@ -196,198 +280,270 @@ export function LogFoodComposer({
       slotLabel={slotLabel}
       keyboardOpen={keyboardOpen}
       buildingRecipe={state.showRecipeCreator}
-      onBackToRecipe={() => showScreen("recipe")}
+      onBackToRecipe={() => setRecipeOpen(true)}
     />
   ) : undefined
 
-  return (
-    <Sheet open={open} onClose={close} title={title} subtitle={subtitle} accent={FOOD_PRIMARY} scroll={false} footer={footer}>
-      {/* The slot and the tabs fold away while a food's details, an editor or a capture view has the sheet. */}
-      <Reveal open={showTabs}>
-        <View style={styles.header}>
-          {!keyboardOpen ? (
-            <View
-              style={styles.slotChip}
-              accessible
-              accessibilityLabel={`Logging into the ${slotLabel.toLowerCase()} block`}
-            >
-              <View style={[styles.slotDot, { backgroundColor: MEAL_SLOT_ACCENT[slot] }]} />
-              <Tx size={px(10)} w="semibold" c={fg(0.75)} style={styles.slotChipText}>
-                {slotLabel}
-              </Tx>
-              <Tx size={px(10)} c={mutedFg(0.5)} style={styles.slotChipText}>
-                {MEAL_SLOT_RANGE_LABEL[slot]}
-              </Tx>
-            </View>
-          ) : null}
-          <ComposerTabs
-            // Kept mounted while folded away; the recipe builder belongs to the Library.
-            value={visibleScreen === "recipe" ? "library" : visibleScreen}
-            onChange={(id) => {
-              Keyboard.dismiss()
-              showScreen(id)
-            }}
-          />
-        </View>
-      </Reveal>
+  const browserProps = {
+    savedMeals: state.savedMeals,
+    recipes: state.recipes,
+    mealSlot: slot,
+    barcodeScan,
+    suggestionRevision: state.suggestionRevision,
+    onSuggestionsChanged: state.suggestionsChanged,
+    onOpenRestaurants: () => {
+      Keyboard.dismiss()
+      setCapture("restaurant")
+    },
+    onCreateRecipe: () => {
+      Keyboard.dismiss()
+      setDraftMealItems([])
+      state.setShowRecipeCreator(true)
+      setRecipeOpen(true)
+    },
+    onAddCatalog: state.handleFoodSelect,
+    onAddSaved: state.handleUseSavedMeal,
+    onAddFrequent: state.handleUseFrequentFood,
+    // Ingredients drop into the tray below, where the meal is assembled.
+    onAddRecipe: state.handleUseRecipe,
+    onSaveCatalog: state.handleSaveSearchFood,
+    onEditSaved: (food: Parameters<typeof state.openEditSavedMeal>[0]) => {
+      Keyboard.dismiss()
+      state.openEditSavedMeal(food)
+    },
+    onOpenFood: portion.open,
+  }
 
-      {state.vacationBlocksLog && !editingEntry && !editingMeal ? (
-        <View style={styles.vacation}>
-          <T v="xs" c="rgba(254, 243, 199, 0.85)">
-            Food logging is paused by vacation mode until {state.vacationResumeLabel}.
+  const quickAdd = (
+    <QuickAddPanel
+      state={state}
+      active={editingEntry || (tab === "manual" && !covered)}
+      onOpenPhoto={() => {
+        Keyboard.dismiss()
+        setCapture("photo")
+      }}
+      onAdded={() => {
+        Keyboard.dismiss()
+        goTo("search")
+      }}
+    />
+  )
+
+  return (
+    <View style={styles.screen}>
+      <View style={{ height: insets.top }} />
+      <View style={styles.header}>
+        <Press
+          onPress={back}
+          accessibilityLabel={covered ? "Back" : "Back to Overview"}
+          hitSlop={8}
+          pressedScale={0.94}
+          style={styles.back}
+        >
+          <ChevronLeft size={sp(5)} color={fg(0.85)} strokeWidth={2.2} />
+        </Press>
+        <View style={styles.headerText}>
+          <T v="lg" w="semibold" numberOfLines={1} accessibilityRole="header">
+            {title}
+          </T>
+          <T v="xs" c={mutedFg(0.8)} numberOfLines={1}>
+            {subtitle}
           </T>
         </View>
-      ) : null}
-
-      <Reveal open={browsing && !portionOpen}>
-        <FoodSearchBar
-          inputRef={searchInputRef}
-          query={query}
-          mode={visibleScreen === "library" ? "library" : "search"}
-          onQueryChange={setQuery}
-          onScan={() => {
-            Keyboard.dismiss()
-            setCapture("barcode")
-          }}
-        />
-      </Reveal>
-
-      {/* `food-browse-in`: 6pt up and in over 220ms on the dock's curve; still on first show. */}
-      <Settle key={bodyKey} animate={bodySwapped} y={6} duration={220} delay={40} easing={easeGlide} style={styles.fill}>
-        {capture === "barcode" ? (
-          /*
-           * MOUNT POINT 1 of 3: the barcode scanner.
-           * Mount `BarcodeScanner` from `~/features/foodlog/capture/BarcodeScanner` here, in place of
-           * `Pending`. It fills this view (flex: 1). Props (`BarcodeScannerProps` in types.ts):
-           *   <BarcodeScanner onClose={closeCapture} onDetected={handleBarcodeDetected} />
-           * `onDetected(code)` must be called once with the digits read: the sheet returns to Search,
-           * puts the code in the search field and looks it up (/api/food-search?barcode=…).
-           */
-          <CaptureHandOff kind="barcode" onClose={closeCapture} onDetected={handleBarcodeDetected} />
-        ) : capture === "photo" ? (
-          /*
-           * MOUNT POINT 2 of 3: the photo calorie estimator.
-           * Mount `PhotoCalorieEstimator` from `~/features/foodlog/capture/PhotoCalorieEstimator` here,
-           * in place of `Pending`. It fills this view (flex: 1). Props (`PhotoCalorieEstimatorProps`):
-           *   <PhotoCalorieEstimator onClose={closeCapture} onUsePrefill={handlePhotoPrefill}
-           *     disabled={state.vacationBlocksLog} />
-           * `onUsePrefill({ description, calories, protein, carbs, fat, imageUrl })` must be called when
-           * the user takes an item or the total: Quick add's fields are filled and this view closes.
-           */
-          <CaptureHandOff
-            kind="photo"
-            onClose={closeCapture}
-            onUsePrefill={handlePhotoPrefill}
-            disabled={state.vacationBlocksLog}
-          />
-        ) : capture === "restaurant" ? (
-          /*
-           * MOUNT POINT 3 of 3: the restaurant menus.
-           * Mount `RestaurantMenuBrowser` from `~/features/foodlog/capture/RestaurantMenuBrowser` here,
-           * in place of `Pending`. It fills this view (flex: 1); the meal tray stays pinned under it.
-           * Props (`RestaurantMenuBrowserProps`):
-           *   <RestaurantMenuBrowser onClose={closeCapture} onAdd={handleRestaurantAdd} />
-           * `onAdd(food, { amount, unit, multiplier })` must be called for each menu item the user adds:
-           * it goes into the meal tray at that portion. The view stays open so more can be added.
-           */
-          <CaptureHandOff kind="restaurant" onClose={closeCapture} onAdd={handleRestaurantAdd} />
-        ) : editingSaved ? (
-          <SavedFoodEditor state={state} />
-        ) : visibleScreen === "manual" ? (
-          <QuickAddPanel
-            state={state}
-            onOpenPhoto={() => {
-              Keyboard.dismiss()
-              setCapture("photo")
-            }}
-            onAdded={() => {
-              Keyboard.dismiss()
-              setScreen("search")
-            }}
-          />
-        ) : visibleScreen === "recipe" ? (
-          <RecipeCreator
-            state={state}
-            onBack={() => {
-              setDraftMealItems([])
-              state.resetRecipeCreator()
-              setScreen("library")
-            }}
-            onAddIngredients={() => setScreen("search")}
-            onSaved={() => {
-              // The ingredients belonged to the recipe, not to today's log.
-              setDraftMealItems([])
-              setScreen("library")
-            }}
-          />
-        ) : (
-          <FoodBrowser
-            savedMeals={state.savedMeals}
-            recipes={state.recipes}
-            mealSlot={slot}
-            query={query}
-            mode={visibleScreen === "library" ? "library" : "search"}
-            barcodeScan={barcodeScan}
-            suggestionRevision={state.suggestionRevision}
-            onSuggestionsChanged={state.suggestionsChanged}
-            onOpenRestaurants={() => {
-              Keyboard.dismiss()
-              setCapture("restaurant")
-            }}
-            onCreateRecipe={() => {
-              Keyboard.dismiss()
-              setDraftMealItems([])
-              state.setShowRecipeCreator(true)
-              setScreen("recipe")
-            }}
-            onAddCatalog={state.handleFoodSelect}
-            onAddSaved={state.handleUseSavedMeal}
-            onAddFrequent={state.handleUseFrequentFood}
-            // Ingredients drop into the tray below, where the meal is assembled.
-            onAddRecipe={state.handleUseRecipe}
-            onSaveCatalog={state.handleSaveSearchFood}
-            onEditSaved={(food) => {
-              Keyboard.dismiss()
-              state.openEditSavedMeal(food)
-            }}
-            onPortionChange={handlePortionChange}
-          />
-        )}
-      </Settle>
-    </Sheet>
-  )
-}
-
-/**
- * The capture component for a mount point. The scanner is an overlay, so it
- * gets the whole view; the photo estimator and the restaurant menus scroll by
- * themselves inside the sheet's gutters.
- */
-function CaptureHandOff(
-  props:
-    | ({ kind: "barcode" } & BarcodeScannerProps)
-    | ({ kind: "photo" } & PhotoCalorieEstimatorProps)
-    | ({ kind: "restaurant" } & RestaurantMenuBrowserProps),
-) {
-  if (props.kind === "barcode") {
-    return (
-      <View style={styles.fill}>
-        <BarcodeScanner onClose={props.onClose} onDetected={props.onDetected} />
       </View>
-    )
-  }
-  return (
-    <View style={styles.captureBody}>
-      {props.kind === "photo" ? (
-        <PhotoCalorieEstimator onClose={props.onClose} onUsePrefill={props.onUsePrefill} disabled={props.disabled} />
-      ) : (
-        <RestaurantMenuBrowser onClose={props.onClose} onAdd={props.onAdd} />
-      )}
+
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={styles.body}>
+          {editingEntry ? (
+            quickAdd
+          ) : (
+            <>
+              <View style={styles.tabsHeader}>
+                {!keyboardOpen ? (
+                  <View
+                    style={styles.slotChip}
+                    accessible
+                    accessibilityLabel={`Logging into the ${slotLabel.toLowerCase()} block`}
+                  >
+                    <View style={[styles.slotDot, { backgroundColor: MEAL_SLOT_ACCENT[slot] }]} />
+                    <Tx size={px(10)} w="semibold" c={fg(0.75)} style={styles.slotChipText}>
+                      {slotLabel}
+                    </Tx>
+                    <Tx size={px(10)} c={mutedFg(0.5)} style={styles.slotChipText}>
+                      {MEAL_SLOT_RANGE_LABEL[slot]}
+                    </Tx>
+                  </View>
+                ) : null}
+                <ComposerTabs
+                  value={tab}
+                  position={pagePosition}
+                  onChange={(id) => {
+                    Keyboard.dismiss()
+                    goTo(id)
+                  }}
+                />
+              </View>
+
+              {state.vacationBlocksLog && !editingMeal ? (
+                <View style={styles.vacation}>
+                  <T v="xs" c="rgba(254, 243, 199, 0.85)">
+                    Food logging is paused by vacation mode until {state.vacationResumeLabel}.
+                  </T>
+                </View>
+              ) : null}
+
+              {/* Search, Library and Quick add, side by side: swipe between them or pick a tab. */}
+              <Animated.ScrollView
+                ref={pager}
+                horizontal
+                pagingEnabled
+                bounces={false}
+                directionalLockEnabled
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                onScroll={onPagerScroll}
+                scrollEventThrottle={16}
+                onLayout={(event) => setPagerHeight(event.nativeEvent.layout.height)}
+                style={styles.fill}
+              >
+                <Page width={width} height={pagerHeight}>
+                  <FoodSearchBar
+                    inputRef={searchInputRef}
+                    query={searchQuery}
+                    mode="search"
+                    onQueryChange={setSearchQuery}
+                    onScan={() => {
+                      Keyboard.dismiss()
+                      setCapture("barcode")
+                    }}
+                  />
+                  <FoodBrowser
+                    {...browserProps}
+                    query={searchQuery}
+                    mode="search"
+                    added={tab === "search" ? added : null}
+                  />
+                </Page>
+                <Page width={width} height={pagerHeight}>
+                  {warm || tab === "library" ? (
+                    <>
+                      <FoodSearchBar
+                        inputRef={libraryInputRef}
+                        query={libraryQuery}
+                        mode="library"
+                        onQueryChange={setLibraryQuery}
+                      />
+                      <FoodBrowser
+                        {...browserProps}
+                        query={libraryQuery}
+                        mode="library"
+                        barcodeScan={null}
+                        added={tab === "library" ? added : null}
+                      />
+                    </>
+                  ) : null}
+                </Page>
+                <Page width={width} height={pagerHeight}>
+                  {warm || tab === "manual" ? quickAdd : null}
+                </Page>
+              </Animated.ScrollView>
+            </>
+          )}
+
+          {/* What slides in over the pages, bottom to top. */}
+          <SlideOver open={recipeOpen} onBack={closeRecipe}>
+            <RecipeCreator
+              state={state}
+              onBack={closeRecipe}
+              onAddIngredients={() => {
+                setRecipeOpen(false)
+                goTo("search", false)
+              }}
+              onSaved={() => {
+                // The ingredients belonged to the recipe, not to today's log.
+                setDraftMealItems([])
+                setRecipeOpen(false)
+                goTo("library", false)
+              }}
+            />
+          </SlideOver>
+          <SlideOver open={editingSaved} onBack={state.cancelEditSavedMeal}>
+            <SavedFoodEditor state={state} />
+          </SlideOver>
+          <SlideOver open={capture != null} onBack={() => setCapture(null)}>
+            <CaptureView
+              capture={capture}
+              onClose={() => setCapture(null)}
+              onDetected={handleBarcodeDetected}
+              onUsePrefill={handlePhotoPrefill}
+              onAdd={handleRestaurantAdd}
+              photoDisabled={state.vacationBlocksLog}
+            />
+          </SlideOver>
+          <SlideOver open={portionOpen} onBack={portion.close}>
+            <PortionPanel portion={portion} slotLabel={slotLabel} />
+          </SlideOver>
+        </View>
+
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {/* The home indicator's room, while the keyboard is not taking it. */}
+        {!keyboardOpen ? <View style={{ height: insets.bottom }} /> : null}
+      </KeyboardAvoidingView>
     </View>
   )
 }
 
-/** True while the keyboard is up: the sheet gives its height to the results. */
+/** One page of the pager: the screen's width, the pager's height. */
+function Page({ width, height, children }: { width: number; height: number; children: ReactNode }) {
+  return <View style={{ width, height }}>{children}</View>
+}
+
+/**
+ * The capture component that is open. The scanner is an overlay, so it gets
+ * the whole view; the photo estimator and the restaurant menus scroll by
+ * themselves inside the screen's gutters.
+ */
+function CaptureView({
+  capture,
+  onClose,
+  onDetected,
+  onUsePrefill,
+  onAdd,
+  photoDisabled,
+}: {
+  capture: Capture | null
+  onClose: () => void
+  onDetected: BarcodeScannerProps["onDetected"]
+  onUsePrefill: PhotoCalorieEstimatorProps["onUsePrefill"]
+  onAdd: RestaurantMenuBrowserProps["onAdd"]
+  photoDisabled: boolean
+}) {
+  if (capture === "barcode") {
+    return (
+      <View style={styles.fill}>
+        <BarcodeScanner onClose={onClose} onDetected={onDetected} />
+      </View>
+    )
+  }
+  if (capture === "photo") {
+    return (
+      <View style={styles.captureBody}>
+        <PhotoCalorieEstimator onClose={onClose} onUsePrefill={onUsePrefill} disabled={photoDisabled} />
+      </View>
+    )
+  }
+  if (capture === "restaurant") {
+    return (
+      <View style={styles.captureBody}>
+        <RestaurantMenuBrowser onClose={onClose} onAdd={onAdd} />
+      </View>
+    )
+  }
+  return null
+}
+
+/** True while the keyboard is up: the screen gives its height to the results. */
 function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -406,18 +562,25 @@ function useKeyboardOpen(): boolean {
 
 const TAB_GAP = 2
 
-/** The web's stretched `Segmented`: a tinted thumb slides under the chosen tab. */
-function ComposerTabs({ value, onChange }: { value: ComposerTab; onChange: (value: ComposerTab) => void }) {
+/**
+ * The web's stretched `Segmented`: a tinted thumb under the chosen tab. Here
+ * the thumb rides the pages under the finger as they are swiped, and the
+ * label takes the accent once a page settles.
+ */
+function ComposerTabs({
+  value,
+  position,
+  onChange,
+}: {
+  value: ComposerTab
+  /** Where the pages are, in pages (0 = Search), as they scroll. */
+  position: SharedValue<number>
+  onChange: (value: ComposerTab) => void
+}) {
   const [width, setWidth] = useState(0)
-  const index = COMPOSER_TABS.findIndex((tab) => tab.id === value)
   const tabWidth = Math.max(0, (width - TAB_GAP * (COMPOSER_TABS.length - 1)) / COMPOSER_TABS.length)
-  // The web's Segmented thumb: --motion-base on --motion-ease.
-  const offset = useDerivedValue(
-    () =>
-      withTiming(index * (tabWidth + TAB_GAP), { duration: 280, easing: ease, reduceMotion: ReduceMotion.System }),
-    [index, tabWidth],
-  )
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }))
+  const step = tabWidth + TAB_GAP
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: position.value * step }] }))
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)
 
   return (
@@ -475,7 +638,8 @@ function FoodSearchBar({
   query: string
   mode: "search" | "library"
   onQueryChange: (value: string) => void
-  onScan: () => void
+  /** Search has the scanner; the Library does not. */
+  onScan?: () => void
 }) {
   const [focused, setFocused] = useState(false)
   const placeholder = mode === "library" ? "Search your library" : "Search for a food"
@@ -518,6 +682,7 @@ function FoodSearchBar({
           </Animated.View>
         ) : null}
       </View>
+      {onScan ? (
       <Press
         onPress={() => {
           haptic("light")
@@ -529,15 +694,50 @@ function FoodSearchBar({
       >
         <Barcode size={sp(5)} color={fg(0.75)} strokeWidth={2} />
       </Press>
+      ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  captureBody: { flex: 1, paddingHorizontal: GUTTER, paddingTop: sp(2) },
-
+  screen: { flex: 1, backgroundColor: colors.background },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(3),
+    paddingLeft: sp(3),
+    paddingRight: GUTTER,
+    paddingTop: sp(2),
+    paddingBottom: sp(3),
+    borderBottomWidth: 1,
+    borderBottomColor: alpha(FOOD_PRIMARY, 0.25),
+  },
+  back: {
+    width: sp(10),
+    height: sp(10),
+    borderRadius: 9999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: white(0.05),
+    borderWidth: 1,
+    borderColor: white(0.08),
+  },
+  headerText: { flex: 1, minWidth: 0, gap: sp(0.5) },
+  // The box the slide-overs cover: everything between the header and the tray.
+  body: { flex: 1, overflow: "hidden" },
+  captureBody: { flex: 1, paddingHorizontal: GUTTER, paddingTop: sp(2) },
+  footer: {
+    paddingHorizontal: sp(5),
+    paddingTop: sp(3),
+    paddingBottom: sp(3),
+    borderTopWidth: 1,
+    borderTopColor: white(0.07),
+    gap: sp(2),
+    backgroundColor: colors.background,
+  },
+
+  tabsHeader: {
     gap: sp(3),
     paddingHorizontal: GUTTER,
     paddingVertical: sp(3),

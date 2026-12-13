@@ -1,18 +1,15 @@
 /**
- * The log-food sheet as the quick-log provider mounts it. It holds the meal
- * being built across openings, as the web's QuickLogContext does: a meal that
- * was not logged yet is still in the tray when the sheet is opened again for
- * the same time block. Every opening otherwise starts clean (the composer is
- * remounted per opening). The sheet itself is `features/foodlog/LogFoodComposer`.
+ * The meal being built on the log-food screen, held above the screen as the
+ * web's QuickLogContext holds it: a meal that was not logged yet is still in
+ * the tray when the screen is opened again for the same time block. Every
+ * opening otherwise starts clean (the screen is remounted per opening).
  */
 import { useCallback, useState, type SetStateAction } from "react"
 
 import { isFoodMeasurementUnit } from "@/lib/calories/measurements"
 import type { DraftMealItem } from "@/lib/calories/log-food"
 
-import { LogFoodComposer } from "~/features/foodlog/LogFoodComposer"
 import type { FoodLogRequest } from "~/features/foodlog/types"
-import type { QuickLogSheetProps } from "~/features/quicklog/QuickLog"
 
 type Draft = { session: number; items: DraftMealItem[] }
 
@@ -42,15 +39,8 @@ function initialDraft(request: FoodLogRequest, leftover: DraftMealItem[]): Draft
   return leftover.filter((item) => !item.entryId && item.mealSlot === request.slot)
 }
 
-export function LogFoodSheet({
-  open,
-  onClose,
-  onSaved,
-  request,
-}: QuickLogSheetProps & {
-  /** The current (or last) opening; null until the sheet is first opened. */
-  request: FoodLogRequest | null
-}) {
+/** The current opening's meal, and its setter. A new opening (a new `request.session`) starts from initialDraft. */
+export function useFoodLogDraft(request: FoodLogRequest | null) {
   const [draft, setDraft] = useState<Draft>({ session: 0, items: [] })
   const session = request?.session ?? 0
 
@@ -66,17 +56,5 @@ export function LogFoodSheet({
       }),
     [itemsFor, session],
   )
-
-  if (!request) return null
-  return (
-    <LogFoodComposer
-      key={request.session}
-      open={open}
-      request={request}
-      draftMealItems={itemsFor(draft)}
-      setDraftMealItems={setDraftMealItems}
-      onClose={onClose}
-      onSaved={onSaved}
-    />
-  )
+  return [itemsFor(draft), setDraftMealItems] as const
 }

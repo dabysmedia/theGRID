@@ -2,8 +2,10 @@
  * Finding a food: the Search shelves (favorites, this block's picks, recents,
  * and, while typing, the user's own foods above the food database) and the
  * Library (saved foods by category, recipes, restaurant menus). Tapping a food
- * opens its portion; the + adds it at its usual portion. Port of
+ * hands it to the log-food screen, which slides its portion in over everything
+ * (see portion.tsx); the + adds it at its usual portion. Port of
  * src/components/calories/UnifiedFoodSearch.tsx; the results are one FlatList.
+ * The screen mounts one browser per page (Search, Library), each with its own query.
  */
 import {
   Bookmark,
@@ -20,7 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
-import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, View } from "react-native"
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, View } from "react-native"
 import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
@@ -37,13 +39,6 @@ import {
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import type { Recipe, SavedMeal } from "@/lib/calories/log-food"
 import { MEAL_SLOT_LABEL, type MealSlot } from "@/lib/calories/meal-slots"
-import {
-  availableFoodUnits,
-  convertFoodAmount,
-  foodPortionMultiplier,
-  isFoodMeasurementUnit,
-  type FoodMeasurementUnit,
-} from "@/lib/calories/measurements"
 import {
   categoryFromSearchQuery,
   groupBySavedFoodCategory,
@@ -64,8 +59,8 @@ import {
   RowAccessory,
   SectionHeading,
 } from "~/features/foodlog/parts"
-import { PortionView, type PortionBasis } from "~/features/foodlog/PortionView"
-import { Pulse, Reveal, Settle, useHeld, useSwapped } from "~/features/profile/motion"
+import { frequentUnit, nameOf, type SelectedFood } from "~/features/foodlog/portion"
+import { Pulse, Reveal, useHeld } from "~/features/profile/motion"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
 import { colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
@@ -73,11 +68,6 @@ import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 import { ease, easeGlide, enter } from "~/ui/motion"
-
-type SelectedFood =
-  | { kind: "catalog"; food: CatalogFoodResult }
-  | { kind: "saved"; food: SavedMeal }
-  | { kind: "frequent"; food: FrequentFoodSuggestion }
 
 /** Which shelf of foods the composer is showing. */
 export type FoodBrowseMode = "search" | "library"
@@ -139,12 +129,6 @@ function portionLabel(food: FrequentFoodSuggestion): string {
   return `${rounded} ${food.portionUnit}`
 }
 
-function frequentUnit(food: FrequentFoodSuggestion): FoodMeasurementUnit {
-  return isFoodMeasurementUnit(food.portionUnit) ? food.portionUnit : "serving"
-}
-
-const nameOf = (selected: SelectedFood) => (selected.kind === "catalog" ? selected.food.food_name : selected.food.name)
-
 export function FoodBrowser({
   savedMeals,
   recipes,
@@ -162,7 +146,8 @@ export function FoodBrowser({
   onAddRecipe,
   onSaveCatalog,
   onEditSaved,
-  onPortionChange,
+  onOpenFood,
+  added,
 }: {
   savedMeals: SavedMeal[]
   recipes: Recipe[]
@@ -186,16 +171,14 @@ export function FoodBrowser({
   onAddRecipe: (recipe: Recipe) => void
   onSaveCatalog: (food: CatalogFoodResult) => Promise<boolean>
   onEditSaved: (food: SavedMeal) => void
-  /** The portion view took over (the composer hides its tabs, search field and tray). */
-  onPortionChange: (open: boolean) => void
+  /** A food was tapped: the screen opens its portion. */
+  onOpenFood: (food: SelectedFood) => void
+  /** The last food added from a portion view; a new id shows "… added to meal" again. */
+  added: { name: string; id: number } | null
 }) {
   const [catalog, setCatalog] = useState<CatalogFoodResult[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<SelectedFood | null>(null)
-  const [customWeight, setCustomWeight] = useState("")
-  const [amount, setAmount] = useState("1")
-  const [unit, setUnit] = useState<FoodMeasurementUnit>("serving")
   const [savingId, setSavingId] = useState<string | null>(null)
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
   const [picks, setPicks] = useState<FrequentFoodSuggestion[]>([])
@@ -321,10 +304,12 @@ export function FoodBrowser({
     void searchRef.current(scanCode, true)
   }, [scanId, scanCode])
 
+  // A food added from its portion view says so here, like one added with its +.
+  const addedId = added?.id
+  const addedFromPortion = added?.name
   useEffect(() => {
-    onPortionChange(selected != null)
-  }, [selected, onPortionChange])
-  useEffect(() => () => onPortionChange(false), [onPortionChange])
+    if (addedId != null && addedFromPortion) setAddedName(addedFromPortion)
+  }, [addedId, addedFromPortion])
 
   const localQuery = query.trim()
   const categoryQuery = categoryFromSearchQuery(localQuery)
@@ -384,69 +369,6 @@ export function FoodBrowser({
       .slice(0, 12)
   })()
 
-  /* ── portion ──────────────────────────────────────────── */
-
-  const typedWeight = Number(customWeight) > 0 ? Number(customWeight) : null
-  const selectedBasis: PortionBasis | null = !selected
-    ? null
-    : selected.kind === "catalog"
-      ? {
-          amount: 1,
-          unit: "serving",
-          weightG: selected.food.serving_size_g || typedWeight,
-          calories: selected.food.calories,
-          protein: selected.food.protein,
-          carbs: selected.food.carbs,
-          fat: selected.food.fat,
-        }
-      : {
-          amount: selected.kind === "frequent" ? selected.food.portionAmount || 1 : selected.food.servingAmount || 1,
-          unit: selected.kind === "frequent" ? frequentUnit(selected.food) : selected.food.servingUnit || "serving",
-          weightG: (selected.kind === "frequent" ? null : selected.food.servingWeightG) || typedWeight,
-          calories: selected.food.calories,
-          protein: selected.food.protein,
-          carbs: selected.food.carbs,
-          fat: selected.food.fat,
-        }
-
-  const numericAmount = Number(amount)
-  const multiplier =
-    selectedBasis == null
-      ? null
-      : foodPortionMultiplier({
-          amount: numericAmount,
-          unit,
-          basisAmount: selectedBasis.amount,
-          basisUnit: selectedBasis.unit,
-          servingWeightG: selectedBasis.weightG,
-        })
-
-  function openPortion(next: SelectedFood) {
-    setCustomWeight("")
-    const basisUnit =
-      next.kind === "catalog" ? "serving" : next.kind === "frequent" ? frequentUnit(next.food) : next.food.servingUnit || "serving"
-    const basisAmount =
-      next.kind === "catalog" ? 1 : next.kind === "frequent" ? next.food.portionAmount || 1 : next.food.servingAmount || 1
-    Keyboard.dismiss()
-    setSelected(next)
-    const weight =
-      next.kind === "catalog" ? next.food.serving_size_g : next.kind === "saved" ? next.food.servingWeightG : null
-    const grams = convertFoodAmount(basisAmount, basisUnit, "g", weight)
-    setUnit(grams != null ? "g" : basisUnit)
-    setAmount(String(grams ?? basisAmount))
-  }
-
-  function confirmPortion() {
-    if (!selected || multiplier == null || multiplier <= 0) return
-    Keyboard.dismiss()
-    setAddedName(nameOf(selected))
-    const portion = { amount: numericAmount, unit, multiplier }
-    if (selected.kind === "catalog") onAddCatalog(selected.food, portion)
-    else if (selected.kind === "saved") onAddSaved(selected.food, portion)
-    else onAddFrequent(selected.food, portion)
-    setSelected(null)
-  }
-
   /** The + button logs the food at its usual portion, with no extra screen. */
   function addNow(next: SelectedFood) {
     setAddedName(nameOf(next))
@@ -474,43 +396,6 @@ export function FoodBrowser({
     } finally {
       setSavingId(null)
     }
-  }
-
-  // Search, Library and a food's details are separate views: each change settles the new one in.
-  const viewSwapped = useSwapped(selected && selectedBasis ? "portion" : mode)
-
-  if (selected && selectedBasis) {
-    const image = selected.kind === "catalog" ? selected.food.image_url : selected.food.imageUrl
-    return (
-      <Settle key="portion" animate={viewSwapped} {...DETAIL_IN} style={styles.fill}>
-        <PortionView
-          name={nameOf(selected)}
-          subtitle={
-            selected.kind === "catalog"
-              ? selected.food.brand_name || selected.food.serving_description
-              : selected.kind === "frequent"
-                ? `${selected.food.logCount} ${slotLabel.toLowerCase()} logs`
-                : "Saved food"
-          }
-          artwork={<FoodArtwork src={image} label={nameOf(selected)} />}
-          basis={selectedBasis}
-          amount={amount}
-          onAmount={setAmount}
-          unit={unit}
-          onUnit={setUnit}
-          unitOptions={availableFoodUnits(selectedBasis.unit, selectedBasis.weightG)}
-          customWeight={customWeight}
-          onCustomWeight={setCustomWeight}
-          multiplier={multiplier}
-          slotLabel={slotLabel}
-          onBack={() => {
-            Keyboard.dismiss()
-            setSelected(null)
-          }}
-          onConfirm={confirmPortion}
-        />
-      </Settle>
-    )
   }
 
   /* ── browse / results ─────────────────────────────────── */
@@ -731,7 +616,7 @@ export function FoodBrowser({
       )
     return (
       <Animated.View entering={rowIn}>
-        <FoodRow {...row} onOpen={() => openPortion(target)} onAdd={() => addNow(target)} accessory={accessory} />
+        <FoodRow {...row} onOpen={() => onOpenFood(target)} onAdd={() => addNow(target)} accessory={accessory} />
       </Animated.View>
     )
   }
@@ -936,9 +821,8 @@ export function FoodBrowser({
     </>
   )
 
-  // Search and Library are two views: switching settles the new one in, as the web keys it by mode.
   return (
-    <Settle key={mode} animate={viewSwapped} {...BROWSE_IN} style={styles.fill}>
+    <View style={styles.fill}>
       <LayoutAnimationConfig skipEntering>
         <FlatList
           data={items}
@@ -954,14 +838,10 @@ export function FoodBrowser({
           windowSize={9}
         />
       </LayoutAnimationConfig>
-    </Settle>
+    </View>
   )
 }
 
-/** `food-browse-in`: up 6pt and in over 220ms. */
-const BROWSE_IN = { y: 6, duration: 220, easing: easeGlide }
-/** `food-detail-in`: a food's details come in from the right, 12pt over 260ms. */
-const DETAIL_IN = { x: 12, duration: 260, easing: easeGlide }
 /** A row that was not there a moment ago (results landing, a new match while typing). */
 const rowIn = enter.fade
 
