@@ -29,6 +29,7 @@ import {
 import { useSleepNight, type SleepEntryRow } from "~/features/hub/areas/sleep/useSleepNight"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { alpha, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { enter } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -188,14 +189,17 @@ export function SleepFocus({
   return (
     <View style={styles.view}>
       {status === "error" ? (
-        <Press onPress={retry} style={styles.error} accessibilityLabel="Could not load sleep details. Try again">
-          <T size={px(12)} c={mutedFg(0.8)}>
-            Could not load sleep details.
-          </T>
-          <T size={px(12)} w="semibold" c={INDIGO_200}>
-            Try again
-          </T>
-        </Press>
+        // Fades in rather than popping when a load fails.
+        <Animated.View entering={enter.fade}>
+          <Press onPress={retry} style={styles.error} accessibilityLabel="Could not load sleep details. Try again">
+            <T size={px(12)} c={mutedFg(0.8)}>
+              Could not load sleep details.
+            </T>
+            <T size={px(12)} w="semibold" c={INDIGO_200}>
+              Try again
+            </T>
+          </Press>
+        </Animated.View>
       ) : null}
 
       <Reveal style={styles.lastSleep}>

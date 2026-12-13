@@ -10,8 +10,11 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
+  withDelay,
   withTiming,
+  type WithTimingConfig,
 } from "react-native-reanimated"
 import Svg, { Polygon } from "react-native-svg"
 
@@ -129,6 +132,110 @@ export function SlideLine({ index, step, span, children, style }: MarkProps) {
   const g = useGrow(index, { step, span })
   const animated = useAnimatedStyle(() => ({ opacity: g.value, transform: [{ translateX: (1 - g.value) * -16 }] }))
   return <Animated.View style={[style, animated]}>{children}</Animated.View>
+}
+
+/* ── Entrance ───────────────────────────────────────────────────────────── */
+
+/**
+ * A one-time entrance on mount, 520ms on the motion curve: the web's
+ * `animate-fade-up` (a 10pt rise) or `animate-scale-in` (from 97%), each also
+ * fading in. `delay` is the web's `stagger-n` (45ms a step).
+ */
+export function Arrive({
+  kind = "fadeUp",
+  delay = 0,
+  children,
+  style,
+}: {
+  kind?: "fadeUp" | "scaleIn"
+  delay?: number
+  children: ReactNode
+  style?: StyleProp<ViewStyle>
+}) {
+  const reduced = useMotionReduced()
+  const shown = useSharedValue(reduced ? 1 : 0)
+  useEffect(() => {
+    shown.value = reduced
+      ? 1
+      : withDelay(delay, withTiming(1, { duration: 520, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))
+  }, [reduced, delay, shown])
+  const animated = useAnimatedStyle(() => ({
+    opacity: shown.value,
+    transform:
+      kind === "scaleIn" ? [{ scale: 0.97 + shown.value * 0.03 }] : [{ translateY: (1 - shown.value) * 10 }],
+  }))
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>
+}
+
+/* ── Toggle chevron ─────────────────────────────────────────────────────── */
+
+/** 0 → 1 as a toggle opens, for a chevron's turn: the web's `transition-transform duration-300`. */
+export function useToggleTurn(open: boolean) {
+  const reduced = useMotionReduced()
+  return useDerivedValue(
+    () => (reduced ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 300, easing: twEase })),
+    [open, reduced],
+  )
+}
+
+/* ── Fade layer ─────────────────────────────────────────────────────────── */
+
+/** CSS's `ease`, the curve the web's `transition-colors` falls back to. */
+export const cssEase = Easing.bezier(0.25, 0.1, 0.25, 1)
+/** Tailwind's default transition curve (`transition-colors`, `transition-opacity`). */
+export const twEase = Easing.bezier(0.4, 0, 0.2, 1)
+
+/**
+ * A state colour that fades instead of flipping: a layer over the whole parent
+ * carrying the "on" look (background, border, ring), shown while `on` is true.
+ * The web gets the same from `transition-colors` / `transition-[border-color]`.
+ * The parent needs a position of its own; give the layer the parent's radius.
+ */
+export function FadeLayer({
+  on,
+  duration = 150,
+  easing = twEase,
+  style,
+}: {
+  on: boolean
+  duration?: number
+  easing?: WithTimingConfig["easing"]
+  style?: StyleProp<ViewStyle>
+}) {
+  const reduced = useMotionReduced()
+  const shown = useSharedValue(on ? 1 : 0)
+  useEffect(() => {
+    shown.value = reduced ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration, easing })
+  }, [on, reduced, duration, easing, shown])
+  const animated = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return <Animated.View pointerEvents="none" style={[styles.fill, style, animated]} />
+}
+
+/**
+ * A face whose background and border colours glide to whatever they are given,
+ * as CSS `transition: background-color, border-color` does. An absolute layer:
+ * give it the parent's radius and border width (and an inset of -1 to sit on
+ * the parent's own border).
+ */
+export function ColorLayer({
+  bg,
+  border = "transparent",
+  duration = 150,
+  easing = twEase,
+  style,
+}: {
+  bg: string
+  border?: string
+  duration?: number
+  easing?: WithTimingConfig["easing"]
+  style?: StyleProp<ViewStyle>
+}) {
+  const reduced = useMotionReduced()
+  const animated = useAnimatedStyle(() => {
+    const config = { duration: reduced ? 0 : duration, easing }
+    return { backgroundColor: withTiming(bg, config), borderColor: withTiming(border, config) }
+  })
+  return <Animated.View pointerEvents="none" style={[styles.fill, style, animated]} />
 }
 
 /** A hairline that divides a card's parts. */

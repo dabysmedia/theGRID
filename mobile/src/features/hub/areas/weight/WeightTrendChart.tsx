@@ -7,6 +7,11 @@
  *
  * Scrubbing is a horizontal pan: it only claims the touch once the finger has
  * moved sideways, so dragging up or down still scrolls the feed.
+ *
+ * Motion: the chart wipes in once as it first appears (the web's
+ * `hub-weight-chart-reveal`). Phone-only, where the web redraws in place: a
+ * new range, projection or weigh-in crossfades the drawing, the change in
+ * view settles in and the legend's markers fade in and out.
  */
 import { LinearGradient } from "expo-linear-gradient"
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
@@ -21,6 +26,7 @@ import {
 } from "react-native-gesture-handler"
 import Animated, {
   Easing,
+  LayoutAnimationConfig,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -32,6 +38,7 @@ import { addDaysToYmd } from "@/lib/steps-day"
 import { daysBetweenYmd, type ProjectionPoint } from "@/lib/weight-projection"
 import { sliceTrendRange, type WeightTrendInsight, type WeightTrendPoint } from "@/lib/weight-trend"
 
+import { Settle } from "~/features/hub/areas/water/motion"
 import { WEIGHT_CHART_COLOR } from "~/features/hub/areas/weight/data"
 import { formatYmd, signedLb } from "~/features/hub/areas/weight/format"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
@@ -39,7 +46,7 @@ import { DashedLine } from "~/ui/DashedLine"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { enter, exit, useMotionReduced } from "~/ui/motion"
 
 /** A weigh-in dot (`oklch(0.82 0.03 190)`). */
 const RAW_DOT_COLOR = "#afcbc8"
@@ -502,7 +509,7 @@ function ScrubReadout({
 
 function LegendSwatch({ kind, label }: { kind: "line" | "dot" | "dashed" | "goal" | "low"; label: string }) {
   return (
-    <View style={styles.swatch}>
+    <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.swatch}>
       {kind === "line" && <View style={styles.swatchLine} />}
       {kind === "dot" && <View style={styles.swatchDot} />}
       {kind === "dashed" && <DashedLine color={WEIGHT_CHART_COLOR} thickness={1.5} dash={3} gap={2} style={styles.swatchDash} />}
@@ -511,7 +518,7 @@ function LegendSwatch({ kind, label }: { kind: "line" | "dot" | "dashed" | "goal
       <T size={px(11)} c={mutedFg(0.75)}>
         {label}
       </T>
-    </View>
+    </Animated.View>
   )
 }
 
@@ -645,6 +652,18 @@ export function WeightTrendChart({
         ? colors.positive
         : colors.negative
   const weighIns = visible.filter((p) => p.raw != null).length
+  // A different drawing (range, projection, goal, a new weigh-in) crossfades in.
+  const lastRow = rows[rows.length - 1]
+  const plotKey = [
+    rowsKey,
+    lastRow?.date,
+    visible[visible.length - 1]?.average,
+    visible[visible.length - 1]?.raw,
+    projection?.length ?? 0,
+    goalTarget,
+    insight.recordLow,
+    width,
+  ].join("|")
 
   return (
     <View style={styles.panel}>
@@ -666,7 +685,11 @@ export function WeightTrendChart({
               <>
                 <Animated.View style={[styles.wipe, wipeStyle]}>
                   <View style={[styles.wipeInner, { width }]}>
-                    <Plot geometry={geometry} width={width} recordLow={insight.recordLow} goalTarget={goalTarget} />
+                    <LayoutAnimationConfig skipEntering>
+                      <Animated.View key={plotKey} entering={enter.fade} exiting={exit.fade} style={absoluteFill}>
+                        <Plot geometry={geometry} width={width} recordLow={insight.recordLow} goalTarget={goalTarget} />
+                      </Animated.View>
+                    </LayoutAnimationConfig>
                   </View>
                 </Animated.View>
                 {scrub && (
@@ -679,24 +702,28 @@ export function WeightTrendChart({
       </Animated.View>
 
       <View style={styles.summary}>
-        <T size={px(12)} c={mutedFg(0.8)} tabular>
-          {windowDelta != null ? (
-            <>
-              <T size={px(12)} w="semibold" c={deltaColor} tabular>
-                {signedLb(windowDelta)}
-              </T>{" "}
-              {unit} in this view
-            </>
-          ) : (
-            "Not enough weigh-ins in this view"
-          )}
-        </T>
+        <Settle value={windowDelta ?? "none"} rise={3}>
+          <T size={px(12)} c={mutedFg(0.8)} tabular>
+            {windowDelta != null ? (
+              <>
+                <T size={px(12)} w="semibold" c={deltaColor} tabular>
+                  {signedLb(windowDelta)}
+                </T>{" "}
+                {unit} in this view
+              </>
+            ) : (
+              "Not enough weigh-ins in this view"
+            )}
+          </T>
+        </Settle>
         <View style={styles.legend}>
-          <LegendSwatch kind="line" label="Trend" />
-          <LegendSwatch kind="dot" label="Weigh-in" />
-          {geometry?.hasProjection && <LegendSwatch kind="dashed" label="Projection" />}
-          {geometry?.showGoalLine && <LegendSwatch kind="goal" label="Goal" />}
-          {geometry?.showLowLine && <LegendSwatch kind="low" label="Low" />}
+          <LayoutAnimationConfig skipEntering>
+            <LegendSwatch kind="line" label="Trend" />
+            <LegendSwatch kind="dot" label="Weigh-in" />
+            {geometry?.hasProjection && <LegendSwatch kind="dashed" label="Projection" />}
+            {geometry?.showGoalLine && <LegendSwatch kind="goal" label="Goal" />}
+            {geometry?.showLowLine && <LegendSwatch kind="low" label="Low" />}
+          </LayoutAnimationConfig>
         </View>
       </View>
     </View>

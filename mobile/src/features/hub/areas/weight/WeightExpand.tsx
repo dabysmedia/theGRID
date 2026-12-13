@@ -3,13 +3,20 @@
  * chosen range, the trend / latest / low readouts, the projection switch and
  * goal weight, where the weight is heading, and the log button. Port of
  * `HubWeightExpand` in src/components/hub/HubExpandPanels.tsx.
+ *
+ * Motion: the range tabs and the projection switch fade between states
+ * (`transition-colors`), the active tab's underline fading with them.
+ * Phone-only, where the web swaps: loading gives way to the chart in place
+ * and a readout settles in when a weigh-in changes it.
  */
 import { Pencil, Plus, TrendingDown } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated, { interpolateColor, useAnimatedStyle } from "react-native-reanimated"
 
 import { WEIGHT_CHART_COLOR, useWeightFeed } from "~/features/hub/areas/weight/data"
 import { formatYmd } from "~/features/hub/areas/weight/format"
+import { AnimatedT, colorFade, Crossfade, Settle, useToggle } from "~/features/hub/areas/water/motion"
 import { GoalWeightSheet } from "~/features/hub/areas/weight/LogWeightSheet"
 import { WeightTrajectory } from "~/features/hub/areas/weight/WeightTrajectory"
 import { WeightTrendChart } from "~/features/hub/areas/weight/WeightTrendChart"
@@ -36,13 +43,74 @@ function Stat({ label, value, valueColor, note, noteColor }: { label: string; va
       <T v="hudMicro" numberOfLines={1}>
         {label}
       </T>
-      <T v="2xl" c={valueColor} tabular numberOfLines={1} style={styles.statValue}>
-        {value}
-      </T>
+      <Settle value={value} rise={3}>
+        <T v="2xl" c={valueColor} tabular numberOfLines={1} style={styles.statValue}>
+          {value}
+        </T>
+      </Settle>
       <T size={px(11)} c={noteColor} tabular numberOfLines={1} style={styles.statNote}>
         {note}
       </T>
     </View>
+  )
+}
+
+/** One range tab: its text and underline fade between states (`transition-colors`). */
+function RangeTab({ label, name, active, onPress }: { label: string; name: string; active: boolean; onPress: () => void }) {
+  const shown = useToggle(active, colorFade)
+  const textColor = useAnimatedStyle(() => ({
+    color: interpolateColor(shown.value, [0, 1], [mutedFg(0.45), colors.foreground]),
+  }))
+  const mark = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Press
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityLabel={name}
+      accessibilityState={{ selected: active }}
+      hitSlop={{ top: 12, bottom: 12, left: 2, right: 2 }}
+      pressedOpacity={0.6}
+      style={styles.range}
+    >
+      <AnimatedT size={px(10)} w="semibold" style={[styles.rangeText, textColor]}>
+        {label}
+      </AnimatedT>
+      <Animated.View style={[styles.rangeMark, mark]} />
+    </Press>
+  )
+}
+
+/** The projection switch: its icon and label fade between on and off (`transition-colors`). */
+function ProjectionSwitch({ on, disabled, onPress }: { on: boolean; disabled: boolean; onPress: () => void }) {
+  const shown = useToggle(on, colorFade)
+  const textColor = useAnimatedStyle(() => ({
+    color: interpolateColor(shown.value, [0, 1], [mutedFg(0.55), TEAL_100]),
+  }))
+  const onIcon = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Press
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="switch"
+      accessibilityLabel="Projection"
+      accessibilityState={{ checked: on, disabled }}
+      hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+      pressedOpacity={0.7}
+      style={styles.control}
+    >
+      <View>
+        <TrendingDown size={sp(3.5)} color={mutedFg(0.55)} strokeWidth={2} />
+        <Animated.View style={[styles.iconOn, onIcon]}>
+          <TrendingDown size={sp(3.5)} color={TEAL_100} strokeWidth={2} />
+        </Animated.View>
+      </View>
+      <AnimatedT size={px(11)} w="semibold" style={[styles.projectionText, textColor]}>
+        PROJECTION
+      </AnimatedT>
+      <T size={px(11)} w="medium" c={mutedFg(0.5)}>
+        {on ? "on" : "off"}
+      </T>
+    </Press>
   )
 }
 
@@ -77,113 +145,91 @@ export function WeightExpand({ onLog }: { onLog: () => void }) {
     : null
   const lowDateLabel = insight?.recordLowDate ? formatYmd(insight.recordLowDate, "MMM d, yyyy") : null
   const projectionOn = showProjection && analytics?.projection != null
-  const projectionColor = projectionOn ? TEAL_100 : mutedFg(0.55)
 
   return (
     <View style={styles.panel}>
       <View style={styles.ranges} accessibilityRole="tablist" accessibilityLabel="Weight chart range">
-        {RANGE_OPTIONS.map((option) => {
-          const active = option.days === rangeDays
-          return (
-            <Press
-              key={option.label}
-              onPress={() => setRangeDays(option.days)}
-              accessibilityRole="tab"
-              accessibilityLabel={option.name}
-              accessibilityState={{ selected: active }}
-              hitSlop={{ top: 12, bottom: 12, left: 2, right: 2 }}
-              pressedOpacity={0.6}
-              style={styles.range}
-            >
-              <T size={px(10)} w="semibold" c={active ? colors.foreground : mutedFg(0.45)} style={styles.rangeText}>
-                {option.label}
-              </T>
-              {active && <View style={styles.rangeMark} />}
-            </Press>
-          )
-        })}
+        {RANGE_OPTIONS.map((option) => (
+          <RangeTab
+            key={option.label}
+            label={option.label}
+            name={option.name}
+            active={option.days === rangeDays}
+            onPress={() => setRangeDays(option.days)}
+          />
+        ))}
       </View>
 
-      {!ready ? (
-        <T v="hudCaption">Loading trend…</T>
-      ) : error ? (
-        <T v="hudCaption">Couldn’t load the weight trend. Log a weigh-in, then reopen this panel.</T>
-      ) : !hasSeries || insight == null ? (
-        <T v="hudCaption">Log a few weigh-ins to unlock the trend, rate of change, and projection.</T>
-      ) : (
-        <>
-          <WeightTrendChart
-            points={points}
-            insight={insight}
-            unit={unit}
-            rangeDays={rangeDays}
-            endDate={activeDate}
-            projection={projectionPoints}
-            goalTarget={goalTarget}
-          />
+      {/* Loading, a message and the chart give way to each other in place. */}
+      <Crossfade swapKey={!ready ? "loading" : error ? "error" : !hasSeries || insight == null ? "empty" : "chart"}>
+        {!ready ? (
+          <T v="hudCaption">Loading trend…</T>
+        ) : error ? (
+          <T v="hudCaption">Couldn’t load the weight trend. Log a weigh-in, then reopen this panel.</T>
+        ) : !hasSeries || insight == null ? (
+          <T v="hudCaption">Log a few weigh-ins to unlock the trend, rate of change, and projection.</T>
+        ) : (
+          <View style={styles.panel}>
+            <WeightTrendChart
+              points={points}
+              insight={insight}
+              unit={unit}
+              rangeDays={rangeDays}
+              endDate={activeDate}
+              projection={projectionPoints}
+              goalTarget={goalTarget}
+            />
 
-          <View style={styles.stats}>
-            <Stat
-              label="Trend"
-              value={trendWeight != null ? String(trendWeight) : "—"}
-              valueColor={WEIGHT_CHART_COLOR}
-              note={rateLabel ?? "No rate yet"}
-              noteColor={rateColor}
-            />
-            <Stat
-              label="Latest"
-              value={latestRaw?.raw != null ? String(latestRaw.raw) : "—"}
-              valueColor={colors.foreground}
-              note={latestRaw ? formatYmd(latestRaw.date, "MMM d") : "No weigh-in"}
-              noteColor={mutedFg(0.6)}
-            />
-            <Stat
-              label={insight.recordLowIsLatest ? "New low" : "Low"}
-              value={insight.recordLow != null ? String(insight.recordLow) : "—"}
-              valueColor={WEIGHT_CHART_COLOR}
-              note={lowDateLabel ?? "All-time"}
-              noteColor={mutedFg(0.6)}
-            />
+            <View style={styles.stats}>
+              <Stat
+                label="Trend"
+                value={trendWeight != null ? String(trendWeight) : "—"}
+                valueColor={WEIGHT_CHART_COLOR}
+                note={rateLabel ?? "No rate yet"}
+                noteColor={rateColor}
+              />
+              <Stat
+                label="Latest"
+                value={latestRaw?.raw != null ? String(latestRaw.raw) : "—"}
+                valueColor={colors.foreground}
+                note={latestRaw ? formatYmd(latestRaw.date, "MMM d") : "No weigh-in"}
+                noteColor={mutedFg(0.6)}
+              />
+              <Stat
+                label={insight.recordLowIsLatest ? "New low" : "Low"}
+                value={insight.recordLow != null ? String(insight.recordLow) : "—"}
+                valueColor={WEIGHT_CHART_COLOR}
+                note={lowDateLabel ?? "All-time"}
+                noteColor={mutedFg(0.6)}
+              />
+            </View>
+
+            <View style={styles.controls}>
+              <ProjectionSwitch
+                on={projectionOn}
+                disabled={analytics?.projection == null}
+                onPress={() => setShowProjection((on) => !on)}
+              />
+
+              <Press
+                onPress={() => setGoalOpen(true)}
+                disabled={goalId == null}
+                accessibilityLabel={goalTarget != null ? `Goal ${goalTarget} ${unit}. Change goal weight` : "Set goal weight"}
+                hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+                pressedOpacity={0.7}
+                style={styles.control}
+              >
+                <Pencil size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
+                <T size={px(12)} c={fg(0.8)} tabular>
+                  {goalTarget != null ? `Goal ${goalTarget} ${unit}` : "Set goal weight"}
+                </T>
+              </Press>
+            </View>
+
+            {analytics && <WeightTrajectory analytics={analytics} unit={unit} startValue={data?.startValue ?? null} />}
           </View>
-
-          <View style={styles.controls}>
-            <Press
-              onPress={() => setShowProjection((on) => !on)}
-              disabled={analytics?.projection == null}
-              accessibilityRole="switch"
-              accessibilityLabel="Projection"
-              accessibilityState={{ checked: projectionOn, disabled: analytics?.projection == null }}
-              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
-              pressedOpacity={0.7}
-              style={styles.control}
-            >
-              <TrendingDown size={sp(3.5)} color={projectionColor} strokeWidth={2} />
-              <T size={px(11)} w="semibold" c={projectionColor} style={styles.projectionText}>
-                PROJECTION
-              </T>
-              <T size={px(11)} w="medium" c={mutedFg(0.5)}>
-                {projectionOn ? "on" : "off"}
-              </T>
-            </Press>
-
-            <Press
-              onPress={() => setGoalOpen(true)}
-              disabled={goalId == null}
-              accessibilityLabel={goalTarget != null ? `Goal ${goalTarget} ${unit}. Change goal weight` : "Set goal weight"}
-              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
-              pressedOpacity={0.7}
-              style={styles.control}
-            >
-              <Pencil size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
-              <T size={px(12)} c={fg(0.8)} tabular>
-                {goalTarget != null ? `Goal ${goalTarget} ${unit}` : "Set goal weight"}
-              </T>
-            </Press>
-          </View>
-
-          {analytics && <WeightTrajectory analytics={analytics} unit={unit} startValue={data?.startValue ?? null} />}
-        </>
-      )}
+        )}
+      </Crossfade>
 
       <Press onPress={onLog} feedback="light" style={styles.logButton}>
         <Plus size={sp(3.5)} color={mutedFg(0.65)} strokeWidth={2} />
@@ -222,6 +268,7 @@ const styles = StyleSheet.create({
   },
   control: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   projectionText: { letterSpacing: px(11) * 0.1 },
+  iconOn: { position: "absolute", left: 0, top: 0 },
   logButton: {
     height: sp(10),
     flexDirection: "row",

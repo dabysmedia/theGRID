@@ -18,11 +18,13 @@ import { StyleSheet, View } from "react-native"
 
 import { ApiError } from "~/api/client"
 import { useApi, useLogSaved } from "~/data/query"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { request, serverError } from "~/features/settings/api"
 import { BlockHeading, Note, Small, confirmAction } from "~/features/settings/parts"
 import { alpha, colors, mutedFg, radius, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 type Message = { kind: "ok" | "err"; text: string }
@@ -150,6 +152,9 @@ function Connection<S extends BaseStatus, R>({ provider }: { provider: Provider<
   }
 
   const lastSyncLabel = status?.lastSyncAt ? format(new Date(status.lastSyncAt), "MMM d, yyyy · h:mm a") : null
+  const shownMessage = useHeld(message)
+  // Checking, connected, not connected: each state gives way to the next in place.
+  const phase = isLoading ? "loading" : !status ? "error" : !status.configured ? "unconfigured" : status.connected ? "connected" : "idle"
 
   return (
     <View style={styles.block}>
@@ -157,6 +162,7 @@ function Connection<S extends BaseStatus, R>({ provider }: { provider: Provider<
         {provider.description(status)}
       </BlockHeading>
 
+      <Swap swapKey={phase}>
       {isLoading ? (
         <Small c={mutedFg(0.7)}>Checking connection…</Small>
       ) : !status ? (
@@ -200,8 +206,11 @@ function Connection<S extends BaseStatus, R>({ provider }: { provider: Provider<
           </Button>
         </View>
       )}
+      </Swap>
 
-      {message ? <Note kind={message.kind}>{message.text}</Note> : null}
+      <Reveal open={message != null} gap={BLOCK_GAP}>
+        {shownMessage ? <Note kind={shownMessage.kind}>{shownMessage.text}</Note> : null}
+      </Reveal>
     </View>
   )
 }
@@ -333,8 +342,10 @@ export function WhoopSettings() {
   return <Connection provider={WHOOP} />
 }
 
+const BLOCK_GAP = sp(4)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(4) },
+  block: { gap: BLOCK_GAP },
   connected: { gap: sp(3) },
   statusCard: {
     paddingHorizontal: sp(3),

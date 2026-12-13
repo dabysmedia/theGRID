@@ -22,13 +22,15 @@ import {
 
 import { apiSend, useLogSaved } from "~/data/query"
 import { messageOf, useRefreshUser } from "~/features/profile/data"
-import { BlockHeading, Btn, Note, OptionCard, leading, text } from "~/features/profile/ui"
+import { BlockHeading, Btn, NoteReveal, OptionCard, leading, text } from "~/features/profile/ui"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, mutedFg, px, radius, sp } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { T } from "~/ui/Text"
 
 const AMBER_400 = "#fbbf24"
+/** The settings block's `gap`, folded into each result line's reveal. */
+const BLOCK_GAP = sp(4)
 
 const STYLE_DETAILS: Record<TrainingStyle, { Icon: LucideIcon; points: string[] }> = {
   science_based: {
@@ -67,8 +69,8 @@ function SaveRow({
           Saved per profile
         </T>
       </View>
-      {error ? <Note kind="error">{error}</Note> : null}
-      {message ? <Note kind="message">{message}</Note> : null}
+      <NoteReveal kind="error" text={error} gap={BLOCK_GAP} />
+      <NoteReveal kind="message" text={message} gap={BLOCK_GAP} />
     </>
   )
 }
@@ -220,7 +222,7 @@ export function TrainingStyleSettings() {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: sp(4) },
+  block: { gap: BLOCK_GAP },
   options: { gap: sp(2) },
   optionsWide: { gap: sp(2.5) },
   styleCard: { padding: sp(4) },

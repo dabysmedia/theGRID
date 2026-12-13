@@ -9,7 +9,7 @@ import { format } from "date-fns"
 import { Activity, ChevronRight, Dumbbell, Flame, Footprints, HeartPulse, Moon, Pencil } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle } from "react-native-reanimated"
 
 import { cardioLineDetails } from "@/lib/cardio"
 import { CARDIO_INTENSITY } from "@/lib/cardio-intensity"
@@ -20,7 +20,7 @@ import type { TodayPlanEditTarget } from "@/lib/workouts/plan-day"
 import { DailyGradeBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { weekTraining } from "~/features/hub/areas/grade/model"
 import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
-import { MemberAvatar, Slide, SlideLine, TrainingFill } from "~/features/hub/areas/grade/parts"
+import { Arrive, MemberAvatar, Slide, SlideLine, TrainingFill, useToggleTurn } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { Pop } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
@@ -92,7 +92,7 @@ export function MemberCard({
   const feedMotion = weekGrades != null
   const open = headerAction.open
 
-  const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: 300 }), [open])
+  const turn = useToggleTurn(open)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }))
 
   const rankBadge = result && (
@@ -177,12 +177,17 @@ export function MemberCard({
     </View>
   )
 
-  return feedMotion ? (
-    <Slide index={Math.min(index, 9)} step={0.1} span={0.9}>
-      {body}
-    </Slide>
-  ) : (
-    body
+  // animate-fade-up with stagger(index + 3): a one-time rise as the card first shows.
+  return (
+    <Arrive delay={45 * Math.min(index + 3, 7)}>
+      {feedMotion ? (
+        <Slide index={Math.min(index, 9)} step={0.1} span={0.9}>
+          {body}
+        </Slide>
+      ) : (
+        body
+      )}
+    </Arrive>
   )
 }
 

@@ -8,7 +8,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import Animated, { useAnimatedStyle } from "react-native-reanimated"
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from "react-native-svg"
 
-import { Reveal, useEntry } from "~/features/hub/areas/sleep/motion"
+import { Reveal, ScrubLayer, useEntry } from "~/features/hub/areas/sleep/motion"
 import { Caption } from "~/features/hub/areas/sleep/parts"
 import type { SleepHeartRateSample } from "~/features/hub/areas/sleep/stages"
 import { useScrub } from "~/features/hub/areas/sleep/useScrub"
@@ -195,7 +195,7 @@ export function SleepHeartRateChart({
               </Animated.View>
 
               {activePoint && scrubRatio != null ? (
-                <>
+                <ScrubLayer>
                   <Svg width={width} height={PLOT_HEIGHT} style={styles.layer}>
                     <Line
                       x1={scrubRatio * width}
@@ -229,7 +229,7 @@ export function SleepHeartRateChart({
                       {format(new Date(activePoint.time), "h:mm a")}
                     </T>
                   </View>
-                </>
+                </ScrubLayer>
               ) : null}
             </>
           )}

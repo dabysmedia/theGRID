@@ -7,8 +7,15 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { eachDayOfInterval, endOfMonth, format, getDay, startOfMonth } from "date-fns"
 import { Check, CheckSquare, Flame, Pencil, Plus, TrendingUp, Trophy } from "lucide-react-native"
-import { useRef, useState } from "react"
+import { useRef, useState, type ComponentType } from "react"
 import { ActivityIndicator, StyleSheet, View } from "react-native"
+import Animated, {
+  LayoutAnimationConfig,
+  ReduceMotion,
+  useAnimatedStyle,
+  useDerivedValue,
+  withTiming,
+} from "react-native-reanimated"
 
 import { apiSend, useApi, useLogSaved } from "~/data/query"
 import { HabitFormSheet, type HabitFormTarget } from "~/features/habits/HabitFormSheet"
@@ -22,6 +29,7 @@ import {
   withToggled,
   type Habit,
 } from "~/features/habits/model"
+import { TW_EASE, TintSwap, ValueChange } from "~/features/profile/motion"
 import { messageOf } from "~/features/profile/data"
 import { Btn, Enter, Note, Panel, SectionTitle, leading, text } from "~/features/profile/ui"
 import { useUser } from "~/session/SessionContext"
@@ -31,6 +39,7 @@ import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { Screen } from "~/ui/Screen"
 import { T } from "~/ui/Text"
+import { enter, exit, layout } from "~/ui/motion"
 
 const ORANGE_400 = "#fb923c"
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"]
@@ -157,9 +166,14 @@ function HabitTracker({ userId }: { userId: string }) {
               </T>
             </Press>
           </View>
-          {error ? <Note kind="error">{error}</Note> : null}
+          {error ? (
+            <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
+              <Note kind="error">{error}</Note>
+            </Animated.View>
+          ) : null}
           {habits.map((habit, index) => (
-            <Enter key={habit.id} delay={index * 40}>
+            <Animated.View key={habit.id} exiting={exit.row} layout={layout.smooth}>
+            <Enter delay={index * 40}>
               <HabitCard
                 habit={habit}
                 dates={completionMap.get(habit.id) ?? new Set<string>()}
@@ -171,6 +185,7 @@ function HabitTracker({ userId }: { userId: string }) {
                 onEdit={() => openForm(habit)}
               />
             </Enter>
+            </Animated.View>
           ))}
         </View>
       )}
@@ -218,9 +233,11 @@ function HeroStrip({
             Today
           </T>
           <View style={styles.heroValueRow}>
-            <T size={text["3xl"]} w="bold" tabular style={styles.heroValue}>
-              {value}
-            </T>
+            <ValueChange value={value}>
+              <T size={text["3xl"]} w="bold" tabular style={styles.heroValue}>
+                {value}
+              </T>
+            </ValueChange>
             {unit ? <T v="hudUnit">{unit}</T> : null}
             <T v="hudCaption">{hint}</T>
           </View>
@@ -232,9 +249,11 @@ function HeroStrip({
             <T v="hudMicro" numberOfLines={1} style={styles.metricLabel}>
               {metric.label}
             </T>
-            <T v="hudStat" size={text.lg} style={{ lineHeight: leading.tight(text.lg) }}>
-              {metric.value}
-            </T>
+            <ValueChange value={metric.value}>
+              <T v="hudStat" size={text.lg} style={{ lineHeight: leading.tight(text.lg) }}>
+                {metric.value}
+              </T>
+            </ValueChange>
           </View>
         ))}
       </View>
@@ -276,60 +295,75 @@ function HabitCard({
   return (
     <Panel accent={habit.color} style={styles.card}>
       <View style={styles.cardRow}>
-        <Press
-          onPress={onToggle}
-          feedback={false}
-          pressedScale={0.9}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: done }}
-          accessibilityLabel={done ? `Uncheck ${habit.name}` : `Complete ${habit.name}`}
-          style={[
-            styles.tick,
-            done
-              ? { backgroundColor: habit.color, borderColor: "transparent" }
-              : { backgroundColor: alpha(habit.color, 0.082), borderColor: alpha(habit.color, 0.2) },
-          ]}
-        >
-          {done ? (
-            <Check size={sp(5)} color={colors.white} strokeWidth={3} />
-          ) : (
-            <Icon size={sp(4)} color={habit.color} strokeWidth={1.8} />
-          )}
-        </Press>
+        <Tick done={done} color={habit.color} icon={Icon} name={habit.name} onToggle={onToggle} />
 
         <View style={styles.cardText}>
-          <T
-            size={text.sm}
-            w="semibold"
-            c={done ? mutedFg(0.5) : colors.foreground}
-            numberOfLines={1}
-            style={[styles.name, done ? styles.nameDone : null]}
-          >
-            {habit.name}
-          </T>
-          <View style={styles.stats}>
-            {streak > 0 && (
-              <View style={styles.stat} accessible accessibilityLabel={`${streak} day streak`}>
-                <Flame size={sp(3)} color={ORANGE_400} strokeWidth={2} />
-                <T v="hudCaption" c={fg(0.8)} tabular>
-                  {streak}d
-                </T>
-              </View>
-            )}
-            {best > 0 && (
-              <View style={styles.stat} accessible accessibilityLabel={`Best streak ${best} days`}>
-                <Trophy size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
-                <T v="hudCaption" c={mutedFg(0.55)} tabular>
-                  {best}d best
-                </T>
-              </View>
-            )}
-            <View style={styles.stat} accessible accessibilityLabel={`${monthRate}% of this month`}>
-              <TrendingUp size={sp(3)} color={colors.primary} strokeWidth={2} />
-              <T v="hudCaption" w="semibold" c={colors.primary} tabular>
-                {monthRate}%
+          <TintSwap
+            on={done}
+            duration={300}
+            render={(struck) => (
+              <T
+                size={text.sm}
+                w="semibold"
+                c={struck ? mutedFg(0.5) : colors.foreground}
+                numberOfLines={1}
+                style={[styles.name, struck ? styles.nameDone : null]}
+              >
+                {habit.name}
               </T>
-            </View>
+            )}
+          />
+          <View style={styles.stats}>
+            <LayoutAnimationConfig skipEntering>
+              {streak > 0 && (
+                <Animated.View
+                  key="streak"
+                  entering={enter.fade}
+                  layout={layout.smooth}
+                  style={styles.stat}
+                  accessible
+                  accessibilityLabel={`${streak} day streak`}
+                >
+                  <Flame size={sp(3)} color={ORANGE_400} strokeWidth={2} />
+                  <ValueChange value={streak}>
+                    <T v="hudCaption" c={fg(0.8)} tabular>
+                      {streak}d
+                    </T>
+                  </ValueChange>
+                </Animated.View>
+              )}
+              {best > 0 && (
+                <Animated.View
+                  key="best"
+                  entering={enter.fade}
+                  layout={layout.smooth}
+                  style={styles.stat}
+                  accessible
+                  accessibilityLabel={`Best streak ${best} days`}
+                >
+                  <Trophy size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
+                  <ValueChange value={best}>
+                    <T v="hudCaption" c={mutedFg(0.55)} tabular>
+                      {best}d best
+                    </T>
+                  </ValueChange>
+                </Animated.View>
+              )}
+              <Animated.View
+                key="month"
+                layout={layout.smooth}
+                style={styles.stat}
+                accessible
+                accessibilityLabel={`${monthRate}% of this month`}
+              >
+                <TrendingUp size={sp(3)} color={colors.primary} strokeWidth={2} />
+                <ValueChange value={monthRate}>
+                  <T v="hudCaption" w="semibold" c={colors.primary} tabular>
+                    {monthRate}%
+                  </T>
+                </ValueChange>
+              </Animated.View>
+            </LayoutAnimationConfig>
           </View>
         </View>
 
@@ -358,6 +392,7 @@ function HabitCard({
               const isDone = dates.has(dk)
               const isActive = dk === todayStr
               const isFuture = dk > todayRealStr
+              if (isActive) return <ActiveDay key={dk} label={format(day, "d")} done={isDone} color={habit.color} />
               return (
                 <View
                   key={dk}
@@ -385,6 +420,69 @@ function HabitCard({
         ))}
       </View>
     </Panel>
+  )
+}
+
+/**
+ * The tick: the habit colour floods in over its tinted square and the check
+ * takes the icon's place (`transition-[background-color,border-color,color] duration-300`).
+ */
+function Tick({
+  done,
+  color,
+  icon: Icon,
+  name,
+  onToggle,
+}: {
+  done: boolean
+  color: string
+  icon: ComponentType<{ size: number; color: string; strokeWidth: number }>
+  name: string
+  onToggle: () => void
+}) {
+  const p = useDerivedValue(
+    () => withTiming(done ? 1 : 0, { duration: 300, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [done],
+  )
+  const fill = useAnimatedStyle(() => ({ opacity: p.value }))
+  const check = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ scale: 0.8 + p.value * 0.2 }] }))
+  const glyph = useAnimatedStyle(() => ({ opacity: 1 - p.value }))
+  return (
+    <Press
+      onPress={onToggle}
+      feedback={false}
+      pressedScale={0.9}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: done }}
+      accessibilityLabel={done ? `Uncheck ${name}` : `Complete ${name}`}
+      style={styles.tick}
+    >
+      <View style={[styles.tickLayer, { backgroundColor: alpha(color, 0.082), borderColor: alpha(color, 0.2) }]} />
+      <Animated.View style={[styles.tickLayer, { backgroundColor: color, borderColor: "transparent" }, fill]} />
+      <Animated.View style={[styles.tickGlyph, glyph]}>
+        <Icon size={sp(4)} color={color} strokeWidth={1.8} />
+      </Animated.View>
+      <Animated.View style={[styles.tickGlyph, check]}>
+        <Check size={sp(5)} color={colors.white} strokeWidth={3} />
+      </Animated.View>
+    </Press>
+  )
+}
+
+/** The viewed day in the month grid: its open square and ring give way to the habit colour when ticked. */
+function ActiveDay({ label, done, color }: { label: string; done: boolean; color: string }) {
+  const p = useDerivedValue(
+    () => withTiming(done ? 1 : 0, { duration: 300, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [done],
+  )
+  const fill = useAnimatedStyle(() => ({ opacity: p.value }))
+  return (
+    <View style={[styles.daySlot, styles.day, styles.dayOpen, styles.dayActive]}>
+      <Animated.View style={[styles.dayFill, { backgroundColor: color }, fill]} />
+      <T size={px(10)} w="bold" c={done ? colors.white : colors.foreground} tabular style={styles.dayText}>
+        {label}
+      </T>
+    </View>
   )
 }
 
@@ -453,9 +551,13 @@ const styles = StyleSheet.create({
     height: sp(11),
     borderRadius: radius["2xl"],
     borderWidth: 1,
+    borderColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
+  // Over the tick's own transparent border, so the colour reaches its edge.
+  tickLayer: { position: "absolute", left: -1, top: -1, right: -1, bottom: -1, borderRadius: radius["2xl"], borderWidth: 1 },
+  tickGlyph: { position: "absolute", alignItems: "center", justifyContent: "center" },
   cardText: { flex: 1, minWidth: 0 },
   name: { lineHeight: leading.snug(text.sm), letterSpacing: text.sm * 0.025 },
   nameDone: { textDecorationLine: "line-through" },
@@ -469,5 +571,6 @@ const styles = StyleSheet.create({
   day: { borderRadius: radius.md, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
   dayOpen: { backgroundColor: white(0.03) },
   dayActive: { borderColor: alpha(colors.primary, 0.4) },
+  dayFill: { position: "absolute", left: -1, top: -1, right: -1, bottom: -1, borderRadius: radius.md },
   dayText: { lineHeight: px(10) },
 })

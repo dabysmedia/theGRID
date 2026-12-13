@@ -16,11 +16,16 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native"
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 
+import { ColorLayer, twEase } from "~/features/hub/areas/grade/parts"
 import { colors, fg, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { haptic } from "~/ui/haptics"
+import { absoluteFill } from "~/ui/layout"
+import { useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 const ROW = rem(2)
@@ -28,6 +33,8 @@ const VISIBLE = 5
 const HOURS = ["12", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
 const MINUTES = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"))
 const MERIDIEMS = ["AM", "PM"]
+/** The field being set takes its colour like the web input's focus: `transition-colors`. */
+const FIELD_FADE = { duration: 150, easing: twEase }
 
 type TimeField = "bedtime" | "wake"
 
@@ -93,19 +100,24 @@ export function SleepTimeFields({
         <View style={styles.panelWrap}>
           <View style={styles.panel}>
             <View style={styles.panelHeader}>
-              <T v="hudMicro">{field === "bedtime" ? "Set bedtime" : "Set wake time"}</T>
+              {/* Switching fields cross-fades the heading and the wheel instead of swapping them outright. */}
+              <Swap swapKey={field}>
+                <T v="hudMicro">{field === "bedtime" ? "Set bedtime" : "Set wake time"}</T>
+              </Swap>
               <Press onPress={() => setOpen(false)} hitSlop={12} accessibilityLabel="Done setting the time">
                 <T size={px(12)} w="semibold" c={colors.foreground}>
                   Done
                 </T>
               </Press>
             </View>
-            <TimeWheel
-              key={field}
-              value={field === "bedtime" ? bedtime : wakeTime}
-              onChange={field === "bedtime" ? onBedtimeChange : onWakeTimeChange}
-              color={color}
-            />
+            <Swap swapKey={field}>
+              <TimeWheel
+                key={field}
+                value={field === "bedtime" ? bedtime : wakeTime}
+                onChange={field === "bedtime" ? onBedtimeChange : onWakeTimeChange}
+                color={color}
+              />
+            </Swap>
           </View>
         </View>
       </Collapse>
@@ -127,6 +139,13 @@ function TimeFieldButton({
   onPress: () => void
 }) {
   const shown = formatTimeValue(value)
+  const reduced = useMotionReduced()
+  const lit = useSharedValue(active ? 1 : 0)
+  useEffect(() => {
+    lit.value = reduced ? (active ? 1 : 0) : withTiming(active ? 1 : 0, FIELD_FADE)
+  }, [active, reduced, lit])
+  const restIcon = useAnimatedStyle(() => ({ opacity: 1 - lit.value }))
+  const litIcon = useAnimatedStyle(() => ({ opacity: lit.value }))
   return (
     <View style={styles.field}>
       <T v="hudLabelSoft">{label}</T>
@@ -135,12 +154,25 @@ function TimeFieldButton({
         accessibilityLabel={`${label}, ${shown}`}
         accessibilityHint="Opens the time wheel"
         accessibilityState={{ expanded: active }}
-        style={[styles.input, active ? { borderColor: wash(color, 55), backgroundColor: wash(color, 9) } : null]}
+        style={styles.input}
       >
+        <ColorLayer
+          bg={active ? wash(color, 9) : white(0.04)}
+          border={active ? wash(color, 55) : white(0.1)}
+          duration={FIELD_FADE.duration}
+          style={styles.inputFace}
+        />
         <T v="base" w="medium" tabular style={styles.inputText}>
           {shown}
         </T>
-        <Clock size={sp(4.5)} color={active ? color : mutedFg(0.6)} strokeWidth={2} />
+        <View style={styles.clock}>
+          <Animated.View style={[styles.clockIcon, restIcon]}>
+            <Clock size={sp(4.5)} color={mutedFg(0.6)} strokeWidth={2} />
+          </Animated.View>
+          <Animated.View style={[styles.clockIcon, litIcon]}>
+            <Clock size={sp(4.5)} color={color} strokeWidth={2} />
+          </Animated.View>
+        </View>
       </Press>
     </View>
   )
@@ -338,10 +370,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(3.5),
     borderRadius: rem(0.75),
     borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.04),
+    borderColor: "transparent",
   },
+  inputFace: { top: -1, left: -1, right: -1, bottom: -1, borderRadius: rem(0.75), borderWidth: 1 },
   inputText: { letterSpacing: rem(1) * 0.025 },
+  clock: { width: sp(4.5), height: sp(4.5) },
+  clockIcon: { ...absoluteFill },
   panelWrap: { paddingTop: sp(3) },
   panel: {
     borderRadius: radius["2xl"],

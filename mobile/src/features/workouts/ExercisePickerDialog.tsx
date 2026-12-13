@@ -7,10 +7,15 @@
  * When the caller knows the context (the exercise being swapped, or a routine
  * with one focus group) it opens straight on that group. The browsing model is
  * the web's own (@/lib/workouts/exercise-picker).
+ *
+ * Motion follows the web: the loading rows breathe (`animate-pulse`) and the sub-muscle tabs shade between
+ * states (`transition-colors`). Phone-only, where the web snaps: each view fades in, the clear button and the
+ * back row fade in and out, and the list stays in the sheet while it slides away.
  */
 import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search, X } from "lucide-react-native"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { FlatList, ScrollView, StyleSheet, TextInput, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 import type { ElementRef } from "react"
 
 import type { ApiExercise } from "@/lib/workouts/exercise-library"
@@ -34,9 +39,12 @@ import { apiJson } from "~/api/client"
 import { FALLBACK_CATEGORIES, FALLBACK_MUSCLES, FALLBACK_ROWS } from "~/features/workouts/active/fallbackLibraryData"
 import type { PickedExercise } from "~/features/workouts/types"
 import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { enter, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
+
+import { Pulse, SHEET_LINGER_MS, TintLayer, useLinger, type Tint } from "./motion"
 
 export type { PickedExercise }
 
@@ -132,10 +140,12 @@ export interface ExercisePickerDialogProps {
 }
 
 export function ExercisePickerDialog({ open, onClose, title = "Add Exercise", ...rest }: ExercisePickerDialogProps) {
+  // The sheet keeps drawing while it slides down, so the list stays until it is gone.
+  const body = useLinger(open ? true : null, SHEET_LINGER_MS)
   return (
     <Sheet open={open} onClose={onClose} title={title} accent={colors.primary} scroll={false}>
       {/* Mounted per opening: search and navigation start fresh each time. */}
-      {open ? <PickerBody onClose={onClose} {...rest} /> : null}
+      {body.value ? <PickerBody onClose={onClose} {...rest} /> : null}
     </Sheet>
   )
 }
@@ -518,7 +528,7 @@ function PickerBody({
         ? `${pickerGroupDefinition(view.groupId).label} · ${groupById.get(view.groupId)?.count ?? 0}`
         : `${exercises.length} exercises`
     nav = (
-      <View style={styles.nav}>
+      <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.nav}>
         <Press onPress={() => navigate(back.to)} pressedOpacity={0.6} hitSlop={8} style={styles.navBack}>
           <ChevronLeft size={sp(4)} color={colors.primary} strokeWidth={2} />
           <T v="xs" w="medium" c={colors.primary}>
@@ -528,9 +538,10 @@ function PickerBody({
         <T v="xs" w="medium" c={colors.mutedForeground} numberOfLines={1} style={styles.navHere}>
           {here}
         </T>
-      </View>
+      </Animated.View>
     )
   }
+  const viewKey = loading ? "loading" : searching ? "search" : view.kind === "group" ? `group:${view.groupId}` : view.kind
 
   return (
     <View style={styles.body}>
@@ -556,37 +567,44 @@ function PickerBody({
             style={styles.searchInput}
           />
           {searching ? (
-            <Press
-              onPress={() => {
-                setSearch("")
-                inputRef.current?.focus()
-              }}
-              accessibilityLabel="Clear search"
-              hitSlop={8}
-              style={styles.searchClear}
-            >
-              <X size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
-            </Press>
+            <Animated.View entering={enter.fade} exiting={exit.fade}>
+              <Press
+                onPress={() => {
+                  setSearch("")
+                  inputRef.current?.focus()
+                }}
+                accessibilityLabel="Clear search"
+                hitSlop={8}
+                style={styles.searchClear}
+              >
+                <X size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
+              </Press>
+            </Animated.View>
           ) : null}
         </View>
         {nav}
       </View>
 
-      {loading ? (
-        <PickerSkeleton />
-      ) : (
-        <FlatList
-          ref={listRef}
-          data={items}
-          keyExtractor={(item) => item.key}
-          renderItem={renderItem}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-          initialNumToRender={14}
-          contentContainerStyle={styles.list}
-        />
-      )}
+      {/* Each view fades in as it replaces the last (the first one arrives with the sheet). */}
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View key={viewKey} entering={enter.fade} style={styles.pane}>
+          {loading ? (
+            <PickerSkeleton />
+          ) : (
+            <FlatList
+              ref={listRef}
+              data={items}
+              keyExtractor={(item) => item.key}
+              renderItem={renderItem}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}
+              initialNumToRender={14}
+              contentContainerStyle={styles.list}
+            />
+          )}
+        </Animated.View>
+      </LayoutAnimationConfig>
     </View>
   )
 }
@@ -643,8 +661,9 @@ function SubMuscleTab({
       accessibilityState={{ selected: active }}
       accessibilityLabel={`${label}, ${count}`}
       hitSlop={{ top: 6, bottom: 6 }}
-      style={[styles.tab, active ? styles.tabActive : null]}
+      style={styles.tab}
     >
+      <TintLayer on={active} off={TAB_IDLE} onTint={TAB_ACTIVE} radius={radius.lg} />
       <T v="xs" w="medium" c={active ? colors.primary : colors.mutedForeground}>
         {label}
       </T>
@@ -658,27 +677,30 @@ function SubMuscleTab({
 function PickerSkeleton() {
   return (
     <View style={styles.skeleton} accessibilityLabel="Loading exercises">
-      <View style={styles.skeletonTitle} />
+      <Pulse style={styles.skeletonTitle} />
       <View style={styles.skeletonCard}>
         {Array.from({ length: 6 }).map((_, i) => (
-          <View key={i} style={[styles.skeletonRow, i > 0 ? styles.cardRowDivider : null]}>
+          <Pulse key={i} style={[styles.skeletonRow, i > 0 ? styles.cardRowDivider : null]}>
             <View style={styles.skeletonSwatch} />
             <View style={styles.skeletonLines}>
               <View style={styles.skeletonLine} />
               <View style={styles.skeletonLineShort} />
             </View>
-          </View>
+          </Pulse>
         ))}
       </View>
     </View>
   )
 }
 
+const TAB_IDLE: Tint = { background: alpha(colors.primary, 0), border: alpha(colors.primary, 0) }
+const TAB_ACTIVE: Tint = { background: alpha(colors.primary, 0.1), border: alpha(colors.primary, 0) }
 const CARD_BORDER = white(0.1)
 const CARD_FILL = white(0.025)
 
 const styles = StyleSheet.create({
   body: { flex: 1 },
+  pane: { flex: 1 },
   centerText: { textAlign: "center" },
   top: {
     gap: sp(2),
@@ -728,7 +750,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     paddingHorizontal: sp(3),
   },
-  tabActive: { backgroundColor: alpha(colors.primary, 0.1) },
 
   sectionHead: {
     flexDirection: "row",

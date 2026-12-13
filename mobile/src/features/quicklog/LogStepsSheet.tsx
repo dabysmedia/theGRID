@@ -2,11 +2,16 @@
  * Log steps: a count typed as steps or as miles, with quick amounts to add,
  * saved to the viewed day. Port of src/components/quick-log/LogStepsDialog.tsx
  * (POST /api/steps).
+ *
+ * Motion (phone-only; the web dialog swaps in place): switching between steps
+ * and miles crossfades the quick amounts, the miles-to-steps estimate fades in
+ * and out as a distance is typed, and a save error fades in.
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
 import { useEffect, useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { stepsDayKey } from "@/lib/steps-day"
 
@@ -19,7 +24,9 @@ import { Button } from "~/ui/Button"
 import { Segmented } from "~/ui/Field"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
+import { enter, exit } from "~/ui/motion"
 import { Sheet } from "~/ui/Sheet"
+import { Swap } from "~/ui/Swap"
 import { T, fontFamily } from "~/ui/Text"
 
 const STEPS_PER_MILE = 2000
@@ -148,33 +155,41 @@ export function LogStepsSheet({ open, onClose, onSaved }: QuickLogSheetProps) {
         <T v="hudUnit" style={styles.unit}>
           {inputMode === "steps" ? "steps" : "miles"}
         </T>
-        {stepsPreview != null && stepsPreview > 0 && (
-          <T v="xs" c={colors.mutedForeground} tabular style={styles.preview}>
-            ≈ {stepsPreview.toLocaleString("en-US")} steps
-          </T>
-        )}
+        <LayoutAnimationConfig skipEntering>
+          {stepsPreview != null && stepsPreview > 0 && (
+            <Animated.View entering={enter.fade} exiting={exit.fade}>
+              <T v="xs" c={colors.mutedForeground} tabular style={styles.preview}>
+                ≈ {stepsPreview.toLocaleString("en-US")} steps
+              </T>
+            </Animated.View>
+          )}
+        </LayoutAnimationConfig>
       </View>
 
-      <View style={styles.quick}>
-        {(inputMode === "steps" ? QUICK_STEPS : QUICK_MILES).map((amount) => (
-          <Button
-            key={amount}
-            variant="outline"
-            onPress={() => addQuick(amount)}
-            accessibilityLabel={
-              inputMode === "steps" ? `Add ${amount.toLocaleString("en-US")} steps` : `Add ${amount} miles`
-            }
-            style={styles.quickButton}
-          >
-            {inputMode === "steps" ? `+${amount / 1000}k` : `+${amount} mi`}
-          </Button>
-        ))}
-      </View>
+      <Swap swapKey={inputMode}>
+        <View style={styles.quick}>
+          {(inputMode === "steps" ? QUICK_STEPS : QUICK_MILES).map((amount) => (
+            <Button
+              key={amount}
+              variant="outline"
+              onPress={() => addQuick(amount)}
+              accessibilityLabel={
+                inputMode === "steps" ? `Add ${amount.toLocaleString("en-US")} steps` : `Add ${amount} miles`
+              }
+              style={styles.quickButton}
+            >
+              {inputMode === "steps" ? `+${amount / 1000}k` : `+${amount} mi`}
+            </Button>
+          ))}
+        </View>
+      </Swap>
 
       {submitError && (
-        <T v="sm" c={colors.destructive} accessibilityRole="alert">
-          {submitError}
-        </T>
+        <Animated.View entering={enter.fade} exiting={exit.fade}>
+          <T v="sm" c={colors.destructive} accessibilityRole="alert">
+            {submitError}
+          </T>
+        </Animated.View>
       )}
     </Sheet>
   )

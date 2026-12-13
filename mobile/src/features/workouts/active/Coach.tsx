@@ -3,6 +3,10 @@
  * how each logged set compares with last time, what to do next, and why. A live recommendation is written into
  * the next open set on its own. The live workout rates effort inside the set row, so the web's separate effort
  * dialog (shown only without `inlineEffort`) is not part of this port.
+ *
+ * Motion follows the web: the "why" dialog's two disclosures grow open in place (`Disclosure`, 340ms) with the
+ * chevron turning over (`--motion-base`), and the dialog stays on screen while it closes. Phone-only, where the
+ * web snaps: a new recommendation cross-fades into the old one's place, and each set's comparison chip fades in.
  */
 import {
   COACH_STATUS_LABELS,
@@ -23,14 +27,19 @@ import { LinearGradient } from "expo-linear-gradient"
 import { ChevronDown, CircleHelp, TrendingUp } from "lucide-react-native"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { apiSend } from "~/data/query"
 import type { SessionExercise, WorkoutSession } from "~/features/workouts/types"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { Segmented } from "~/ui/Field"
+import { ease, enter, exit, timing } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
+import { Turn } from "../motion"
 import { loadProgressionPrefs, saveExerciseOverride, saveProgressionPrefs } from "./storage"
 import { AwDialog, cardSurface, ctaSurface, primary } from "./ui"
 
@@ -194,62 +203,70 @@ export function Coach({
       </View>
 
       {setComparisons.length > 0 ? (
-        <View accessibilityLabel="Progress by set">
+        <Animated.View entering={enter.fade} exiting={exit.fade} accessibilityLabel="Progress by set">
           <T size={px(11)} c={colors.mutedForeground} style={styles.compareLabel}>
             Compared with the same set last time
           </T>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.compareRow}>
-            {setComparisons.map((comparison) => {
-              const chip =
-                comparison.outcome === "progressed"
-                  ? { border: alpha(EMERALD_500, 0.35), background: alpha(EMERALD_500, 0.1), text: EMERALD_400 }
-                  : comparison.outcome === "adjust"
-                    ? { border: alpha(AMBER_500, 0.35), background: alpha(AMBER_500, 0.1), text: AMBER_400 }
-                    : { border: white(0.1), background: white(0.025), text: colors.mutedForeground }
-              return (
-                <View
-                  key={comparison.setNumber}
-                  style={[styles.compareChip, { borderColor: chip.border, backgroundColor: chip.background }]}
-                >
-                  <T size={px(11)} w="semibold" tabular c={chip.text}>
-                    Set {comparison.setNumber}: {comparison.label}
-                  </T>
-                </View>
-              )
-            })}
+            <LayoutAnimationConfig skipEntering>
+              {setComparisons.map((comparison) => {
+                const chip =
+                  comparison.outcome === "progressed"
+                    ? { border: alpha(EMERALD_500, 0.35), background: alpha(EMERALD_500, 0.1), text: EMERALD_400 }
+                    : comparison.outcome === "adjust"
+                      ? { border: alpha(AMBER_500, 0.35), background: alpha(AMBER_500, 0.1), text: AMBER_400 }
+                      : { border: white(0.1), background: white(0.025), text: colors.mutedForeground }
+                return (
+                  <Animated.View
+                    key={comparison.setNumber}
+                    entering={enter.fade}
+                    style={[styles.compareChip, { borderColor: chip.border, backgroundColor: chip.background }]}
+                  >
+                    <T size={px(11)} w="semibold" tabular c={chip.text}>
+                      Set {comparison.setNumber}: {comparison.label}
+                    </T>
+                  </Animated.View>
+                )
+              })}
+            </LayoutAnimationConfig>
           </ScrollView>
-        </View>
+        </Animated.View>
       ) : null}
 
-      <T v="xs" w="semibold" c={colors.primary}>
-        {rec.kind === "next-set" ? "Do this next" : "Start here today"}
-      </T>
-      <View style={styles.recommendation}>
-        <View style={styles.recommendationText}>
-          <T v={setCount <= 3 ? "2xl" : "xl"} w="bold" style={setCount <= 3 ? styles.headline : styles.headlineSmall}>
-            {rec.headline}
+      <Swap swapKey={`${rec.kind}:${rec.headline}`}>
+        {/* The strip's own spacing, kept inside the swap. */}
+        <View style={styles.recommendationBlock}>
+          <T v="xs" w="semibold" c={colors.primary}>
+            {rec.kind === "next-set" ? "Do this next" : "Start here today"}
           </T>
-          <T size={px(11)} c={colors.mutedForeground} style={styles.detail}>
-            {formatCoachDetail(rec, prefs.effortScale)}
-          </T>
-        </View>
-        {rec.delta ? (
-          <View style={styles.delta}>
-            <T v="xs" w="bold" tabular c={colors.primary}>
-              {rec.delta}
-            </T>
+          <View style={styles.recommendation}>
+            <View style={styles.recommendationText}>
+              <T v={setCount <= 3 ? "2xl" : "xl"} w="bold" style={setCount <= 3 ? styles.headline : styles.headlineSmall}>
+                {rec.headline}
+              </T>
+              <T size={px(11)} c={colors.mutedForeground} style={styles.detail}>
+                {formatCoachDetail(rec, prefs.effortScale)}
+              </T>
+            </View>
+            {rec.delta ? (
+              <View style={styles.delta}>
+                <T v="xs" w="bold" tabular c={colors.primary}>
+                  {rec.delta}
+                </T>
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
 
-      {contextLine ? (
-        <T size={px(11)} c={colors.mutedForeground} style={styles.why}>
-          <T size={px(11)} w="semibold" c={fg(0.85)}>
-            Why:{" "}
-          </T>
-          {contextLine}
-        </T>
-      ) : null}
+          {contextLine ? (
+            <T size={px(11)} c={colors.mutedForeground} style={styles.why}>
+              <T size={px(11)} w="semibold" c={fg(0.85)}>
+                Why:{" "}
+              </T>
+              {contextLine}
+            </T>
+          ) : null}
+        </View>
+      </Swap>
 
       {apply?.addSet ? (
         <Press
@@ -276,6 +293,7 @@ export function Coach({
 
 /** "Why this recommendation?": the reasons, the data behind it, and this movement's settings. */
 export function CoachWhy({
+  open = true,
   exercise,
   sessions,
   sessionId,
@@ -283,12 +301,14 @@ export function CoachWhy({
   onClose,
   onPrefsChange,
 }: CoachContext & {
+  /** False once the caller has dismissed it: it stays mounted a moment so the dialog can close. */
+  open?: boolean
   onClose: () => void
   /** A stored preference changed: the live workout re-reads them. */
   onPrefsChange: () => void
 }) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => setOpen(true), [])
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
   const [showHistory, setShowHistory] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const { prefs, override, rec } = useRecommendation({ exercise, sessions, sessionId, trainingStyle })
@@ -326,7 +346,7 @@ export function CoachWhy({
   const title = `${COACH_STATUS_LABELS[rec.status]}: ${rec.headline}`
 
   return (
-    <AwDialog open={open} onClose={onClose} label={title} closeButton maxWidth={sp(96)}>
+    <AwDialog open={mounted && open} onClose={onClose} label={title} closeButton maxWidth={sp(96)}>
       <ScrollView style={styles.whyScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.whyHeader}>
           <T v="base" w="semibold" accessibilityRole="header">
@@ -362,7 +382,7 @@ export function CoachWhy({
                   Recent workout data <T v="xs" c={mutedFg(0.6)}>({history.length})</T>
                 </T>
               </DisclosureHead>
-              {showHistory ? (
+              <Collapse open={showHistory} duration={DISCLOSURE_MS}>
                 <View style={styles.historyList}>
                   {history.map((entry) => (
                     <View key={entry.sessionId} style={styles.historyRow}>
@@ -379,7 +399,7 @@ export function CoachWhy({
                     </View>
                   ))}
                 </View>
-              ) : null}
+              </Collapse>
             </View>
           ) : null}
 
@@ -392,7 +412,7 @@ export function CoachWhy({
                 Change this exercise’s rep range, effort target, or coach visibility.
               </T>
             </DisclosureHead>
-            {showSettings ? (
+            <Collapse open={showSettings} duration={DISCLOSURE_MS}>
               <View style={styles.settings}>
                 <T v="xs" w="medium" c={colors.mutedForeground}>
                   Settings for this movement
@@ -447,7 +467,7 @@ export function CoachWhy({
                   </T>
                 </Press>
               </View>
-            ) : null}
+            </Collapse>
           </View>
         </View>
       </ScrollView>
@@ -478,9 +498,9 @@ function DisclosureHead({ open, onPress, children }: { open: boolean; onPress: (
       accessibilityState={{ expanded: open }}
     >
       <View style={styles.disclosureTitle}>{children}</View>
-      <View style={open ? styles.flipped : null}>
+      <Turn open={open} duration={timing.base.duration} easing={ease}>
         <ChevronDown size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
-      </View>
+      </Turn>
     </Press>
   )
 }
@@ -494,6 +514,9 @@ function Setting({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/** The web's `DISCLOSURE_MOTION_MS`. */
+const DISCLOSURE_MS = 340
+
 const styles = StyleSheet.create({
   strip: { marginTop: sp(6), gap: sp(2), borderTopWidth: 1, borderTopColor: white(0.06), paddingTop: sp(5) },
   hairline: { position: "absolute", left: sp(8), right: sp(8), top: -1, height: 1 },
@@ -505,6 +528,7 @@ const styles = StyleSheet.create({
   compareLabel: { marginBottom: sp(1) },
   compareRow: { gap: sp(1.5), paddingBottom: sp(0.5) },
   compareChip: { borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: sp(2), paddingVertical: sp(1.5) },
+  recommendationBlock: { gap: sp(2) },
   recommendation: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: sp(3) },
   recommendationText: { flex: 1, minWidth: 0 },
   headline: { lineHeight: sp(6) * 1.1 },
@@ -541,7 +565,6 @@ const styles = StyleSheet.create({
   disclosureHead: { minHeight: sp(9), flexDirection: "row", alignItems: "center", gap: sp(3) },
   disclosureTitle: { flex: 1, minWidth: 0 },
   disclosureHint: { marginTop: sp(0.5), lineHeight: px(11) * 1.375 },
-  flipped: { transform: [{ rotate: "180deg" }] },
   historyList: { marginHorizontal: -sp(3), marginTop: sp(1), borderTopWidth: 1, borderTopColor: white(0.1) },
   historyRow: {
     flexDirection: "row",

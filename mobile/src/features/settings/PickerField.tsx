@@ -14,6 +14,7 @@ import { Platform, StyleSheet, TextInput, View } from "react-native"
 
 import { formatDate, parseLocalDate } from "@/lib/utils"
 
+import { ValueChange } from "~/features/profile/motion"
 import { colors, mutedFg, radius, rem, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Press } from "~/ui/Press"
@@ -126,9 +127,12 @@ export function PickerField({
         style={[styles.field, compact ? styles.fieldCompact : null]}
         hitSlop={compact ? 6 : 0}
       >
-        <T tabular numberOfLines={1} c={shown ? colors.foreground : mutedFg(0.6)} style={[styles.value, textStyle]}>
-          {shown ?? placeholder ?? ""}
-        </T>
+        {/* A newly picked date or time settles into the field. */}
+        <ValueChange value={shown ?? ""} style={styles.value}>
+          <T tabular numberOfLines={1} c={shown ? colors.foreground : mutedFg(0.6)} style={textStyle}>
+            {shown ?? placeholder ?? ""}
+          </T>
+        </ValueChange>
         <Icon size={compact ? sp(3.5) : sp(4)} color={mutedFg(0.5)} strokeWidth={2} />
       </Press>
       <Sheet

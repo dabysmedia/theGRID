@@ -10,9 +10,11 @@ import { SAVED_FOOD_CATEGORIES } from "@/lib/calories/saved-food-category"
 import { Tx } from "~/features/hub/areas/food/parts"
 import { FOOD_PRIMARY, GUTTER, LabeledInput, PillLink, SurfaceCard, cleanDecimal } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
+import { Reveal, TintSwap, ToneLayer, useHeld } from "~/features/profile/motion"
 import { alpha, colors, px, radius, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 export function SavedFoodEditor({ state }: { state: LogFoodState }) {
@@ -24,6 +26,7 @@ export function SavedFoodEditor({ state }: { state: LogFoodState }) {
     ["Fat (g)", state.editSavedFat, state.setEditSavedFat],
   ] as const
   const busy = state.savingSavedMealEdit || state.pendingSavedDeleteBusy
+  const error = useHeld(state.editSavedError)
 
   return (
     <ScrollView
@@ -74,22 +77,30 @@ export function SavedFoodEditor({ state }: { state: LogFoodState }) {
                 key={category.id}
                 onPress={() => state.setEditSavedCategory(category.id)}
                 accessibilityState={{ selected: active }}
-                style={[styles.category, active ? styles.categoryActive : styles.categoryIdle]}
+                style={styles.category}
               >
-                <Tx size={px(11)} w="medium" c={active ? FOOD_PRIMARY : colors.mutedForeground}>
-                  {category.label}
-                </Tx>
+                {/* `.ui-press`: the chosen chip's tint fades over (180ms). */}
+                <ToneLayer on={active} off={CATEGORY_IDLE} onTone={CATEGORY_ACTIVE} radius={radius.full} />
+                <TintSwap
+                  on={active}
+                  duration={180}
+                  render={(selected) => (
+                    <Tx size={px(11)} w="medium" c={selected ? FOOD_PRIMARY : colors.mutedForeground}>
+                      {category.label}
+                    </Tx>
+                  )}
+                />
               </Press>
             )
           })}
         </View>
       </View>
 
-      {state.editSavedError ? (
+      <Reveal open={!!state.editSavedError} gap={CONTENT_GAP}>
         <T v="sm" c={colors.destructive} accessibilityRole="alert">
-          {state.editSavedError}
+          {error}
         </T>
-      ) : null}
+      </Reveal>
 
       <Button
         color={FOOD_PRIMARY}
@@ -101,52 +112,59 @@ export function SavedFoodEditor({ state }: { state: LogFoodState }) {
         {state.savingSavedMealEdit ? "Saving…" : "Save food"}
       </Button>
 
-      {state.pendingSavedDelete ? (
-        <View style={styles.confirm}>
-          <T v="sm">
-            Delete “{state.pendingSavedDelete.name}” from your library? Previously logged meals will remain.
-          </T>
-          <View style={styles.pair}>
-            <Button
-              variant="outline"
-              disabled={state.pendingSavedDeleteBusy}
-              onPress={() => state.setPendingSavedDelete(null)}
-              style={styles.fill}
-            >
-              Keep food
-            </Button>
-            <Button
-              color={colors.destructive}
-              loading={state.pendingSavedDeleteBusy}
-              onPress={() => void state.executePendingSavedDelete()}
-              style={styles.fill}
-            >
-              {state.pendingSavedDeleteBusy ? "Deleting…" : "Delete food"}
-            </Button>
+      {/* The delete link gives way to its confirmation in place. */}
+      <Swap swapKey={state.pendingSavedDelete != null}>
+        {state.pendingSavedDelete ? (
+          <View style={styles.confirm}>
+            <T v="sm">
+              Delete “{state.pendingSavedDelete.name}” from your library? Previously logged meals will remain.
+            </T>
+            <View style={styles.pair}>
+              <Button
+                variant="outline"
+                disabled={state.pendingSavedDeleteBusy}
+                onPress={() => state.setPendingSavedDelete(null)}
+                style={styles.fill}
+              >
+                Keep food
+              </Button>
+              <Button
+                color={colors.destructive}
+                loading={state.pendingSavedDeleteBusy}
+                onPress={() => void state.executePendingSavedDelete()}
+                style={styles.fill}
+              >
+                {state.pendingSavedDeleteBusy ? "Deleting…" : "Delete food"}
+              </Button>
+            </View>
           </View>
-        </View>
-      ) : (
-        <Press
-          onPress={() => {
-            if (food) state.requestDeleteSavedMeal(food.id, food.name)
-          }}
-          disabled={state.savingSavedMealEdit}
-          pressedOpacity={0.6}
-          style={styles.delete}
-        >
-          <Trash2 size={sp(4)} color={colors.destructive} strokeWidth={2} />
-          <T v="sm" w="medium" c={colors.destructive}>
-            Delete saved food
-          </T>
-        </Press>
-      )}
+        ) : (
+          <Press
+            onPress={() => {
+              if (food) state.requestDeleteSavedMeal(food.id, food.name)
+            }}
+            disabled={state.savingSavedMealEdit}
+            pressedOpacity={0.6}
+            style={styles.delete}
+          >
+            <Trash2 size={sp(4)} color={colors.destructive} strokeWidth={2} />
+            <T v="sm" w="medium" c={colors.destructive}>
+              Delete saved food
+            </T>
+          </Press>
+        )}
+      </Swap>
     </ScrollView>
   )
 }
 
+const CONTENT_GAP = sp(5)
+const CATEGORY_ACTIVE = { borderColor: alpha(FOOD_PRIMARY, 0.3), backgroundColor: alpha(FOOD_PRIMARY, 0.1) }
+const CATEGORY_IDLE = { borderColor: white(0.15), backgroundColor: white(0.03) }
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: sp(5) },
+  content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: CONTENT_GAP },
   intro: { padding: sp(4) },
   introBody: { marginTop: sp(1), lineHeight: sp(3) * 1.625 },
   fields: { gap: sp(4) },
@@ -157,11 +175,11 @@ const styles = StyleSheet.create({
     height: sp(8),
     justifyContent: "center",
     borderRadius: radius.full,
+    // The visible border is the ToneLayer's, drawn over this one.
     borderWidth: 1,
+    borderColor: "transparent",
     paddingHorizontal: sp(2.5),
   },
-  categoryActive: { borderColor: alpha(FOOD_PRIMARY, 0.3), backgroundColor: alpha(FOOD_PRIMARY, 0.1) },
-  categoryIdle: { borderColor: white(0.15), backgroundColor: white(0.03) },
 
   confirm: {
     gap: sp(3),

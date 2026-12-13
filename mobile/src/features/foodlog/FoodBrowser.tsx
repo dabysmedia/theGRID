@@ -21,6 +21,13 @@ import {
 } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
 import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, View } from "react-native"
+import Animated, {
+  LayoutAnimationConfig,
+  ReduceMotion,
+  useAnimatedStyle,
+  useDerivedValue,
+  withTiming,
+} from "react-native-reanimated"
 
 import {
   foodSearchRelevance,
@@ -58,12 +65,14 @@ import {
   SectionHeading,
 } from "~/features/foodlog/parts"
 import { PortionView, type PortionBasis } from "~/features/foodlog/PortionView"
+import { Pulse, Reveal, Settle, useHeld, useSwapped } from "~/features/profile/motion"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
 import { colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
+import { ease, easeGlide, enter } from "~/ui/motion"
 
 type SelectedFood =
   | { kind: "catalog"; food: CatalogFoodResult }
@@ -99,9 +108,6 @@ type FoodItem = {
 
 /** One row of the results list. `gap` marks the first row of a shelf. */
 type BrowseItem =
-  | { type: "alert"; key: string; message: string }
-  | { type: "hidden"; key: string; name: string }
-  | { type: "added"; key: string; name: string }
   | { type: "hiddenList"; key: string }
   | {
       type: "heading"
@@ -208,6 +214,10 @@ export function FoodBrowser({
   const frequentRequestRef = useRef(0)
 
   const catalogCategory = catalogFilter.query === query ? catalogFilter.value : "all"
+  // Held so each feedback line folds away with its words still on it.
+  const heldError = useHeld(suggestionError)
+  const heldHidden = useHeld(hiddenName)
+  const heldAdded = useHeld(addedName)
   const slotLabel = MEAL_SLOT_LABEL[mealSlot]
 
   useEffect(() => {
@@ -466,35 +476,40 @@ export function FoodBrowser({
     }
   }
 
+  // Search, Library and a food's details are separate views: each change settles the new one in.
+  const viewSwapped = useSwapped(selected && selectedBasis ? "portion" : mode)
+
   if (selected && selectedBasis) {
     const image = selected.kind === "catalog" ? selected.food.image_url : selected.food.imageUrl
     return (
-      <PortionView
-        name={nameOf(selected)}
-        subtitle={
-          selected.kind === "catalog"
-            ? selected.food.brand_name || selected.food.serving_description
-            : selected.kind === "frequent"
-              ? `${selected.food.logCount} ${slotLabel.toLowerCase()} logs`
-              : "Saved food"
-        }
-        artwork={<FoodArtwork src={image} label={nameOf(selected)} />}
-        basis={selectedBasis}
-        amount={amount}
-        onAmount={setAmount}
-        unit={unit}
-        onUnit={setUnit}
-        unitOptions={availableFoodUnits(selectedBasis.unit, selectedBasis.weightG)}
-        customWeight={customWeight}
-        onCustomWeight={setCustomWeight}
-        multiplier={multiplier}
-        slotLabel={slotLabel}
-        onBack={() => {
-          Keyboard.dismiss()
-          setSelected(null)
-        }}
-        onConfirm={confirmPortion}
-      />
+      <Settle key="portion" animate={viewSwapped} {...DETAIL_IN} style={styles.fill}>
+        <PortionView
+          name={nameOf(selected)}
+          subtitle={
+            selected.kind === "catalog"
+              ? selected.food.brand_name || selected.food.serving_description
+              : selected.kind === "frequent"
+                ? `${selected.food.logCount} ${slotLabel.toLowerCase()} logs`
+                : "Saved food"
+          }
+          artwork={<FoodArtwork src={image} label={nameOf(selected)} />}
+          basis={selectedBasis}
+          amount={amount}
+          onAmount={setAmount}
+          unit={unit}
+          onUnit={setUnit}
+          unitOptions={availableFoodUnits(selectedBasis.unit, selectedBasis.weightG)}
+          customWeight={customWeight}
+          onCustomWeight={setCustomWeight}
+          multiplier={multiplier}
+          slotLabel={slotLabel}
+          onBack={() => {
+            Keyboard.dismiss()
+            setSelected(null)
+          }}
+          onConfirm={confirmPortion}
+        />
+      </Settle>
     )
   }
 
@@ -566,9 +581,6 @@ export function FoodBrowser({
     shelves += 1
   }
 
-  if (suggestionError) items.push({ type: "alert", key: "suggestion-error", message: suggestionError })
-  if (hiddenName) items.push({ type: "hidden", key: "hidden-name", name: hiddenName })
-  if (addedName) items.push({ type: "added", key: "added-name", name: addedName })
 
   if (showLibrary) {
     if (hiddenFoods.length > 0) {
@@ -692,7 +704,11 @@ export function FoodBrowser({
         setAddedName(target.recipe.name)
         onAddRecipe(target.recipe)
       }
-      return <FoodRow {...row} onOpen={add} onAdd={add} />
+      return (
+        <Animated.View entering={rowIn}>
+          <FoodRow {...row} onOpen={add} onAdd={add} />
+        </Animated.View>
+      )
     }
     const accessory =
       target.kind === "saved" ? (
@@ -713,46 +729,17 @@ export function FoodBrowser({
           onSave={(food) => void saveCatalogFood(food)}
         />
       )
-    return <FoodRow {...row} onOpen={() => openPortion(target)} onAdd={() => addNow(target)} accessory={accessory} />
+    return (
+      <Animated.View entering={rowIn}>
+        <FoodRow {...row} onOpen={() => openPortion(target)} onAdd={() => addNow(target)} accessory={accessory} />
+      </Animated.View>
+    )
   }
 
   function renderItem({ item }: { item: BrowseItem }) {
     switch (item.type) {
       case "food":
         return renderFood(item)
-      case "alert":
-        return (
-          <T v="sm" c={colors.destructive} accessibilityRole="alert" style={styles.feedback}>
-            {item.message}
-          </T>
-        )
-      case "hidden":
-        return (
-          <View style={[styles.feedback, styles.hiddenNote]}>
-            <T v="xs" numberOfLines={2} style={styles.fill}>
-              Hidden from picks: {item.name}
-            </T>
-            <Press
-              onPress={() => void changeSuggestion(item.name, false)}
-              disabled={suggestionBusy}
-              pressedOpacity={0.6}
-              style={styles.textButton}
-            >
-              <T v="xs" w="semibold" c={FOOD_PRIMARY}>
-                Undo
-              </T>
-            </Press>
-          </View>
-        )
-      case "added":
-        return (
-          <View style={[styles.feedback, styles.added]} accessibilityLiveRegion="polite">
-            <Check size={sp(4)} color={FOOD_PRIMARY} strokeWidth={2} />
-            <T v="sm" c={FOOD_PRIMARY} numberOfLines={2} style={styles.fill}>
-              {item.name} added to meal
-            </T>
-          </View>
-        )
       case "hiddenList":
         return (
           <View style={styles.hiddenList}>
@@ -762,12 +749,7 @@ export function FoodBrowser({
               accessibilityState={{ expanded: hiddenListOpen }}
               style={styles.hiddenSummary}
             >
-              <ChevronDown
-                size={sp(3.5)}
-                color={colors.mutedForeground}
-                strokeWidth={2}
-                style={{ transform: [{ rotate: hiddenListOpen ? "0deg" : "-90deg" }] }}
-              />
+              <Chevron open={hiddenListOpen} />
               <T v="sm" c={colors.mutedForeground}>
                 Hidden suggestions · {hiddenFoods.length}
               </T>
@@ -884,13 +866,13 @@ export function FoodBrowser({
         )
       case "skeleton":
         return (
-          <View style={styles.skeleton} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <View style={styles.skeletonArt} />
-            <View style={styles.skeletonLines}>
+          <Pulse style={styles.skeleton}>
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.skeletonArt} />
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.skeletonLines}>
               <View style={styles.skeletonName} />
               <View style={styles.skeletonMeta} />
             </View>
-          </View>
+          </Pulse>
         )
       case "catalogError":
         return (
@@ -917,19 +899,83 @@ export function FoodBrowser({
     }
   }
 
+  const feedback = (
+    <>
+      <Reveal open={suggestionError != null}>
+        <T v="sm" c={colors.destructive} accessibilityRole="alert" style={styles.feedback}>
+          {heldError}
+        </T>
+      </Reveal>
+      <Reveal open={hiddenName != null}>
+        <View style={[styles.feedback, styles.hiddenNote]}>
+          <T v="xs" numberOfLines={2} style={styles.fill}>
+            Hidden from picks: {heldHidden}
+          </T>
+          <Press
+            onPress={() => {
+              if (heldHidden) void changeSuggestion(heldHidden, false)
+            }}
+            disabled={suggestionBusy}
+            pressedOpacity={0.6}
+            style={styles.textButton}
+          >
+            <T v="xs" w="semibold" c={FOOD_PRIMARY}>
+              Undo
+            </T>
+          </Press>
+        </View>
+      </Reveal>
+      <Reveal open={addedName != null}>
+        <View style={[styles.feedback, styles.added]} accessibilityLiveRegion="polite">
+          <Check size={sp(4)} color={FOOD_PRIMARY} strokeWidth={2} />
+          <T v="sm" c={FOOD_PRIMARY} numberOfLines={2} style={styles.fill}>
+            {heldAdded} added to meal
+          </T>
+        </View>
+      </Reveal>
+    </>
+  )
+
+  // Search and Library are two views: switching settles the new one in, as the web keys it by mode.
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(item) => item.key}
-      renderItem={renderItem}
-      style={styles.fill}
-      contentContainerStyle={styles.list}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      showsVerticalScrollIndicator={false}
-      initialNumToRender={14}
-      windowSize={9}
-    />
+    <Settle key={mode} animate={viewSwapped} {...BROWSE_IN} style={styles.fill}>
+      <LayoutAnimationConfig skipEntering>
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={renderItem}
+          ListHeaderComponent={feedback}
+          style={styles.fill}
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={14}
+          windowSize={9}
+        />
+      </LayoutAnimationConfig>
+    </Settle>
+  )
+}
+
+/** `food-browse-in`: up 6pt and in over 220ms. */
+const BROWSE_IN = { y: 6, duration: 220, easing: easeGlide }
+/** `food-detail-in`: a food's details come in from the right, 12pt over 260ms. */
+const DETAIL_IN = { x: 12, duration: 260, easing: easeGlide }
+/** A row that was not there a moment ago (results landing, a new match while typing). */
+const rowIn = enter.fade
+
+/** The hidden-suggestions chevron turns as the list opens. */
+function Chevron({ open }: { open: boolean }) {
+  const turn = useDerivedValue(
+    () => withTiming(open ? 1 : 0, { duration: 240, easing: ease, reduceMotion: ReduceMotion.System }),
+    [open],
+  )
+  const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${(turn.value - 1) * 90}deg` }] }))
+  return (
+    <Animated.View style={animated}>
+      <ChevronDown size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+    </Animated.View>
   )
 }
 
@@ -953,13 +999,17 @@ function SaveCatalogButton({
       hitSlop={6}
       style={styles.saveButton}
     >
-      {saving ? (
-        <ActivityIndicator size="small" color={mutedFg(0.6)} />
-      ) : saved ? (
-        <Check size={sp(3.5)} color={fg(0.7)} strokeWidth={2} />
-      ) : (
-        <Bookmark size={sp(3.5)} color={mutedFg(0.4)} strokeWidth={2} />
-      )}
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View key={saving ? "saving" : saved ? "saved" : "save"} entering={enter.fade} style={styles.saveIcon}>
+          {saving ? (
+            <ActivityIndicator size="small" color={mutedFg(0.6)} />
+          ) : saved ? (
+            <Check size={sp(3.5)} color={fg(0.7)} strokeWidth={2} />
+          ) : (
+            <Bookmark size={sp(3.5)} color={mutedFg(0.4)} strokeWidth={2} />
+          )}
+        </Animated.View>
+      </LayoutAnimationConfig>
     </Press>
   )
 }
@@ -1050,4 +1100,5 @@ const styles = StyleSheet.create({
   emptyBody: { marginTop: sp(1), maxWidth: rem(20), textAlign: "center", lineHeight: px(11) * 1.625 },
 
   saveButton: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center", borderRadius: radius.lg },
+  saveIcon: { position: "absolute" },
 })

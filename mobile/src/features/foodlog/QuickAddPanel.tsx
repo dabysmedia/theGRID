@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet, TextInput, View } from "react-native"
 
 import { FOOD_PRIMARY, GUTTER, LabeledInput, SurfaceCard, cleanDecimal } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { colors, mutedFg, px, radius, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Press } from "~/ui/Press"
@@ -26,6 +27,9 @@ export function QuickAddPanel({
 }) {
   const editing = state.editingEntry != null
   const disabled = (state.vacationBlocksLog && !editing) || state.vacationBlocksEditingEntry
+  // Held so a cleared error folds away with its words still on it.
+  const saveError = useHeld(state.quickSaveError)
+  const postError = useHeld(state.postMealError)
 
   async function submit() {
     if (await state.handleSubmit()) onAdded()
@@ -144,30 +148,31 @@ export function QuickAddPanel({
               Add to meal
             </Button>
           </View>
-          {state.quickSaveError ? (
+          <Reveal open={!!state.quickSaveError} gap={ACTIONS_GAP}>
             <T v="xs" c={colors.destructive} accessibilityRole="alert">
-              {state.quickSaveError}
+              {saveError}
             </T>
-          ) : null}
+          </Reveal>
         </View>
       ) : (
-        <>
-          {state.postMealError ? (
-            <T v="xs" c={colors.destructive} accessibilityRole="alert">
-              {state.postMealError}
-            </T>
-          ) : null}
-        </>
+        <Reveal open={!!state.postMealError} gap={CONTENT_GAP}>
+          <T v="xs" c={colors.destructive} accessibilityRole="alert">
+            {postError}
+          </T>
+        </Reveal>
       )}
     </ScrollView>
   )
 }
 
+const CONTENT_GAP = sp(4)
+const ACTIONS_GAP = sp(2)
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { textAlign: "center" },
   relaxed: { lineHeight: sp(3) * 1.625 },
-  content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: sp(4) },
+  content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: CONTENT_GAP },
 
   photo: { flexDirection: "row", alignItems: "center", gap: sp(2.5), paddingHorizontal: sp(3.5), paddingVertical: sp(3) },
   photoChip: {
@@ -195,7 +200,7 @@ const styles = StyleSheet.create({
   },
 
   macros: { flexDirection: "row", gap: sp(2), marginTop: sp(2) },
-  actions: { gap: sp(2) },
+  actions: { gap: ACTIONS_GAP },
   hint: { lineHeight: px(11) * 1.625 },
   buttons: { flexDirection: "row", gap: sp(2) },
 })

@@ -2,11 +2,17 @@
  * The water tracker sheet, opened by the "+" in the Water header: the bottle
  * and today's total, the daily goal, one tap per drink size, a custom amount
  * and undo. Port of the dialog in WaterTracker.tsx.
+ *
+ * Motion: the bottle fills and the bar sweeps in as the sheet arrives, a new
+ * total settles in (see LiquidBottle / TodayReadout). The Custom tile's
+ * highlight fades (`transition-[background-color,border-color]`); on the phone
+ * the custom amount row rises in and the rows under it glide to make room.
  */
 import type { LucideIcon } from "lucide-react-native"
 import { CupSoda, Droplets, GlassWater, Plus, RotateCcw } from "lucide-react-native"
 import { useEffect, useId, useState } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { formatDisplayDate, parseLocalDate } from "@/lib/utils"
@@ -14,11 +20,13 @@ import { WATER_LOG_MAX_OZ, WATER_LOG_PRESETS, waterPresetForAmount, type WaterLo
 
 import { formatOunces, type WaterState } from "~/features/hub/areas/water/data"
 import { LiquidBottle } from "~/features/hub/areas/water/LiquidBottle"
+import { OnLayer, riseIn } from "~/features/hub/areas/water/motion"
 import { WATER_TONE } from "~/features/hub/areas/water/palette"
 import { AmountInput, GoalRow, SheetError, SquareSubmit, TodayReadout } from "~/features/hub/areas/water/sheetParts"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, px, rem, sp } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { T } from "~/ui/Text"
@@ -153,8 +161,9 @@ export function WaterSheet({ open, onClose, water }: { open: boolean; onClose: (
           onPress={() => setCustomOpen((value) => !value)}
           accessibilityLabel="Toggle custom water amount"
           accessibilityState={{ expanded: customOpen }}
-          style={[styles.tile, customOpen && styles.tileOn]}
+          style={styles.tile}
         >
+          <OnLayer on={customOpen} style={styles.tileOnLayer} />
           <Plus size={sp(4)} color={alpha(TONE.s200, 0.7)} strokeWidth={2} />
           <View style={styles.tileText}>
             <T size={px(13)} w="semibold" c={TONE.s50}>
@@ -168,7 +177,7 @@ export function WaterSheet({ open, onClose, water }: { open: boolean; onClose: (
       </View>
 
       {customOpen ? (
-        <View style={styles.customRow}>
+        <Animated.View entering={riseIn} exiting={exit.fade} style={styles.customRow}>
           <AmountInput
             tone={TONE}
             unit="OZ"
@@ -188,24 +197,26 @@ export function WaterSheet({ open, onClose, water }: { open: boolean; onClose: (
             busy={customBusy}
             label="Log custom water amount"
           />
-        </View>
+        </Animated.View>
       ) : null}
 
       {water.error ? <SheetError>{water.error}</SheetError> : null}
 
-      <Press
-        onPress={() => void water.undoLast()}
-        disabled={!water.undoable}
-        feedback="light"
-        pressedOpacity={0.7}
-        style={styles.undo}
-      >
-        <RotateCcw size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
-        <T v="sm" w="medium" c={colors.mutedForeground}>
-          Undo last{" "}
-          {last ? `(${waterPresetForAmount(last.amountOz)?.label ?? `+${formatOunces(last.amountOz)} oz`})` : "log"}
-        </T>
-      </Press>
+      <Animated.View layout={layout.smooth}>
+        <Press
+          onPress={() => void water.undoLast()}
+          disabled={!water.undoable}
+          feedback="light"
+          pressedOpacity={0.7}
+          style={styles.undo}
+        >
+          <RotateCcw size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+          <T v="sm" w="medium" c={colors.mutedForeground}>
+            Undo last{" "}
+            {last ? `(${waterPresetForAmount(last.amountOz)?.label ?? `+${formatOunces(last.amountOz)} oz`})` : "log"}
+          </T>
+        </Press>
+      </Animated.View>
     </Sheet>
   )
 }
@@ -248,6 +259,12 @@ const styles = StyleSheet.create({
     paddingVertical: sp(2),
   },
   tileOn: { borderColor: alpha(TONE.s300, 0.25), backgroundColor: alpha(TONE.s400, 0.08) },
+  tileOnLayer: {
+    borderRadius: rem(0.75),
+    borderWidth: 1,
+    borderColor: alpha(TONE.s300, 0.25),
+    backgroundColor: alpha(TONE.s400, 0.04),
+  },
   tileText: { flex: 1, minWidth: 0 },
   tileSub: { marginTop: sp(0.5) },
   customRow: { flexDirection: "row", gap: sp(2) },

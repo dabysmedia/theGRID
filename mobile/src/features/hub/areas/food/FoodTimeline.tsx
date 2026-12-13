@@ -2,12 +2,20 @@
  * The day as three time blocks (Morning, Afternoon, Evening) on a spine: what
  * each holds, its share of the day's goal, its foods, and the foods usually
  * eaten then. Port of src/components/calories/FoodTimeline.tsx.
+ *
+ * Motion: the bars grow in and the blocks fan into a deck as the area folds
+ * (the web's feed-grow-x and .food-fan). Phone-only, where the web snaps: a
+ * food logged or removed rises in or fades out while the rest of the block and
+ * the blocks below glide to their new places, a bar glides to its new share,
+ * a block's empty and filled states give way to each other in place, and the
+ * loading blocks crossfade into the day.
  */
 import { LinearGradient } from "expo-linear-gradient"
 import { Pencil, Plus, Utensils } from "lucide-react-native"
 import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import { ActivityIndicator, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import Animated, {
+  LayoutAnimationConfig,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -39,10 +47,13 @@ import {
   RoundIconButton,
   Tx,
 } from "~/features/hub/areas/food/parts"
+import { barGlideShort, Crossfade, GlideWidth, rowIn } from "~/features/hub/areas/water/motion"
 import { useFeedFold } from "~/features/hub/feed/Feed"
 import { GrowX } from "~/features/hub/feed/marks"
 import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 /** The web's --feed-step / --feed-span for the three blocks' bars. */
@@ -87,40 +98,37 @@ export function FoodTimeline({
   onQuickAdd: (slot: MealSlot, food: FrequentFoodSuggestion) => void
   onRetry: () => void
 }) {
-  if (status === "loading") {
-    return (
-      <View style={styles.skeletons} accessibilityLabel="Loading food log">
-        <Skeleton />
-        <Skeleton />
-        <Skeleton />
-      </View>
-    )
-  }
-
-  if (status === "error") {
-    return (
-      <Press onPress={onRetry} accessibilityLabel="Couldn't load the food log. Retry" style={styles.error}>
-        <Tx size={px(12)} c={mutedFg(0.65)} style={styles.errorText}>
-          Couldn&apos;t load the food log.{" "}
-          <Tx size={px(12)} w="medium" c={RED[200]}>
-            Retry
-          </Tx>
-        </Tx>
-      </Press>
-    )
-  }
-
+  // Loading, failed and the day give way to each other in place.
   return (
-    <TimelineBlocks
-      groups={groups}
-      currentSlot={currentSlot}
-      suggestions={suggestions}
-      quickAddPendingId={quickAddPendingId}
-      target={target}
-      onAdd={onAdd}
-      onEditBlock={onEditBlock}
-      onQuickAdd={onQuickAdd}
-    />
+    <Crossfade swapKey={status}>
+      {status === "loading" ? (
+        <View style={styles.skeletons} accessibilityLabel="Loading food log">
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </View>
+      ) : status === "error" ? (
+        <Press onPress={onRetry} accessibilityLabel="Couldn't load the food log. Retry" style={styles.error}>
+          <Tx size={px(12)} c={mutedFg(0.65)} style={styles.errorText}>
+            Couldn&apos;t load the food log.{" "}
+            <Tx size={px(12)} w="medium" c={RED[200]}>
+              Retry
+            </Tx>
+          </Tx>
+        </Press>
+      ) : (
+        <TimelineBlocks
+          groups={groups}
+          currentSlot={currentSlot}
+          suggestions={suggestions}
+          quickAddPendingId={quickAddPendingId}
+          target={target}
+          onAdd={onAdd}
+          onEditBlock={onEditBlock}
+          onQuickAdd={onQuickAdd}
+        />
+      )}
+    </Crossfade>
   )
 }
 
@@ -182,25 +190,28 @@ function TimelineBlocks({
         style={styles.spine}
         pointerEvents="none"
       />
-      <View style={styles.blocks}>
-        {groups.map((group, index) => (
-          <SlotBlock
-            key={group.slot}
-            group={group}
-            index={index}
-            fan={fans[index]}
-            lead={lead}
-            onMeasure={measure}
-            isCurrent={group.slot === currentSlot}
-            suggestions={suggestions[group.slot] ?? []}
-            quickAddPendingId={quickAddPendingId}
-            barScale={barScale}
-            onAdd={onAdd}
-            onEditBlock={onEditBlock}
-            onQuickAdd={onQuickAdd}
-          />
-        ))}
-      </View>
+      {/* What is already logged shows as it is; foods logged later rise in. */}
+      <LayoutAnimationConfig skipEntering>
+        <View style={styles.blocks}>
+          {groups.map((group, index) => (
+            <SlotBlock
+              key={group.slot}
+              group={group}
+              index={index}
+              fan={fans[index]}
+              lead={lead}
+              onMeasure={measure}
+              isCurrent={group.slot === currentSlot}
+              suggestions={suggestions[group.slot] ?? []}
+              quickAddPendingId={quickAddPendingId}
+              barScale={barScale}
+              onAdd={onAdd}
+              onEditBlock={onEditBlock}
+              onQuickAdd={onQuickAdd}
+            />
+          ))}
+        </View>
+      </LayoutAnimationConfig>
     </View>
   )
 }
@@ -256,111 +267,127 @@ function SlotBlock({
   // The block on top casts a shadow up onto the one it covers.
   const shadowStyle = useAnimatedStyle(() => ({ shadowOpacity: stacked.value * 0.6 }))
 
+  // The outer view glides when a food above it changes the block heights (and
+  // reports where the block sits for the deck); the inner one carries the fan.
   return (
-    <Animated.View style={[styles.block, styles.fan, fanStyle]} onLayout={(event) => onMeasure(index, event)}>
-      <Animated.View style={[styles.shadowPlate, shadowStyle]} pointerEvents="none" />
-      <View
-        style={[styles.dot, { backgroundColor: filled || isCurrent ? accent : EMPTY_DOT }, isCurrent && styles.dotCurrent]}
-      />
+    <Animated.View layout={layout.smooth} onLayout={(event) => onMeasure(index, event)}>
+      <Animated.View style={[styles.block, styles.fan, fanStyle]}>
+        <Animated.View style={[styles.shadowPlate, shadowStyle]} pointerEvents="none" />
+        <View
+          style={[styles.dot, { backgroundColor: filled || isCurrent ? accent : EMPTY_DOT }, isCurrent && styles.dotCurrent]}
+        />
 
-      {/* A solid dark card washed from the corner with the block's own colour. */}
-      <View style={[styles.card, { borderColor: isCurrent ? wash(accent, 42) : mixOverFaintWhite(accent, 22) }]}>
-        <LinearGradient colors={CARD_GRADIENT} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Defs>
-            <RadialGradient
-              id={washId}
-              cx="0"
-              cy="0"
-              r="1"
-              gradientUnits="objectBoundingBox"
-              gradientTransform="scale(1.2 1.5)"
-            >
-              <Stop offset="0" stopColor={accent} stopOpacity={isCurrent ? 0.26 : 0.15} />
-              <Stop offset="0.64" stopColor={accent} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${washId})`} />
-        </Svg>
+        {/* A solid dark card washed from the corner with the block's own colour. */}
+        <Animated.View
+          layout={layout.smooth}
+          style={[styles.card, { borderColor: isCurrent ? wash(accent, 42) : mixOverFaintWhite(accent, 22) }]}
+        >
+          <LinearGradient colors={CARD_GRADIENT} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+              <RadialGradient
+                id={washId}
+                cx="0"
+                cy="0"
+                r="1"
+                gradientUnits="objectBoundingBox"
+                gradientTransform="scale(1.2 1.5)"
+              >
+                <Stop offset="0" stopColor={accent} stopOpacity={isCurrent ? 0.26 : 0.15} />
+                <Stop offset="0.64" stopColor={accent} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${washId})`} />
+          </Svg>
 
-        <View style={styles.head}>
-          <View style={styles.headText}>
-            <View style={styles.titleLine}>
-              <Tx size={px(10)} w="semibold" c={accent} accessibilityRole="header" style={styles.slotTitle}>
-                {label.toUpperCase()}
-              </Tx>
-              <Tx size={px(9)} c={mutedFg(0.45)} style={styles.range}>
-                {MEAL_SLOT_RANGE_LABEL[slot].toUpperCase()}
-              </Tx>
-              {isCurrent ? (
-                <View style={styles.now}>
-                  <Tx size={px(8)} w="bold" c={alpha(RED[200], 0.85)} style={styles.nowText}>
-                    NOW
+          <View style={styles.head}>
+            <View style={styles.headText}>
+              <View style={styles.titleLine}>
+                <Tx size={px(10)} w="semibold" c={accent} accessibilityRole="header" style={styles.slotTitle}>
+                  {label.toUpperCase()}
+                </Tx>
+                <Tx size={px(9)} c={mutedFg(0.45)} style={styles.range}>
+                  {MEAL_SLOT_RANGE_LABEL[slot].toUpperCase()}
+                </Tx>
+                {isCurrent ? (
+                  <View style={styles.now}>
+                    <Tx size={px(8)} w="bold" c={alpha(RED[200], 0.85)} style={styles.nowText}>
+                      NOW
+                    </Tx>
+                  </View>
+                ) : null}
+              </View>
+              <Swap swapKey={filled} style={styles.totals}>
+                {filled ? (
+                  <MacroRow totals={totals} />
+                ) : (
+                  <Tx size={px(11)} c={mutedFg(0.5)}>
+                    Nothing logged yet
                   </Tx>
-                </View>
-              ) : null}
+                )}
+              </Swap>
             </View>
-            {filled ? (
-              <MacroRow totals={totals} style={styles.totals} />
-            ) : (
-              <Tx size={px(11)} c={mutedFg(0.5)} style={styles.totals}>
-                Nothing logged yet
-              </Tx>
-            )}
+
+            {/* An empty block invites a first food; once it has one, the same
+                corner opens the block for editing. */}
+            <Swap swapKey={filled}>
+              {filled ? (
+                <RoundIconButton icon={Pencil} onPress={() => onEditBlock(slot)} label={`Edit ${label.toLowerCase()}`} />
+              ) : (
+                <RoundIconButton
+                  icon={Plus}
+                  iconSize={18}
+                  onPress={() => onAdd(slot)}
+                  label={`Add food to ${label.toLowerCase()}`}
+                />
+              )}
+            </Swap>
           </View>
 
-          {/* An empty block invites a first food; once it has one, the same
-              corner opens the block for editing. */}
           {filled ? (
-            <RoundIconButton icon={Pencil} onPress={() => onEditBlock(slot)} label={`Edit ${label.toLowerCase()}`} />
-          ) : (
-            <RoundIconButton
-              icon={Plus}
-              iconSize={18}
-              onPress={() => onAdd(slot)}
-              label={`Add food to ${label.toLowerCase()}`}
-            />
-          )}
-        </View>
+            <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
+              {/* This block's share of the day's goal; it glides when a food changes it. */}
+              <View style={styles.track} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                <GlideWidth
+                  percent={Math.min(100, (totals.calories / barScale) * 100)}
+                  config={barGlideShort}
+                  style={styles.fillSlot}
+                >
+                  <GrowX
+                    index={index}
+                    {...STAGGER}
+                    style={[styles.fill, { backgroundColor: accent, boxShadow: `0 0 8px ${wash(accent, 55)}` }]}
+                  />
+                </GlideWidth>
+              </View>
+              <View style={styles.entries}>
+                {entries.map((entry) => (
+                  <Animated.View key={entry.id} entering={rowIn} exiting={exit.row} layout={layout.smooth}>
+                    <EntryRow entry={entry} slot={slot} onEditBlock={onEditBlock} />
+                  </Animated.View>
+                ))}
+              </View>
+            </Animated.View>
+          ) : null}
 
-        {filled ? (
-          <>
-            {/* This block's share of the day's goal. */}
-            <View style={styles.track} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <GrowX
-                index={index}
-                {...STAGGER}
-                style={[
-                  styles.fill,
-                  {
-                    width: `${Math.min(100, (totals.calories / barScale) * 100)}%`,
-                    backgroundColor: accent,
-                    boxShadow: `0 0 8px ${wash(accent, 55)}`,
-                  },
-                ]}
-              />
-            </View>
-            <View style={styles.entries}>
-              {entries.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} slot={slot} onEditBlock={onEditBlock} />
-              ))}
-            </View>
-          </>
-        ) : null}
+          {showSuggestions ? (
+            <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
+              <SuggestionStrip slot={slot} suggestions={suggestions} pendingId={quickAddPendingId} onQuickAdd={onQuickAdd} />
+            </Animated.View>
+          ) : null}
 
-        {showSuggestions ? (
-          <SuggestionStrip slot={slot} suggestions={suggestions} pendingId={quickAddPendingId} onQuickAdd={onQuickAdd} />
-        ) : null}
-
-        {!filled && suggestions.length === 0 ? (
-          <Press onPress={() => onAdd(slot)} feedback="light" style={styles.addRow}>
-            <Utensils size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
-            <Tx size={px(11)} c={mutedFg(0.6)}>
-              Add {label.toLowerCase()} food
-            </Tx>
-          </Press>
-        ) : null}
-      </View>
+          {!filled && suggestions.length === 0 ? (
+            <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
+              <Press onPress={() => onAdd(slot)} feedback="light" style={styles.addRow}>
+                <Utensils size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
+                <Tx size={px(11)} c={mutedFg(0.6)}>
+                  Add {label.toLowerCase()} food
+                </Tx>
+              </Press>
+            </Animated.View>
+          ) : null}
+        </Animated.View>
+      </Animated.View>
     </Animated.View>
   )
 }
@@ -558,7 +585,8 @@ const styles = StyleSheet.create({
   totals: { marginTop: sp(1) },
 
   track: { marginTop: sp(2), height: sp(1), borderRadius: 9999, overflow: "hidden", backgroundColor: white(0.06) },
-  fill: { height: "100%", borderRadius: 9999 },
+  fillSlot: { height: "100%" },
+  fill: { width: "100%", height: "100%", borderRadius: 9999 },
   entries: { marginTop: sp(1.5), gap: sp(0.5) },
 
   entry: {

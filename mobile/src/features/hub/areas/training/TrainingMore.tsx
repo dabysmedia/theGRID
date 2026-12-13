@@ -5,13 +5,14 @@
  * src/components/hub/HubExpandPanels.tsx.
  *
  * The buttons here lead to the Workouts screen, the way the web hub's do (see
- * handoff.ts).
+ * handoff.ts). A start that fails shows its error with a fade (phone-only).
  */
 import { Image } from "expo-image"
 import { LinearGradient } from "expo-linear-gradient"
 import { Dumbbell, Play } from "lucide-react-native"
 import { useId, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { findTemplateForPlannedWorkout } from "@/lib/workouts/planned-workout-match"
@@ -23,6 +24,7 @@ import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
+import { enter, exit } from "~/ui/motion"
 
 import { useWorkoutHandoff } from "./handoff"
 import { T } from "./Text"
@@ -259,9 +261,11 @@ function ScheduledWorkout({
             {starting ? "Starting…" : "Start scheduled workout"}
           </CapsButton>
           {error ? (
-            <T size={px(11)} c={colors.destructive} accessibilityRole="alert" style={styles.scheduledError}>
-              {error}
-            </T>
+            <Animated.View entering={enter.fade} exiting={exit.fade}>
+              <T size={px(11)} c={colors.destructive} accessibilityRole="alert" style={styles.scheduledError}>
+                {error}
+              </T>
+            </Animated.View>
           ) : null}
         </View>
       </View>

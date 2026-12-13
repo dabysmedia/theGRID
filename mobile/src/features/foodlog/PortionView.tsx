@@ -7,6 +7,7 @@
 import { ChevronDown, ChevronLeft, Minus, Plus } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
+import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
 import Svg, { Circle } from "react-native-svg"
 
 import {
@@ -18,11 +19,13 @@ import {
 
 import { MACRO_COLOR, Tx } from "~/features/hub/areas/food/parts"
 import { FOOD_PRIMARY, FoodInput, GUTTER, cleanDecimal } from "~/features/foodlog/parts"
+import { TW_EASE, TintSwap, useTween } from "~/features/profile/motion"
 import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
+import { ease } from "~/ui/motion"
 
 const UNIT_TAB: Record<FoodMeasurementUnit, string> = { g: "Grams", oz: "Ounces", piece: "Pieces", serving: "Servings" }
 const RING = sp(28)
@@ -119,12 +122,7 @@ export function PortionView({
               accessibilityState={{ expanded: weightOpen }}
               style={styles.weightSummary}
             >
-              <ChevronDown
-                size={sp(3.5)}
-                color={colors.mutedForeground}
-                strokeWidth={2}
-                style={{ transform: [{ rotate: weightOpen ? "0deg" : "-90deg" }] }}
-              />
+              <Chevron open={weightOpen} />
               <T v="xs" c={colors.mutedForeground}>
                 Set grams per {basisUnitLabel}
               </T>
@@ -153,26 +151,18 @@ export function PortionView({
 
         {unitOptions.length > 1 ? (
           <View style={styles.units} accessibilityRole="tablist">
-            {unitOptions.map((option) => {
-              const selected = unit === option
-              return (
-                <Press
-                  key={option}
-                  onPress={() => {
-                    const converted = convertFoodAmount(numericAmount, unit, option, basis.weightG)
-                    onUnit(option)
-                    onAmount(converted == null ? "" : String(Math.round(converted * 10000) / 10000))
-                  }}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  style={[styles.unit, selected && styles.unitSelected]}
-                >
-                  <Tx size={px(11)} w="semibold" c={selected ? colors.foreground : mutedFg(0.7)} style={styles.unitText}>
-                    {UNIT_TAB[option]}
-                  </Tx>
-                </Press>
-              )
-            })}
+            {unitOptions.map((option) => (
+              <UnitTab
+                key={option}
+                label={UNIT_TAB[option]}
+                selected={unit === option}
+                onPress={() => {
+                  const converted = convertFoodAmount(numericAmount, unit, option, basis.weightG)
+                  onUnit(option)
+                  onAmount(converted == null ? "" : String(Math.round(converted * 10000) / 10000))
+                }}
+              />
+            ))}
           </View>
         ) : null}
 
@@ -239,6 +229,44 @@ export function PortionView({
   )
 }
 
+/** The weight disclosure's chevron turns as it opens. */
+function Chevron({ open }: { open: boolean }) {
+  const turn = useDerivedValue(
+    () => withTiming(open ? 1 : 0, { duration: 240, easing: ease, reduceMotion: ReduceMotion.System }),
+    [open],
+  )
+  const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${(turn.value - 1) * 90}deg` }] }))
+  return (
+    <Animated.View style={animated}>
+      <ChevronDown size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+    </Animated.View>
+  )
+}
+
+/** A unit tab; its raised fill and label colour fade over (`transition-colors`, 150ms). */
+function UnitTab({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const fill = useDerivedValue(
+    () => withTiming(selected ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [selected],
+  )
+  const raised = useAnimatedStyle(() => ({ opacity: fill.value }))
+  return (
+    <Press onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected }} style={styles.unit}>
+      <Animated.View pointerEvents="none" style={[styles.unitSelected, raised]} />
+      <TintSwap
+        on={selected}
+        duration={150}
+        style={styles.unitLabel}
+        render={(active) => (
+          <Tx size={px(11)} w="semibold" c={active ? colors.foreground : mutedFg(0.7)} style={styles.unitText}>
+            {label}
+          </Tx>
+        )}
+      />
+    </Press>
+  )
+}
+
 /** Colour matches the hub: protein blue, carbs green, fat gold. */
 function PortionMacros({
   calories,
@@ -259,13 +287,28 @@ function PortionMacros({
   const total = macros.reduce((sum, macro) => sum + macro.energy, 0)
   const complete = macros.every((macro) => macro.value != null && macro.value >= 0)
   const balanced = complete && total > 0
+  // A new amount runs the numbers to their new values, and the balance (the
+  // bars, `transition-[width] duration-300` on the web, and the ring with them)
+  // glides rather than jumps.
+  const shownCalories = useTween(calories ?? 0, 300)
+  const shownProtein = useTween(protein ?? 0, 300)
+  const shownCarbs = useTween(carbs ?? 0, 300)
+  const shownFat = useTween(fat ?? 0, 300)
+  const proteinShare = useTween(balanced ? macros[0].energy / total : 0, 300)
+  const carbsShare = useTween(balanced ? macros[1].energy / total : 0, 300)
+  const fatShare = useTween(balanced ? macros[2].energy / total : 0, 300)
+  const shown = [
+    { value: shownProtein, share: proteinShare },
+    { value: shownCarbs, share: carbsShare },
+    { value: shownFat, share: fatShare },
+  ]
   const r = (RING - RING_STROKE) / 2
   const circumference = 2 * Math.PI * r
   // Each macro's arc starts where the previous one ended, clockwise from the top.
   const arcs = macros.map((macro, index) => ({
     color: macro.color,
-    share: balanced ? macro.energy / total : 0,
-    start: balanced ? macros.slice(0, index).reduce((sum, before) => sum + before.energy, 0) / total : 0,
+    share: shown[index].share,
+    start: shown.slice(0, index).reduce((sum, before) => sum + before.share, 0),
   }))
   const summary = `${calories == null ? "No" : Math.round(calories)} calories. ${macros
     .map((macro) => `${macro.name} ${macro.value == null ? "not available" : `${Math.round(macro.value * 10) / 10} grams`}`)
@@ -295,28 +338,28 @@ function PortionMacros({
             )}
           </Svg>
           <T v="3xl" w="semibold" tabular>
-            {calories == null ? "—" : Math.round(calories)}
+            {calories == null ? "—" : Math.round(shownCalories)}
           </T>
           <Tx size={px(10)} c={colors.mutedForeground} style={styles.ringLabel}>
             CALORIES
           </Tx>
         </View>
         <View style={styles.macroList}>
-          {macros.map((macro) => (
+          {macros.map((macro, index) => (
             <View key={macro.name}>
               <View style={styles.macroLine}>
                 <T v="xs" c={macro.color}>
                   {macro.name}
                 </T>
                 <T v="xs" w="semibold" tabular>
-                  {macro.value == null ? "—" : `${Math.round(macro.value * 10) / 10} g`}
+                  {macro.value == null ? "—" : `${Math.round(shown[index].value * 10) / 10} g`}
                 </T>
               </View>
               <View style={styles.macroTrack}>
                 <View
                   style={[
                     styles.macroFill,
-                    { backgroundColor: macro.color, width: `${balanced ? (macro.energy / total) * 100 : 0}%` },
+                    { backgroundColor: macro.color, width: `${shown[index].share * 100}%` },
                   ]}
                 />
               </View>
@@ -365,7 +408,17 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.02),
   },
   unit: { flex: 1, alignItems: "center", borderRadius: radius.lg, paddingVertical: sp(2) },
-  unitSelected: { backgroundColor: alpha(colors.background, 0.85), boxShadow: "0 1px 2px rgba(0, 0, 0, 0.35)" },
+  unitSelected: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: radius.lg,
+    backgroundColor: alpha(colors.background, 0.85),
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.35)",
+  },
+  unitLabel: { alignItems: "center" },
   unitText: { letterSpacing: px(11) * 0.025 },
 
   stepper: {

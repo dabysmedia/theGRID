@@ -6,7 +6,16 @@
  *   const reduced = useMotionReduced()
  *   value.value = withTiming(1, timing.section)
  *   <Animated.View entering={enter.fadeUp} exiting={exit.fade} layout={layout.smooth} />
+ *   const shown = useCountUp(total)
+ *
+ * A list the user adds to or removes from: give each row `entering={enter.row}
+ * exiting={exit.row} layout={layout.smooth}` and wrap the list in
+ * `<LayoutAnimationConfig skipEntering>` so the rows already there on first
+ * render do not all animate in. A view that swaps for another: `<Swap>` in
+ * ~/ui/Swap.
  */
+import { useEffect, useRef, useState } from "react"
+import { Platform } from "react-native"
 import {
   Easing,
   FadeIn,
@@ -41,18 +50,39 @@ export const timing = {
   glide: { duration: 420, easing: easeGlide, reduceMotion: ReduceMotion.System },
 } satisfies Record<string, WithTimingConfig>
 
+/**
+ * The browser build (only used to look at the app on a computer) leaves an
+ * entering view with custom start values pinned `position: absolute` once it
+ * has played (Reanimated 4.7's web layer), so it would drop out of its list.
+ * There those entrances are a plain fade; on a phone they play in full.
+ */
+const browser = Platform.OS === "web"
+
 /** Entering animations for things that appear in a list or a view. */
 export const enter = {
   fade: FadeIn.duration(motion.base).easing(ease),
   /** The web's `fade-up`: rises a few points as it fades in. */
-  fadeUp: FadeInDown.duration(380).easing(easeOut).withInitialValues({ transform: [{ translateY: 10 }] }),
+  fadeUp: browser
+    ? FadeIn.duration(380).easing(easeOut)
+    : FadeInDown.duration(380).easing(easeOut).withInitialValues({ transform: [{ translateY: 10 }] }),
   /** The web's `scale-in`. */
-  pop: ZoomIn.duration(320).easing(easeOut).withInitialValues({ transform: [{ scale: 0.94 }] }),
+  pop: browser
+    ? FadeIn.duration(320).easing(easeOut)
+    : ZoomIn.duration(320).easing(easeOut).withInitialValues({ transform: [{ scale: 0.94 }] }),
+  /** A row the user just added: a short rise into its place while the rows around it make room. */
+  row: browser
+    ? FadeIn.duration(300).easing(easeOut)
+    : FadeInDown.duration(300).easing(easeOut).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] }),
+  /** The incoming side of a swap (see ~/ui/Swap): in just after the outgoing side has begun to leave. */
+  swap: FadeIn.duration(motion.base).delay(60).easing(ease),
 }
 
 /** Exiting animations: quicker than the way in, so a removal never holds up the next tap. */
 export const exit = {
   fade: FadeOut.duration(motion.fast).easing(ease),
+  /** A removed row: gone quickly, while the rows below glide up (give them `layout.smooth`). */
+  row: FadeOut.duration(motion.fast).easing(ease),
+  swap: FadeOut.duration(120).easing(ease),
 }
 
 /** Layout transitions: neighbours glide into the space an added or removed row leaves. */
@@ -69,4 +99,46 @@ export function useMotionReduced(): boolean {
   const system = useReducedMotion()
   const { prefs } = useAppPreferences()
   return system || prefs.reduceMotion
+}
+
+/**
+ * A number that counts to its value instead of jumping (the web's `useCountUp`):
+ * from zero when it first appears, then from wherever it is to each new value.
+ * Ease-out cubic over `durationMs`. Lands at once when motion is reduced.
+ *
+ *   const shown = useCountUp(steps)
+ *   <T tabular>{shown == null ? "—" : Math.round(shown).toLocaleString()}</T>
+ */
+export function useCountUp(value: number | null, { durationMs = 1000, enabled = true }: { durationMs?: number; enabled?: boolean } = {}) {
+  const reduced = useMotionReduced()
+  const [shown, setShown] = useState<number | null>(value == null ? null : 0)
+  const current = useRef<number | null>(shown)
+
+  useEffect(() => {
+    let frame = 0
+    const settle = (next: number | null) => {
+      current.current = next
+      setShown(next)
+    }
+    if (value == null || !enabled || reduced) {
+      frame = requestAnimationFrame(() => settle(value))
+      return () => cancelAnimationFrame(frame)
+    }
+    const from = current.current ?? 0
+    if (from === value) return
+    const startedAt = Date.now()
+    const tick = () => {
+      const progress = Math.min(1, (Date.now() - startedAt) / durationMs)
+      if (progress >= 1) {
+        settle(value)
+        return
+      }
+      settle(from + (value - from) * (1 - Math.pow(1 - progress, 3)))
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [durationMs, enabled, reduced, value])
+
+  return shown
 }

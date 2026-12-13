@@ -18,14 +18,23 @@ import * as ImagePicker from "expo-image-picker"
 import { Camera, ChevronDown, RefreshCcw, RotateCw, Sparkles, X } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
 import { ActionSheetIOS, Alert, Linking, Platform, ScrollView, StyleSheet, View } from "react-native"
+import Animated, {
+  LayoutAnimationConfig,
+  ReduceMotion,
+  useAnimatedStyle,
+  useDerivedValue,
+  withTiming,
+} from "react-native-reanimated"
 
 import { apiFetch } from "~/api/client"
 import { BackPill, CaptureButton, FOOD_PRIMARY, surfaceCard } from "~/features/foodlog/capture/parts"
 import type { PhotoEstimatePrefill } from "~/features/foodlog/types"
+import { Pulse, Settle, TW_EASE } from "~/features/profile/motion"
 import { alpha, colors, px, radius, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
+import { ease, easeOut, enter, exit, layout } from "~/ui/motion"
 
 export type { PhotoEstimatePrefill }
 
@@ -285,132 +294,150 @@ export function PhotoCalorieEstimator({
   }, [embedded, disabled])
 
   const hasPhoto = localUri != null
+  // Each step of the flow (photo picked, estimating, the breakdown) settles in
+  // and the rest of the column glides to make room; nothing moves on first show.
   const body = (
-    <View style={[styles.body, embedded ? null : styles.bodyCard]}>
-      {error ? (
-        <View style={styles.error}>
-          <T size={px(11)} c={colors.destructive} accessibilityRole="alert">
-            {error}
-          </T>
-          {cameraBlocked ? (
-            <CaptureButton variant="outline" size="xs" textColor={colors.mutedForeground} onPress={() => void Linking.openSettings()}>
-              Open Settings
-            </CaptureButton>
-          ) : null}
-        </View>
-      ) : null}
-
-      {!hasPhoto && !busy && !estimate ? (
-        <Press onPress={triggerPicker} disabled={disabled} pressedScale={0.985} style={styles.dropzone}>
-          <View style={styles.dropzoneIcon}>
-            <Camera size={sp(5)} color={FOOD_PRIMARY} strokeWidth={2} />
-          </View>
-          <T v="sm" w="medium">
-            Snap or choose a meal photo
-          </T>
-          <T size={px(11)} c={colors.mutedForeground} style={styles.dropzoneNote}>
-            The AI Coach will estimate calories and macros. Review before logging — estimates can be off.
-          </T>
-        </Press>
-      ) : null}
-
-      {hasPhoto ? (
-        <View style={styles.photoRow}>
-          <Image source={{ uri: localUri }} contentFit="cover" style={styles.photo} accessibilityLabel="Meal photo" />
-          <View style={styles.photoSide}>
-            {busy ? (
-              <View style={styles.busy} accessibilityLiveRegion="polite">
-                <Sparkles size={sp(3)} color={FOOD_PRIMARY} strokeWidth={2} />
-                <T size={px(11)} c={colors.mutedForeground}>
-                  {phase === "uploading" ? "Uploading photo…" : "Estimating macros…"}
-                </T>
-              </View>
-            ) : null}
-            {!busy && estimate ? (
-              <View>
-                <T size={px(11)} w="semibold" c={CONFIDENCE_TONE[estimate.confidence]}>
-                  {CONFIDENCE_LABEL[estimate.confidence]}
-                </T>
-                {estimate.caveats ? (
-                  <T size={px(10)} c={alpha(colors.mutedForeground, 0.7)} style={styles.caveats}>
-                    {estimate.caveats}
-                  </T>
-                ) : null}
-              </View>
-            ) : null}
-            <View style={styles.photoActions}>
-              {!busy && error && imageUrl && !estimate ? (
-                <CaptureButton
-                  variant="outline"
-                  size="xs"
-                  icon={RotateCw}
-                  textColor={colors.mutedForeground}
-                  onPress={() => void retryEstimate()}
-                >
-                  Try again
-                </CaptureButton>
-              ) : null}
-              <CaptureButton
-                variant="outline"
-                size="xs"
-                icon={RefreshCcw}
-                textColor={colors.mutedForeground}
-                onPress={triggerPicker}
-                disabled={busy}
-              >
-                Re-take
-              </CaptureButton>
-              <CaptureButton variant="ghost" size="xs" icon={X} textColor={colors.mutedForeground} onPress={() => void reset()} disabled={busy}>
-                Discard
-              </CaptureButton>
-            </View>
-          </View>
-        </View>
-      ) : null}
-
-      {!busy && estimate ? (
-        <View style={styles.estimate}>
-          <View style={styles.totals}>
-            <Stat label="kcal" value={Math.round(estimate.totals.kcal).toString()} />
-            <Stat label="P (g)" value={fmt(estimate.totals.protein_g)} />
-            <Stat label="C (g)" value={fmt(estimate.totals.carbs_g)} />
-            <Stat label="F (g)" value={fmt(estimate.totals.fat_g)} />
-          </View>
-
-          <View style={styles.items}>
-            {estimate.items.map((it, idx) => (
-              <View key={`${it.name}-${idx}`} style={styles.item}>
-                <View style={styles.itemText}>
-                  <T v="xs" w="medium" numberOfLines={1}>
-                    {it.name}
-                  </T>
-                  <T size={px(10)} c={colors.mutedForeground} numberOfLines={1}>
-                    {it.qty} · {Math.round(it.kcal)} kcal · P {fmt(it.protein_g)} · C {fmt(it.carbs_g)} · F {fmt(it.fat_g)}
-                  </T>
-                </View>
-                <CaptureButton
-                  size="xs"
-                  color={FOOD_PRIMARY}
-                  onPress={() => handleUseItem(it)}
-                  accessibilityLabel={`Use ${it.name}`}
-                >
-                  Use
-                </CaptureButton>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.useTotal}>
-            <T size={px(11)} c={colors.mutedForeground} style={styles.useTotalNote}>
-              Pre-fills the form below — review before adding.
+    // `animate-in fade-in slide-in-from-top-1 duration-200` when the card opens.
+    <Settle animate={!embedded} y={-4} duration={200} easing={ease} style={[styles.body, embedded ? null : styles.bodyCard]}>
+      <LayoutAnimationConfig skipEntering>
+        {error ? (
+          <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth} style={styles.error}>
+            <T size={px(11)} c={colors.destructive} accessibilityRole="alert">
+              {error}
             </T>
-            <CaptureButton size="sm" color={FOOD_PRIMARY} semibold onPress={handleUseTotal} style={styles.useTotalButton}>
-              Use total · {Math.round(estimate.totals.kcal).toLocaleString()} cal
-            </CaptureButton>
-          </View>
-        </View>
-      ) : null}
-    </View>
+            {cameraBlocked ? (
+              <CaptureButton variant="outline" size="xs" textColor={colors.mutedForeground} onPress={() => void Linking.openSettings()}>
+                Open Settings
+              </CaptureButton>
+            ) : null}
+          </Animated.View>
+        ) : null}
+
+        {!hasPhoto && !busy && !estimate ? (
+          <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
+            <Press onPress={triggerPicker} disabled={disabled} pressedScale={0.985} style={styles.dropzone}>
+              <View style={styles.dropzoneIcon}>
+                <Camera size={sp(5)} color={FOOD_PRIMARY} strokeWidth={2} />
+              </View>
+              <T v="sm" w="medium">
+                Snap or choose a meal photo
+              </T>
+              <T size={px(11)} c={colors.mutedForeground} style={styles.dropzoneNote}>
+                The AI Coach will estimate calories and macros. Review before logging — estimates can be off.
+              </T>
+            </Press>
+          </Animated.View>
+        ) : null}
+
+        {hasPhoto ? (
+          <Animated.View entering={enter.fade} layout={layout.smooth} style={styles.photoRow}>
+            <Image source={{ uri: localUri }} contentFit="cover" style={styles.photo} accessibilityLabel="Meal photo" />
+            <View style={styles.photoSide}>
+              {busy ? (
+                <Animated.View exiting={exit.fade} style={styles.busy} accessibilityLiveRegion="polite">
+                  {/* `animate-pulse` while the coach works. */}
+                  <Pulse>
+                    <Sparkles size={sp(3)} color={FOOD_PRIMARY} strokeWidth={2} />
+                  </Pulse>
+                  <T size={px(11)} c={colors.mutedForeground}>
+                    {phase === "uploading" ? "Uploading photo…" : "Estimating macros…"}
+                  </T>
+                </Animated.View>
+              ) : null}
+              {!busy && estimate ? (
+                <Animated.View entering={enter.fade}>
+                  <T size={px(11)} w="semibold" c={CONFIDENCE_TONE[estimate.confidence]}>
+                    {CONFIDENCE_LABEL[estimate.confidence]}
+                  </T>
+                  {estimate.caveats ? (
+                    <T size={px(10)} c={alpha(colors.mutedForeground, 0.7)} style={styles.caveats}>
+                      {estimate.caveats}
+                    </T>
+                  ) : null}
+                </Animated.View>
+              ) : null}
+              <Animated.View layout={layout.smooth} style={styles.photoActions}>
+                {!busy && error && imageUrl && !estimate ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade}>
+                    <CaptureButton
+                      variant="outline"
+                      size="xs"
+                      icon={RotateCw}
+                      textColor={colors.mutedForeground}
+                      onPress={() => void retryEstimate()}
+                    >
+                      Try again
+                    </CaptureButton>
+                  </Animated.View>
+                ) : null}
+                <Animated.View layout={layout.smooth}>
+                  <CaptureButton
+                    variant="outline"
+                    size="xs"
+                    icon={RefreshCcw}
+                    textColor={colors.mutedForeground}
+                    onPress={triggerPicker}
+                    disabled={busy}
+                  >
+                    Re-take
+                  </CaptureButton>
+                </Animated.View>
+                <Animated.View layout={layout.smooth}>
+                  <CaptureButton variant="ghost" size="xs" icon={X} textColor={colors.mutedForeground} onPress={() => void reset()} disabled={busy}>
+                    Discard
+                  </CaptureButton>
+                </Animated.View>
+              </Animated.View>
+            </View>
+          </Animated.View>
+        ) : null}
+
+        {!busy && estimate ? (
+          <Animated.View exiting={exit.fade} layout={layout.smooth}>
+            <Settle y={10} duration={380} easing={easeOut} style={styles.estimate}>
+              <View style={styles.totals}>
+                <Stat label="kcal" value={Math.round(estimate.totals.kcal).toString()} />
+                <Stat label="P (g)" value={fmt(estimate.totals.protein_g)} />
+                <Stat label="C (g)" value={fmt(estimate.totals.carbs_g)} />
+                <Stat label="F (g)" value={fmt(estimate.totals.fat_g)} />
+              </View>
+
+              <View style={styles.items}>
+                {estimate.items.map((it, idx) => (
+                  <View key={`${it.name}-${idx}`} style={styles.item}>
+                    <View style={styles.itemText}>
+                      <T v="xs" w="medium" numberOfLines={1}>
+                        {it.name}
+                      </T>
+                      <T size={px(10)} c={colors.mutedForeground} numberOfLines={1}>
+                        {it.qty} · {Math.round(it.kcal)} kcal · P {fmt(it.protein_g)} · C {fmt(it.carbs_g)} · F {fmt(it.fat_g)}
+                      </T>
+                    </View>
+                    <CaptureButton
+                      size="xs"
+                      color={FOOD_PRIMARY}
+                      onPress={() => handleUseItem(it)}
+                      accessibilityLabel={`Use ${it.name}`}
+                    >
+                      Use
+                    </CaptureButton>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.useTotal}>
+                <T size={px(11)} c={colors.mutedForeground} style={styles.useTotalNote}>
+                  Pre-fills the form below — review before adding.
+                </T>
+                <CaptureButton size="sm" color={FOOD_PRIMARY} semibold onPress={handleUseTotal} style={styles.useTotalButton}>
+                  Use total · {Math.round(estimate.totals.kcal).toLocaleString()} cal
+                </CaptureButton>
+              </View>
+            </Settle>
+          </Animated.View>
+        ) : null}
+      </LayoutAnimationConfig>
+    </Settle>
   )
 
   const content = (
@@ -434,12 +461,7 @@ export function PhotoCalorieEstimator({
               </T>
             </View>
           </View>
-          <ChevronDown
-            size={sp(3.5)}
-            color={alpha(colors.mutedForeground, 0.4)}
-            strokeWidth={2}
-            style={open ? styles.chevronOpen : null}
-          />
+          <Chevron open={open} />
         </Press>
       ) : null}
       {open || embedded ? body : null}
@@ -457,6 +479,20 @@ export function PhotoCalorieEstimator({
       <BackPill label="Quick add" onPress={onClose} />
       {content}
     </ScrollView>
+  )
+}
+
+/** `transition-transform duration-200`: the toggle's chevron turns over as the body opens. */
+function Chevron({ open }: { open: boolean }) {
+  const turn = useDerivedValue(
+    () => withTiming(open ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [open],
+  )
+  const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
+  return (
+    <Animated.View style={animated}>
+      <ChevronDown size={sp(3.5)} color={alpha(colors.mutedForeground, 0.4)} strokeWidth={2} />
+    </Animated.View>
   )
 }
 
@@ -502,7 +538,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: alpha(FOOD_PRIMARY, 0.1),
   },
-  chevronOpen: { transform: [{ rotate: "180deg" }] },
   // space-y-2.5
   body: { gap: sp(2.5) },
   bodyCard: { ...surfaceCard, padding: sp(3) },

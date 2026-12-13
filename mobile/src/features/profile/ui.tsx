@@ -21,10 +21,15 @@ import {
 } from "react-native"
 import Animated, {
   Easing,
+  LayoutAnimationConfig,
+  ReduceMotion,
+  cancelAnimation,
+  interpolateColor,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withDelay,
+  withRepeat,
   withTiming,
 } from "react-native-reanimated"
 
@@ -33,7 +38,9 @@ import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { enter, useMotionReduced } from "~/ui/motion"
+
+import { Reveal, TW_EASE, TintSwap, ToneLayer, ValueChange, useHeld, useToneStyle } from "~/features/profile/motion"
 
 /** The web's `--motion-ease`. */
 export const EASE = Easing.bezier(0.22, 0.7, 0.18, 1)
@@ -136,25 +143,28 @@ export function HudDivider({ style }: { style?: StyleProp<ViewStyle> }) {
 
 type Tone = "primary" | "neutral"
 
-/** Icon in a tinted circle: the marker that leads every section heading. */
+const CHIP_NEUTRAL = { borderColor: white(0.1), backgroundColor: white(0.05) }
+const CHIP_PRIMARY = { borderColor: alpha(colors.primary, 0.2), backgroundColor: alpha(colors.primary, 0.1) }
+
+/**
+ * Icon in a tinted circle: the marker that leads every section heading. A
+ * change of tone (an option card being chosen) fades over 200ms, as the
+ * web's `transition-colors duration-200` does.
+ */
 export function IconChip({ icon: Icon, tone = "primary", size = "md" }: { icon: LucideIcon; tone?: Tone; size?: "sm" | "md" }) {
   const edge = size === "sm" ? sp(8) : sp(10)
+  const primary = tone === "primary"
+  const surface = useToneStyle(primary, CHIP_NEUTRAL, CHIP_PRIMARY, 200)
   return (
-    <View
-      style={[
-        styles.chip,
-        { width: edge, height: edge },
-        tone === "primary"
-          ? { borderColor: alpha(colors.primary, 0.2), backgroundColor: alpha(colors.primary, 0.1) }
-          : { borderColor: white(0.1), backgroundColor: white(0.05) },
-      ]}
-    >
-      <Icon
-        size={size === "sm" ? sp(3.5) : sp(4)}
-        color={tone === "primary" ? colors.primary : colors.mutedForeground}
-        strokeWidth={2}
+    <Animated.View style={[styles.chip, { width: edge, height: edge }, surface]}>
+      <TintSwap
+        on={primary}
+        style={styles.chipIcon}
+        render={(active) => (
+          <Icon size={size === "sm" ? sp(3.5) : sp(4)} color={active ? colors.primary : colors.mutedForeground} strokeWidth={2} />
+        )}
       />
-    </View>
+    </Animated.View>
   )
 }
 
@@ -285,8 +295,19 @@ export function OptionCard({
   children?: ReactNode
   style?: StyleProp<ViewStyle>
 }) {
-  const dot = useDerivedValue(() => withTiming(selected ? 1 : 0, { duration: MOTION_BASE, easing: EASE }), [selected])
+  const dot = useDerivedValue(
+    () => withTiming(selected ? 1 : 0, { duration: MOTION_BASE, easing: EASE, reduceMotion: ReduceMotion.System }),
+    [selected],
+  )
   const dotStyle = useAnimatedStyle(() => ({ transform: [{ scale: dot.value }] }))
+  // The card's border and fill (`.ui-press`, 180ms) and the ring's colour (200ms) fade with the choice.
+  const ring = useDerivedValue(
+    () => withTiming(selected ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [selected],
+  )
+  const ringStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(ring.value, [0, 1], [mutedFg(0.35), colors.primary]),
+  }))
   return (
     <Press
       onPress={onPress}
@@ -295,13 +316,14 @@ export function OptionCard({
       accessibilityState={{ checked: selected, disabled }}
       accessibilityLabel={description ? `${title}. ${description}` : title}
       pressedScale={0.985}
-      style={[styles.card, styles.option, selected ? styles.cardSelected : null, style]}
+      style={[styles.card, styles.cardClear, styles.option, style]}
     >
+      <ToneLayer on={selected} off={CARD_IDLE} onTone={CARD_SELECTED} radius={radius.xl} />
       <View style={styles.optionTop}>
         <IconChip icon={icon} size="sm" tone={selected ? "primary" : "neutral"} />
-        <View style={[styles.radio, { borderColor: selected ? colors.primary : mutedFg(0.35) }]}>
+        <Animated.View style={[styles.radio, ringStyle]}>
           <Animated.View style={[styles.radioDot, dotStyle]} />
-        </View>
+        </Animated.View>
       </View>
       <T size={text.sm} w="semibold" style={styles.optionTitle}>
         {title}
@@ -340,8 +362,16 @@ export function Switch({
   disabled?: boolean
   accessibilityLabel: string
 }) {
-  const on = useDerivedValue(() => withTiming(checked ? 1 : 0, { duration: MOTION_BASE, easing: EASE }), [checked])
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: on.value * sp(5) }] }))
+  // The thumb slides and recolours over `--motion-base`; the track's colours follow in 200ms (SwitchTrack).
+  const on = useDerivedValue(
+    () => withTiming(checked ? 1 : 0, { duration: MOTION_BASE, easing: EASE, reduceMotion: ReduceMotion.System }),
+    [checked],
+  )
+  const thumb = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(on.value, [0, 1], [THUMB_OFF, colors.primary]),
+    transform: [{ translateX: on.value * sp(5) }],
+  }))
+  const track = useToneStyle(checked, TRACK_OFF, TRACK_ON, 200)
   return (
     <Press
       onPress={() => onChange(!checked)}
@@ -351,19 +381,20 @@ export function Switch({
       accessibilityLabel={accessibilityLabel}
       pressedScale={1}
       hitSlop={8}
-      style={[
-        styles.track,
-        checked
-          ? { borderColor: alpha(colors.primary, 0.45), backgroundColor: alpha(colors.primary, 0.25) }
-          : { borderColor: white(0.15), backgroundColor: white(0.06) },
-      ]}
+      style={styles.trackTarget}
     >
-      <Animated.View
-        style={[styles.thumb, { backgroundColor: checked ? colors.primary : alpha(colors.foreground, 0.85) }, thumb]}
-      />
+      <Animated.View style={[styles.track, track]}>
+        <Animated.View style={[styles.thumb, thumb]} />
+      </Animated.View>
     </Press>
   )
 }
+
+const THUMB_OFF = alpha(colors.foreground, 0.85)
+const TRACK_OFF = { borderColor: white(0.15), backgroundColor: white(0.06) }
+const TRACK_ON = { borderColor: alpha(colors.primary, 0.45), backgroundColor: alpha(colors.primary, 0.25) }
+const CARD_IDLE = { borderColor: white(0.1), backgroundColor: white(0.025) }
+const CARD_SELECTED = { borderColor: alpha(colors.primary, 0.35), backgroundColor: alpha(colors.primary, 0.07) }
 
 export type TabOption<V extends string> = { value: V; label: string; icon: LucideIcon }
 
@@ -389,7 +420,7 @@ export function Tabs<V extends string>({
   // The tray has 2pt of padding per side (plus its 1pt border) and 2pt between tabs.
   const cell = Math.max(0, (width - 2 - TAB_PAD * 2 - (options.length - 1) * TAB_GAP) / options.length)
   const x = useDerivedValue(
-    () => withTiming(index * (cell + TAB_GAP), { duration: MOTION_BASE, easing: EASE }),
+    () => withTiming(index * (cell + TAB_GAP), { duration: MOTION_BASE, easing: EASE, reduceMotion: ReduceMotion.System }),
     [index, cell],
   )
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
@@ -399,7 +430,6 @@ export function Tabs<V extends string>({
       {cell > 0 ? <Animated.View pointerEvents="none" style={[styles.tabThumb, { width: cell }, thumb]} /> : null}
       {options.map((option) => {
         const selected = option.value === value
-        const color = selected ? colors.primary : colors.mutedForeground
         const Icon = option.icon
         return (
           <Press
@@ -411,10 +441,22 @@ export function Tabs<V extends string>({
             pressedScale={0.97}
             style={styles.tab}
           >
-            <Icon size={sp(3.5)} color={color} strokeWidth={2} />
-            <T size={text.xs} w="medium" c={color} numberOfLines={1} style={{ lineHeight: rem(1) }}>
-              {option.label}
-            </T>
+            {/* The label takes the accent as the thumb arrives (`transition-[color] duration-200`). */}
+            <TintSwap
+              on={selected}
+              style={styles.tabLabel}
+              render={(active) => {
+                const color = active ? colors.primary : colors.mutedForeground
+                return (
+                  <>
+                    <Icon size={sp(3.5)} color={color} strokeWidth={2} />
+                    <T size={text.xs} w="medium" c={color} numberOfLines={1} style={{ lineHeight: rem(1) }}>
+                      {option.label}
+                    </T>
+                  </>
+                )
+              }}
+            />
           </Press>
         )
       })}
@@ -467,6 +509,14 @@ export function Btn({
   const tone = BUTTON_TONE[variant]
   const ink = color ?? tone.text
   const small = size !== "default"
+  // A save in flight: the spinner fades in over the icon and a changed label ("Saving…") settles in.
+  const labelKey = typeof children === "string" || typeof children === "number" ? String(children) : null
+  const label =
+    children != null ? (
+      <T size={small ? rem(0.8) : text.sm} w="medium" c={ink} numberOfLines={1} style={{ lineHeight: rem(1.25) }}>
+        {children}
+      </T>
+    ) : null
   return (
     <Press
       onPress={onPress}
@@ -482,16 +532,26 @@ export function Btn({
         style,
       ]}
     >
-      {busy ? (
-        <ActivityIndicator size="small" color={ink} />
-      ) : Icon ? (
-        <Icon size={size === "sm" ? sp(3.5) : sp(4)} color={ink} strokeWidth={2} />
-      ) : null}
-      {children != null ? (
-        <T size={small ? rem(0.8) : text.sm} w="medium" c={ink} numberOfLines={1} style={{ lineHeight: rem(1.25) }}>
-          {children}
-        </T>
-      ) : null}
+      {/* The spinner and the icon fade in as they trade places. Enter only: a button
+          often sits inside a view that animates out, and exits must not nest. */}
+      <LayoutAnimationConfig skipEntering>
+        {busy ? (
+          <Animated.View key="busy" entering={enter.fade}>
+            <ActivityIndicator size="small" color={ink} />
+          </Animated.View>
+        ) : Icon ? (
+          <Animated.View key="icon" entering={enter.fade}>
+            <Icon size={size === "sm" ? sp(3.5) : sp(4)} color={ink} strokeWidth={2} />
+          </Animated.View>
+        ) : null}
+        {label && labelKey != null ? (
+          <ValueChange value={labelKey} style={styles.buttonLabel}>
+            {label}
+          </ValueChange>
+        ) : (
+          label
+        )}
+      </LayoutAnimationConfig>
     </Press>
   )
 }
@@ -533,9 +593,69 @@ export function Note({ kind, children, size = px(11) }: { kind: "error" | "messa
   )
 }
 
-/** A dim block that stands in for a card while it loads (`.skeleton`). */
-export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.skeleton, style]} />
+/**
+ * A result line that grows in under a form when there is something to say
+ * and folds away with its words when it clears. Pass the column's `gap`.
+ */
+export function NoteReveal({
+  kind,
+  text: message,
+  size,
+  gap = 0,
+}: {
+  kind: "error" | "message"
+  text: string | null | undefined
+  size?: number
+  gap?: number
+}) {
+  const held = useHeld(message)
+  return (
+    <Reveal open={Boolean(message)} gap={gap}>
+      <Note kind={kind} size={size}>
+        {held ?? ""}
+      </Note>
+    </Reveal>
+  )
+}
+
+/**
+ * A dim block that stands in for a card while it loads (`.skeleton`), with
+ * the web's soft light sweeping across it every 1.6s. `sweep={false}` for
+ * the plain placeholder blocks the web draws without it.
+ */
+export function Skeleton({ style, sweep = true }: { style?: StyleProp<ViewStyle>; sweep?: boolean }) {
+  const reduced = useMotionReduced()
+  const [width, setWidth] = useState(0)
+  const p = useSharedValue(0)
+  const sweeping = sweep && !reduced && width > 0
+  useEffect(() => {
+    if (!sweeping) {
+      cancelAnimation(p)
+      return
+    }
+    p.value = 0
+    p.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.ease) }), -1)
+    return () => cancelAnimation(p)
+  }, [p, sweeping])
+  const light = useAnimatedStyle(() => ({ transform: [{ translateX: (p.value * 2 - 1) * width }] }))
+  return (
+    <View
+      style={[styles.skeleton, style]}
+      onLayout={sweep ? (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width) : undefined}
+    >
+      {sweeping ? (
+        <Animated.View pointerEvents="none" style={[styles.fill, light]}>
+          <LinearGradient
+            colors={["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 0)", white(0.07), "rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 0)"]}
+            locations={[0, 0.2, 0.5, 0.8, 1]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.fill}
+          />
+        </Animated.View>
+      ) : null}
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({
@@ -549,6 +669,7 @@ const styles = StyleSheet.create({
   },
   divider: { height: 1, alignSelf: "stretch" },
   chip: { borderRadius: radius.full, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  chipIcon: { flex: 1, alignItems: "center", justifyContent: "center" },
   heading: { flexDirection: "row", alignItems: "flex-start", gap: sp(3) },
   headingText: { flex: 1, minWidth: 0, alignSelf: "center" },
   headingDescription: { marginTop: sp(0.5) },
@@ -563,6 +684,7 @@ const styles = StyleSheet.create({
     borderColor: white(0.1),
     backgroundColor: white(0.025),
   },
+  cardClear: { borderColor: "transparent", backgroundColor: "transparent" },
   cardSelected: { borderColor: alpha(colors.primary, 0.35), backgroundColor: alpha(colors.primary, 0.07) },
   option: { padding: sp(3.5) },
   optionTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: sp(3) },
@@ -588,6 +710,7 @@ const styles = StyleSheet.create({
     paddingVertical: sp(2.5),
   },
   statValue: { marginTop: sp(1.5), lineHeight: text.xl, letterSpacing: text.xl * -0.025 },
+  trackTarget: { width: sp(12), height: sp(7), borderRadius: radius.full },
   track: { width: sp(12), height: sp(7), borderRadius: radius.full, borderWidth: 1 },
   thumb: { position: "absolute", left: 3, top: 3, width: sp(5), height: sp(5), borderRadius: radius.full },
   tabs: {
@@ -607,6 +730,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: alpha(colors.primary, 0.1),
   },
+  tabLabel: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1) },
   tab: {
     flex: 1,
     minWidth: 0,
@@ -619,6 +743,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderWidth: 1 },
+  buttonLabel: { flexShrink: 1, minWidth: 0 },
   buttonDefault: { minHeight: sp(11), gap: sp(2), paddingHorizontal: sp(4), borderRadius: radius.xl },
   buttonSm: { minHeight: sp(11), gap: sp(1.5), paddingHorizontal: sp(3.5), borderRadius: radius.lg },
   buttonIcon: { width: sp(11), height: sp(11), borderRadius: radius.lg },
@@ -637,5 +762,5 @@ const styles = StyleSheet.create({
   },
   inputInvalid: { borderColor: colors.destructive },
   inputDisabled: { opacity: 0.5 },
-  skeleton: { borderRadius: rem(0.875), backgroundColor: "rgba(52, 58, 66, 0.45)" },
+  skeleton: { borderRadius: rem(0.875), backgroundColor: "rgba(52, 58, 66, 0.45)", overflow: "hidden" },
 })

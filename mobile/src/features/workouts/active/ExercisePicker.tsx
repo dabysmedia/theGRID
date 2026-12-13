@@ -2,6 +2,10 @@
  * The exercise picker of the live workout (src/components/workouts/ExercisePickerDialog.tsx), for adding a
  * movement or swapping one. It opens on the lifter's usual exercises with search on top; "Other exercise"
  * browses muscle group, then sub-muscle, then exercises. A swap opens straight on the replaced movement's group.
+ *
+ * Motion follows the web: the loading rows breathe (`animate-pulse`) and the sub-muscle tabs shade between
+ * states (`transition-colors`). Phone-only, where the web snaps: each view (and each sub-muscle's list) fades
+ * in, the clear button and the back row fade in and out, and the dialog stays on screen while it closes.
  */
 import type { ApiExercise } from "@/lib/workouts/exercise-library"
 import {
@@ -21,17 +25,22 @@ import { normalizeExerciseKey } from "@/lib/workouts/progressive-overload"
 import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search, X } from "lucide-react-native"
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import type { PickedExercise, WorkoutSession } from "~/features/workouts/types"
 import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { enter, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
+import { Pulse, TintLayer, type Tint } from "../motion"
 import { loadExerciseLibrary, muscleSwatch } from "./exerciseLibrary"
 import { AwDialog, AwInput, cardSurface, ctaSurface, primary } from "./ui"
 
 export type ExercisePickerProps = {
+  /** False once the caller has dismissed it: it stays mounted a moment so the dialog can close. */
+  open?: boolean
   title: string
   /** Swap flow: primary muscle of the exercise being replaced, so the picker opens on its group. */
   focusMuscle: string | null
@@ -54,11 +63,17 @@ type PickerView =
 
 const AMBER_200 = "#fde68a"
 
-export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ...liveContext }: ExercisePickerProps) {
+export function ExercisePicker({
+  open = true,
+  onClose,
+  onSelect,
+  frequencySessions,
+  ...liveContext
+}: ExercisePickerProps) {
   const insets = useSafeAreaInsets()
-  const [open, setOpen] = useState(false)
-  // Context as of opening: the caller clears the swap target on close.
-  const [{ focusMuscle, focusGroups, recentNames, currentNames }] = useState(() => liveContext)
+  const [mounted, setMounted] = useState(false)
+  // Context as of opening: the caller clears the swap target on close, while this dialog is still closing.
+  const [{ title, focusMuscle, focusGroups, recentNames, currentNames }] = useState(() => liveContext)
   const [exercises, setExercises] = useState<ApiExercise[]>([])
   const [loading, setLoading] = useState(true)
   const [usingFallback, setUsingFallback] = useState(false)
@@ -68,7 +83,7 @@ export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ..
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
 
   useEffect(() => {
-    setOpen(true)
+    setMounted(true)
     let cancelled = false
     void loadExerciseLibrary().then(({ exercises: list, fallback }) => {
       if (cancelled) return
@@ -241,24 +256,29 @@ export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ..
             ))}
           </ScrollView>
         ) : null}
-        {recentHere.length > 0 ? (
-          <PickerSection title="Recently swapped in">{recentHere.map((item) => row(item, "recent"))}</PickerSection>
-        ) : null}
-        {usual.length > 0 ? (
-          <PickerSection title="Your usual" hint={v.sub ?? summary.label}>
-            {usual.map((item) => row(item))}
-          </PickerSection>
-        ) : null}
-        {sections.map((s) => (
-          <PickerSection
-            key={s.key}
-            title={s.title}
-            hint={`${s.exercises.length}`}
-            muted={usual.length > 0 || recentHere.length > 0}
-          >
-            {s.exercises.map((item) => row(item))}
-          </PickerSection>
-        ))}
+        {/* A new sub-muscle's list fades in; the group's first list arrives with the view. */}
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View key={v.sub ?? ""} entering={enter.fade}>
+            {recentHere.length > 0 ? (
+              <PickerSection title="Recently swapped in">{recentHere.map((item) => row(item, "recent"))}</PickerSection>
+            ) : null}
+            {usual.length > 0 ? (
+              <PickerSection title="Your usual" hint={v.sub ?? summary.label}>
+                {usual.map((item) => row(item))}
+              </PickerSection>
+            ) : null}
+            {sections.map((s) => (
+              <PickerSection
+                key={s.key}
+                title={s.title}
+                hint={`${s.exercises.length}`}
+                muted={usual.length > 0 || recentHere.length > 0}
+              >
+                {s.exercises.map((item) => row(item))}
+              </PickerSection>
+            ))}
+          </Animated.View>
+        </LayoutAnimationConfig>
       </>
     )
   }
@@ -307,9 +327,10 @@ export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ..
     view.kind === "group"
       ? `${pickerGroupDefinition(view.groupId).label} · ${groupById.get(view.groupId)?.count ?? 0}`
       : `${exercises.length} exercises`
+  const viewKey = loading ? "loading" : searching ? "search" : view.kind === "group" ? `group:${view.groupId}` : view.kind
 
   return (
-    <AwDialog open={open} onClose={onClose} label={title} fill closeButton>
+    <AwDialog open={mounted && open} onClose={onClose} label={title} fill closeButton>
       <View style={styles.header}>
         <T v="base" w="semibold" accessibilityRole="header">
           {title}
@@ -329,12 +350,14 @@ export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ..
           accessibilityLabel="Search exercises"
         />
         {searching ? (
-          <Press onPress={() => setSearch("")} style={styles.clear} accessibilityLabel="Clear search">
-            <X size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
-          </Press>
+          <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.clearSlot}>
+            <Press onPress={() => setSearch("")} style={styles.clear} accessibilityLabel="Clear search">
+              <X size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
+            </Press>
+          </Animated.View>
         ) : null}
         {showNav ? (
-          <View style={styles.nav}>
+          <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.nav}>
             <Press onPress={() => navigate(back.to)} style={styles.navBack}>
               <ChevronLeft size={sp(4)} color={colors.primary} strokeWidth={2} />
               <T v="xs" w="medium" c={colors.primary}>
@@ -344,7 +367,7 @@ export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ..
             <T v="xs" w="medium" c={colors.mutedForeground} numberOfLines={1} style={styles.shrink}>
               {here}
             </T>
-          </View>
+          </Animated.View>
         ) : null}
       </View>
       <ScrollView
@@ -355,24 +378,29 @@ export function ExercisePicker({ title, onClose, onSelect, frequencySessions, ..
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        {loading ? (
-          <PickerSkeleton />
-        ) : (
-          <>
-            {usingFallback ? (
-              <T size={px(11)} c={alpha(AMBER_200, 0.8)} style={styles.offline}>
-                Offline — using built-in list
-              </T>
-            ) : null}
-            {searching
-              ? renderSearch()
-              : view.kind === "home"
-                ? renderHome()
-                : view.kind === "groups"
-                  ? renderGroups()
-                  : renderGroup(view)}
-          </>
-        )}
+        {/* Each view fades in as it replaces the last (the first one arrives with the dialog). */}
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View key={viewKey} entering={enter.fade}>
+            {loading ? (
+              <PickerSkeleton />
+            ) : (
+              <>
+                {usingFallback ? (
+                  <T size={px(11)} c={alpha(AMBER_200, 0.8)} style={styles.offline}>
+                    Offline — using built-in list
+                  </T>
+                ) : null}
+                {searching
+                  ? renderSearch()
+                  : view.kind === "home"
+                    ? renderHome()
+                    : view.kind === "groups"
+                      ? renderGroups()
+                      : renderGroup(view)}
+              </>
+            )}
+          </Animated.View>
+        </LayoutAnimationConfig>
       </ScrollView>
     </AwDialog>
   )
@@ -497,10 +525,11 @@ function SubMuscleTab({ label, count, active, onPress }: { label: string; count:
   return (
     <Press
       onPress={onPress}
-      style={[styles.tab, active ? { backgroundColor: primary(0.1) } : null]}
+      style={styles.tab}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
     >
+      <TintLayer on={active} off={TAB_IDLE} onTint={TAB_ACTIVE} radius={radius.lg} />
       <T v="xs" w="medium" c={active ? colors.primary : colors.mutedForeground}>
         {label}
       </T>
@@ -514,24 +543,27 @@ function SubMuscleTab({ label, count, active, onPress }: { label: string; count:
 function PickerSkeleton() {
   return (
     <View style={styles.section}>
-      <View style={styles.skeletonTitle} />
+      <Pulse style={styles.skeletonTitle} />
       <View style={[cardSurface, styles.card]}>
         {Array.from({ length: 6 }, (_, index) => (
           <Fragment key={index}>
             {index > 0 ? <View style={styles.divider} /> : null}
-            <View style={styles.row}>
+            <Pulse style={styles.row}>
               <View style={[styles.swatch, styles.skeletonBlock]} />
               <View style={styles.rowText}>
                 <View style={[styles.skeletonLine, styles.skeletonLineWide]} />
                 <View style={[styles.skeletonLine, styles.skeletonLineShort]} />
               </View>
-            </View>
+            </Pulse>
           </Fragment>
         ))}
       </View>
     </View>
   )
 }
+
+const TAB_IDLE: Tint = { background: primary(0), border: primary(0) }
+const TAB_ACTIVE: Tint = { background: primary(0.1), border: primary(0) }
 
 const styles = StyleSheet.create({
   header: { paddingLeft: sp(4), paddingRight: sp(12), paddingTop: sp(4), paddingBottom: sp(1) },
@@ -543,10 +575,8 @@ const styles = StyleSheet.create({
     paddingTop: sp(2),
     paddingBottom: sp(3),
   },
+  clearSlot: { position: "absolute", right: sp(4) + sp(1.5), top: sp(2) + sp(1.5) },
   clear: {
-    position: "absolute",
-    right: sp(4) + sp(1.5),
-    top: sp(2) + sp(1.5),
     width: sp(8),
     height: sp(8),
     borderRadius: radius.lg,

@@ -7,8 +7,9 @@
  */
 import type { LucideIcon } from "lucide-react-native"
 import { ArrowDown, ArrowUp, Maximize2, Minimize2, Minus } from "lucide-react-native"
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
 import Svg, { Path } from "react-native-svg"
 
 import type { UsualComparison, UsualVerdict } from "@/lib/hub-body-feed"
@@ -17,6 +18,7 @@ import { Fade, GrowY, Rise } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
+import { useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -30,6 +32,12 @@ const END_DOT = sp(2.5)
 /** The pair of tiles arrives one after the other. */
 const TILE_STAGGER = { step: 0.12, span: 0.12 }
 const BAR_STAGGER = { step: 0.03, span: 0.4 }
+
+/** The web's `transition-[border-color,box-shadow] duration-200` on an opened tile. */
+const OPEN_FADE = { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) }
+/** The corner wash's strength shut and open. */
+const WASH_SHUT = 0.16
+const WASH_OPEN = 0.24
 
 const EMERALD_200 = "#a7f3d0"
 const EMERALD_300 = "#6ee7b7"
@@ -226,10 +234,11 @@ export function VitalTile({
           } the usual ${comparison.usual}; usual range ${comparison.low} to ${comparison.high}`
         : `${label}: ${value} ${unit}`
   const open = zoom?.open ?? false
-  const ZoomIcon = open ? Minimize2 : Maximize2
+  const shown = useOpenFade(open)
+  const ring = useAnimatedStyle(() => ({ opacity: shown.value }))
   const body = (
     <>
-      <CornerWash color={color} opacity={open ? 0.24 : 0.16} rx={1.3} ry={1} fade={0.72} />
+      <OpenWash color={color} shown={shown} />
       <View style={styles.head}>
         <View style={[styles.iconBubble, { backgroundColor: wash(color, 20) }]}>
           <Icon size={sp(3)} color={color} strokeWidth={2} />
@@ -237,7 +246,7 @@ export function VitalTile({
         <T v="hudMicro" size={9} numberOfLines={1} style={styles.label}>
           {label}
         </T>
-        {zoom && hasGraph && <ZoomIcon size={sp(3.5)} color={mutedFg(0.7)} strokeWidth={2} />}
+        {zoom && hasGraph && <ZoomGlyph shown={shown} />}
       </View>
       <View style={styles.valueRow}>
         <View style={styles.value}>
@@ -257,11 +266,7 @@ export function VitalTile({
       {legend}
     </>
   )
-  const frame = [
-    styles.frame,
-    { borderColor: open ? wash(color, 70) : accentHairline(color, 24) },
-    open && { boxShadow: `0 0 14px ${wash(color, 28)}` },
-  ]
+  const frame = [styles.frame, { borderColor: accentHairline(color, 24) }]
 
   return (
     <Rise {...stagger} style={styles.cell}>
@@ -271,9 +276,14 @@ export function VitalTile({
           accessibilityLabel={`${description}. ${open ? "Hide" : "Show"} the full ${label} chart`}
           accessibilityState={{ expanded: open }}
           pressedScale={0.985}
-          style={frame}
+          style={styles.zoomTile}
         >
-          {body}
+          <View style={frame}>{body}</View>
+          {/* The open tile's brighter border and glow, outside the frame's clip, easing in and out. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.openRing, { borderColor: wash(color, 70), boxShadow: `0 0 14px ${wash(color, 28)}` }, ring]}
+          />
         </Press>
       ) : (
         <View style={frame} accessible accessibilityRole="image" accessibilityLabel={description}>
@@ -284,8 +294,50 @@ export function VitalTile({
   )
 }
 
+/** 0 shut → 1 open, eased like the web's border and glow; lands at once when motion is reduced. */
+function useOpenFade(open: boolean) {
+  const reduced = useMotionReduced()
+  const shown = useSharedValue(open ? 1 : 0)
+  useEffect(() => {
+    shown.value = reduced ? (open ? 1 : 0) : withTiming(open ? 1 : 0, OPEN_FADE)
+  }, [open, reduced, shown])
+  return shown
+}
+
+/** The corner wash, a touch stronger while the tile is open (16% → 24%). */
+function OpenWash({ color, shown }: { color: string; shown: SharedValue<number> }) {
+  // One wash at the open strength, dimmed to the shut strength as a layer, so the two meet exactly.
+  const animated = useAnimatedStyle(() => ({ opacity: (WASH_SHUT + (WASH_OPEN - WASH_SHUT) * shown.value) / WASH_OPEN }))
+  return (
+    <Animated.View pointerEvents="none" style={[styles.wash, animated]}>
+      <CornerWash color={color} opacity={WASH_OPEN} rx={1.3} ry={1} fade={0.72} />
+    </Animated.View>
+  )
+}
+
+/** Grow / shrink glyph: the two icons cross-fade as the tile opens and closes. */
+function ZoomGlyph({ shown }: { shown: SharedValue<number> }) {
+  const grow = useAnimatedStyle(() => ({ opacity: 1 - shown.value }))
+  const shrink = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <View style={styles.glyph}>
+      <Animated.View style={[styles.glyphIcon, grow]}>
+        <Maximize2 size={sp(3.5)} color={mutedFg(0.7)} strokeWidth={2} />
+      </Animated.View>
+      <Animated.View style={[styles.glyphIcon, shrink]}>
+        <Minimize2 size={sp(3.5)} color={mutedFg(0.7)} strokeWidth={2} />
+      </Animated.View>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   cell: { flex: 1, minWidth: 0 },
+  zoomTile: { flexGrow: 1 },
+  openRing: { ...absoluteFill, borderRadius: rem(0.75), borderWidth: 1 },
+  wash: { ...absoluteFill },
+  glyph: { width: sp(3.5), height: sp(3.5) },
+  glyphIcon: { ...absoluteFill },
   frame: {
     flexGrow: 1,
     overflow: "hidden",

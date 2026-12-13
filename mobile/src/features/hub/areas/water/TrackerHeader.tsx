@@ -6,11 +6,11 @@
  */
 import { LinearGradient } from "expo-linear-gradient"
 import { Plus } from "lucide-react-native"
-import { useEffect, useId, type ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
+import { GlideWidth, Settle } from "~/features/hub/areas/water/motion"
 import type { TrackerTone } from "~/features/hub/areas/water/palette"
 import { FeedAreaTitle, FeedMoreToggle, type FeedMoreState } from "~/features/hub/feed/Feed"
 import { alpha, mutedFg, px, rem, sp, white } from "~/theme"
@@ -49,11 +49,6 @@ export function TrackerHeader({
   percent: number
 }) {
   const glowId = "trackerGlow" + useId().replace(/[^a-zA-Z0-9]/g, "")
-  const fill = useSharedValue(0)
-  useEffect(() => {
-    fill.value = withTiming(percent, { duration: 700, easing: Easing.out(Easing.cubic) })
-  }, [percent, fill])
-  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value}%` }))
 
   return (
     <View style={styles.row}>
@@ -91,14 +86,15 @@ export function TrackerHeader({
           </View>
         </View>
 
-        <View style={styles.valueLine}>
+        {/* A new total settles in (the web dialog's `water-value-change`); the bar glides (`transition-[width] duration-700 ease-out`). */}
+        <Settle value={value} style={styles.valueLine}>
           <T size={rem(1.125)} w="bold" tabular style={styles.value}>
             {value}
           </T>
           <T size={px(10)} w="medium" c={mutedFg(0.65)} numberOfLines={1} style={styles.unit}>
             {unit}
           </T>
-        </View>
+        </Settle>
         <T size={px(10)} c={mutedFg(0.45)} numberOfLines={1} style={styles.caption}>
           {caption}
         </T>
@@ -108,14 +104,14 @@ export function TrackerHeader({
           accessibilityRole="progressbar"
           accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }}
         >
-          <Animated.View style={[styles.fill, fillStyle]}>
+          <GlideWidth percent={percent} from={0} style={styles.fill}>
             <LinearGradient
               colors={[tone.barFrom, tone.barTo]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={StyleSheet.absoluteFill}
             />
-          </Animated.View>
+          </GlideWidth>
         </View>
       </View>
     </View>

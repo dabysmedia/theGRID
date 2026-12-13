@@ -1,7 +1,9 @@
-import type { ReactNode } from "react"
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native"
+import { useEffect, useState, type ReactNode } from "react"
+import { StyleSheet, TextInput, View, type LayoutChangeEvent, type TextInputProps } from "react-native"
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 
 import { colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
+import { enter, exit, timing } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
@@ -41,9 +43,11 @@ export function Field({
         ) : null}
       </View>
       {error ? (
-        <T size={px(11)} c={colors.destructive} accessibilityRole="alert">
-          {error}
-        </T>
+        <Animated.View entering={enter.fade} exiting={exit.fade}>
+          <T size={px(11)} c={colors.destructive} accessibilityRole="alert">
+            {error}
+          </T>
+        </Animated.View>
       ) : null}
     </View>
   )
@@ -65,21 +69,44 @@ export function Segmented<V extends string>({
   options: Array<{ value: V; label: string; icon?: ReactNode }>
   color?: string
 }) {
+  // The selected tint is one plate that glides to the chosen option.
+  const [slots, setSlots] = useState<Record<string, { x: number; width: number }>>({})
+  const x = useSharedValue(0)
+  const width = useSharedValue(0)
+  const slot = slots[value]
+  useEffect(() => {
+    if (!slot) return
+    const first = width.value === 0
+    x.value = first ? slot.x : withTiming(slot.x, timing.glide)
+    width.value = first ? slot.width : withTiming(slot.width, timing.glide)
+  }, [slot, x, width])
+  const plate = useAnimatedStyle(() => ({ width: width.value, transform: [{ translateX: x.value }], opacity: width.value > 0 ? 1 : 0 }))
+  const measure = (key: string) => (event: LayoutChangeEvent) => {
+    const { x: left, width: w } = event.nativeEvent.layout
+    setSlots((previous) => {
+      const was = previous[key]
+      if (was && Math.abs(was.x - left) < 0.5 && Math.abs(was.width - w) < 0.5) return previous
+      return { ...previous, [key]: { x: left, width: w } }
+    })
+  }
+
   return (
     <View style={styles.segmented} accessibilityRole="tablist">
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.segmentPlate, { backgroundColor: wash(color, 16), borderColor: wash(color, 38) }, plate]}
+      />
       {options.map((option) => {
         const selected = option.value === value
         return (
           <Press
             key={option.value}
             onPress={() => onChange(option.value)}
+            onLayout={measure(option.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={option.label}
-            style={[
-              styles.segment,
-              selected ? { backgroundColor: wash(color, 16), borderColor: wash(color, 38) } : null,
-            ]}
+            style={styles.segment}
           >
             {option.icon}
             <T size={px(12)} w={selected ? "semibold" : "medium"} c={selected ? colors.foreground : colors.mutedForeground}>
@@ -122,6 +149,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: white(0.07),
     backgroundColor: "rgba(0, 0, 0, 0.2)",
+  },
+  segmentPlate: {
+    position: "absolute",
+    left: 0,
+    top: sp(1),
+    bottom: sp(1),
+    borderRadius: rem(0.625),
+    borderWidth: 1,
   },
   segment: {
     flex: 1,

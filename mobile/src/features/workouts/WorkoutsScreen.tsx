@@ -7,10 +7,14 @@
  * lists the routines and sends the user here with an intent
  * (`start`, `newRoutine`, `editRoutine`). A visit with nothing to do returns
  * to the hub.
+ *
+ * Phone-only motion, where the web snaps: the live workout and the routine builder fade in over the
+ * "Starting workout…" / "Opening routine…" placeholder they replace.
  */
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useEffect, useRef, useState } from "react"
-import { AppState, StyleSheet, View } from "react-native"
+import { AppState, StyleSheet } from "react-native"
+import Animated from "react-native-reanimated"
 
 import { getTrackingPeriod } from "@/lib/work-cycle"
 import { machineSelectionFromPick } from "@/lib/workouts/machine-selection"
@@ -47,6 +51,7 @@ import { useActiveDate } from "~/state/ActiveDate"
 import { colors, sp } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { Button } from "~/ui/Button"
+import { enter } from "~/ui/motion"
 import { Screen } from "~/ui/Screen"
 import { T } from "~/ui/Text"
 
@@ -533,16 +538,18 @@ export function WorkoutsScreen() {
 
   if (showRoutineEditor) {
     return (
-      <RoutineEditor
-        // A different routine is a different form.
-        key={editingTemplate?.id ?? "new"}
-        onClose={closeRoutineEditor}
-        initial={editingTemplate}
-        onSave={saveTemplate}
-        onDelete={deleteTemplate}
-        existingRoutines={templates}
-        historySessions={completedSessions}
-      />
+      <Animated.View entering={enter.fade} style={styles.fill}>
+        <RoutineEditor
+          // A different routine is a different form.
+          key={editingTemplate?.id ?? "new"}
+          onClose={closeRoutineEditor}
+          initial={editingTemplate}
+          onSave={saveTemplate}
+          onDelete={deleteTemplate}
+          existingRoutines={templates}
+          historySessions={completedSessions}
+        />
+      </Animated.View>
     )
   }
 
@@ -562,7 +569,7 @@ export function WorkoutsScreen() {
 
   if (activeSession) {
     return (
-      <View style={styles.live}>
+      <Animated.View entering={enter.fade} style={styles.live}>
         <AppBackground />
         <ActiveWorkout
           session={activeSession}
@@ -580,7 +587,7 @@ export function WorkoutsScreen() {
           trainingStyle={trainingStyle}
           trainingSplit={trainingSplit}
         />
-      </View>
+      </Animated.View>
     )
   }
 
@@ -606,6 +613,7 @@ export function WorkoutsScreen() {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   live: { flex: 1, backgroundColor: colors.background },
   center: { alignItems: "center", justifyContent: "center", gap: sp(3), paddingHorizontal: sp(4), paddingBottom: sp(24) },
   message: { textAlign: "center" },

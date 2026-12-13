@@ -26,15 +26,26 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native"
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
+import Animated, {
+  Easing,
+  FadeIn,
+  LayoutAnimationConfig,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated"
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { CaptureButton } from "~/features/foodlog/capture/parts"
+import { TintSwap } from "~/features/profile/motion"
 import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
+import { ease, enter, exit, timing, useMotionReduced } from "~/ui/motion"
 
 export type BarcodeScannerProps = {
   onClose: () => void
@@ -179,60 +190,80 @@ export function BarcodeScanner({ onClose, onDetected }: BarcodeScannerProps) {
               </>
             ) : null}
 
-            {status === "starting" ? (
-              <View style={[styles.overlay, styles.overlayStarting]} accessibilityLiveRegion="polite">
-                <ActivityIndicator color={colors.primary} />
-                <T v="xs" w="medium" c={colors.white}>
-                  Starting camera…
-                </T>
-              </View>
-            ) : null}
-            {status === "found" ? (
-              <View style={[styles.overlay, styles.overlayFound]} accessibilityLiveRegion="polite">
-                <View style={styles.foundMark}>
-                  <T v="xl" w="extrabold" c={colors.primaryForeground}>
-                    ✓
+            {/* Each state of the camera window fades over the last instead of cutting in. */}
+            <LayoutAnimationConfig skipEntering>
+              {status === "starting" ? (
+                <Animated.View
+                  exiting={exit.fade}
+                  style={[styles.overlay, styles.overlayStarting]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <ActivityIndicator color={colors.primary} />
+                  <T v="xs" w="medium" c={colors.white}>
+                    Starting camera…
                   </T>
-                </View>
-                <T v="sm" w="semibold" c={colors.white}>
-                  Barcode found
-                </T>
-              </View>
-            ) : null}
-            {status === "error" ? (
-              <View style={[styles.overlay, styles.overlayError]}>
-                <T v="xs" c={white(0.7)} style={styles.errorText} accessibilityRole="alert">
-                  {error}
-                </T>
-                {blocked ? (
-                  <CaptureButton
-                    size="xs"
-                    onPress={() => {
-                      if (permission?.canAskAgain) void requestPermission()
-                      else void Linking.openSettings()
-                    }}
-                  >
-                    {permission?.canAskAgain ? "Allow camera" : "Open Settings"}
-                  </CaptureButton>
-                ) : null}
-              </View>
-            ) : null}
+                </Animated.View>
+              ) : null}
+              {status === "found" ? (
+                <Animated.View
+                  entering={overlayIn}
+                  style={[styles.overlay, styles.overlayFound]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Animated.View entering={enter.pop} style={styles.foundMark}>
+                    <T v="xl" w="extrabold" c={colors.primaryForeground}>
+                      ✓
+                    </T>
+                  </Animated.View>
+                  <T v="sm" w="semibold" c={colors.white}>
+                    Barcode found
+                  </T>
+                </Animated.View>
+              ) : null}
+              {status === "error" ? (
+                <Animated.View entering={enter.fade} exiting={exit.fade} style={[styles.overlay, styles.overlayError]}>
+                  <T v="xs" c={white(0.7)} style={styles.errorText} accessibilityRole="alert">
+                    {error}
+                  </T>
+                  {blocked ? (
+                    <CaptureButton
+                      size="xs"
+                      onPress={() => {
+                        if (permission?.canAskAgain) void requestPermission()
+                        else void Linking.openSettings()
+                      }}
+                    >
+                      {permission?.canAskAgain ? "Allow camera" : "Open Settings"}
+                    </CaptureButton>
+                  ) : null}
+                </Animated.View>
+              ) : null}
 
-            {status === "scanning" ? (
-              <Press
-                onPress={() => setTorchOn((on) => !on)}
-                accessibilityLabel={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
-                accessibilityState={{ selected: torchOn }}
-                style={styles.torch}
-              >
-                <Flashlight
-                  size={sp(4.5)}
-                  color={torchOn ? colors.primary : colors.white}
-                  fill={torchOn ? colors.primary : "none"}
-                  strokeWidth={2}
-                />
-              </Press>
-            ) : null}
+              {status === "scanning" ? (
+                <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.torchSlot}>
+                  <Press
+                    onPress={() => setTorchOn((on) => !on)}
+                    accessibilityLabel={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
+                    accessibilityState={{ selected: torchOn }}
+                    style={styles.torch}
+                  >
+                    <TintSwap
+                      on={torchOn}
+                      duration={180}
+                      style={styles.torchIcon}
+                      render={(lit) => (
+                        <Flashlight
+                          size={sp(4.5)}
+                          color={lit ? colors.primary : colors.white}
+                          fill={lit ? colors.primary : "none"}
+                          strokeWidth={2}
+                        />
+                      )}
+                    />
+                  </Press>
+                </Animated.View>
+              ) : null}
+            </LayoutAnimationConfig>
           </View>
 
           <T size={px(11)} c={mutedFg(0.65)} style={styles.hint}>
@@ -305,16 +336,29 @@ function FrameShade({ width, height, x, y, w, h }: { width: number; height: numb
   )
 }
 
-/** `.barcode-scan-line`: sweeps 12% → 88% of the frame and back every 2.4s, brightening on the way down. */
+/** "Barcode found" lands quickly: the sheet moves on 220ms after a read. */
+const overlayIn = FadeIn.duration(timing.fast.duration).easing(ease)
+
+/**
+ * `.barcode-scan-line`: sweeps 12% → 88% of the frame and back every 2.4s,
+ * brightening on the way down. With motion reduced it rests across the middle.
+ */
 function ScanLine({ frameHeight }: { frameHeight: number }) {
+  const reduced = useMotionReduced()
   const sweep = useSharedValue(0)
   useEffect(() => {
+    if (reduced) {
+      cancelAnimation(sweep)
+      return
+    }
     sweep.value = withRepeat(withTiming(1, { duration: 1200, easing: Easing.bezier(0.45, 0, 0.55, 1) }), -1, true)
-  }, [sweep])
-  const animated = useAnimatedStyle(() => ({
-    opacity: 0.45 + sweep.value * 0.55,
-    transform: [{ translateY: frameHeight * (0.12 + sweep.value * 0.76) }],
-  }))
+    return () => cancelAnimation(sweep)
+  }, [sweep, reduced])
+  const animated = useAnimatedStyle(() =>
+    reduced
+      ? { opacity: 1, transform: [{ translateY: frameHeight * 0.5 }] }
+      : { opacity: 0.45 + sweep.value * 0.55, transform: [{ translateY: frameHeight * (0.12 + sweep.value * 0.76) }] },
+  )
   return <Animated.View style={[styles.scanLine, animated]} />
 }
 
@@ -403,10 +447,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: colors.primary,
   },
+  torchSlot: { position: "absolute", right: sp(3), bottom: sp(3) },
+  torchIcon: { alignItems: "center", justifyContent: "center" },
   torch: {
-    position: "absolute",
-    right: sp(3),
-    bottom: sp(3),
     width: sp(11),
     height: sp(11),
     alignItems: "center",

@@ -1,12 +1,14 @@
 /**
  * Log sleep: bedtime, wake time, an optional score and notes for the viewed
  * day. Port of the web app's src/components/quick-log/LogSleepDialog.tsx and
- * src/components/sleep/SleepLogFields.tsx.
+ * src/components/sleep/SleepLogFields.tsx. A save error fades in and out
+ * (phone-only); the duration follows the wheels as it does on the web.
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated from "react-native-reanimated"
 
 import { displaySleepScore } from "@/lib/sleep-score"
 import { sleepDurationHours } from "@/lib/sleepDuration"
@@ -21,6 +23,7 @@ import { accents, alpha, colors, mutedFg, radius, rem, sp, white } from "~/theme
 import { Button } from "~/ui/Button"
 import { Field } from "~/ui/Field"
 import { haptic } from "~/ui/haptics"
+import { enter, exit } from "~/ui/motion"
 import { Sheet } from "~/ui/Sheet"
 import { T } from "~/ui/Text"
 
@@ -137,9 +140,11 @@ export function LogSleepSheet({ open, onClose, onSaved }: QuickLogSheetProps) {
       <Field label="Notes" placeholder="Optional" value={notes} onChangeText={setNotes} returnKeyType="done" />
 
       {submitError ? (
-        <T v="sm" c={colors.destructive} accessibilityRole="alert">
-          {submitError}
-        </T>
+        <Animated.View entering={enter.fade} exiting={exit.fade}>
+          <T v="sm" c={colors.destructive} accessibilityRole="alert">
+            {submitError}
+          </T>
+        </Animated.View>
       ) : null}
     </Sheet>
   )

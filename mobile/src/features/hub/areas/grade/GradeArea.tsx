@@ -16,9 +16,9 @@ import {
   Sparkles,
   Trophy,
 } from "lucide-react-native"
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle } from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { plannedCardioText } from "@/lib/cardio-plan"
@@ -35,10 +35,19 @@ import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
 import { useGradeModel, type GradeModel } from "~/features/hub/areas/grade/model"
 import { MonthGrid, MonthNav } from "~/features/hub/areas/grade/MonthGrid"
 import { round, trainingDayStyle } from "~/features/hub/areas/grade/palette"
-import { Rule, TrainingFill, ValueChange } from "~/features/hub/areas/grade/parts"
+import {
+  ColorLayer,
+  cssEase,
+  FadeLayer,
+  Rule,
+  TrainingFill,
+  twEase,
+  useToggleTurn,
+  ValueChange,
+} from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { FeedSection } from "~/features/hub/feed/Feed"
-import { dayKeyOf } from "~/state/ActiveDate"
+import { dayKeyOf, parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
@@ -84,7 +93,7 @@ function GradeHero({
   // The crew leaderboard grows inside the hero from its rank chip.
   const [boardOpen, setBoardOpen] = useState(false)
   const hasBoard = community?.standings != null && members.length > 1
-  const turn = useDerivedValue(() => withTiming(boardOpen ? 1 : 0, { duration: 300 }), [boardOpen])
+  const turn = useToggleTurn(boardOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   const chipText = tint(color, 55)
 
@@ -136,11 +145,16 @@ function GradeHero({
                   accessibilityLabel={boardOpen ? "Hide the leaderboard" : "Show the leaderboard"}
                   accessibilityState={{ expanded: boardOpen }}
                   hitSlop={{ top: 6, bottom: 6 }}
-                  style={[
-                    styles.rankChip,
-                    { backgroundColor: wash(color, boardOpen ? 18 : 9), borderColor: wash(color, boardOpen ? 45 : 28) },
-                  ]}
+                  style={styles.rankChip}
                 >
+                  {/* .hub-rank-chip: its wash and border ease over 200ms as the board opens and closes. */}
+                  <ColorLayer
+                    bg={wash(color, boardOpen ? 18 : 9)}
+                    border={wash(color, boardOpen ? 45 : 28)}
+                    duration={200}
+                    easing={cssEase}
+                    style={styles.rankChipFace}
+                  />
                   <Trophy size={sp(3.5)} color={chipText} strokeWidth={2} />
                   <T size={px(11)} c={chipText} numberOfLines={1} style={styles.rankText}>
                     {mine ? (
@@ -307,8 +321,9 @@ function GradeCalendar({
     start: startOfWeek(selected, { weekStartsOn: 1 }),
     end: endOfWeek(selected, { weekStartsOn: 1 }),
   })
-  const turn = useDerivedValue(() => withTiming(monthOpen ? 1 : 0, { duration: 300 }), [monthOpen])
+  const turn = useToggleTurn(monthOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
+  const planDate = useHeldPlanDate(planning, activeDate)
 
   return (
     <View style={styles.calendar}>
@@ -372,13 +387,15 @@ function GradeCalendar({
                   {format(date, "EEEEE")}
                 </T>
                 <View style={styles.weekCell}>
-                  <View style={[styles.weekFace, isSelected ? styles.selected : null]}>
+                  <View style={styles.weekFace}>
                     <TrainingFill tone={tone} />
                     <T size={rem(0.875)} w={tone.bold ? "bold" : "regular"} c={tone.color ?? colors.foreground} tabular>
                       {date.getDate()}
                     </T>
                     {planned && <View style={styles.plannedMark} />}
                   </View>
+                  {/* The selected ring sits outside the face's clip so its glow shows, and eases in like the web's border colour. */}
+                  <FadeLayer on={isSelected} duration={300} easing={twEase} style={styles.selected} />
                   {info.grade && (
                     <View style={styles.weekGrade} pointerEvents="none">
                       <GradeLetterBadge grade={info.grade} size={sp(4)} radius={px(5)} letter={px(9)} />
@@ -401,15 +418,15 @@ function GradeCalendar({
 
       {/* A future day is selected: plan it here. */}
       <Collapse open={planning} duration={520}>
-        {planning && (
+        {planDate != null && (
           <View style={styles.plan}>
             <Rule />
             <T v="sm" w="semibold" style={styles.planHeading} accessibilityRole="header">
-              Plan {format(selected, "EEEE, MMM d")}
+              Plan {format(parseDayKey(planDate), "EEEE, MMM d")}
             </T>
             <PlanDay
-              key={model.userId + activeDate}
-              date={activeDate}
+              key={model.userId + planDate}
+              date={planDate}
               userId={model.userId}
               trainingSplit={model.user.trainingSplit}
               timeZone={model.timeZone}
@@ -419,6 +436,23 @@ function GradeCalendar({
       </Collapse>
     </View>
   )
+}
+
+/**
+ * The day being planned, held for the length of the collapse after planning
+ * ends so the panel folds away with its content instead of emptying first.
+ */
+function useHeldPlanDate(planning: boolean, activeDate: string): string | null {
+  const [held, setHeld] = useState<string | null>(planning ? activeDate : null)
+  useEffect(() => {
+    if (planning) {
+      setHeld(activeDate)
+      return
+    }
+    const timer = setTimeout(() => setHeld(null), 600)
+    return () => clearTimeout(timer)
+  }, [planning, activeDate])
+  return planning ? activeDate : held
 }
 
 const styles = StyleSheet.create({
@@ -454,9 +488,11 @@ const styles = StyleSheet.create({
     marginTop: sp(2),
     borderRadius: round.full,
     borderWidth: 1,
+    borderColor: "transparent",
     paddingLeft: sp(2),
     paddingRight: sp(1.5),
   },
+  rankChipFace: { top: -1, left: -1, right: -1, bottom: -1, borderRadius: round.full, borderWidth: 1 },
   rankText: { flexShrink: 1 },
   block: { marginTop: sp(3) },
   cue: { paddingTop: sp(3), lineHeight: rem(0.75) * 1.375 },
@@ -521,7 +557,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
   },
-  selected: { borderColor: colors.primary, boxShadow: `0 0 0 1px ${alpha(colors.primary, 0.6)}` },
+  selected: {
+    borderRadius: round.xl,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    boxShadow: `0 0 0 1px ${alpha(colors.primary, 0.6)}`,
+  },
   plannedMark: {
     position: "absolute",
     bottom: 3,

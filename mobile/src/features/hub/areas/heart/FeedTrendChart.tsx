@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import Animated, {
   Easing,
+  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -38,6 +39,8 @@ const PLOT_HEIGHT = sp(40)
 const TICK_LINE = lh(px(9))
 /** Room around the line so its round caps are not cut at the plot's edges. */
 const LINE_PAD = 3
+/** The web's `transition-[left] duration-200` on the day marker; the picked bar and dot ease with it. */
+const PICK = { duration: 200, easing: Easing.bezier(0.4, 0, 0.2, 1) }
 
 function dayName(ymd: string): string {
   const day = parseDayKey(ymd)
@@ -57,8 +60,21 @@ export function trendTicks(low: number, high: number): number[] {
   return ticks
 }
 
-/** A bar that grows up from the baseline when the chart opens, one after another. */
-function TrendBar({ index, height, color, glow }: { index: number; height: number; color: string; glow?: string }) {
+/** 0 → 1 as a day becomes the picked one, eased with the marker; lands at once when motion is reduced. */
+function usePicked(on: boolean) {
+  const reduced = useMotionReduced()
+  const lit = useSharedValue(on ? 1 : 0)
+  useEffect(() => {
+    lit.value = reduced ? (on ? 1 : 0) : withTiming(on ? 1 : 0, PICK)
+  }, [on, reduced, lit])
+  return lit
+}
+
+/**
+ * A bar that grows up from the baseline when the chart opens, one after
+ * another. The picked day's bar brightens to full colour and glows.
+ */
+function TrendBar({ index, height, color, on }: { index: number; height: number; color: string; on: boolean }) {
   const reduced = useMotionReduced()
   const grown = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
@@ -67,11 +83,39 @@ function TrendBar({ index, height, color, glow }: { index: number; height: numbe
       withTiming(1, { duration: 560, easing: Easing.bezier(0.22, 1, 0.36, 1) }),
     )
   }, [grown, index])
-  const animated = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.001, grown.value) }] }))
+  const lit = usePicked(on)
+  const dim = wash(color, 38)
+  const animated = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(lit.value, [0, 1], [dim, color]),
+    transform: [{ scaleY: Math.max(0.001, grown.value) }],
+  }))
+  const halo = useAnimatedStyle(() => ({ opacity: lit.value }))
   return (
-    <Animated.View
-      style={[styles.bar, { height, backgroundColor: color }, glow ? { boxShadow: `0 0 10px ${glow}` } : null, animated]}
-    />
+    <Animated.View style={[styles.bar, { height }, animated]}>
+      <Animated.View pointerEvents="none" style={[styles.barGlow, { boxShadow: `0 0 10px ${wash(color, 55)}` }, halo]} />
+    </Animated.View>
+  )
+}
+
+/** A reading on the line: the picked one grows from 6 to 10 points and fills in. */
+function TrendDot({ left, top, color, on }: { left: number; top: number; color: string; on: boolean }) {
+  const lit = usePicked(on)
+  const background = colors.background
+  const animated = useAnimatedStyle(() => {
+    const size = 6 + 4 * lit.value
+    return {
+      width: size,
+      height: size,
+      marginLeft: -size / 2,
+      marginTop: -size / 2,
+      backgroundColor: interpolateColor(lit.value, [0, 1], [background, color]),
+    }
+  })
+  const halo = useAnimatedStyle(() => ({ opacity: lit.value }))
+  return (
+    <Animated.View pointerEvents="none" style={[styles.dot, { left, top, borderColor: color }, animated]}>
+      <Animated.View style={[styles.dotGlow, { boxShadow: `0 0 10px ${color}` }, halo]} />
+    </Animated.View>
   )
 }
 
@@ -130,13 +174,14 @@ export function FeedTrendChart({
 
   // The marker glides to the day that was tapped (and is simply placed the first time).
   const markerTarget = x(selected) * width
+  const reduced = useMotionReduced()
   const markerAt = useSharedValue(0)
   const markerPlaced = useRef(false)
   useEffect(() => {
     if (width <= 0) return
-    markerAt.value = markerPlaced.current ? withTiming(markerTarget, { duration: 200 }) : markerTarget
+    markerAt.value = markerPlaced.current && !reduced ? withTiming(markerTarget, PICK) : markerTarget
     markerPlaced.current = true
-  }, [markerAt, markerTarget, width])
+  }, [markerAt, markerTarget, width, reduced])
   const marker = useAnimatedStyle(() => ({ transform: [{ translateX: markerAt.value }] }))
 
   if (readings.length === 0) {
@@ -253,8 +298,8 @@ export function FeedTrendChart({
                     key={point.date}
                     index={index}
                     height={point.value != null && point.value > 0 ? Math.max(PLOT_HEIGHT - y(point.value), PLOT_HEIGHT * 0.02) : 0}
-                    color={index === selected ? color : wash(color, 38)}
-                    glow={index === selected ? wash(color, 55) : undefined}
+                    color={color}
+                    on={index === selected}
                   />
                 ))}
               </View>
@@ -266,28 +311,15 @@ export function FeedTrendChart({
                       <Path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
                     </Svg>
                   </OpeningWipe>
-                  {readings.map((reading) => {
-                    const on = reading.index === selected
-                    const size = on ? 10 : 6
-                    return (
-                      <View
-                        key={reading.index}
-                        pointerEvents="none"
-                        style={[
-                          styles.dot,
-                          {
-                            left: x(reading.index) * width - size / 2,
-                            top: y(reading.value) - size / 2,
-                            width: size,
-                            height: size,
-                            borderColor: color,
-                            backgroundColor: on ? color : colors.background,
-                          },
-                          on && { boxShadow: `0 0 10px ${color}` },
-                        ]}
-                      />
-                    )
-                  })}
+                  {readings.map((reading) => (
+                    <TrendDot
+                      key={reading.index}
+                      left={x(reading.index) * width}
+                      top={y(reading.value)}
+                      color={color}
+                      on={reading.index === selected}
+                    />
+                  ))}
                 </>
               )
             )}
@@ -433,7 +465,10 @@ const styles = StyleSheet.create({
     bottom: -LINE_PAD,
     overflow: "hidden",
   },
+  barGlow: { ...absoluteFill, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   dot: { position: "absolute", borderRadius: 9999, borderWidth: 2 },
+  // Over the dot's border too, so the glow spreads from its full size.
+  dotGlow: { position: "absolute", left: -2, right: -2, top: -2, bottom: -2, borderRadius: 9999 },
   targets: { ...absoluteFill, flexDirection: "row", zIndex: 20 },
   target: { flex: 1 },
   days: { flexDirection: "row", marginTop: sp(1.5) },

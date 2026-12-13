@@ -2,6 +2,8 @@
  * Choosing the manufacturer's machine a movement is performed on, so its
  * weights are tracked per machine. Port of the web app's
  * src/components/workouts/MachinePickerDialog.tsx.
+ *
+ * The list stays in the sheet while it slides away (phone-only: it emptied as the sheet closed).
  */
 import { Ban, Check, Plus, Search } from "lucide-react-native"
 import { useState } from "react"
@@ -19,6 +21,8 @@ import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
+
+import { SHEET_LINGER_MS, useLinger } from "./motion"
 
 export interface MachinePick {
   machineId: string | null
@@ -41,6 +45,8 @@ export function MachinePickerDialog({
   /** Machines already used for this movement, surfaced first. */
   recentMachineIds?: string[]
 }) {
+  // The sheet keeps drawing while it slides down, so the list stays until it is gone.
+  const body = useLinger(open ? true : null, SHEET_LINGER_MS)
   return (
     <Sheet
       open={open}
@@ -50,7 +56,7 @@ export function MachinePickerDialog({
       accent={colors.primary}
       scroll={false}
     >
-      {open ? (
+      {body.value ? (
         <MachinePickerBody onClose={onClose} value={value} onSelect={onSelect} recentMachineIds={recentMachineIds} />
       ) : null}
     </Sheet>

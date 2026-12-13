@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react"
 import { Alert, Platform, StyleSheet, Switch, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 
+import { TintSwap, ValueChange, useToneStyle } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
@@ -80,7 +81,7 @@ const CHIP_TONE: Record<ChipTone, { border: string; fill: string; icon: string }
   neutral: { border: white(0.1), fill: white(0.05), icon: colors.mutedForeground },
 }
 
-/** Icon in a tinted circle: the marker that leads every section heading. */
+/** Icon in a tinted circle: the marker that leads every section heading. A change of tone fades (`transition-colors duration-200`). */
 export function IconChip({
   icon: Icon,
   tone = "primary",
@@ -92,18 +93,27 @@ export function IconChip({
   size?: "sm" | "md"
   style?: StyleProp<ViewStyle>
 }) {
-  const palette = CHIP_TONE[tone]
   const box = size === "sm" ? sp(8) : sp(10)
+  // A chosen option card turns its chip from neutral to primary; amber chips never change.
+  const base = tone === "amber" ? "amber" : "neutral"
+  const on = tone === "primary"
+  const surface = useToneStyle(
+    on,
+    { borderColor: CHIP_TONE[base].border, backgroundColor: CHIP_TONE[base].fill },
+    { borderColor: CHIP_TONE.primary.border, backgroundColor: CHIP_TONE.primary.fill },
+    200,
+  )
   return (
-    <View
-      style={[
-        styles.chip,
-        { width: box, height: box, borderColor: palette.border, backgroundColor: palette.fill },
-        style,
-      ]}
-    >
-      <Icon size={size === "sm" ? sp(3.5) : sp(4)} color={palette.icon} strokeWidth={2} />
-    </View>
+    <Animated.View style={[styles.chip, { width: box, height: box }, surface, style]}>
+      <TintSwap
+        on={on}
+        duration={200}
+        style={styles.chipIcon}
+        render={(active) => (
+          <Icon size={size === "sm" ? sp(3.5) : sp(4)} color={CHIP_TONE[active ? "primary" : base].icon} strokeWidth={2} />
+        )}
+      />
+    </Animated.View>
   )
 }
 
@@ -319,9 +329,11 @@ export function Stepper({
       >
         <Minus size={sp(4)} color={colors.foreground} strokeWidth={2.2} />
       </Press>
-      <T v="base" w="medium" tabular style={styles.stepValue}>
-        {value}
-      </T>
+      <ValueChange value={value} style={styles.stepValue}>
+        <T v="base" w="medium" tabular style={styles.stepText}>
+          {value}
+        </T>
+      </ValueChange>
       <Press
         onPress={() => step(1)}
         disabled={disabled || value >= max}
@@ -379,6 +391,7 @@ const styles = StyleSheet.create({
   hudDivider: { height: 1, alignSelf: "stretch" },
   hairline: { height: 1, alignSelf: "stretch", backgroundColor: white(0.1) },
   chip: { borderRadius: radius.full, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  chipIcon: { flex: 1, alignItems: "center", justifyContent: "center" },
   heading: { flexDirection: "row", alignItems: "flex-start", gap: sp(3) },
   headingText: { flex: 1, minWidth: 0, alignSelf: "center" },
   headingDescription: { marginTop: sp(0.5), lineHeight: relaxed(rem(0.75)) },
@@ -414,5 +427,6 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
   },
   stepButton: { width: sp(11), minHeight: sp(10), alignItems: "center", justifyContent: "center" },
-  stepValue: { flex: 1, textAlign: "center" },
+  stepValue: { flex: 1 },
+  stepText: { textAlign: "center" },
 })

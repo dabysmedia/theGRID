@@ -19,11 +19,12 @@ import {
 import { LinearGradient } from "expo-linear-gradient"
 import * as WebBrowser from "expo-web-browser"
 import { ArrowUpRight, ChevronRight, MapPin, Plus, Store } from "lucide-react-native"
-import { useDeferredValue, useState } from "react"
+import { useDeferredValue, useState, type ReactNode } from "react"
 import { ActivityIndicator, FlatList, ScrollView, SectionList, StyleSheet, TextInput, View } from "react-native"
 
 import { BackPill, CaptureButton, Description, FOOD_PRIMARY, SearchField, surfaceCard } from "~/features/foodlog/capture/parts"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
+import { Settle, useSwapped, useTween } from "~/features/profile/motion"
 import { foodEmojiForLabel } from "~/features/hub/areas/food/foodLog"
 import { useApi } from "~/data/query"
 import { accents, alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
@@ -31,6 +32,7 @@ import { Segmented } from "~/ui/Field"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
+import { easeGlide } from "~/ui/motion"
 
 export type RestaurantMenuBrowserProps = {
   onAdd: (food: CatalogFoodResult, portion: PortionSelection) => void
@@ -54,53 +56,59 @@ export function RestaurantMenuBrowser({ onAdd, onClose }: RestaurantMenuBrowserP
 
   if (selectedFood) {
     return (
-      <RestaurantPortionPanel
-        food={selectedFood}
-        onBack={() => setSelectedFood(null)}
-        onAdd={(food, portion) => {
-          onAdd(food, portion)
-          setSelectedFood(null)
-        }}
-      />
+      <Stage view="portion" forward>
+        <RestaurantPortionPanel
+          food={selectedFood}
+          onBack={() => setSelectedFood(null)}
+          onAdd={(food, portion) => {
+            onAdd(food, portion)
+            setSelectedFood(null)
+          }}
+        />
+      </Stage>
     )
   }
 
   if (!restaurants) {
     return (
-      <View style={styles.fill}>
-        {onClose ? (
-          <View style={styles.topPad}>
-            <BackPill label="Library" onPress={onClose} />
-          </View>
-        ) : null}
-        {menus.isLoading ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.mutedForeground} accessibilityLabel="Loading restaurant menus" />
-          </View>
-        ) : (
-          <View style={styles.error}>
-            <T v="sm" c={colors.destructive} accessibilityRole="alert">
-              {UNAVAILABLE}
-            </T>
-          </View>
-        )}
-      </View>
+      <Stage view={menus.isLoading ? "loading" : "error"}>
+        <View style={styles.fill}>
+          {onClose ? (
+            <View style={styles.topPad}>
+              <BackPill label="Library" onPress={onClose} />
+            </View>
+          ) : null}
+          {menus.isLoading ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.mutedForeground} accessibilityLabel="Loading restaurant menus" />
+            </View>
+          ) : (
+            <View style={styles.error}>
+              <T v="sm" c={colors.destructive} accessibilityRole="alert">
+                {UNAVAILABLE}
+              </T>
+            </View>
+          )}
+        </View>
+      </Stage>
     )
   }
 
   if (selectedRestaurant) {
     return (
-      <RestaurantMenuView
-        restaurant={selectedRestaurant}
-        query={query}
-        normalizedQuery={normalizedQuery}
-        onQueryChange={setQuery}
-        onBack={() => {
-          setSelectedRestaurantId(null)
-          setQuery("")
-        }}
-        onSelect={(menuItem) => setSelectedFood(toCatalogFood(selectedRestaurant, menuItem))}
-      />
+      <Stage view="menu" forward>
+        <RestaurantMenuView
+          restaurant={selectedRestaurant}
+          query={query}
+          normalizedQuery={normalizedQuery}
+          onQueryChange={setQuery}
+          onBack={() => {
+            setSelectedRestaurantId(null)
+            setQuery("")
+          }}
+          onSelect={(menuItem) => setSelectedFood(toCatalogFood(selectedRestaurant, menuItem))}
+        />
+      </Stage>
     )
   }
 
@@ -116,75 +124,96 @@ export function RestaurantMenuBrowser({ onAdd, onClose }: RestaurantMenuBrowserP
   )
 
   return (
-    <FlatList
-      style={styles.fill}
-      contentContainerStyle={styles.listContent}
-      data={visibleRestaurants}
-      keyExtractor={(restaurant) => restaurant.id}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      showsVerticalScrollIndicator={false}
-      ItemSeparatorComponent={Gap2}
-      ListHeaderComponent={
-        <View style={styles.listHeader}>
-          {onClose ? <BackPill label="Library" onPress={onClose} /> : null}
-          <SearchField value={query} onChangeText={setQuery} placeholder="Search restaurants or menu items" />
-          <View style={styles.headingRow}>
-            <T v="sm" w="semibold" accessibilityRole="header">
-              Restaurant menus
-            </T>
-            <Description>{visibleRestaurants.length} restaurants</Description>
-          </View>
-        </View>
-      }
-      renderItem={({ item: restaurant }) => {
-        const menuItems = restaurant.sections.flatMap((section) => section.items)
-        const matchCount = normalizedQuery
-          ? menuItems.filter((menuItem) => menuItem.name.toLowerCase().includes(normalizedQuery)).length
-          : menuItems.length
-        return (
-          <Press
-            onPress={() => {
-              setSelectedRestaurantId(restaurant.id)
-              // A search that found the restaurant by name would hide its whole menu.
-              if (matchesName(restaurant)) setQuery("")
-            }}
-            pressedScale={0.985}
-            style={styles.restaurant}
-          >
-            <RestaurantMark restaurant={restaurant} />
-            <View style={styles.rowText}>
-              <T v="sm" w="semibold" numberOfLines={1}>
-                {restaurant.name}
+    <Stage view="list">
+      <FlatList
+        style={styles.fill}
+        contentContainerStyle={styles.listContent}
+        data={visibleRestaurants}
+        keyExtractor={(restaurant) => restaurant.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        ItemSeparatorComponent={Gap2}
+        ListHeaderComponent={
+          <View style={styles.listHeader}>
+            {onClose ? <BackPill label="Library" onPress={onClose} /> : null}
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search restaurants or menu items" />
+            <View style={styles.headingRow}>
+              <T v="sm" w="semibold" accessibilityRole="header">
+                Restaurant menus
               </T>
-              <Description style={styles.mt1}>
-                {normalizedQuery && matchCount > 0
-                  ? `${matchCount} matching item${matchCount === 1 ? "" : "s"}`
-                  : `${menuItems.length} menu items`}
-              </Description>
+              <Description>{visibleRestaurants.length} restaurants</Description>
             </View>
-            <ChevronRight size={sp(4)} color={mutedFg(0.4)} strokeWidth={2} />
-          </Press>
-        )
-      }}
-      ListEmptyComponent={
-        <View style={styles.empty}>
-          <Store size={sp(6)} color={mutedFg(0.35)} strokeWidth={2} />
-          <T v="sm" w="semibold" style={styles.mt3}>
-            No restaurant found
-          </T>
-          <Description style={styles.mt1}>Try a chain name or a menu item such as “nuggets”.</Description>
-        </View>
-      }
-      ListFooterComponent={
-        <View style={styles.note}>
-          <MapPin size={sp(3.5)} color={alpha(RED, 0.7)} strokeWidth={2} style={styles.noteIcon} />
-          <Description style={styles.rowText}>
-            US standard menu values. Portions, recipes, and availability can vary by location.
-          </Description>
-        </View>
-      }
-    />
+          </View>
+        }
+        renderItem={({ item: restaurant }) => {
+          const menuItems = restaurant.sections.flatMap((section) => section.items)
+          const matchCount = normalizedQuery
+            ? menuItems.filter((menuItem) => menuItem.name.toLowerCase().includes(normalizedQuery)).length
+            : menuItems.length
+          return (
+            <Press
+              onPress={() => {
+                setSelectedRestaurantId(restaurant.id)
+                // A search that found the restaurant by name would hide its whole menu.
+                if (matchesName(restaurant)) setQuery("")
+              }}
+              pressedScale={0.985}
+              style={styles.restaurant}
+            >
+              <RestaurantMark restaurant={restaurant} />
+              <View style={styles.rowText}>
+                <T v="sm" w="semibold" numberOfLines={1}>
+                  {restaurant.name}
+                </T>
+                <Description style={styles.mt1}>
+                  {normalizedQuery && matchCount > 0
+                    ? `${matchCount} matching item${matchCount === 1 ? "" : "s"}`
+                    : `${menuItems.length} menu items`}
+                </Description>
+              </View>
+              <ChevronRight size={sp(4)} color={mutedFg(0.4)} strokeWidth={2} />
+            </Press>
+          )
+        }}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Store size={sp(6)} color={mutedFg(0.35)} strokeWidth={2} />
+            <T v="sm" w="semibold" style={styles.mt3}>
+              No restaurant found
+            </T>
+            <Description style={styles.mt1}>Try a chain name or a menu item such as “nuggets”.</Description>
+          </View>
+        }
+        ListFooterComponent={
+          <View style={styles.note}>
+            <MapPin size={sp(3.5)} color={alpha(RED, 0.7)} strokeWidth={2} style={styles.noteIcon} />
+            <Description style={styles.rowText}>
+              US standard menu values. Portions, recipes, and availability can vary by location.
+            </Description>
+          </View>
+        }
+      />
+    </Stage>
+  )
+}
+
+
+/**
+ * The one view on screen (list, menu, portion, loading): each change settles
+ * the new one in, as the composer's own views do. Still on first show.
+ */
+function Stage({ view, forward = false, children }: { view: string; forward?: boolean; children: ReactNode }) {
+  const swapped = useSwapped(view)
+  // A menu or a food's portion comes in from the right (`food-detail-in`); the way back rises in (`food-browse-in`).
+  return forward ? (
+    <Settle key={view} animate={swapped} x={12} duration={260} easing={easeGlide} style={styles.fill}>
+      {children}
+    </Settle>
+  ) : (
+    <Settle key={view} animate={swapped} y={6} duration={220} easing={easeGlide} style={styles.fill}>
+      {children}
+    </Settle>
   )
 }
 
@@ -455,9 +484,11 @@ function NutritionCell({
   suffix?: string
   first?: boolean
 }) {
+  // A new portion runs the number to its new value.
+  const shown = Math.round(useTween(value ?? 0, 300) * 10) / 10
   return (
     <View style={[styles.cell, first ? null : styles.cellDivider]}>
-      <T v="hudStatSm">{value == null ? "—" : `${value}${suffix}`}</T>
+      <T v="hudStatSm">{value == null ? "—" : `${shown}${suffix}`}</T>
       <T size={px(11)} c={colors.mutedForeground} style={styles.mt1}>
         {label}
       </T>

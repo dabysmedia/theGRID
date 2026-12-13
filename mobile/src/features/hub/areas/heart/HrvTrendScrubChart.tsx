@@ -206,7 +206,7 @@ export function HrvTrendScrubChart({ days, status }: { days: VitalsTrendDay[]; s
   const vsAvg = actualHrv != null && hrvAvg != null ? Math.round(actualHrv - hrvAvg) : null
 
   const hairline = useAnimatedStyle(() => ({
-    opacity: scrub.active.value,
+    opacity: scrub.shown.value,
     transform: [{ translateX: scrub.x.value }],
   }))
 

@@ -7,12 +7,14 @@ import { useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
 
 import { useApi, useLogSaved } from "~/data/query"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { request, serverError } from "~/features/settings/api"
 import { confirmAction, tones } from "~/features/settings/parts"
 import { colors, mutedFg, radius, rem, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T, fontFamily } from "~/ui/Text"
 
 type Status = { connected: boolean; lastSyncAt?: string | null; lastError?: string | null }
@@ -69,6 +71,7 @@ export function GarminSettings() {
   }
 
   const shownError = error || status?.lastError || (!status && loadError ? "Could not load Garmin connection." : "")
+  const heldError = useHeld(shownError)
 
   return (
     <View style={styles.block}>
@@ -78,8 +81,10 @@ export function GarminSettings() {
       <T v="xs" c={colors.mutedForeground}>
         Sync the last seven days of activity, steps, sleep, heart rate, HRV and weigh-ins for this profile.
       </T>
+      {/* Connected and the key form give way to each other in place. */}
+      <Swap swapKey={status?.connected ? "connected" : status ? "form" : "none"}>
       {status?.connected ? (
-        <>
+        <View style={styles.block}>
           <T v="sm">
             Connected
             {status.lastSyncAt ? " · Last synced " + new Date(status.lastSyncAt).toLocaleString() : ""}
@@ -92,7 +97,7 @@ export function GarminSettings() {
               Disconnect Garmin
             </Button>
           </View>
-        </>
+        </View>
       ) : status ? (
         <View style={styles.form}>
           <View>
@@ -133,16 +138,17 @@ export function GarminSettings() {
           </View>
         </View>
       ) : null}
-      {busy ? (
+      </Swap>
+      <Reveal open={busy} gap={BLOCK_GAP}>
         <T v="xs" accessibilityLiveRegion="polite">
           Contacting Garmin…
         </T>
-      ) : null}
-      {shownError ? (
+      </Reveal>
+      <Reveal open={Boolean(shownError)} gap={BLOCK_GAP}>
         <T v="xs" c={tones.red} accessibilityRole="alert">
-          {shownError}
+          {heldError}
         </T>
-      ) : null}
+      </Reveal>
       {!status && loadError ? (
         <View style={styles.actions}>
           <Button
@@ -160,8 +166,10 @@ export function GarminSettings() {
   )
 }
 
+const BLOCK_GAP = sp(3)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(3) },
+  block: { gap: BLOCK_GAP },
   form: { gap: sp(2) },
   input: {
     minHeight: sp(10),

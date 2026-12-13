@@ -2,23 +2,35 @@
  * Water, grown out of its feed section: the day's intake as a staircase with
  * one-tap drinks under it, then (More) the week against the goal and the
  * numbers behind it. Port of `WaterDetail` in HubWaterCardioDetails.tsx.
+ *
+ * The staircase wipes in with the area (the web's `.feed-wipe-x`). On the
+ * phone a drink logged or undone no longer jumps it: the new step rises out of
+ * the line's end (an undone one sinks back into it) and the dots ride along.
  */
 import { format } from "date-fns"
 import { Plus } from "lucide-react-native"
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
-import Animated, { useAnimatedStyle } from "react-native-reanimated"
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated"
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg"
 
 import { parseLocalDate } from "@/lib/utils"
 import { WATER_LOG_PRESETS } from "@/lib/water"
 
 import { formatOunces, type WaterEntry, type WaterHistoryDay } from "~/features/hub/areas/water/data"
+import { useGlide } from "~/features/hub/areas/water/motion"
 import { WATER_TONE } from "~/features/hub/areas/water/palette"
 import { WeekBars } from "~/features/hub/areas/water/WeekBars"
 import { FeedDetailCard, FeedMore, type FeedMoreState } from "~/features/hub/feed/Feed"
 import { DetailHeading, GoalLine, MiniStat, Strong, hourLabel, useGrow } from "~/features/hub/feed/marks"
 import { alpha, mutedFg, px, sp, white } from "~/theme"
+import { enter, exit, timing, useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -28,6 +40,36 @@ const PLOT_HEIGHT = sp(20)
 /** Room around the plot so a dot on its edge is not cut by the wipe. */
 const BLEED = 12
 const DOT = sp(1.5)
+
+const AnimatedPath = Animated.createAnimatedComponent(Path)
+
+/** One drink on the staircase: where it lands and the level before and after it, in points. */
+type Step = { x: number; before: number; after: number }
+
+/** Steps flattened for the UI thread: [x, before, after, …, end]. */
+function flatten(steps: Step[], end: number): number[] {
+  return [...steps.flatMap((step) => [step.x, step.before, step.after]), end]
+}
+
+/**
+ * The staircase between two shapes `k` of the way along: flat until each
+ * drink, then up by its size, then flat to the end. `close` returns the area under it.
+ */
+function staircase(from: number[], to: number[], k: number, close: boolean): string {
+  "worklet"
+  const n = (to.length - 1) / 3
+  let d = `M0,${PLOT_HEIGHT}`
+  let level = PLOT_HEIGHT
+  for (let i = 0; i < n; i++) {
+    const x = from[i * 3] + (to[i * 3] - from[i * 3]) * k
+    const before = from[i * 3 + 1] + (to[i * 3 + 1] - from[i * 3 + 1]) * k
+    level = from[i * 3 + 2] + (to[i * 3 + 2] - from[i * 3 + 2]) * k
+    d += ` L${x.toFixed(2)},${before.toFixed(2)} L${x.toFixed(2)},${level.toFixed(2)}`
+  }
+  const end = from[n * 3] + (to[n * 3] - from[n * 3]) * k
+  d += ` L${end.toFixed(2)},${level.toFixed(2)}`
+  return close ? `${d} L${end.toFixed(2)},${PLOT_HEIGHT} Z` : d
+}
 
 /** "1:00p", as the web's `clock`. */
 const clock = (iso: string) => {
@@ -88,18 +130,13 @@ export function WaterDetail({
   const x = (at: number) => at * width
 
   // A staircase: flat until each drink, then up by its size.
-  const points: Array<{ id: string; x: number; y: number }> = []
-  const steps = [`M0,${PLOT_HEIGHT}`]
+  const steps: Step[] = []
   let running = 0
   for (const drink of drinks) {
-    steps.push(`L${x(drink.at).toFixed(2)},${y(running).toFixed(2)}`)
+    const before = y(running)
     running += drink.amountOz
-    steps.push(`L${x(drink.at).toFixed(2)},${y(running).toFixed(2)}`)
-    points.push({ id: drink.id, x: x(drink.at), y: y(running) })
+    steps.push({ x: x(drink.at), before, after: y(running) })
   }
-  steps.push(`L${x(end).toFixed(2)},${y(running).toFixed(2)}`)
-  const line = steps.join(" ")
-  const area = `${line} L${x(end).toFixed(2)},${PLOT_HEIGHT} Z`
 
   const remaining = Math.max(0, goalOz - totalOz)
   const days = (history ?? []).map((day) =>
@@ -128,22 +165,7 @@ export function WaterDetail({
           <GoalLine bottom={`${(goalOz / ceiling) * 100}%`} label="Goal" />
           {width > 0 && (
             <WipeX width={width}>
-              <Svg width={width} height={PLOT_HEIGHT} style={styles.chart}>
-                <Defs>
-                  <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor={WATER_COLOR} stopOpacity={0.32} />
-                    <Stop offset="1" stopColor={WATER_COLOR} stopOpacity={0.02} />
-                  </LinearGradient>
-                </Defs>
-                <Path d={area} fill={`url(#${gradientId})`} />
-                <Path d={line} fill="none" stroke={WATER_COLOR} strokeWidth={1.75} strokeLinejoin="round" />
-              </Svg>
-              {points.map((point) => (
-                <View
-                  key={point.id}
-                  style={[styles.dot, { left: BLEED + point.x - DOT / 2, top: BLEED + point.y - DOT / 2 }]}
-                />
-              ))}
+              <Staircase steps={steps} end={x(end)} width={width} gradientId={gradientId} />
             </WipeX>
           )}
           <View style={styles.baseline} />
@@ -230,6 +252,102 @@ export function WaterDetail({
       </FeedMore>
     </>
   )
+}
+
+/**
+ * The day's staircase and a dot on each drink. When the drinks change it
+ * morphs from the shape it shows to the new one, matching steps in time order:
+ * a step that is new grows out of the old line's end, one that is gone sinks
+ * into the new line's end. Lands at once when motion is reduced.
+ */
+function Staircase({ steps, end, width, gradientId }: { steps: Step[]; end: number; width: number; gradientId: string }) {
+  const reduced = useMotionReduced()
+  const target = flatten(steps, end)
+  const targetKey = target.map((value) => value.toFixed(2)).join(",")
+  const from = useSharedValue(target)
+  const to = useSharedValue(target)
+  const k = useSharedValue(1)
+  /** The width the shown shape was laid out for: a new width redraws without morphing. */
+  const laidOut = useRef(width)
+  /** How many steps the last morph was heading to (any beyond are steps that sank away). */
+  const heading = useRef(steps.length)
+
+  useEffect(() => {
+    const next = targetKey.split(",").map(Number)
+    if (reduced || laidOut.current !== width) {
+      laidOut.current = width
+      heading.current = (next.length - 1) / 3
+      from.value = next
+      to.value = next
+      k.value = 1
+      return
+    }
+    // What is on screen now, mid-morph or not.
+    const a = from.value
+    const b = to.value
+    const t = Math.min(1, Math.max(0, k.value))
+    const shownLength = t >= 1 ? heading.current : (b.length - 1) / 3
+    const shown: Step[] = []
+    for (let i = 0; i < shownLength; i++) {
+      const at = (j: number) => a[i * 3 + j] + (b[i * 3 + j] - a[i * 3 + j]) * t
+      shown.push({ x: at(0), before: at(1), after: at(2) })
+    }
+    const shownEnd = a[a.length - 1] + (b[b.length - 1] - a[a.length - 1]) * t
+    const nextSteps: Step[] = []
+    for (let i = 0; i < (next.length - 1) / 3; i++) {
+      nextSteps.push({ x: next[i * 3], before: next[i * 3 + 1], after: next[i * 3 + 2] })
+    }
+    const nextEnd = next[next.length - 1]
+    // Steps only one side has stand flat at the other side's end, at its final level.
+    const count = Math.max(shown.length, nextSteps.length)
+    const shownFinal = shown.at(-1)?.after ?? PLOT_HEIGHT
+    const nextFinal = nextSteps.at(-1)?.after ?? PLOT_HEIGHT
+    const flatAt = (x: number, level: number): Step => ({ x, before: level, after: level })
+    const start = Array.from({ length: count }, (_, i) => shown[i] ?? flatAt(shownEnd, shownFinal))
+    const goal = Array.from({ length: count }, (_, i) => nextSteps[i] ?? flatAt(nextEnd, nextFinal))
+    heading.current = nextSteps.length
+    from.value = flatten(start, shownEnd)
+    to.value = flatten(goal, nextEnd)
+    k.value = 0
+    k.value = withTiming(1, timing.settle)
+  }, [targetKey, width, reduced, from, to, k])
+
+  const lineProps = useAnimatedProps(() => ({ d: staircase(from.value, to.value, k.value, false) }))
+  const areaProps = useAnimatedProps(() => ({ d: staircase(from.value, to.value, k.value, true) }))
+
+  // Dots mounted after the first draw belong to a new drink: they rise with its step.
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => setDrawn(true), [])
+
+  return (
+    <>
+      <Svg width={width} height={PLOT_HEIGHT} style={styles.chart}>
+        <Defs>
+          <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={WATER_COLOR} stopOpacity={0.32} />
+            <Stop offset="1" stopColor={WATER_COLOR} stopOpacity={0.02} />
+          </LinearGradient>
+        </Defs>
+        <AnimatedPath fill={`url(#${gradientId})`} animatedProps={areaProps} />
+        <AnimatedPath fill="none" stroke={WATER_COLOR} strokeWidth={1.75} strokeLinejoin="round" animatedProps={lineProps} />
+      </Svg>
+      <LayoutAnimationConfig skipEntering>
+        {/* Keyed by place in the day: a drink saved by the server keeps its dot, and the dots glide with the morph. */}
+        {steps.map((step, index) => (
+          <Dot key={index} step={step} rise={drawn} />
+        ))}
+      </LayoutAnimationConfig>
+    </>
+  )
+}
+
+/** A drink's dot: glides wherever its step goes; a new drink's rises from the level before it. */
+function Dot({ step, rise }: { step: Step; rise: boolean }) {
+  const [startTop] = useState(() => (rise ? step.before : step.after))
+  const left = useGlide(step.x)
+  const top = useGlide(step.after, timing.settle, startTop)
+  const animated = useAnimatedStyle(() => ({ left: BLEED + left.value - DOT / 2, top: BLEED + top.value - DOT / 2 }))
+  return <Animated.View entering={enter.fade} exiting={exit.fade} style={[styles.dot, animated]} />
 }
 
 /** Uncovers its content from the left as the area arrives (the web's `.feed-wipe-x`). */

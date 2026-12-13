@@ -2,15 +2,29 @@
  * The Training header's instrument: sessions done against the week / rotation
  * goal, a tick once the goal is met. Port of `WeekWorkoutGoalRing` (size "md")
  * in the web app's src/components/WeekWorkoutGoalRing.tsx.
+ *
+ * Motion: the arc draws itself in (the web's `draw-ring`, 0.92s after 90ms).
+ * When the count changes the web redraws the arc from empty; here it glides
+ * on from where it was, and the count settles in (or gives way to the tick)
+ * instead of swapping.
  */
 import { Check } from "lucide-react-native"
 import { useEffect, useId } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { Easing, useAnimatedProps, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedProps,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated"
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from "react-native-svg"
 
+import { Settle } from "~/features/hub/areas/water/motion"
 import { colors, mutedFg, rem, sp } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
+import { Swap } from "~/ui/Swap"
 
 import { T } from "./Text"
 
@@ -41,7 +55,11 @@ export function WorkoutGoalRing({
   // The web arc draws itself in over 0.92s (`.hub-progress-ring-arc`).
   const progress = useSharedValue(0)
   useEffect(() => {
-    progress.value = withDelay(90, withTiming(pct, { duration: 920, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))
+    progress.value = withDelay(
+      90,
+      withTiming(pct, { duration: 920, easing: Easing.bezier(0.22, 0.7, 0.18, 1), reduceMotion: ReduceMotion.System }),
+      ReduceMotion.System,
+    )
   }, [pct, progress])
   const arc = useAnimatedProps(() => ({ strokeDashoffset: CIRCUMFERENCE * (1 - progress.value) }))
 
@@ -103,13 +121,17 @@ export function WorkoutGoalRing({
       </Svg>
 
       <View style={styles.center} pointerEvents="none">
-        {met ? (
-          <Check size={sp(7)} color={color} strokeWidth={2.75} />
-        ) : (
-          <T size={rem(1.2)} w="bold" tabular c={colors.foreground} style={styles.count} maxFontSizeMultiplier={1}>
-            {capped}/{goal}
-          </T>
-        )}
+        <Swap swapKey={met}>
+          {met ? (
+            <Check size={sp(7)} color={color} strokeWidth={2.75} />
+          ) : (
+            <Settle value={`${capped}/${goal}`} rise={3}>
+              <T size={rem(1.2)} w="bold" tabular c={colors.foreground} style={styles.count} maxFontSizeMultiplier={1}>
+                {capped}/{goal}
+              </T>
+            </Settle>
+          )}
+        </Swap>
       </View>
     </View>
   )

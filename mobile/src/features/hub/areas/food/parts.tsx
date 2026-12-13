@@ -2,6 +2,9 @@
  * Small pieces the food timeline and the block editor share: the macro
  * readout (MacroPill / MacroRow in FoodTimeline.tsx), a food's picture or its
  * stand-in (FoodFallbackIcon.tsx) and the round corner button of a block.
+ *
+ * Motion: the macro readout settles in when a log changes it (phone-only; the
+ * web swaps the numbers).
  */
 import { Image } from "expo-image"
 import type { LucideIcon } from "lucide-react-native"
@@ -9,6 +12,7 @@ import type { ComponentProps } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 
 import { foodEmojiForLabel, resolveFoodImage, type SlotTotals } from "~/features/hub/areas/food/foodLog"
+import { Settle } from "~/features/hub/areas/water/motion"
 import { accents, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -51,10 +55,13 @@ export function MacroPill({ value, letter, color }: { value: number; letter: str
   )
 }
 
-/** Calories, then whichever macros were recorded. */
+/** Calories, then whichever macros were recorded; settles in when a log changes them. */
 export function MacroRow({ totals, style }: { totals: SlotTotals; style?: StyleProp<ViewStyle> }) {
+  const key = totals.hasMacros
+    ? `${totals.calories}|${round1(totals.protein)}|${round1(totals.fat)}|${round1(totals.carbs)}`
+    : String(totals.calories)
   return (
-    <View style={[styles.macroRow, style]}>
+    <Settle value={key} rise={3} style={[styles.macroRow, style]}>
       <View style={styles.pill} accessible accessibilityLabel={`${totals.calories.toLocaleString()} calories`}>
         <Tx size={px(11)} w="bold" c={FOOD_COLOR} tabular>
           {totals.calories.toLocaleString()}
@@ -70,7 +77,7 @@ export function MacroRow({ totals, style }: { totals: SlotTotals; style?: StyleP
           <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} />
         </>
       ) : null}
-    </View>
+    </Settle>
   )
 }
 

@@ -8,10 +8,12 @@ import type { LucideIcon } from "lucide-react-native"
 import { CalendarDays, CalendarRange, MoonStar } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated, { Easing, ReduceMotion, interpolateColor, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
 
 import { stepsDayKey } from "@/lib/steps-day"
 import { DEFAULT_WORK_CYCLE_ANCHOR, DEFAULT_WORK_CYCLE_PATTERN, getTrackingPeriod } from "@/lib/work-cycle"
 
+import { Reveal, TW_EASE, ToneLayer, useHeld } from "~/features/profile/motion"
 import { request, serverError, useSessionRefresh } from "~/features/settings/api"
 import { FieldLabel, IconChip, SectionHeading, Stepper, relaxed } from "~/features/settings/parts"
 import { PickerField } from "~/features/settings/PickerField"
@@ -20,7 +22,9 @@ import { colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
+import { enter, exit } from "~/ui/motion"
 
 type Draft = { enabled?: boolean; anchorDate?: string; goal?: number }
 
@@ -80,6 +84,7 @@ export function WorkCycleSettings() {
   }
 
   const sessionsLabel = `Training sessions per ${enabled ? "rotation" : "week"}`
+  const shownError = useHeld(error)
 
   return (
     <View style={styles.block}>
@@ -108,6 +113,7 @@ export function WorkCycleSettings() {
         />
       </View>
 
+      <Swap swapKey={enabled}>
       <View
         style={styles.days}
         accessible
@@ -128,7 +134,9 @@ export function WorkCycleSettings() {
           )
         })}
       </View>
+      </Swap>
 
+      <Swap swapKey={enabled}>
       <T v="xs" c={colors.mutedForeground}>
         {enabled ? (
           <>
@@ -142,9 +150,10 @@ export function WorkCycleSettings() {
           "Your week resets every Monday."
         )}
       </T>
+      </Swap>
 
       <View style={styles.fields}>
-        {enabled && (
+        <Reveal open={enabled} gap={FIELDS_GAP}>
           <View style={styles.field}>
             <FieldLabel>Rotation day 1</FieldLabel>
             <PickerField
@@ -155,7 +164,7 @@ export function WorkCycleSettings() {
               disabled={busy}
             />
           </View>
-        )}
+        </Reveal>
         <View style={styles.field}>
           <FieldLabel>{sessionsLabel}</FieldLabel>
           <Stepper
@@ -174,16 +183,18 @@ export function WorkCycleSettings() {
           {busy ? "Saving…" : "Save schedule"}
         </Button>
         {message && !dirty ? (
-          <T v="xs" c={colors.mutedForeground} style={styles.message} accessibilityLiveRegion="polite">
-            {message}
-          </T>
+          <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.message}>
+            <T v="xs" c={colors.mutedForeground} accessibilityLiveRegion="polite">
+              {message}
+            </T>
+          </Animated.View>
         ) : null}
       </View>
-      {error ? (
+      <Reveal open={Boolean(error)} gap={BLOCK_GAP}>
         <T v="xs" c={colors.destructive} accessibilityRole="alert">
-          {error}
+          {shownError}
         </T>
-      ) : null}
+      </Reveal>
     </View>
   )
 }
@@ -204,6 +215,19 @@ function OptionCard({
   onPress: () => void
   disabled: boolean
 }) {
+  // As the web's OptionCard: the card's tone fades (180ms), the ring recolours (200ms) and the dot scales in (--motion-base).
+  const p = useDerivedValue(
+    () => withTiming(selected ? 1 : 0, { duration: 280, easing: EASE, reduceMotion: ReduceMotion.System }),
+    [selected],
+  )
+  const ringOn = useDerivedValue(
+    () => withTiming(selected ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [selected],
+  )
+  const dot = useAnimatedStyle(() => ({ transform: [{ scale: p.value }] }))
+  const ring = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(ringOn.value, [0, 1], [mutedFg(0.35), colors.primary]),
+  }))
   return (
     <Press
       onPress={onPress}
@@ -212,13 +236,14 @@ function OptionCard({
       accessibilityState={{ selected, disabled }}
       accessibilityLabel={`${title}. ${description}`}
       pressedScale={0.985}
-      style={[styles.option, selected ? styles.optionSelected : null]}
+      style={styles.option}
     >
+      <ToneLayer on={selected} off={OPTION_IDLE} onTone={OPTION_SELECTED} radius={radius.xl} />
       <View style={styles.optionTop}>
         <IconChip icon={icon} size="sm" tone={selected ? "primary" : "neutral"} />
-        <View style={[styles.radio, { borderColor: selected ? colors.primary : mutedFg(0.35) }]}>
-          {selected ? <View style={styles.radioDot} /> : null}
-        </View>
+        <Animated.View style={[styles.radio, ring]}>
+          <Animated.View style={[styles.radioDot, dot]} />
+        </Animated.View>
       </View>
       <T v="sm" w="semibold" style={styles.optionTitle}>
         {title}
@@ -230,17 +255,21 @@ function OptionCard({
   )
 }
 
+const EASE = Easing.bezier(0.22, 0.7, 0.18, 1)
+const BLOCK_GAP = sp(4)
+const FIELDS_GAP = sp(3)
+const OPTION_IDLE = { borderColor: white(0.1), backgroundColor: white(0.025) }
+const OPTION_SELECTED = { borderColor: wash(colors.primary, 35), backgroundColor: wash(colors.primary, 7) }
+
 const styles = StyleSheet.create({
-  block: { gap: sp(4) },
+  block: { gap: BLOCK_GAP },
   options: { gap: sp(2) },
   option: {
     padding: sp(3.5),
     borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.025),
+    borderColor: "transparent",
   },
-  optionSelected: { borderColor: wash(colors.primary, 35), backgroundColor: wash(colors.primary, 7) },
   optionTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: sp(3) },
   radio: {
     marginTop: sp(1),
@@ -265,7 +294,7 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.025),
   },
   dayToday: { borderColor: wash(colors.primary, 45), backgroundColor: wash(colors.primary, 10) },
-  fields: { gap: sp(3) },
+  fields: { gap: FIELDS_GAP },
   field: { gap: sp(1.5) },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(2) },
   message: { flexShrink: 1 },

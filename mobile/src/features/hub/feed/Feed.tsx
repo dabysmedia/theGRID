@@ -43,9 +43,14 @@ type FeedContextValue = {
   contentHeight: SharedValue<number>
   /** Where the stack of sections starts inside the scroll content. */
   feedTop: SharedValue<number>
-  /** Glide the section with this label to the top of the feed (the web app's `focusFeedSection`). */
-  focusSection: (label: string) => void
+  /**
+   * Glide the section with this label to the top of the feed (the web app's
+   * `focusFeedSection`); with `open`, open its full view first (the web's `goToArea`).
+   */
+  focusSection: (label: string, options?: { open?: boolean }) => void
   registerSection: (label: string, top: number) => void
+  /** How an area's More toggle lets a ring open its full view. Returns the unregister. */
+  registerOpener: (label: string, open: () => void) => () => void
 }
 
 const FeedContext = createContext<FeedContextValue | null>(null)
@@ -56,7 +61,7 @@ function useFeed(): FeedContextValue {
   return value
 }
 
-/** Glide to an area by its label, e.g. from a ring: `const focus = useFocusSection(); focus("Sleep")`. */
+/** Glide to an area by its label, e.g. from a ring: `const focus = useFocusSection(); focus("Sleep", { open: true })`. */
 export function useFocusSection() {
   return useFeed().focusSection
 }
@@ -79,6 +84,7 @@ export function FeedScroll({
   const viewport = useSharedValue(800)
   const contentHeight = useSharedValue(0)
   const tops = useRef(new Map<string, number>())
+  const openers = useRef(new Map<string, () => void>())
   const feedTop = useSharedValue(0)
 
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -89,8 +95,17 @@ export function FeedScroll({
     tops.current.set(label, top)
   }, [])
 
+  const registerOpener = useCallback((label: string, open: () => void) => {
+    openers.current.set(label, open)
+    return () => {
+      if (openers.current.get(label) === open) openers.current.delete(label)
+    }
+  }, [])
+
   const focusSection = useCallback(
-    (label: string) => {
+    (label: string, options?: { open?: boolean }) => {
+      // Opening first, so the area is already growing when the glide is aimed.
+      if (options?.open) openers.current.get(label)?.()
       const top = tops.current.get(label)
       if (top == null) return
       const y = Math.max(0, feedTop.value + top - sp(2))
@@ -103,8 +118,8 @@ export function FeedScroll({
   )
 
   const value = useMemo(
-    () => ({ scrollY, viewport, contentHeight, feedTop, focusSection, registerSection }),
-    [scrollY, viewport, contentHeight, feedTop, focusSection, registerSection],
+    () => ({ scrollY, viewport, contentHeight, feedTop, focusSection, registerSection, registerOpener }),
+    [scrollY, viewport, contentHeight, feedTop, focusSection, registerSection, registerOpener],
   )
 
   return (
@@ -529,13 +544,15 @@ export function FeedMoreToggle({
   icon?: LucideIcon
   shape?: "tile" | "pill"
 }) {
-  const { focusSection } = useFeed()
+  const { focusSection, registerOpener } = useFeed()
   // Tell the section its full view is open, and how to close it.
   const section = useContext(SectionHoldContext)
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
   useEffect(() => {
     section?.hold(open, close)
   }, [section, open, close])
+  // A ring that leads here can open the full view too (`focusSection(title, { open: true })`).
+  useEffect(() => registerOpener(title, () => onOpenChange(true)), [registerOpener, title, onOpenChange])
   const text = open ? tint(color, 35) : tint(color, 68)
   const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: 300 }), [open])
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))

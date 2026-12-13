@@ -9,6 +9,7 @@ import { StyleSheet, View } from "react-native"
 
 import { formatDate, parseLocalDate } from "@/lib/utils"
 
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { request, serverError, useSessionRefresh } from "~/features/settings/api"
 import { FieldLabel, Note, SectionHeading, Small, tones } from "~/features/settings/parts"
 import { PickerField } from "~/features/settings/PickerField"
@@ -84,6 +85,9 @@ export function VacationModeSettings() {
   }
 
   const resumeLabel = user.vacationResumeDate ? format(parseLocalDate(user.vacationResumeDate), "MMM d, yyyy") : null
+  // Held so the banner and the result line fold away with their words still on them.
+  const shownResume = useHeld(active ? resumeLabel : null)
+  const shownMessage = useHeld(message)
 
   return (
     <View style={styles.block}>
@@ -94,17 +98,18 @@ export function VacationModeSettings() {
         description="Pauses calorie and weight logging until the return date. Steps, sleep, workouts, and everything else stay on."
       />
 
-      {active && resumeLabel ? (
+      {/* Grows in when vacation mode is turned on and folds away when it is turned off. */}
+      <Reveal open={Boolean(active && resumeLabel)} gap={BLOCK_GAP}>
         <View style={styles.banner}>
           <Small c={alpha(tones.amberText, 0.9)}>
             Logging resumes on{" "}
             <T size={px(11)} w="semibold" tabular c={alpha(tones.amberText, 0.9)}>
-              {resumeLabel}
+              {shownResume}
             </T>
             .
           </Small>
         </View>
-      ) : null}
+      </Reveal>
 
       <View style={styles.field}>
         <FieldLabel>Return date (first day you log again)</FieldLabel>
@@ -130,15 +135,17 @@ export function VacationModeSettings() {
         </Button>
       </View>
 
-      {message ? (
-        <Note kind={/Pick a return|cannot be in the past|Could not/i.test(message) ? "err" : "muted"}>{message}</Note>
-      ) : null}
+      <Reveal open={Boolean(message)} gap={BLOCK_GAP}>
+        <Note kind={/Pick a return|cannot be in the past|Could not/i.test(shownMessage ?? "") ? "err" : "muted"}>{shownMessage}</Note>
+      </Reveal>
     </View>
   )
 }
 
+const BLOCK_GAP = sp(4)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(4) },
+  block: { gap: BLOCK_GAP },
   banner: {
     paddingHorizontal: sp(3),
     paddingVertical: sp(2),

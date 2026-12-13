@@ -8,13 +8,25 @@
  * nearest point changes, with a tick each time.
  */
 import { useCallback, useRef, useState } from "react"
-import { runOnJS, useAnimatedReaction, useSharedValue, type SharedValue } from "react-native-reanimated"
+import {
+  Easing,
+  runOnJS,
+  useAnimatedReaction,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated"
 import { useCompetingGestures, usePanGesture, type ComposedGesture } from "react-native-gesture-handler"
 
 import { haptic } from "~/ui/haptics"
+import { useMotionReduced } from "~/ui/motion"
 
 /** Ticks closer together than this are dropped, so a fast sweep does not buzz. */
 const MIN_TICK_GAP_MS = 45
+/** The scrub line comes in quickly under the finger and leaves a beat slower. */
+const LINE_IN = { duration: 120, easing: Easing.bezier(0.16, 1, 0.3, 1) }
+const LINE_OUT = { duration: 160, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }
 
 export type ChartScrub = {
   /** Attach to the plot with a GestureDetector. */
@@ -23,6 +35,8 @@ export type ChartScrub = {
   x: SharedValue<number>
   /** 1 while a finger is scrubbing. */
   active: SharedValue<number>
+  /** `active` eased in and out: drive the scrub line's opacity with this. */
+  shown: SharedValue<number>
   /** Index into `xs` of the point nearest the finger, or null when not scrubbing. */
   index: number | null
 }
@@ -37,6 +51,11 @@ export function useChartScrub(xs: number[], minX: number, maxX: number): ChartSc
   const active = useSharedValue(0)
   const [index, setIndex] = useState<number | null>(null)
   const lastTick = useRef(0)
+  const reduced = useMotionReduced()
+  const shown = useDerivedValue(
+    () => (reduced ? active.value : withTiming(active.value, active.value ? LINE_IN : LINE_OUT)),
+    [reduced],
+  )
 
   const report = useCallback((next: number) => {
     setIndex(next < 0 ? null : next)
@@ -70,7 +89,7 @@ export function useChartScrub(xs: number[], minX: number, maxX: number): ChartSc
   const move = (position: number) => {
     "worklet"
     x.value = Math.max(minX, Math.min(maxX, position))
-    active.value = 1
+    if (active.value !== 1) active.value = 1
   }
   const release = () => {
     "worklet"
@@ -106,5 +125,5 @@ export function useChartScrub(xs: number[], minX: number, maxX: number): ChartSc
   })
   const gesture = useCompetingGestures(drag, hold)
 
-  return { gesture, x, active, index }
+  return { gesture, x, active, shown, index }
 }

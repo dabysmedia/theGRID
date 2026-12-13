@@ -9,16 +9,17 @@
  * chart: the native counterpart of the web's `useAxisLockedScrub`.
  */
 import { LinearGradient } from "expo-linear-gradient"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import { GestureDetector, usePanGesture, type PanGestureConfig } from "react-native-gesture-handler"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import Svg, { Polyline } from "react-native-svg"
 
-import { GoalLine, GrowY, hourLabel, useGrow } from "~/features/hub/feed/marks"
+import { GoalLine, hourLabel, useGrow } from "~/features/hub/feed/marks"
 import { sp, tint, wash, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
+import { ease, easeOut, timing, useMotionReduced } from "~/ui/motion"
 
 import { count } from "./format"
 import { RUNNING_LINE, STEPS_COLOR } from "./palette"
@@ -28,6 +29,11 @@ const PLOT_HEIGHT = sp(24)
 const STAGGER = { step: 0.028, span: 0.65 }
 const BAR_FACE = [tint(STEPS_COLOR, 70), STEPS_COLOR] as const
 const DOT = 7
+/** The cursor and the bars' dimming: in quickly under the finger, out a beat slower. */
+const CURSOR_IN = { duration: 120, easing: easeOut }
+const CURSOR_OUT = { duration: 160, easing: ease }
+/** The cursor stepping from one hour to the next. */
+const CURSOR_STEP = { duration: 70, easing: easeOut }
 
 export function HourlyChart({
   values,
@@ -64,6 +70,12 @@ export function HourlyChart({
   const picked = useRef<number | null>(null)
   const cursorX = useSharedValue(0)
   const cursorOn = useSharedValue(0)
+  // Read by the gesture's handlers, which are set up once and must not be rebuilt under the finger.
+  const reduced = useMotionReduced()
+  const reducedRef = useRef(reduced)
+  useEffect(() => {
+    reducedRef.current = reduced
+  }, [reduced])
 
   const onLayout = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.width
@@ -79,7 +91,7 @@ export function HourlyChart({
       if (hour === picked.current) return
       const centre = ((hour + 0.5) / HOURS) * plot
       // The first hour lands under the finger; after that the cursor steps between hours.
-      cursorX.value = picked.current == null ? centre : withTiming(centre, { duration: 70 })
+      cursorX.value = picked.current == null || reducedRef.current ? centre : withTiming(centre, CURSOR_STEP)
       picked.current = hour
       haptic("select")
       onSelect(hour)
@@ -90,7 +102,7 @@ export function HourlyChart({
   const release = useCallback(() => {
     if (picked.current == null) return
     picked.current = null
-    cursorOn.value = withTiming(0, { duration: 160 })
+    cursorOn.value = reducedRef.current ? 0 : withTiming(0, CURSOR_OUT)
     onSelect(null)
   }, [cursorOn, onSelect])
 
@@ -103,7 +115,7 @@ export function HourlyChart({
       failOffsetY: [-12, 12],
       runOnJS: true,
       onActivate: (event) => {
-        cursorOn.value = withTiming(1, { duration: 120 })
+        cursorOn.value = reducedRef.current ? 1 : withTiming(1, CURSOR_IN)
         pick(event.x)
       },
       onUpdate: (event) => pick(event.x),
@@ -138,6 +150,28 @@ export function HourlyChart({
     transform: [{ translateX: cursorX.value }],
   }))
 
+  // The running total's dot rides the line with the cursor, fading in and out rather than popping.
+  const showDot = selected != null && selected < drawn && width > 0
+  const dotLeft = showDot ? x(selected) - DOT / 2 : 0
+  const dotTop = showDot ? y(totals[selected] ?? 0) - DOT / 2 : 0
+  const dotX = useSharedValue(0)
+  const dotY = useSharedValue(0)
+  const dotOn = useSharedValue(0)
+  const dotShown = useRef(false)
+  useEffect(() => {
+    if (showDot) {
+      const glide = dotShown.current && !reduced
+      dotX.value = glide ? withTiming(dotLeft, CURSOR_STEP) : dotLeft
+      dotY.value = glide ? withTiming(dotTop, CURSOR_STEP) : dotTop
+    }
+    dotOn.value = reduced ? (showDot ? 1 : 0) : withTiming(showDot ? 1 : 0, showDot ? CURSOR_IN : CURSOR_OUT)
+    dotShown.current = showDot
+  }, [showDot, dotLeft, dotTop, reduced, dotX, dotY, dotOn])
+  const dotStyle = useAnimatedStyle(() => ({
+    opacity: dotOn.value,
+    transform: [{ translateX: dotX.value }, { translateY: dotY.value }],
+  }))
+
   return (
     <GestureDetector gesture={scrub}>
       <View
@@ -157,22 +191,15 @@ export function HourlyChart({
             const opacity = selected == null ? rest : index === selected ? 1 : rest * 0.5
             const lit = selected == null ? index === peakIndex : index === selected
             return (
-              <GrowY
+              <HourBar
                 key={index}
                 index={index}
-                {...STAGGER}
-                style={[
-                  styles.bar,
-                  { height: value > 0 ? Math.max(0.07, value / peak) * PLOT_HEIGHT : 2, opacity },
-                  lit && value > 0 && styles.barLit,
-                ]}
-              >
-                {value > 0 ? (
-                  <LinearGradient colors={BAR_FACE} style={styles.barFace} />
-                ) : (
-                  <View style={[styles.barFace, styles.barNone]} />
-                )}
-              </GrowY>
+                height={value > 0 ? Math.max(0.07, value / peak) * PLOT_HEIGHT : 2}
+                opacity={opacity}
+                lit={lit && value > 0}
+                empty={value <= 0}
+                scrubbing={selected != null}
+              />
             )
           })}
         </View>
@@ -198,22 +225,72 @@ export function HourlyChart({
         )}
 
         <Animated.View style={[styles.cursor, cursorStyle]} pointerEvents="none" />
-        {selected != null && selected < drawn && width > 0 && (
-          <View
-            pointerEvents="none"
-            style={[styles.dot, { left: x(selected) - DOT / 2, top: y(totals[selected] ?? 0) - DOT / 2 }]}
-          />
-        )}
+        <Animated.View pointerEvents="none" style={[styles.dot, dotStyle]} />
       </View>
     </GestureDetector>
+  )
+}
+
+/**
+ * One hour's bar: grows with the feed's scroll, settles to a new height when
+ * the day changes, and dims or lights (with its glow) as a finger picks hours.
+ */
+function HourBar({
+  index,
+  height,
+  opacity,
+  lit,
+  empty,
+  scrubbing,
+}: {
+  index: number
+  height: number
+  opacity: number
+  lit: boolean
+  empty: boolean
+  scrubbing: boolean
+}) {
+  const reduced = useMotionReduced()
+  const grow = useGrow(index, STAGGER)
+  const shownHeight = useSharedValue(height)
+  const shownOpacity = useSharedValue(opacity)
+  const glow = useSharedValue(lit ? 1 : 0)
+  useEffect(() => {
+    shownHeight.value = reduced ? height : withTiming(height, timing.settle)
+  }, [height, reduced, shownHeight])
+  useEffect(() => {
+    const fade = scrubbing ? CURSOR_IN : CURSOR_OUT
+    shownOpacity.value = reduced ? opacity : withTiming(opacity, fade)
+    glow.value = reduced ? (lit ? 1 : 0) : withTiming(lit ? 1 : 0, fade)
+  }, [opacity, lit, scrubbing, reduced, shownOpacity, glow])
+  const animated = useAnimatedStyle(() => ({
+    height: shownHeight.value,
+    opacity: shownOpacity.value,
+    transform: [{ scaleY: Math.max(0.001, grow.value) }],
+  }))
+  const halo = useAnimatedStyle(() => ({ opacity: glow.value }))
+  return (
+    <Animated.View style={[styles.bar, animated]}>
+      <Animated.View pointerEvents="none" style={[styles.barGlow, halo]} />
+      {empty ? (
+        <View style={[styles.barFace, styles.barNone]} />
+      ) : (
+        <LinearGradient colors={BAR_FACE} style={styles.barFace} />
+      )}
+    </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
   plot: { height: PLOT_HEIGHT, marginTop: sp(5) },
   bars: { ...absoluteFill, flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  bar: { flex: 1, minWidth: 0, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  barLit: { boxShadow: `0 0 12px ${wash(STEPS_COLOR, 55)}` },
+  bar: { flex: 1, minWidth: 0, borderTopLeftRadius: 3, borderTopRightRadius: 3, transformOrigin: "bottom" },
+  barGlow: {
+    ...absoluteFill,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+    boxShadow: `0 0 12px ${wash(STEPS_COLOR, 55)}`,
+  },
   barFace: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   barNone: { backgroundColor: white(0.12) },
   lineClip: { ...absoluteFill, overflow: "hidden" },
@@ -227,6 +304,8 @@ const styles = StyleSheet.create({
   },
   dot: {
     position: "absolute",
+    left: 0,
+    top: 0,
     width: DOT,
     height: DOT,
     borderRadius: 9999,

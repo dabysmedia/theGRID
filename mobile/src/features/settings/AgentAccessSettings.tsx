@@ -10,15 +10,19 @@ import * as WebBrowser from "expo-web-browser"
 import { Copy, KeyRound } from "lucide-react-native"
 import { useState } from "react"
 import { Platform, Share, StyleSheet, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { API_URL, ApiError } from "~/api/client"
 import { useApi } from "~/data/query"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { request, serverError } from "~/features/settings/api"
 import { Hairline, confirmAction } from "~/features/settings/parts"
 import { colors, radius, rem, sp, wash } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
+import { enter, exit } from "~/ui/motion"
 
 type KeyStatus = { prefix: string; createdAt: string }
 type KeyResponse = { status: KeyStatus | null; key?: string; error?: string }
@@ -88,6 +92,10 @@ export function AgentAccessSettings() {
   }
 
   const shownError = error || (!data && loadError ? loadErrorText(loadError) : "")
+  // Held so the key panel and the result lines fold away with their words still on them.
+  const heldKey = useHeld(key)
+  const heldNotice = useHeld(notice)
+  const heldError = useHeld(shownError)
 
   return (
     <View style={styles.block}>
@@ -96,9 +104,11 @@ export function AgentAccessSettings() {
           Loading agent access…
         </T>
       ) : null}
+      <LayoutAnimationConfig skipEntering>
       {data ? (
-        <>
+        <Animated.View entering={enter.fade} style={styles.block}>
           <View style={styles.keyRow}>
+            <Swap swapKey={status ? status.prefix : "none"}>
             <View style={styles.keyText}>
               <T v="sm" w="medium">
                 {status ? "Active key" : "No active key"}
@@ -112,6 +122,7 @@ export function AgentAccessSettings() {
                 </T>
               ) : null}
             </View>
+            </Swap>
             <View style={styles.actions}>
               <Button
                 variant={status ? "outline" : "tinted"}
@@ -122,14 +133,17 @@ export function AgentAccessSettings() {
                 {status ? "Replace key" : "Generate key"}
               </Button>
               {status ? (
-                <Button color={colors.destructive} onPress={() => void update("DELETE")} disabled={busy}>
-                  Revoke key
-                </Button>
+                <Animated.View entering={enter.fade} exiting={exit.fade}>
+                  <Button color={colors.destructive} onPress={() => void update("DELETE")} disabled={busy}>
+                    Revoke key
+                  </Button>
+                </Animated.View>
               ) : null}
             </View>
           </View>
 
-          {key ? (
+          {/* The new key grows in once, and folds away when hidden. */}
+          <Reveal open={Boolean(key)} gap={BLOCK_GAP}>
             <View style={styles.newKey}>
               <T v="sm" w="medium">
                 Copy your new key now
@@ -138,7 +152,7 @@ export function AgentAccessSettings() {
                 The full key is shown once. Share it only with an agent you trust with your tracking data.
               </T>
               <T v="xs" selectable style={styles.mono} accessibilityLabel="Your new agent key">
-                {key}
+                {heldKey}
               </T>
               <View style={styles.actions}>
                 <Button variant="outline" icon={Copy} onPress={() => void copy(key, "Key")}>
@@ -155,7 +169,7 @@ export function AgentAccessSettings() {
                 </Button>
               </View>
             </View>
-          ) : null}
+          </Reveal>
 
           <View style={styles.connect}>
             <Hairline />
@@ -196,18 +210,19 @@ export function AgentAccessSettings() {
               .
             </T>
           </View>
-        </>
+        </Animated.View>
       ) : null}
-      {notice ? (
+      </LayoutAnimationConfig>
+      <Reveal open={Boolean(notice)} gap={BLOCK_GAP}>
         <T v="xs" c={colors.primary} accessibilityLiveRegion="polite">
-          {notice}
+          {heldNotice}
         </T>
-      ) : null}
-      {shownError ? (
+      </Reveal>
+      <Reveal open={Boolean(shownError)} gap={BLOCK_GAP}>
         <T v="sm" c={colors.destructive} accessibilityRole="alert">
-          {shownError}
+          {heldError}
         </T>
-      ) : null}
+      </Reveal>
     </View>
   )
 }
@@ -216,8 +231,10 @@ function loadErrorText(error: ApiError): string {
   return error.message || "Could not load your agent key."
 }
 
+const BLOCK_GAP = sp(4)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(4) },
+  block: { gap: BLOCK_GAP },
   keyRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: sp(3) },
   keyText: { gap: sp(1) },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(2) },

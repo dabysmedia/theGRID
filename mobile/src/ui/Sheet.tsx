@@ -1,5 +1,5 @@
 import { X } from "lucide-react-native"
-import type { ReactNode } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 
@@ -17,6 +17,9 @@ import { T } from "~/ui/Text"
  *   </Sheet>
  *
  * Keep the primary action at the bottom of the content (use `footer` to pin it).
+ *
+ * While it slides away it keeps showing what it showed when it was closed, so a
+ * caller can clear its state on close without the sheet going blank on the way down.
  */
 export function Sheet({
   open,
@@ -40,6 +43,13 @@ export function Sheet({
   /** False when the content manages its own scrolling (a search list). */
   scroll?: boolean
 }) {
+  const live = { title, subtitle, children, footer }
+  const last = useRef<typeof live | null>(null)
+  useLayoutEffect(() => {
+    if (open) last.current = { title, subtitle, children, footer }
+  })
+  const shown = !open && last.current ? last.current : live
+
   return (
     <Modal
       visible={open}
@@ -54,11 +64,11 @@ export function Sheet({
             <View style={[styles.header, accent ? { borderBottomColor: `${accent}40` } : null]}>
               <View style={styles.headerText}>
                 <T v="lg" w="semibold" numberOfLines={2} accessibilityRole="header">
-                  {title}
+                  {shown.title}
                 </T>
-                {subtitle ? (
+                {shown.subtitle ? (
                   <T v="xs" c={mutedFg(0.8)} numberOfLines={2}>
-                    {subtitle}
+                    {shown.subtitle}
                   </T>
                 ) : null}
               </View>
@@ -73,12 +83,12 @@ export function Sheet({
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
-                {children}
+                {shown.children}
               </ScrollView>
             ) : (
-              <View style={styles.fill}>{children}</View>
+              <View style={styles.fill}>{shown.children}</View>
             )}
-            {footer ? <View style={styles.footer}>{footer}</View> : null}
+            {shown.footer ? <View style={styles.footer}>{shown.footer}</View> : null}
           </KeyboardAvoidingView>
         </SafeAreaView>
       </SafeAreaProvider>

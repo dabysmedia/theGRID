@@ -2,6 +2,11 @@
  * The set table of the live workout (src/app/workouts/page.tsx, the rows inside `ActiveWorkout`): a row to
  * type weight and reps into, the same row once it is logged, and the "How hard was that?" prompt a hard set
  * turns into before it is saved. A row swipes left to remove its set; the set number cycles the set's type.
+ *
+ * Motion: the web's `aw-row-swap` / `aw-set-logged` / `aw-check-pop` when a set is logged, the active row's
+ * 300ms colour change and the check's 200ms one. Phone-only: added sets rise into place and removed ones fade
+ * while the rows around them glide, a swiped row leaves from where the finger let go, and a row coming back
+ * from logged or from the effort prompt settles in like the logged one does.
  */
 import { LinearGradient } from "expo-linear-gradient"
 import { Check, HeartPulse, Trash2, TriangleAlert, X } from "lucide-react-native"
@@ -17,7 +22,10 @@ import {
 } from "react-native"
 import Animated, {
   Easing,
+  interpolate,
   interpolateColor,
+  LayoutAnimationConfig,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -28,8 +36,11 @@ import Animated, {
 import type { ExerciseSet, SessionExercise } from "~/features/workouts/types"
 import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
+import { exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { fontFamily, T } from "~/ui/Text"
+
+import { rowIn, rowSwapIn, TintLayer, useTint, useToggle, type Tint } from "../motion"
 
 import { EFFORT_CHOICES, effortLabel, SET_TYPE_LABELS } from "./helpers"
 import { ctaSurface, lime, primary, Rise, SURFACE } from "./ui"
@@ -45,6 +56,14 @@ const TRAY = alpha(colors.destructive, 0.15)
 const TRAY_ARMED = alpha(colors.destructive, 0.35)
 const FLASH_FROM = alpha(colors.primary, 0.26)
 const FLASH_TO = alpha(colors.primary, 0.07)
+const SPRING_BACK = { duration: 200, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System }
+const ROW_IDLE: Tint = { background: SURFACE, border: lime(0) }
+const ROW_ACTIVE: Tint = { background: "#0c1015", border: lime(0.22) }
+const CHECK_IDLE: Tint = { background: "rgba(0, 0, 0, 0)", border: white(0.12) }
+const CHECK_ACTIVE: Tint = { background: "rgba(0, 0, 0, 0)", border: primary(0.4) }
+const FLAG_OFF: Tint = { background: alpha(AMBER_400, 0), border: white(0.08) }
+const FLAG_TECHNIQUE: Tint = { background: alpha(AMBER_400, 0.15), border: alpha(AMBER_400, 0.4) }
+const FLAG_PAIN: Tint = { background: alpha(ROSE_500, 0.15), border: alpha(ROSE_500, 0.4) }
 
 /**
  * Column widths. The web's grid (2.75rem, 5.5rem, 4.75rem, 3.25rem around a flexible "Last") leaves that
@@ -122,61 +141,72 @@ export function SetTable({
         <T style={[styles.headText, styles.colReps]}>Reps</T>
         <View style={styles.colCheck} />
       </View>
-      <View style={styles.rows}>
-        {exercise.sets.map((set) => {
-          const prevSet = prevSets?.[set.setNumber - 1]
-          if (!set.completed && effortSetId === set.id) {
+      {/* Rows already here when the movement appears do not animate in; sets added later do. */}
+      <LayoutAnimationConfig skipEntering>
+        <View style={styles.rows}>
+          {exercise.sets.map((set) => {
+            const prevSet = prevSets?.[set.setNumber - 1]
+            const rating = !set.completed && effortSetId === set.id
             return (
-              <EffortRow
-                key={set.id}
-                set={set}
-                flags={effortFlags}
-                targetRir={targetRir}
-                onToggleFlag={onToggleFlag}
-                onCancel={onCancelEffort}
-                onLog={(rir) => onLogEffort(set.id, rir)}
-              />
+              <Animated.View key={set.id} entering={rowIn} exiting={exit.row} layout={layout.smooth}>
+                {/* A row changing state animates on its own (below); this keeps its first appearance still. */}
+                <LayoutAnimationConfig skipEntering>
+                  {rating ? (
+                    <EffortRow
+                      set={set}
+                      flags={effortFlags}
+                      targetRir={targetRir}
+                      onToggleFlag={onToggleFlag}
+                      onCancel={onCancelEffort}
+                      onLog={(rir) => onLogEffort(set.id, rir)}
+                    />
+                  ) : (
+                    <SwipeRow enabled={canSwipe} onRemove={() => onRemove(set.id)}>
+                      {set.completed ? (
+                        <LoggedRow
+                          set={set}
+                          prevSet={prevSet}
+                          justLogged={lastLoggedSetId === set.id}
+                          onUndo={() => onCheck(set)}
+                        />
+                      ) : (
+                        <Animated.View key="edit" entering={rowSwapIn}>
+                          <EditRow
+                            set={set}
+                            prevSet={prevSet}
+                            active={logSetId === set.id}
+                            ghost={ghostSetIds.has(set.id)}
+                            restFlash={restFlash && logSetId === set.id}
+                            onCycleType={() => onCycleType(set.id)}
+                            onCopyPrevious={() => prevSet && onCopyPrevious(set.id, prevSet)}
+                            onChange={(field, value) => onChange(set.id, field, value)}
+                            onFocus={(field, input) => {
+                              onTouch(set.id)
+                              setFocused({ setId: set.id, field })
+                              onFieldFocus(input)
+                            }}
+                            onBlur={(field) =>
+                              setFocused((current) =>
+                                current?.setId === set.id && current.field === field ? null : current,
+                              )
+                            }
+                            onNext={() => repsInputs.current.get(set.id)?.focus()}
+                            registerReps={(input) => {
+                              if (input) repsInputs.current.set(set.id, input)
+                              else repsInputs.current.delete(set.id)
+                            }}
+                            onCheck={() => onCheck(set)}
+                          />
+                        </Animated.View>
+                      )}
+                    </SwipeRow>
+                  )}
+                </LayoutAnimationConfig>
+              </Animated.View>
             )
-          }
-          return (
-            <SwipeRow key={set.id} enabled={canSwipe} onRemove={() => onRemove(set.id)}>
-              {set.completed ? (
-                <LoggedRow
-                  set={set}
-                  prevSet={prevSet}
-                  justLogged={lastLoggedSetId === set.id}
-                  onUndo={() => onCheck(set)}
-                />
-              ) : (
-                <EditRow
-                  set={set}
-                  prevSet={prevSet}
-                  active={logSetId === set.id}
-                  ghost={ghostSetIds.has(set.id)}
-                  restFlash={restFlash && logSetId === set.id}
-                  onCycleType={() => onCycleType(set.id)}
-                  onCopyPrevious={() => prevSet && onCopyPrevious(set.id, prevSet)}
-                  onChange={(field, value) => onChange(set.id, field, value)}
-                  onFocus={(field, input) => {
-                    onTouch(set.id)
-                    setFocused({ setId: set.id, field })
-                    onFieldFocus(input)
-                  }}
-                  onBlur={(field) =>
-                    setFocused((current) => (current?.setId === set.id && current.field === field ? null : current))
-                  }
-                  onNext={() => repsInputs.current.get(set.id)?.focus()}
-                  registerReps={(input) => {
-                    if (input) repsInputs.current.set(set.id, input)
-                    else repsInputs.current.delete(set.id)
-                  }}
-                  onCheck={() => onCheck(set)}
-                />
-              )}
-            </SwipeRow>
-          )
-        })}
-      </View>
+          })}
+        </View>
+      </LayoutAnimationConfig>
       {Platform.OS === "ios" ? (
         // The decimal pad has no return key, so the bar above it carries "Next" and "Done".
         <InputAccessoryView nativeID={ACCESSORY_ID}>
@@ -212,7 +242,11 @@ function loadLabelOf(set: ExerciseSet): string {
   return `${set.weight ?? "BW"}${set.weight != null ? " lb" : ""} × ${set.reps ?? "—"}`
 }
 
-/** Swipe a row left past 64pt to remove its set (the web's pointer drag). */
+/**
+ * Swipe a row left past 64pt to remove its set (the web's pointer drag). A removed row stays where the finger
+ * left it while it fades, instead of springing back first; the bin behind it fades in with the drag and deepens
+ * past the threshold.
+ */
 function SwipeRow({ enabled, onRemove, children }: { enabled: boolean; onRemove: () => void; children: ReactNode }) {
   const dx = useSharedValue(0)
   const live = useRef({ enabled, onRemove })
@@ -229,18 +263,21 @@ function SwipeRow({ enabled, onRemove, children }: { enabled: boolean; onRemove:
           dx.value = Math.min(0, Math.max(-120, gesture.dx))
         },
         onPanResponderRelease: (_, gesture) => {
-          dx.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) })
-          if (gesture.dx < -64 && live.current.enabled) live.current.onRemove()
+          if (gesture.dx < -64 && live.current.enabled) {
+            live.current.onRemove()
+            return
+          }
+          dx.value = withTiming(0, SPRING_BACK)
         },
         onPanResponderTerminate: () => {
-          dx.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) })
+          dx.value = withTiming(0, SPRING_BACK)
         },
       }).panHandlers,
   )
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: dx.value }] }))
   const tray = useAnimatedStyle(() => ({
-    opacity: dx.value < -16 ? 1 : 0,
-    backgroundColor: dx.value < -64 ? TRAY_ARMED : TRAY,
+    opacity: interpolate(dx.value, [-28, -16], [1, 0], "clamp"),
+    backgroundColor: interpolateColor(dx.value, [-72, -56], [TRAY_ARMED, TRAY]),
   }))
   return (
     <View style={styles.swipe} {...handlers}>
@@ -356,8 +393,12 @@ function EditRow({
   onCheck: () => void
 }) {
   const empty = set.weight == null && set.reps == null
+  // `transition-[background-color,box-shadow] duration-300` on the row, `duration-200` on the check.
+  const surface = useTint(active, ROW_IDLE, ROW_ACTIVE, 300)
+  const checkOn = useToggle(active, 200)
+  const checkOnIcon = useAnimatedStyle(() => ({ opacity: checkOn.value }))
   return (
-    <View style={[styles.row, active ? styles.rowActive : null]}>
+    <Animated.View style={[styles.row, surface]}>
       {restFlash ? <RestDonePulse /> : null}
       <Press
         onPress={onCycleType}
@@ -414,17 +455,18 @@ function EditRow({
           disabled={empty}
           feedback={false}
           pressedScale={0.9}
-          style={[
-            styles.check,
-            { borderColor: active ? primary(0.4) : white(0.12), opacity: empty ? 0.4 : 1 },
-          ]}
+          style={[styles.check, { opacity: empty ? 0.4 : 1 }]}
           accessibilityLabel={`Log set ${set.setNumber}`}
           accessibilityState={{ disabled: empty, checked: false }}
         >
-          <Check size={sp(5)} color={active ? primary(0.85) : mutedFg(0.35)} strokeWidth={2.75} />
+          <TintLayer on={active} off={CHECK_IDLE} onTint={CHECK_ACTIVE} radius={radius.xl} duration={200} />
+          <Check size={sp(5)} color={mutedFg(0.35)} strokeWidth={2.75} />
+          <Animated.View style={[styles.checkOn, checkOnIcon]}>
+            <Check size={sp(5)} color={primary(0.85)} strokeWidth={2.75} />
+          </Animated.View>
         </Press>
       </View>
-    </View>
+    </Animated.View>
   )
 }
 
@@ -432,7 +474,11 @@ function EditRow({
 function RestDonePulse() {
   const pulse = useSharedValue(0)
   useEffect(() => {
-    pulse.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.out(Easing.quad) }), 2, false)
+    pulse.value = withRepeat(
+      withTiming(1, { duration: 900, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System }),
+      2,
+      false,
+    )
   }, [pulse])
   const ring = useAnimatedStyle(() => ({
     opacity: 0.55 * (1 - pulse.value),
@@ -459,9 +505,10 @@ function LoggedRow({
   const pop = useSharedValue(animate ? 0.6 : 1)
   useEffect(() => {
     if (!animate) return
-    swap.value = withTiming(1, { duration: 260, easing: EASE_OUT })
-    flash.value = withTiming(1, { duration: 900, easing: EASE_OUT })
+    swap.value = withTiming(1, { duration: 260, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
+    flash.value = withTiming(1, { duration: 900, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
     pop.value = withSequence(
+      ReduceMotion.System,
       withTiming(1.18, { duration: 230, easing: EASE_OUT }),
       withTiming(1, { duration: 190, easing: EASE_OUT }),
     )
@@ -479,7 +526,10 @@ function LoggedRow({
 
   return (
     <Animated.View style={[styles.logged, row]}>
-      {justLogged ? <Animated.View pointerEvents="none" style={[styles.loggedWash, wash]} /> : null}
+      {/* The wash settles at a faint tint, and fades out (rather than blinking off) once another set is logged. */}
+      {justLogged ? (
+        <Animated.View pointerEvents="none" exiting={exit.fade} style={[styles.loggedWash, wash]} />
+      ) : null}
       <View style={styles.loggedSet}>
         <T size={15} w="bold" tabular c={colors.primary}>
           {setLabelOf(set)}
@@ -542,7 +592,7 @@ function EffortRow({
 }) {
   const swap = useSharedValue(0)
   useEffect(() => {
-    swap.value = withTiming(1, { duration: 260, easing: EASE_OUT })
+    swap.value = withTiming(1, { duration: 260, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
   }, [swap])
   const row = useAnimatedStyle(() => ({ opacity: swap.value, transform: [{ scale: 0.97 + swap.value * 0.03 }] }))
   return (
@@ -561,14 +611,10 @@ function EffortRow({
         </View>
         <Press
           onPress={() => onToggleFlag("technique")}
-          style={[
-            styles.flag,
-            flags.technique
-              ? { backgroundColor: alpha(AMBER_400, 0.15), borderColor: alpha(AMBER_400, 0.4) }
-              : { borderColor: white(0.08) },
-          ]}
+          style={styles.flag}
           accessibilityState={{ selected: flags.technique }}
         >
+          <TintLayer on={flags.technique} off={FLAG_OFF} onTint={FLAG_TECHNIQUE} radius={radius.full} />
           <TriangleAlert size={sp(3.5)} color={flags.technique ? AMBER_300 : mutedFg(0.55)} strokeWidth={2} />
           <T size={px(11)} w="semibold" c={flags.technique ? AMBER_300 : mutedFg(0.55)}>
             Form
@@ -576,14 +622,10 @@ function EffortRow({
         </Press>
         <Press
           onPress={() => onToggleFlag("pain")}
-          style={[
-            styles.flag,
-            flags.pain
-              ? { backgroundColor: alpha(ROSE_500, 0.15), borderColor: alpha(ROSE_500, 0.4) }
-              : { borderColor: white(0.08) },
-          ]}
+          style={styles.flag}
           accessibilityState={{ selected: flags.pain }}
         >
+          <TintLayer on={flags.pain} off={FLAG_OFF} onTint={FLAG_PAIN} radius={radius.full} />
           <HeartPulse size={sp(3.5)} color={flags.pain ? ROSE_300 : mutedFg(0.55)} strokeWidth={2} />
           <T size={px(11)} w="semibold" c={flags.pain ? ROSE_300 : mutedFg(0.55)}>
             Pain
@@ -663,7 +705,6 @@ const styles = StyleSheet.create({
     backgroundColor: SURFACE,
     padding: sp(1.5) - 1,
   },
-  rowActive: { backgroundColor: "#0c1015", borderColor: lime(0.22) },
   pulse: { ...absoluteFill, borderRadius: radius["2xl"], borderWidth: 2, borderColor: colors.primary },
   setButton: { height: sp(11), alignItems: "center", justifyContent: "center", borderRadius: radius.xl },
   lastButton: { height: sp(11), justifyContent: "center", borderRadius: radius.xl, paddingHorizontal: sp(1) },
@@ -683,11 +724,11 @@ const styles = StyleSheet.create({
   },
   inputGhost: { borderStyle: "dashed", borderColor: white(0.12), backgroundColor: "transparent", color: mutedFg(0.5) },
   inputFocused: { borderColor: primary(0.5), backgroundColor: primary(0.06) },
+  checkOn: { ...absoluteFill, alignItems: "center", justifyContent: "center" },
   check: {
     width: sp(11),
     height: sp(11),
     borderRadius: radius.xl,
-    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -737,8 +778,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: sp(1),
     borderRadius: radius.full,
-    borderWidth: 1,
-    paddingHorizontal: sp(2.5),
+    // The 1pt ring is drawn by the tint layer underneath.
+    paddingHorizontal: sp(2.5) + 1,
   },
   effortCancel: { width: sp(9), height: sp(9), borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
   choices: { marginTop: sp(2), flexDirection: "row", gap: sp(1.5) },

@@ -2,6 +2,8 @@
  * The overview a movement shows once its last set is logged (src/components/workouts/MovementCompleteOverview.tsx):
  * how it went against last time, the recent trend, and what to do with it next session. The lifter leaves it
  * with "Continue", or goes back in to edit the sets.
+ *
+ * Phone-only motion, where the web snaps: the set breakdown grows open and shut under its button.
  */
 import { machineLabel } from "@/lib/workouts/machine-brands"
 import {
@@ -23,6 +25,7 @@ import Svg, { Circle, G, Line, Polyline, Text as SvgText } from "react-native-sv
 
 import type { SessionExercise, WorkoutSession } from "~/features/workouts/types"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { fontFamily, T } from "~/ui/Text"
 
@@ -265,44 +268,47 @@ export function MovementComplete({
         </Press>
       ) : null}
 
-      <Press
-        onPress={() => setShowDetails((value) => !value)}
-        style={[cardSurface, styles.breakdown]}
-        accessibilityState={{ expanded: showDetails }}
-      >
-        <T v="xs" w="semibold" c={colors.mutedForeground}>
-          Set breakdown
-        </T>
-        <T v="xs" tabular c={mutedFg(0.7)}>
-          {summary.setComparisons.length} {summary.setComparisons.length === 1 ? "set" : "sets"} ·{" "}
-          {showDetails ? "Hide" : "View"}
-        </T>
-      </Press>
+      {/* One block with the list, so the closed list adds no gap. */}
+      <View>
+        <Press
+          onPress={() => setShowDetails((value) => !value)}
+          style={[cardSurface, styles.breakdown]}
+          accessibilityState={{ expanded: showDetails }}
+        >
+          <T v="xs" w="semibold" c={colors.mutedForeground}>
+            Set breakdown
+          </T>
+          <T v="xs" tabular c={mutedFg(0.7)}>
+            {summary.setComparisons.length} {summary.setComparisons.length === 1 ? "set" : "sets"} ·{" "}
+            {showDetails ? "Hide" : "View"}
+          </T>
+        </Press>
 
-      {showDetails ? (
-        <View style={styles.sets}>
-          {summary.setComparisons.map((set) => (
-            <View key={set.setNumber} style={[cardSurface, styles.setRow]}>
-              <View style={styles.headText}>
-                <T v="xs" w="semibold">
-                  Set {set.setNumber}
-                </T>
-                <T size={px(11)} tabular c={colors.mutedForeground}>
-                  {set.currentWeight != null && set.currentWeight > 0 ? `${formatLoad(set.currentWeight)} lb × ` : ""}
-                  {set.currentReps} reps
-                  {set.previousReps != null
-                    ? ` · last ${set.previousWeight != null ? `${formatLoad(set.previousWeight)} lb × ` : ""}${set.previousReps}`
-                    : " · first baseline"}
-                </T>
+        <Collapse open={showDetails} lazy duration={BREAKDOWN_MS}>
+          <View style={styles.sets}>
+            {summary.setComparisons.map((set) => (
+              <View key={set.setNumber} style={[cardSurface, styles.setRow]}>
+                <View style={styles.headText}>
+                  <T v="xs" w="semibold">
+                    Set {set.setNumber}
+                  </T>
+                  <T size={px(11)} tabular c={colors.mutedForeground}>
+                    {set.currentWeight != null && set.currentWeight > 0 ? `${formatLoad(set.currentWeight)} lb × ` : ""}
+                    {set.currentReps} reps
+                    {set.previousReps != null
+                      ? ` · last ${set.previousWeight != null ? `${formatLoad(set.previousWeight)} lb × ` : ""}${set.previousReps}`
+                      : " · first baseline"}
+                  </T>
+                </View>
+                <Pill
+                  tone={set.outcome === "progressed" ? TONE_GOOD : set.outcome === "adjust" ? TONE_WARN : TONE_FLAT}
+                  label={set.label}
+                />
               </View>
-              <Pill
-                tone={set.outcome === "progressed" ? TONE_GOOD : set.outcome === "adjust" ? TONE_WARN : TONE_FLAT}
-                label={set.label}
-              />
-            </View>
-          ))}
-        </View>
-      ) : null}
+            ))}
+          </View>
+        </Collapse>
+      </View>
 
       <View style={styles.actions}>
         <Press onPress={onEditSets} style={styles.edit}>
@@ -397,6 +403,8 @@ function TrendChart({ points, summary }: { points: Array<{ label: string; value:
   )
 }
 
+const BREAKDOWN_MS = 340
+
 const styles = StyleSheet.create({
   root: { gap: sp(2.5), paddingVertical: sp(2) },
   shrink: { flexShrink: 1 },
@@ -488,7 +496,7 @@ const styles = StyleSheet.create({
     gap: sp(3),
     paddingHorizontal: sp(3),
   },
-  sets: { gap: sp(1.5) },
+  sets: { gap: sp(1.5), paddingTop: sp(2.5) },
   setRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,6 +1,10 @@
 /**
  * The plate calculator of the live workout (src/components/workouts/PlateCalculatorDialog.tsx): set a total,
  * see the stack to load on each side of the bar, and write the loadable weight back into the set.
+ *
+ * Motion follows the web: each plate slides onto the sleeve and grows to height (`plate-calc-plate-in`, 720ms,
+ * staggered 65ms), and the bar options shade between states (`transition-colors`). The dialog stays on screen
+ * while it closes.
  */
 import {
   BAR_WEIGHT_OPTIONS_LB,
@@ -14,17 +18,21 @@ import { LinearGradient } from "expo-linear-gradient"
 import { Calculator, Minus, Plus, Scale } from "lucide-react-native"
 import { useEffect, useState } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
+import { easeOut } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { fontFamily, T } from "~/ui/Text"
 
+import { TintLayer, type Tint } from "../motion"
 import { loadBarWeightLb, saveBarWeightLb } from "./storage"
 import { AwDialog, DialogButton, lime } from "./ui"
 
 export type PlateCalculatorProps = {
+  /** False once the caller has dismissed it: it stays mounted a moment so the dialog can close. */
+  open?: boolean
   initialWeight: number | null
   onApply: (weightLb: number) => void
   onClose: () => void
@@ -50,9 +58,9 @@ function mix(hex: string, share: number, other: string): string {
   return `#${a.map((c, i) => Math.round(c * share + b[i] * (1 - share)).toString(16).padStart(2, "0")).join("")}`
 }
 
-export function PlateCalculator({ initialWeight, onApply, onClose }: PlateCalculatorProps) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => setOpen(true), [])
+export function PlateCalculator({ open = true, initialWeight, onApply, onClose }: PlateCalculatorProps) {
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
   const [targetWeight, setTargetWeight] = useState(() =>
     initialWeight != null && Number.isFinite(initialWeight) && initialWeight > 0 ? String(initialWeight) : "",
   )
@@ -74,7 +82,7 @@ export function PlateCalculator({ initialWeight, onApply, onClose }: PlateCalcul
   }
 
   return (
-    <AwDialog open={open} onClose={onClose} label="Plate calculator" closeButton maxWidth={rem(28)}>
+    <AwDialog open={mounted && open} onClose={onClose} label="Plate calculator" closeButton maxWidth={rem(28)}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View style={styles.headerIcon}>
@@ -177,9 +185,10 @@ export function PlateCalculator({ initialWeight, onApply, onClose }: PlateCalcul
                   key={lb}
                   onPress={() => selectBarWeight(lb)}
                   pressedScale={0.97}
-                  style={[styles.bar, selected ? styles.barSelected : null]}
+                  style={styles.bar}
                   accessibilityState={{ selected }}
                 >
+                  <TintLayer on={selected} off={BAR_IDLE} onTint={BAR_SELECTED} radius={radius.xl} />
                   <T v="xs" w="semibold" tabular c={selected ? LIME_TEXT : mutedFg(0.65)}>
                     {lb} lb
                   </T>
@@ -352,11 +361,15 @@ function BarbellLoadGraphic({
 function Plate({ weight, index }: { weight: number; index: number }) {
   const settle = useSharedValue(0)
   useEffect(() => {
-    settle.value = withDelay(90 + index * 65, withTiming(1, { duration: 320, easing: Easing.bezier(0.22, 1, 0.36, 1) }))
+    settle.value = withDelay(
+      90 + index * 65,
+      withTiming(1, { duration: 720, easing: easeOut, reduceMotion: ReduceMotion.System }),
+      ReduceMotion.System,
+    )
   }, [index, settle])
   const motion = useAnimatedStyle(() => ({
     opacity: settle.value,
-    transform: [{ translateX: (1 - settle.value) * 14 }],
+    transform: [{ translateX: (1 - settle.value) * 14 }, { scaleY: 0.82 + settle.value * 0.18 }],
   }))
   const color = PLATE_COLORS_LB[weight] ?? SLATE_500
   const plateWidth = PLATE_WIDTH_LB[weight] ?? 10
@@ -375,6 +388,9 @@ function Plate({ weight, index }: { weight: number; index: number }) {
     </Animated.View>
   )
 }
+
+const BAR_IDLE: Tint = { background: white(0.02), border: white(0.07) }
+const BAR_SELECTED: Tint = { background: lime(0.1), border: lime(0.35) }
 
 const styles = StyleSheet.create({
   header: { gap: sp(2), paddingLeft: sp(4), paddingRight: sp(12), paddingTop: sp(4), paddingBottom: sp(3) },
@@ -438,17 +454,7 @@ const styles = StyleSheet.create({
   pairSwatch: { width: sp(4), height: sp(2.5), borderRadius: 2, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.25)" },
   pairLabel: { lineHeight: px(10) * 1.2 },
   barTitle: { marginBottom: sp(2) },
-  bar: {
-    flex: 1,
-    minHeight: sp(10),
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: white(0.07),
-    backgroundColor: white(0.02),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  barSelected: { borderColor: lime(0.35), backgroundColor: lime(0.1) },
+  bar: { flex: 1, minHeight: sp(10), borderRadius: radius.xl, alignItems: "center", justifyContent: "center" },
   result: {
     overflow: "hidden",
     borderRadius: radius["2xl"],

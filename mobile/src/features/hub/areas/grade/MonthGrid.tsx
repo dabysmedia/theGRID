@@ -23,10 +23,11 @@ import { useApi } from "~/data/query"
 import { GradeCountBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import type { MonthGridDay } from "~/features/hub/areas/grade/model"
 import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
-import { Rule, TrainingFill } from "~/features/hub/areas/grade/parts"
+import { Arrive, FadeLayer, Rule, TrainingFill, twEase, ValueChange } from "~/features/hub/areas/grade/parts"
 import { dayKeyOf, parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
 
@@ -56,9 +57,12 @@ export function MonthNav({
       <Press onPress={() => onChangeMonth(-1)} accessibilityLabel="Previous month" style={styles.navButton}>
         <ChevronLeft size={sp(4)} color={colors.foreground} strokeWidth={2} />
       </Press>
-      <T size={rem(1.125)} tabular accessibilityLiveRegion="polite" style={styles.navTitle}>
-        {format(first, "MMMM yyyy")}
-      </T>
+      {/* Settles in with the grid below as the month changes. */}
+      <ValueChange value={format(first, "yyyy-MM")}>
+        <T size={rem(1.125)} tabular accessibilityLiveRegion="polite" style={styles.navTitle}>
+          {format(first, "MMMM yyyy")}
+        </T>
+      </ValueChange>
       <Press
         onPress={() => onChangeMonth(1)}
         disabled={!canGoNext}
@@ -89,76 +93,81 @@ export function MonthGrid({
   const blanks = (first.getDay() + 6) % 7
   return (
     <>
-      <View style={styles.grid}>
-        {WEEKDAYS.map((day) => (
-          <View key={day} style={COLUMN}>
-            <T size={px(10)} c={colors.mutedForeground} style={styles.weekday}>
-              {day.toUpperCase()}
-            </T>
-          </View>
-        ))}
-        {Array.from({ length: blanks }, (_, i) => (
-          <View key={"blank" + i} style={COLUMN} />
-        ))}
-        {dates.map((date) => {
-          const day = dayKeyOf(date)
-          const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
-          const { workouts, cardioMinutes } = trainingTotals([entry])
-          const tone = trainingDayStyle(workouts, cardioMinutes)
-          const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
-            .filter(Boolean)
-            .join(" and ")
-          const selected = day === activeDate
-          const isToday = day === today
-          return (
-            <View key={day} style={[COLUMN, styles.cellSlot]}>
-              <Press
-                onPress={() => onSelect(day)}
-                accessibilityState={{ selected }}
-                accessibilityLabel={
-                  format(date, "MMMM d, yyyy") +
-                  ", " +
-                  tone.label +
-                  (grade ? ", grade " + grade : "") +
-                  (planText ? ", planned " + planText : "") +
-                  (tapToPlan ? ", tap to plan" : "")
-                }
-                style={styles.cell}
-              >
-                <View style={[styles.cellFace, selected ? styles.cellSelected : null]}>
-                  <TrainingFill tone={tone} />
-                  <T
-                    size={rem(0.875)}
-                    w={tone.bold || isToday ? "bold" : "regular"}
-                    c={tone.color ?? colors.foreground}
-                    tabular
-                    style={isToday ? styles.todayNumber : null}
-                  >
-                    {date.getDate()}
-                  </T>
-                  {(planLabel || plannedCardio != null) && (
-                    <T size={px(7)} w="bold" c={colors.primary} numberOfLines={1} style={styles.plan}>
-                      {planLabel?.toUpperCase()}
-                      {plannedCardio != null && (
-                        // Teal = cardio, as in the legend. "+C" next to a planned
-                        // lift, the full word when cardio is the only plan.
-                        <T size={px(7)} w="bold" c={tw.teal300}>
-                          {planLabel ? "+C" : "CARDIO"}
-                        </T>
-                      )}
-                    </T>
-                  )}
-                </View>
-                {grade && (
-                  <View style={styles.cornerGrade} pointerEvents="none">
-                    <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
-                  </View>
-                )}
-              </Press>
+      {/* Another month cross-fades in over the last instead of the cells flipping in place. */}
+      <Swap swapKey={format(first, "yyyy-MM")}>
+        <View style={styles.grid}>
+          {WEEKDAYS.map((day) => (
+            <View key={day} style={COLUMN}>
+              <T size={px(10)} c={colors.mutedForeground} style={styles.weekday}>
+                {day.toUpperCase()}
+              </T>
             </View>
-          )
-        })}
-      </View>
+          ))}
+          {Array.from({ length: blanks }, (_, i) => (
+            <View key={"blank" + i} style={COLUMN} />
+          ))}
+          {dates.map((date) => {
+            const day = dayKeyOf(date)
+            const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
+            const { workouts, cardioMinutes } = trainingTotals([entry])
+            const tone = trainingDayStyle(workouts, cardioMinutes)
+            const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
+              .filter(Boolean)
+              .join(" and ")
+            const selected = day === activeDate
+            const isToday = day === today
+            return (
+              <View key={day} style={[COLUMN, styles.cellSlot]}>
+                <Press
+                  onPress={() => onSelect(day)}
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={
+                    format(date, "MMMM d, yyyy") +
+                    ", " +
+                    tone.label +
+                    (grade ? ", grade " + grade : "") +
+                    (planText ? ", planned " + planText : "") +
+                    (tapToPlan ? ", tap to plan" : "")
+                  }
+                  style={styles.cell}
+                >
+                  <View style={styles.cellFace}>
+                    <TrainingFill tone={tone} />
+                    <T
+                      size={rem(0.875)}
+                      w={tone.bold || isToday ? "bold" : "regular"}
+                      c={tone.color ?? colors.foreground}
+                      tabular
+                      style={isToday ? styles.todayNumber : null}
+                    >
+                      {date.getDate()}
+                    </T>
+                    {(planLabel || plannedCardio != null) && (
+                      <T size={px(7)} w="bold" c={colors.primary} numberOfLines={1} style={styles.plan}>
+                        {planLabel?.toUpperCase()}
+                        {plannedCardio != null && (
+                          // Teal = cardio, as in the legend. "+C" next to a planned
+                          // lift, the full word when cardio is the only plan.
+                          <T size={px(7)} w="bold" c={tw.teal300}>
+                            {planLabel ? "+C" : "CARDIO"}
+                          </T>
+                        )}
+                      </T>
+                    )}
+                  </View>
+                  {/* The selected ring, outside the face's clip; its border eases over 500ms as on the web. */}
+                  <FadeLayer on={selected} duration={500} easing={twEase} style={styles.cellSelected} />
+                  {grade && (
+                    <View style={styles.cornerGrade} pointerEvents="none">
+                      <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
+                    </View>
+                  )}
+                </Press>
+              </View>
+            )
+          })}
+        </View>
+      </Swap>
       <View style={styles.legend}>
         {LEGEND.map((item) => (
           <View key={item.label} style={styles.legendItem}>
@@ -184,7 +193,8 @@ function formatGradeAverage(points: number | null) {
 /** A member's month at a glance: average day grade and the S/A/B/C/F counts. */
 function MemberMonthSummary({ summary, first }: { summary: CommunityMemberMonth["summary"]; first: Date }) {
   return (
-    <View style={styles.summary}>
+    // animate-scale-in stagger-1
+    <Arrive kind="scaleIn" delay={45} style={styles.summary}>
       <T v="xs" c={colors.mutedForeground}>
         {format(first, "MMMM")} avg day grade{" "}
         <T v="xs" w="medium" c={tw.violet200} tabular>
@@ -204,7 +214,7 @@ function MemberMonthSummary({ summary, first }: { summary: CommunityMemberMonth[
           />
         ))}
       </View>
-    </View>
+    </Arrive>
   )
 }
 
@@ -284,7 +294,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
   },
-  cellSelected: { borderColor: colors.primary, boxShadow: `0 0 0 1px ${alpha(colors.primary, 0.6)}` },
+  cellSelected: {
+    borderRadius: round.lg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    boxShadow: `0 0 0 1px ${alpha(colors.primary, 0.6)}`,
+  },
   todayNumber: {
     textDecorationLine: "underline",
     textDecorationColor: alpha(colors.primary, 0.65),

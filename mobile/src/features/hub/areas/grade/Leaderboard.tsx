@@ -23,13 +23,13 @@ import { stepsDayKey } from "@/lib/steps-day"
 
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { GRADE_COLOR, round, tw } from "~/features/hub/areas/grade/palette"
-import { MemberAvatar, Rule } from "~/features/hub/areas/grade/parts"
+import { ColorLayer, MemberAvatar, Rule } from "~/features/hub/areas/grade/parts"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, px, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T } from "~/features/hub/areas/grade/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { enter, useMotionReduced } from "~/ui/motion"
 
 type Range = "month" | "all"
 
@@ -84,8 +84,10 @@ export function Leaderboard({
                 onPress={() => setRange(value)}
                 accessibilityState={{ selected }}
                 hitSlop={{ top: 8, bottom: 8 }}
-                style={[styles.range, selected ? styles.rangeOn : null]}
+                style={styles.range}
               >
+                {/* transition-colors: the picked range's pill eases across. */}
+                <ColorLayer bg={selected ? white(0.1) : white(0)} style={styles.rangeFace} />
                 <T size={px(11)} w="semibold" c={selected ? colors.foreground : colors.mutedForeground}>
                   {label}
                 </T>
@@ -96,12 +98,15 @@ export function Leaderboard({
       </View>
 
       {chase && (
-        <T size={px(12)} c={colors.mutedForeground} style={styles.chase}>
-          <T size={px(12)} w="semibold" c={tw.amber200} tabular>
-            {((xp[chase.id] ?? 0) - yourXp + 1).toLocaleString("en-US")} XP
-          </T>{" "}
-          to pass {chase.name}
-        </T>
+        // Comes in again with each range, as the bars below regrow.
+        <Animated.View key={range} entering={enter.fade} style={styles.chase}>
+          <T size={px(12)} c={colors.mutedForeground}>
+            <T size={px(12)} w="semibold" c={tw.amber200} tabular>
+              {((xp[chase.id] ?? 0) - yourXp + 1).toLocaleString("en-US")} XP
+            </T>{" "}
+            to pass {chase.name}
+          </T>
+        </Animated.View>
       )}
 
       <View style={styles.rows} accessibilityLabel={range === "month" ? `${monthName} XP` : "All-time XP"}>
@@ -227,7 +232,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  rangeOn: { backgroundColor: white(0.1) },
+  rangeFace: { borderRadius: round.full },
   chase: { marginTop: sp(2) },
   rows: { marginTop: sp(2.5), gap: sp(1) },
   row: {

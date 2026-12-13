@@ -4,11 +4,16 @@
  * "edit meal" state (the MealTray in LogFoodDialog.tsx and
  * `handlePostMealToDay` in useLogFoodDialog.ts). Searching for more food is
  * the log-food sheet's job, so "Add food" hands over to it.
+ *
+ * Motion (phone-only; the web tray swaps in place): a removed food fades out
+ * while the foods under it and the tray close up, the total settles in when
+ * an amount changes, and Clear and a save error fade in and out.
  */
 import { format } from "date-fns"
 import { Minus, Plus, Utensils, X } from "lucide-react-native"
 import { useMemo, useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { draftMealItemTotals, type CalorieEntry, type DraftMealItem } from "@/lib/calories/log-food"
 import { formatFoodPortion, isFoodMeasurementUnit, portionStep } from "@/lib/calories/measurements"
@@ -26,10 +31,12 @@ import {
   RoundIconButton,
   Tx,
 } from "~/features/hub/areas/food/parts"
+import { rowIn, Settle } from "~/features/hub/areas/water/motion"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
+import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
@@ -149,9 +156,11 @@ export function EditMealSheet({
       footer={
         <>
           {error ? (
-            <Tx size={px(11)} c={colors.destructive} accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Tx>
+            <Animated.View entering={enter.fade} exiting={exit.fade}>
+              <Tx size={px(11)} c={colors.destructive} accessibilityRole="alert" style={styles.error}>
+                {error}
+              </Tx>
+            </Animated.View>
           ) : null}
           <Button color={FOOD_COLOR} size="lg" loading={saving} onPress={() => void saveAndClose()}>
             {saving ? "Saving…" : `Save ${slotLabel.toLowerCase()} · ${totalCalories.toLocaleString()} cal`}
@@ -173,52 +182,61 @@ export function EditMealSheet({
         </Tx>
       </View>
 
-      <View style={styles.tray}>
-        <View style={styles.trayHead}>
-          <View style={styles.trayTitle}>
-            <Tx size={13} w="semibold" numberOfLines={1} style={styles.shrink}>
-              {slotLabel}
-            </Tx>
-            <Tx size={px(11)} w="medium" c={colors.mutedForeground} accessibilityLiveRegion="polite">
-              {items.length} item{items.length === 1 ? "" : "s"}
-            </Tx>
+      <Animated.View layout={layout.smooth} style={styles.tray}>
+        <LayoutAnimationConfig skipEntering>
+          <View style={styles.trayHead}>
+            <View style={styles.trayTitle}>
+              <Tx size={13} w="semibold" numberOfLines={1} style={styles.shrink}>
+                {slotLabel}
+              </Tx>
+              <Tx size={px(11)} w="medium" c={colors.mutedForeground} accessibilityLiveRegion="polite">
+                {items.length} item{items.length === 1 ? "" : "s"}
+              </Tx>
+            </View>
+            <Settle value={totalCalories} rise={3}>
+              <Tx size={13} w="bold" c={alpha(RED[200], 0.85)} tabular>
+                {totalCalories.toLocaleString()}
+                <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
+                  {" "}
+                  cal
+                </Tx>
+              </Tx>
+            </Settle>
+            {items.length > 0 ? (
+              <Animated.View entering={enter.fade} exiting={exit.fade}>
+                <Press onPress={() => setItems([])} hitSlop={8} style={styles.clear}>
+                  <T v="xs" c={colors.mutedForeground}>
+                    Clear
+                  </T>
+                </Press>
+              </Animated.View>
+            ) : null}
           </View>
-          <Tx size={13} w="bold" c={alpha(RED[200], 0.85)} tabular>
-            {totalCalories.toLocaleString()}
-            <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
-              {" "}
-              cal
-            </Tx>
+
+          {items.map((item) => (
+            <Animated.View key={item.id} entering={rowIn} exiting={exit.row} layout={layout.smooth}>
+              <MealItemRow
+                item={item}
+                onAmount={(quantity) =>
+                  setItems((current) =>
+                    current.map((candidate) => (candidate.id === item.id ? { ...candidate, quantity } : candidate)),
+                  )
+                }
+                onRemove={() => setItems((current) => current.filter((candidate) => candidate.id !== item.id))}
+              />
+            </Animated.View>
+          ))}
+        </LayoutAnimationConfig>
+      </Animated.View>
+
+      <Animated.View layout={layout.smooth}>
+        <Press onPress={() => void addFood()} disabled={saving} feedback="light" style={styles.addRow}>
+          <Utensils size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
+          <Tx size={px(11)} c={mutedFg(0.6)}>
+            Add {slotLabel.toLowerCase()} food
           </Tx>
-          {items.length > 0 ? (
-            <Press onPress={() => setItems([])} hitSlop={8} style={styles.clear}>
-              <T v="xs" c={colors.mutedForeground}>
-                Clear
-              </T>
-            </Press>
-          ) : null}
-        </View>
-
-        {items.map((item) => (
-          <MealItemRow
-            key={item.id}
-            item={item}
-            onAmount={(quantity) =>
-              setItems((current) =>
-                current.map((candidate) => (candidate.id === item.id ? { ...candidate, quantity } : candidate)),
-              )
-            }
-            onRemove={() => setItems((current) => current.filter((candidate) => candidate.id !== item.id))}
-          />
-        ))}
-      </View>
-
-      <Press onPress={() => void addFood()} disabled={saving} feedback="light" style={styles.addRow}>
-        <Utensils size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
-        <Tx size={px(11)} c={mutedFg(0.6)}>
-          Add {slotLabel.toLowerCase()} food
-        </Tx>
-      </Press>
+        </Press>
+      </Animated.View>
     </Sheet>
   )
 }

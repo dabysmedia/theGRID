@@ -9,7 +9,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import Animated, { useAnimatedStyle } from "react-native-reanimated"
 import Svg, { Defs, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg"
 
-import { useEntry } from "~/features/hub/areas/sleep/motion"
+import { ScrubLayer, useEntry } from "~/features/hub/areas/sleep/motion"
 import { Caption } from "~/features/hub/areas/sleep/parts"
 import {
   STAGE_ORDER,
@@ -187,7 +187,7 @@ export function StageTimeline({ stages }: { stages: SleepStageSegment[] }) {
                 </Animated.View>
 
                 {activeStage && scrub ? (
-                  <>
+                  <ScrubLayer>
                     <Svg width={width} height={PLOT_HEIGHT} style={styles.layer}>
                       <Line
                         x1={scrub.ratio * width}
@@ -213,7 +213,7 @@ export function StageTimeline({ stages }: { stages: SleepStageSegment[] }) {
                         {formatSleepMinutes((activeStage.end - activeStage.start) / 60000)}
                       </T>
                     </View>
-                  </>
+                  </ScrubLayer>
                 ) : null}
               </>
             )}

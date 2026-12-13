@@ -27,6 +27,7 @@ import { TRACK_META, type HeatmapCell, type ProgressSnapshot, type TrackKey } fr
 
 import { DailyGradeBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { GradeRulesInfo } from "~/features/hub/areas/grade/GradeRules"
+import { Pulse, ValueChange } from "~/features/profile/motion"
 import { EASE, Enter, Skeleton, leading, text } from "~/features/profile/ui"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
@@ -105,14 +106,17 @@ export function ProgressTab({ snapshot, loading }: { snapshot: ProgressSnapshot 
 function ProgressSkeleton() {
   return (
     <View style={styles.skeleton} accessibilityLabel="Loading progression" accessibilityState={{ busy: true }}>
-      <Skeleton style={styles.skeletonRing} />
-      <Skeleton style={styles.skeletonLine} />
+      {/* Only the ring breathes (`motion-safe:animate-pulse`); the rest are still placeholders. */}
+      <Pulse>
+        <Skeleton sweep={false} style={styles.skeletonRing} />
+      </Pulse>
+      <Skeleton sweep={false} style={styles.skeletonLine} />
       <View style={styles.row2}>
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} style={styles.skeletonTile} />
+          <Skeleton key={i} sweep={false} style={styles.skeletonTile} />
         ))}
       </View>
-      <Skeleton style={styles.skeletonBlock} />
+      <Skeleton sweep={false} style={styles.skeletonBlock} />
     </View>
   )
 }
@@ -321,7 +325,8 @@ function HeatmapCard({ snapshot }: { snapshot: ProgressSnapshot }) {
         ))}
       </View>
       <View style={styles.heatFoot}>
-        <T size={px(11)} c={mutedFg(0.65)} numberOfLines={1} style={styles.grow}>
+        <ValueChange value={active?.date ?? ""} style={styles.grow}>
+        <T size={px(11)} c={mutedFg(0.65)} numberOfLines={1}>
           {active?.inRange ? (
             <>
               <T size={px(11)} c={fg(0.8)} tabular>
@@ -337,6 +342,7 @@ function HeatmapCard({ snapshot }: { snapshot: ProgressSnapshot }) {
             "Tap a day"
           )}
         </T>
+        </ValueChange>
         <View style={styles.legend} accessible accessibilityLabel="Heat scale, less to more">
           <T size={px(9)} c={mutedFg(0.4)} style={styles.legendWord}>
             Less

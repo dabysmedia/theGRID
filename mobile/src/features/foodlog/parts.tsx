@@ -14,6 +14,7 @@ import type { SavedFoodCategory } from "@/lib/calories/saved-food-category"
 
 import { foodEmojiForLabel, resolveFoodImage } from "~/features/hub/areas/food/foodLog"
 import { MACRO_COLOR, RED, Tx } from "~/features/hub/areas/food/parts"
+import { TintSwap, ToneLayer } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
@@ -350,20 +351,31 @@ function Chip({ active, onPress, label, count }: { active: boolean; onPress: () 
       onPress={onPress}
       accessibilityState={{ selected: active }}
       accessibilityLabel={count != null ? `${label}, ${count}` : label}
-      style={[styles.chip, active ? styles.chipActive : styles.chipIdle]}
+      style={styles.chip}
     >
-      <Tx size={px(11)} w="medium" c={active ? colors.foreground : mutedFg(0.7)}>
-        {label}
-        {count != null ? (
-          <Tx size={px(11)} w="medium" c={mutedFg(0.5)} tabular>
-            {"  "}
-            {count}
+      {/* `transition-colors`: the chosen chip's outline, fill and label fade over (150ms). */}
+      <ToneLayer on={active} off={CHIP_IDLE} onTone={CHIP_ACTIVE} radius={radius.full} duration={150} />
+      <TintSwap
+        on={active}
+        duration={150}
+        render={(selected) => (
+          <Tx size={px(11)} w="medium" c={selected ? colors.foreground : mutedFg(0.7)}>
+            {label}
+            {count != null ? (
+              <Tx size={px(11)} w="medium" c={mutedFg(0.5)} tabular>
+                {"  "}
+                {count}
+              </Tx>
+            ) : null}
           </Tx>
-        ) : null}
-      </Tx>
+        )}
+      />
     </Press>
   )
 }
+
+const CHIP_ACTIVE = { borderColor: fg(0.3), backgroundColor: white(0.08) }
+const CHIP_IDLE = { borderColor: white(0.08), backgroundColor: white(0) }
 
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
@@ -476,9 +488,9 @@ const styles = StyleSheet.create({
     height: sp(8),
     justifyContent: "center",
     borderRadius: radius.full,
+    // The visible outline is the ToneLayer's, drawn over this one.
     borderWidth: 1,
+    borderColor: "transparent",
     paddingHorizontal: sp(2.5),
   },
-  chipActive: { borderColor: fg(0.3), backgroundColor: white(0.08) },
-  chipIdle: { borderColor: white(0.08) },
 })

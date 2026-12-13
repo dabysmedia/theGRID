@@ -2,11 +2,13 @@
  * Logging or correcting the viewed day's weight, and setting the goal weight.
  * `LogWeightSheet` ports src/components/quick-log/LogWeightDialog.tsx;
  * `GoalWeightSheet` is the goal field the web's HubWeightExpand edits in place.
+ * A save error fades in and out (phone-only).
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
 import { useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
+import Animated from "react-native-reanimated"
 
 import { ApiError } from "~/api/client"
 import { apiSend, useLogSaved } from "~/data/query"
@@ -18,6 +20,7 @@ import { Button } from "~/ui/Button"
 import { Field } from "~/ui/Field"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
+import { enter, exit } from "~/ui/motion"
 import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
 
@@ -125,9 +128,11 @@ export function LogWeightSheet({
       <Field label="Notes" value={notes} onChangeText={setNotes} placeholder="Optional" returnKeyType="done" />
 
       {error ? (
-        <T v="sm" c={colors.destructive} accessibilityRole="alert">
-          {error}
-        </T>
+        <Animated.View entering={enter.fade} exiting={exit.fade}>
+          <T v="sm" c={colors.destructive} accessibilityRole="alert">
+            {error}
+          </T>
+        </Animated.View>
       ) : null}
     </Sheet>
   )

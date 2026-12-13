@@ -32,7 +32,8 @@ import { TRACKING_TARGET_DEFAULTS, type CoreTrackingTarget } from "@/lib/trackin
 
 import { apiSend, useApi, useLogSaved } from "~/data/query"
 import { messageOf } from "~/features/profile/data"
-import { BlockHeading, Btn, HudDivider, IconChip, Input, Note, OptionCard, Switch, leading, text } from "~/features/profile/ui"
+import { Reveal } from "~/features/profile/motion"
+import { BlockHeading, Btn, HudDivider, IconChip, Input, NoteReveal, OptionCard, Switch, leading, text } from "~/features/profile/ui"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -209,13 +210,13 @@ function CalorieGoalModeSettings() {
           />
         ))}
       </View>
-      {!stored && mode ? (
+      <Reveal open={!stored && mode != null} gap={MODE_GAP}>
         <T size={px(10)} c={mutedFg(0.6)} style={{ lineHeight: leading.relaxed(px(10)) }}>
           Defaulted from your current goals. Tap a mode to save it to this profile.
         </T>
-      ) : null}
-      {error ? <Note kind="error">{error}</Note> : null}
-      {message ? <Note kind="message">{message}</Note> : null}
+      </Reveal>
+      <NoteReveal kind="error" text={error} gap={MODE_GAP} />
+      <NoteReveal kind="message" text={message} gap={MODE_GAP} />
     </View>
   )
 }
@@ -281,8 +282,8 @@ function WeightPrivacySettings() {
           />
         </View>
       </View>
-      {error ? <Note kind="error">{error}</Note> : null}
-      {message ? <Note kind="message">{message}</Note> : null}
+      <NoteReveal kind="error" text={error} gap={PRIVACY_GAP} />
+      <NoteReveal kind="message" text={message} gap={PRIVACY_GAP} />
     </View>
   )
 }
@@ -441,18 +442,23 @@ export function TrackingTargetSettings() {
         </Btn>
       </View>
 
-      {error || validationError ? <Note kind="error">{error || validationError}</Note> : null}
-      {message ? <Note kind="message">{message}</Note> : null}
+      <NoteReveal kind="error" text={error || validationError} gap={BLOCK_GAP} />
+      <NoteReveal kind="message" text={message} gap={BLOCK_GAP} />
     </View>
   )
 }
 
+/** Each block's `gap`, folded into its result lines' reveals so a shut one takes no room. */
+const BLOCK_GAP = sp(4)
+const MODE_GAP = sp(3)
+const PRIVACY_GAP = sp(2)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(4) },
+  block: { gap: BLOCK_GAP },
   grow: { flex: 1, minWidth: 0 },
-  modeBlock: { gap: sp(3) },
+  modeBlock: { gap: MODE_GAP },
   modes: { gap: sp(2.5) },
-  privacyBlock: { gap: sp(2) },
+  privacyBlock: { gap: PRIVACY_GAP },
   privacyRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: sp(4) },
   privacyText: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: sp(3) },
   privacySwitch: { marginTop: sp(1) },

@@ -22,6 +22,8 @@ import {
 } from "react-native"
 import Animated, {
   Easing,
+  interpolateColor,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -35,8 +37,11 @@ import Svg, { Path, Rect } from "react-native-svg"
 import { accents, alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
+import { ease, timing } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { fontFamily, T } from "~/ui/Text"
+
+import { useToggle } from "../motion"
 
 /** `text-primary/NN`, `bg-primary/[0.NN]`. */
 export const primary = (opacity: number) => alpha(colors.primary, opacity)
@@ -93,7 +98,7 @@ export function useKeyboardHeight(): number {
 export function Rise({ delay = 0, children, style }: { delay?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const progress = useSharedValue(0)
   useEffect(() => {
-    progress.value = withDelay(delay, withTiming(1, { duration: 520, easing: EASE_OUT }))
+    progress.value = withDelay(delay, withTiming(1, { duration: 520, easing: EASE_OUT, reduceMotion: ReduceMotion.System }))
   }, [delay, progress])
   const animated = useAnimatedStyle(() => ({
     opacity: progress.value,
@@ -131,26 +136,32 @@ export function Cta({
   )
 }
 
-/** The web's `SwitchTrack`, drawn only: the row around it is the switch. */
+/**
+ * The web's `SwitchTrack`, drawn only: the row around it is the switch. The track's colours fade over 200ms
+ * and the thumb slides and recolours on the motion curve, as on the web.
+ */
 export function SwitchTrack({ checked }: { checked: boolean }) {
-  const progress = useSharedValue(checked ? 1 : 0)
-  useEffect(() => {
-    progress.value = withTiming(checked ? 1 : 0, { duration: 180 })
-  }, [checked, progress])
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: progress.value * 20 }] }))
+  const slide = useToggle(checked, timing.base.duration, ease)
+  const fade = useToggle(checked, 200)
+  const track = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(fade.value, [0, 1], [TRACK_OFF, TRACK_ON]),
+    borderColor: interpolateColor(fade.value, [0, 1], [TRACK_BORDER_OFF, TRACK_BORDER_ON]),
+  }))
+  const thumb = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(slide.value, [0, 1], [THUMB_OFF, colors.primary]),
+    transform: [{ translateX: slide.value * 20 }],
+  }))
   return (
-    <View
-      style={[
-        styles.track,
-        checked
-          ? { backgroundColor: primary(0.22), borderColor: primary(0.45) }
-          : { backgroundColor: white(0.06), borderColor: white(0.12) },
-      ]}
-    >
-      <Animated.View style={[styles.thumb, { backgroundColor: checked ? colors.primary : mutedFg(0.7) }, thumb]} />
-    </View>
+    <Animated.View style={[styles.track, track]}>
+      <Animated.View style={[styles.thumb, thumb]} />
+    </Animated.View>
   )
 }
+const TRACK_OFF = white(0.06)
+const TRACK_ON = primary(0.22)
+const TRACK_BORDER_OFF = white(0.12)
+const TRACK_BORDER_ON = primary(0.45)
+const THUMB_OFF = mutedFg(0.7)
 
 /** The web’s `BarbellIcon`: the plate calculator’s mark. */
 export function BarbellIcon({ size, color }: { size: number; color: string }) {
@@ -288,10 +299,10 @@ function useOverlay(open: boolean, closeMs: number) {
   useEffect(() => {
     if (open) {
       setLingering(true)
-      progress.value = withTiming(1, { duration: 340, easing: EASE_OUT })
+      progress.value = withTiming(1, { duration: 340, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
       return
     }
-    progress.value = withTiming(0, { duration: closeMs, easing: Easing.bezier(0.4, 0, 1, 1) })
+    progress.value = withTiming(0, { duration: closeMs, easing: Easing.bezier(0.4, 0, 1, 1), reduceMotion: ReduceMotion.System })
     const timer = setTimeout(() => setLingering(false), closeMs + 30)
     return () => clearTimeout(timer)
   }, [open, closeMs, progress])
@@ -341,11 +352,11 @@ export function AwSheet({
             haptic("select")
             closeRef.current()
           } else {
-            drag.value = withTiming(0, { duration: 220, easing: EASE_OUT })
+            drag.value = withTiming(0, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
           }
         },
         onPanResponderTerminate: () => {
-          drag.value = withTiming(0, { duration: 220, easing: EASE_OUT })
+          drag.value = withTiming(0, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System })
         },
       }).panHandlers,
   )

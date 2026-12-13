@@ -4,9 +4,11 @@
  * plays once when it first mounts, on its own delay.
  */
 import { useEffect, type ReactNode } from "react"
-import type { StyleProp, ViewStyle } from "react-native"
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -18,11 +20,15 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated"
 
+import { absoluteFill } from "~/ui/layout"
 import { useMotionReduced } from "~/ui/motion"
 
 /** The web app's cubic-bezier(0.22, 0.7, 0.18, 1): quick out, long settle. */
 export const EASE_OUT = Easing.bezier(0.22, 0.7, 0.18, 1)
 const EASE_STANDARD = Easing.bezier(0.4, 0, 0.2, 1)
+/** A scrub's line and readout: in quickly under the finger, out a beat slower where it was left. */
+const SCRUB_IN = FadeIn.duration(120).easing(Easing.bezier(0.16, 1, 0.3, 1))
+const SCRUB_OUT = FadeOut.duration(160).easing(EASE_OUT)
 
 /** 0 → 1 once after mount (straight to 1 when the system asks for less motion). */
 export function useEntry({
@@ -66,7 +72,11 @@ export function Pulse({ style }: { style?: StyleProp<ViewStyle> }) {
   const reduced = useMotionReduced()
   const t = useSharedValue(1)
   useEffect(() => {
-    if (reduced) return
+    if (reduced) {
+      // Stops a breath already under way, at full strength.
+      t.value = 1
+      return
+    }
     t.value = withRepeat(
       withSequence(
         withTiming(0.5, { duration: 1000, easing: EASE_STANDARD }),
@@ -78,3 +88,25 @@ export function Pulse({ style }: { style?: StyleProp<ViewStyle> }) {
   const animated = useAnimatedStyle(() => ({ opacity: t.value }))
   return <Animated.View style={[style, animated]} />
 }
+
+/**
+ * The plot-sized layer holding a chart's scrub line and readout while a finger
+ * is on it: fades in as the scrub starts and out where it was left.
+ */
+export function ScrubLayer({ children }: { children: ReactNode }) {
+  const reduced = useMotionReduced()
+  return (
+    <Animated.View
+      pointerEvents="none"
+      entering={reduced ? undefined : SCRUB_IN}
+      exiting={reduced ? undefined : SCRUB_OUT}
+      style={styles.layer}
+    >
+      {children}
+    </Animated.View>
+  )
+}
+
+const styles = StyleSheet.create({
+  layer: { ...absoluteFill },
+})

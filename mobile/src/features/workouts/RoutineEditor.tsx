@@ -4,6 +4,12 @@
  * src/app/workouts/page.tsx. The web shows it as a dialog over the page; here
  * it is the Workouts screen's own view, with the exercise and machine pickers
  * as sheets over it. Exercises are reordered with Up / Down, as on the web.
+ *
+ * Motion follows the web where it has any: chevrons turn over (`transition-transform`), tag chips shade on and
+ * off (`transition-colors`), and the save button dims while it cannot save (`opacity`, 200ms). Phone-only,
+ * where the web snaps: exercises and set rows rise in, fade out and glide when added, removed or moved; an
+ * exercise's set editor and the details fade in and out while everything below glides; tags, name ideas, notes
+ * and the delete confirmation fade or cross-fade; the cover fades in once loaded.
  */
 import { Image } from "expo-image"
 import * as ImagePicker from "expo-image-picker"
@@ -11,6 +17,7 @@ import { LinearGradient } from "expo-linear-gradient"
 import { ArrowDown, ArrowUp, ChevronDown, Copy, ImagePlus, Plus, Trash2, X } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from "react-native"
+import Animated, { LayoutAnimationConfig, useAnimatedStyle } from "react-native-reanimated"
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { inferPickerGroupsFromText } from "@/lib/workouts/exercise-picker"
@@ -42,8 +49,12 @@ import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
+import { ease, enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T, fontFamily } from "~/ui/Text"
+
+import { popIn, rowIn, TintLayer, Turn, useToggle, type Tint } from "./motion"
 
 const CYAN_400 = "#22d3ee"
 const CYAN_300 = "#67e8f9"
@@ -52,6 +63,10 @@ const CYAN_50 = "#ecfeff"
 const RULE = white(0.06)
 
 const tagKey = (t: string) => t.toLowerCase()
+const CHIP_OFF: Tint = { background: alpha(colors.muted, 0.25), border: alpha(CYAN_300, 0) }
+const CHIP_ON: Tint = { background: alpha(CYAN_400, 0.22), border: alpha(CYAN_300, 0.45) }
+/** expo-image's fade once the chosen cover has loaded. */
+const COVER_FADE_MS = 240
 
 export function RoutineEditor({
   onClose,
@@ -351,447 +366,502 @@ export function RoutineEditor({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.content}
           >
-            {/* 1. Name */}
-            <View style={styles.nameBlock}>
-              <Label>Name</Label>
-              <Input
-                value={name}
-                onChangeText={setName}
-                placeholder="Routine name (e.g. Push Day)"
-                accessibilityLabel="Routine name"
-                autoFocus={!initial}
-                returnKeyType="done"
-                height={sp(11)}
-                style={styles.nameInput}
-              />
-              {!isEdit && !name.trim() ? (
-                <View style={styles.chips} accessibilityLabel="Name ideas">
-                  {ROUTINE_NAME_IDEAS.map((idea) => (
-                    <Chip key={idea} onPress={() => setName(idea)}>
-                      {idea}
-                    </Chip>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-
-            {/* 2. Exercises */}
-            <View style={styles.block}>
-              <View style={styles.blockHead}>
-                <Label>Exercises</Label>
-                {exercises.length > 0 ? (
-                  <T size={px(10)} c={mutedFg(0.5)} tabular>
-                    {exercises.length} movement{exercises.length === 1 ? "" : "s"} · {totalSets} set
-                    {totalSets === 1 ? "" : "s"}
-                  </T>
+            {/* Nothing below animates in on the first render: the editor arrives as one view. */}
+            <LayoutAnimationConfig skipEntering>
+              {/* 1. Name */}
+              <View style={styles.nameBlock}>
+                <Label>Name</Label>
+                <Input
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Routine name (e.g. Push Day)"
+                  accessibilityLabel="Routine name"
+                  autoFocus={!initial}
+                  returnKeyType="done"
+                  height={sp(11)}
+                  style={styles.nameInput}
+                />
+                {!isEdit && !name.trim() ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.chips} accessibilityLabel="Name ideas">
+                    {ROUTINE_NAME_IDEAS.map((idea) => (
+                      <Chip key={idea} onPress={() => setName(idea)}>
+                        {idea}
+                      </Chip>
+                    ))}
+                  </Animated.View>
                 ) : null}
               </View>
 
-              {exercises.length === 0 ? (
-                <T v="sm" c={mutedFg(0.7)} style={styles.noExercises}>
-                  No exercises yet. Add the movements in the order you’ll do them.
-                </T>
-              ) : null}
-
-              {exercises.map((ex, i) => {
-                const swatch = muscleSwatchStyles(ex.primaryMuscles?.[0]?.color)
-                const expanded = expandedExId === ex.id
-                const machine = ex.machineId ? machineLabel(ex.machineId, ex.machineName) : null
-                return (
-                  <View key={ex.id} style={styles.exercise}>
-                    <Press
-                      onPress={() => setExpandedExId(expanded ? null : ex.id)}
-                      accessibilityState={{ expanded }}
-                      pressedScale={0.99}
-                      pressedOpacity={0.75}
-                      style={styles.exerciseHead}
-                    >
-                      <View style={[styles.exerciseNumber, { backgroundColor: swatch.soft }]}>
-                        <T size={px(11)} w="bold" c={swatch.dot} tabular>
-                          {i + 1}
-                        </T>
-                      </View>
-                      <View style={styles.exerciseText}>
-                        <T v="sm" w="medium" numberOfLines={1} style={styles.exerciseName}>
-                          {ex.name}
-                        </T>
-                        <T size={px(11)} c={mutedFg(0.6)} tabular numberOfLines={1} style={styles.exerciseSummary}>
-                          {templateSetSummary(ex)}
-                          {machine ? ` · ${machine}` : ""}
-                        </T>
-                      </View>
-                      <View style={expanded ? styles.flipped : null}>
-                        <ChevronDown size={sp(4)} color={mutedFg(0.45)} strokeWidth={2} />
-                      </View>
-                    </Press>
-
-                    {expanded ? (
-                      <View style={styles.exerciseBody}>
-                        {ex.primaryMuscles && ex.primaryMuscles.length > 0 ? (
-                          <View style={styles.muscles}>
-                            {ex.primaryMuscles.map((m) => {
-                              const tone = muscleSwatchStyles(m.color)
-                              return (
-                                <View key={m.code} style={[styles.muscle, { backgroundColor: alpha(tone.dot, 0.133) }]}>
-                                  <T size={px(9)} w="medium" c={tone.dot}>
-                                    {m.name}
-                                  </T>
-                                </View>
-                              )
-                            })}
-                          </View>
-                        ) : null}
-
-                        {supportsMachineSelection(ex) ? (
-                          <Press
-                            onPress={() => setMachinePickerExId(ex.id)}
-                            accessibilityLabel={
-                              ex.machineId
-                                ? `Change machine, currently ${machine ?? "selected"}`
-                                : `Choose a machine for ${ex.name}`
-                            }
-                            hitSlop={10}
-                            style={[styles.machine, ex.machineId ? styles.machineSet : styles.machineEmpty]}
-                          >
-                            {ex.machineId ? (
-                              <>
-                                <MachineBrandMark
-                                  machineId={ex.machineId}
-                                  machineName={ex.machineName}
-                                  size="xs"
-                                  variant="plate"
-                                />
-                                <T size={px(9)} w="bold" c={fg(0.85)} numberOfLines={1} style={styles.machineText}>
-                                  {machine}
-                                </T>
-                              </>
-                            ) : (
-                              <>
-                                <Plus size={sp(2.5)} color={mutedFg(0.55)} strokeWidth={2.5} />
-                                <T size={px(9)} w="bold" c={mutedFg(0.55)} style={styles.machineText}>
-                                  Machine
-                                </T>
-                              </>
-                            )}
-                          </Press>
-                        ) : null}
-
-                        <View style={styles.sets}>
-                          <View style={styles.setRow}>
-                            <ColumnHead style={styles.setIndex}>#</ColumnHead>
-                            <ColumnHead style={styles.setCell}>lb</ColumnHead>
-                            <ColumnHead style={styles.setCell}>Reps</ColumnHead>
-                            <View style={styles.setRemove} />
-                          </View>
-                          {ex.setRows.map((row, si) => (
-                            <View key={row.id} style={[styles.setRow, styles.setRowTall]}>
-                              <T size={px(10)} w="bold" c={mutedFg(0.5)} tabular style={[styles.setIndex, styles.center]}>
-                                {si + 1}
-                              </T>
-                              <Input
-                                value={row.weight}
-                                onChangeText={(text) => updateTemplateSetRow(ex.id, row.id, "weight", text)}
-                                placeholder="-"
-                                keyboardType="decimal-pad"
-                                accessibilityLabel={`${ex.name} set ${si + 1} weight in pounds`}
-                                height={sp(8)}
-                                small
-                                wrapStyle={styles.setCell}
-                              />
-                              <Input
-                                value={row.reps}
-                                onChangeText={(text) => updateTemplateSetRow(ex.id, row.id, "reps", text)}
-                                placeholder="10"
-                                keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
-                                accessibilityLabel={`${ex.name} set ${si + 1} reps`}
-                                height={sp(8)}
-                                small
-                                wrapStyle={styles.setCell}
-                              />
-                              <Press
-                                onPress={() => removeTemplateSetRow(ex.id, row.id)}
-                                disabled={ex.setRows.length <= 1}
-                                accessibilityLabel={`Remove set ${si + 1}`}
-                                hitSlop={6}
-                                style={styles.setRemove}
-                              >
-                                <X size={sp(3)} color={mutedFg(0.5)} strokeWidth={2} />
-                              </Press>
-                            </View>
-                          ))}
-                          <Press
-                            onPress={() => addTemplateSetRow(ex.id)}
-                            feedback="light"
-                            hitSlop={6}
-                            style={styles.addSet}
-                          >
-                            <Plus size={sp(3)} color={mutedFg(0.6)} strokeWidth={2} />
-                            <T size={px(10)} w="medium" c={mutedFg(0.6)}>
-                              Add set
-                            </T>
-                          </Press>
-                        </View>
-
-                        <View style={styles.exerciseActions}>
-                          <RowAction
-                            icon={<ArrowUp size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />}
-                            disabled={i === 0}
-                            onPress={() => moveExercise(ex.id, -1)}
-                            accessibilityLabel={`Move ${ex.name} up`}
-                          >
-                            Up
-                          </RowAction>
-                          <RowAction
-                            icon={<ArrowDown size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />}
-                            disabled={i === exercises.length - 1}
-                            onPress={() => moveExercise(ex.id, 1)}
-                            accessibilityLabel={`Move ${ex.name} down`}
-                          >
-                            Down
-                          </RowAction>
-                          <View style={styles.fill} />
-                          <RowAction
-                            icon={<X size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />}
-                            onPress={() => removeExercise(ex.id)}
-                            accessibilityLabel={`Remove ${ex.name}`}
-                          >
-                            Remove
-                          </RowAction>
-                        </View>
-                      </View>
-                    ) : null}
-                  </View>
-                )
-              })}
-
-              <View style={styles.addBlock}>
-                <Press
-                  onPress={() => setShowPicker(true)}
-                  feedback="light"
-                  style={[styles.addExercise, exercises.length === 0 ? styles.addExerciseFirst : styles.addExerciseMore]}
-                >
-                  <Plus size={sp(4)} color={exercises.length === 0 ? colors.primary : mutedFg(0.6)} strokeWidth={2} />
-                  <T
-                    v="sm"
-                    w={exercises.length === 0 ? "medium" : "regular"}
-                    c={exercises.length === 0 ? colors.primary : mutedFg(0.6)}
-                  >
-                    {exercises.length === 0 ? "Add exercise" : "Add another exercise"}
-                  </T>
-                </Press>
-              </View>
-
-              {copySources.length > 0 ? (
-                <View style={styles.addBlock}>
-                  <T size={px(10)} w="medium" c={mutedFg(0.6)}>
-                    Or start from a copy of
-                  </T>
-                  <View style={[styles.chips, styles.copyChips]}>
-                    {copySources.map((source) => (
-                      <Chip
-                        key={source.id}
-                        icon={<Copy size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />}
-                        onPress={() => copyFromRoutine(source)}
-                      >
-                        {source.name}
-                      </Chip>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-            </View>
-
-            {/* 3. Optional details */}
-            <View style={styles.detailsBlock}>
-              <Press
-                onPress={() => setDetailsOpen((v) => !v)}
-                accessibilityState={{ expanded: detailsOpen }}
-                pressedScale={0.99}
-                pressedOpacity={0.75}
-                style={styles.detailsHead}
-              >
-                <View style={styles.detailsTitle}>
-                  <Label>Tags &amp; cover image</Label>
-                  <T size={px(10)} c={mutedFg(0.5)} numberOfLines={1} style={styles.detailsSummary}>
-                    {detailsSummary || "Optional"}
-                  </T>
-                </View>
-                <View style={detailsOpen ? styles.flipped : null}>
-                  <ChevronDown size={sp(4)} color={mutedFg(0.45)} strokeWidth={2} />
-                </View>
-              </Press>
-
-              {detailsOpen ? (
-                <View style={styles.details}>
-                  <View style={styles.tagsBlock}>
-                    <Label>Tags</Label>
-                    <View style={styles.chips}>
-                      {ROUTINE_TAG_PRESETS.map((preset) => {
-                        const on = tags.some((t) => tagKey(t) === tagKey(preset))
-                        return (
-                          <Chip key={preset} on={on} onPress={() => togglePresetTag(preset)}>
-                            {preset}
-                          </Chip>
-                        )
-                      })}
-                    </View>
-                    <View style={styles.tagAdd}>
-                      <Input
-                        value={tagInput}
-                        onChangeText={setTagInput}
-                        onSubmitEditing={addTagFromInput}
-                        placeholder="Add tag…"
-                        accessibilityLabel="Custom tag"
-                        returnKeyType="done"
-                        submitBehavior="submit"
-                        height={sp(11)}
-                        wrapStyle={styles.fill}
-                      />
-                      <Press onPress={addTagFromInput} feedback="light" style={styles.outlineButton}>
-                        <T v="sm" w="medium">
-                          Add
-                        </T>
-                      </Press>
-                    </View>
-                    {tags.length > 0 ? (
-                      <View style={styles.chips}>
-                        {tags.map((t) => (
-                          <View key={t + tagKey(t)} style={styles.tag}>
-                            <T size={px(10)} w="medium" c={CYAN_50} style={styles.chipText}>
-                              {t}
-                            </T>
-                            <Press onPress={() => removeTag(t)} accessibilityLabel={`Remove ${t}`} hitSlop={12} style={styles.tagRemove}>
-                              <X size={sp(3)} color={alpha(CYAN_50, 0.7)} strokeWidth={2} />
-                            </Press>
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.cover}>
-                    {cover ? (
-                      <>
-                        <Image source={{ uri: cover }} style={styles.coverFill} contentFit="cover" accessible={false} />
-                        <LinearGradient colors={["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.55)"]} style={styles.coverBar}>
-                          <Press onPress={() => void pickCover()} disabled={coverUploading} style={[styles.coverButton, styles.coverChange]}>
-                            <T v="sm" w="medium" c={colors.primaryForeground}>
-                              {coverUploading ? "Uploading…" : "Change"}
-                            </T>
-                          </Press>
-                          <Press
-                            onPress={() => setCoverImageUrl(null)}
-                            disabled={coverUploading}
-                            style={[styles.coverButton, styles.coverRemove]}
-                          >
-                            <T v="sm" w="medium" c={colors.white}>
-                              Remove
-                            </T>
-                          </Press>
-                        </LinearGradient>
-                      </>
-                    ) : (
-                      <Press
-                        onPress={() => void pickCover()}
-                        disabled={coverUploading}
-                        pressedScale={0.99}
-                        pressedOpacity={0.75}
-                        style={styles.coverEmpty}
-                      >
-                        {coverUploading ? (
-                          <T v="xs" c={mutedFg(0.7)}>
-                            Uploading…
-                          </T>
-                        ) : (
-                          <>
-                            <ImagePlus size={sp(7)} color={mutedFg(0.42)} strokeWidth={2} />
-                            <T v="xs" w="medium" c={mutedFg(0.7)}>
-                              Add cover image
-                            </T>
-                            <T size={px(10)} c={mutedFg(0.5)}>
-                              JPEG, PNG, or WebP · up to 8 MB
-                            </T>
-                          </>
-                        )}
-                      </Press>
-                    )}
-                  </View>
-                  {coverError ? (
-                    <T size={px(11)} c={colors.destructive} accessibilityRole="alert">
-                      {coverError}
+              {/* 2. Exercises. Each block below glides as the ones above grow or shrink. */}
+              <Animated.View layout={layout.smooth} style={styles.block}>
+                <View style={styles.blockHead}>
+                  <Label>Exercises</Label>
+                  {exercises.length > 0 ? (
+                    <T size={px(10)} c={mutedFg(0.5)} tabular>
+                      {exercises.length} movement{exercises.length === 1 ? "" : "s"} · {totalSets} set
+                      {totalSets === 1 ? "" : "s"}
                     </T>
                   ) : null}
                 </View>
-              ) : null}
-            </View>
 
-            {isEdit && onDelete ? (
-              <View style={styles.deleteBlock}>
-                {confirmDelete ? (
-                  <View style={styles.deleteConfirm} accessibilityRole="alert">
-                    <T v="xs" c={fg(0.85)}>
-                      Delete “{initial?.name}”? Past workouts stay in your history. This can’t be undone.
+                {exercises.length === 0 ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade}>
+                    <T v="sm" c={mutedFg(0.7)} style={styles.noExercises}>
+                      No exercises yet. Add the movements in the order you’ll do them.
                     </T>
-                    <View style={styles.deleteButtons}>
-                      <Press
-                        onPress={() => setConfirmDelete(false)}
-                        disabled={deleting}
-                        feedback="light"
-                        style={[styles.outlineButton, styles.fill]}
+                  </Animated.View>
+                ) : null}
+
+                <LayoutAnimationConfig skipEntering>
+                  {exercises.map((ex, i) => {
+                    const swatch = muscleSwatchStyles(ex.primaryMuscles?.[0]?.color)
+                    const expanded = expandedExId === ex.id
+                    const machine = ex.machineId ? machineLabel(ex.machineId, ex.machineName) : null
+                    return (
+                      <Animated.View
+                        key={ex.id}
+                        entering={rowIn}
+                        exiting={exit.row}
+                        layout={layout.smooth}
+                        style={styles.exercise}
                       >
-                        <T v="sm" w="medium">
-                          Keep routine
-                        </T>
-                      </Press>
-                      <Press
-                        onPress={() => void handleDelete()}
-                        disabled={deleting || saving}
-                        feedback="medium"
-                        style={[styles.outlineButton, styles.fill, styles.destructiveButton]}
-                      >
-                        <T v="sm" w="medium" c={colors.destructive}>
-                          {deleting ? "Deleting…" : "Delete"}
-                        </T>
-                      </Press>
-                    </View>
-                  </View>
-                ) : (
-                  <Press onPress={() => setConfirmDelete(true)} pressedOpacity={0.6} hitSlop={8} style={styles.deleteLink}>
-                    <Trash2 size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
-                    <T size={px(11)} w="medium" c={mutedFg(0.6)}>
-                      Delete routine
+                        <Press
+                          onPress={() => setExpandedExId(expanded ? null : ex.id)}
+                          accessibilityState={{ expanded }}
+                          pressedScale={0.99}
+                          pressedOpacity={0.75}
+                          style={styles.exerciseHead}
+                        >
+                          <View style={[styles.exerciseNumber, { backgroundColor: swatch.soft }]}>
+                            <T size={px(11)} w="bold" c={swatch.dot} tabular>
+                              {i + 1}
+                            </T>
+                          </View>
+                          <View style={styles.exerciseText}>
+                            <T v="sm" w="medium" numberOfLines={1} style={styles.exerciseName}>
+                              {ex.name}
+                            </T>
+                            <T size={px(11)} c={mutedFg(0.6)} tabular numberOfLines={1} style={styles.exerciseSummary}>
+                              {templateSetSummary(ex)}
+                              {machine ? ` · ${machine}` : ""}
+                            </T>
+                          </View>
+                          <Turn open={expanded}>
+                            <ChevronDown size={sp(4)} color={mutedFg(0.45)} strokeWidth={2} />
+                          </Turn>
+                        </Press>
+
+                        {expanded ? (
+                          <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.exerciseBody}>
+                            {ex.primaryMuscles && ex.primaryMuscles.length > 0 ? (
+                              <View style={styles.muscles}>
+                                {ex.primaryMuscles.map((m) => {
+                                  const tone = muscleSwatchStyles(m.color)
+                                  return (
+                                    <View key={m.code} style={[styles.muscle, { backgroundColor: alpha(tone.dot, 0.133) }]}>
+                                      <T size={px(9)} w="medium" c={tone.dot}>
+                                        {m.name}
+                                      </T>
+                                    </View>
+                                  )
+                                })}
+                              </View>
+                            ) : null}
+
+                            {supportsMachineSelection(ex) ? (
+                              <Press
+                                onPress={() => setMachinePickerExId(ex.id)}
+                                accessibilityLabel={
+                                  ex.machineId
+                                    ? `Change machine, currently ${machine ?? "selected"}`
+                                    : `Choose a machine for ${ex.name}`
+                                }
+                                hitSlop={10}
+                                style={[styles.machine, ex.machineId ? styles.machineSet : styles.machineEmpty]}
+                              >
+                                {ex.machineId ? (
+                                  <>
+                                    <MachineBrandMark
+                                      machineId={ex.machineId}
+                                      machineName={ex.machineName}
+                                      size="xs"
+                                      variant="plate"
+                                    />
+                                    <T size={px(9)} w="bold" c={fg(0.85)} numberOfLines={1} style={styles.machineText}>
+                                      {machine}
+                                    </T>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus size={sp(2.5)} color={mutedFg(0.55)} strokeWidth={2.5} />
+                                    <T size={px(9)} w="bold" c={mutedFg(0.55)} style={styles.machineText}>
+                                      Machine
+                                    </T>
+                                  </>
+                                )}
+                              </Press>
+                            ) : null}
+
+                            <View style={styles.sets}>
+                              <View style={styles.setRow}>
+                                <ColumnHead style={styles.setIndex}>#</ColumnHead>
+                                <ColumnHead style={styles.setCell}>lb</ColumnHead>
+                                <ColumnHead style={styles.setCell}>Reps</ColumnHead>
+                                <View style={styles.setRemove} />
+                              </View>
+                              <LayoutAnimationConfig skipEntering>
+                                {ex.setRows.map((row, si) => (
+                                  <Animated.View
+                                    key={row.id}
+                                    entering={rowIn}
+                                    exiting={exit.row}
+                                    layout={layout.smooth}
+                                    style={[styles.setRow, styles.setRowTall]}
+                                  >
+                                    <T size={px(10)} w="bold" c={mutedFg(0.5)} tabular style={[styles.setIndex, styles.center]}>
+                                      {si + 1}
+                                    </T>
+                                    <Input
+                                      value={row.weight}
+                                      onChangeText={(text) => updateTemplateSetRow(ex.id, row.id, "weight", text)}
+                                      placeholder="-"
+                                      keyboardType="decimal-pad"
+                                      accessibilityLabel={`${ex.name} set ${si + 1} weight in pounds`}
+                                      height={sp(8)}
+                                      small
+                                      wrapStyle={styles.setCell}
+                                    />
+                                    <Input
+                                      value={row.reps}
+                                      onChangeText={(text) => updateTemplateSetRow(ex.id, row.id, "reps", text)}
+                                      placeholder="10"
+                                      keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
+                                      accessibilityLabel={`${ex.name} set ${si + 1} reps`}
+                                      height={sp(8)}
+                                      small
+                                      wrapStyle={styles.setCell}
+                                    />
+                                    <Press
+                                      onPress={() => removeTemplateSetRow(ex.id, row.id)}
+                                      disabled={ex.setRows.length <= 1}
+                                      accessibilityLabel={`Remove set ${si + 1}`}
+                                      hitSlop={6}
+                                      style={styles.setRemove}
+                                    >
+                                      <X size={sp(3)} color={mutedFg(0.5)} strokeWidth={2} />
+                                    </Press>
+                                  </Animated.View>
+                                ))}
+                              </LayoutAnimationConfig>
+                              <Animated.View layout={layout.smooth}>
+                                <Press
+                                  onPress={() => addTemplateSetRow(ex.id)}
+                                  feedback="light"
+                                  hitSlop={6}
+                                  style={styles.addSet}
+                                >
+                                  <Plus size={sp(3)} color={mutedFg(0.6)} strokeWidth={2} />
+                                  <T size={px(10)} w="medium" c={mutedFg(0.6)}>
+                                    Add set
+                                  </T>
+                                </Press>
+                              </Animated.View>
+                            </View>
+
+                            <Animated.View layout={layout.smooth} style={styles.exerciseActions}>
+                              <RowAction
+                                icon={<ArrowUp size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />}
+                                disabled={i === 0}
+                                onPress={() => moveExercise(ex.id, -1)}
+                                accessibilityLabel={`Move ${ex.name} up`}
+                              >
+                                Up
+                              </RowAction>
+                              <RowAction
+                                icon={<ArrowDown size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />}
+                                disabled={i === exercises.length - 1}
+                                onPress={() => moveExercise(ex.id, 1)}
+                                accessibilityLabel={`Move ${ex.name} down`}
+                              >
+                                Down
+                              </RowAction>
+                              <View style={styles.fill} />
+                              <RowAction
+                                icon={<X size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />}
+                                onPress={() => removeExercise(ex.id)}
+                                accessibilityLabel={`Remove ${ex.name}`}
+                              >
+                                Remove
+                              </RowAction>
+                            </Animated.View>
+                          </Animated.View>
+                        ) : null}
+                      </Animated.View>
+                    )
+                  })}
+                </LayoutAnimationConfig>
+
+                <Animated.View layout={layout.smooth} style={styles.addBlock}>
+                  <Press
+                    onPress={() => setShowPicker(true)}
+                    feedback="light"
+                    style={[styles.addExercise, exercises.length === 0 ? styles.addExerciseFirst : styles.addExerciseMore]}
+                  >
+                    <Plus size={sp(4)} color={exercises.length === 0 ? colors.primary : mutedFg(0.6)} strokeWidth={2} />
+                    <T
+                      v="sm"
+                      w={exercises.length === 0 ? "medium" : "regular"}
+                      c={exercises.length === 0 ? colors.primary : mutedFg(0.6)}
+                    >
+                      {exercises.length === 0 ? "Add exercise" : "Add another exercise"}
                     </T>
                   </Press>
-                )}
-              </View>
-            ) : null}
+                </Animated.View>
+
+                {copySources.length > 0 ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth} style={styles.addBlock}>
+                    <T size={px(10)} w="medium" c={mutedFg(0.6)}>
+                      Or start from a copy of
+                    </T>
+                    <View style={[styles.chips, styles.copyChips]}>
+                      {copySources.map((source) => (
+                        <Chip
+                          key={source.id}
+                          icon={<Copy size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />}
+                          onPress={() => copyFromRoutine(source)}
+                        >
+                          {source.name}
+                        </Chip>
+                      ))}
+                    </View>
+                  </Animated.View>
+                ) : null}
+              </Animated.View>
+
+              {/* 3. Optional details */}
+              <Animated.View layout={layout.smooth} style={styles.detailsBlock}>
+                <Press
+                  onPress={() => setDetailsOpen((v) => !v)}
+                  accessibilityState={{ expanded: detailsOpen }}
+                  pressedScale={0.99}
+                  pressedOpacity={0.75}
+                  style={styles.detailsHead}
+                >
+                  <View style={styles.detailsTitle}>
+                    <Label>Tags &amp; cover image</Label>
+                    <T size={px(10)} c={mutedFg(0.5)} numberOfLines={1} style={styles.detailsSummary}>
+                      {detailsSummary || "Optional"}
+                    </T>
+                  </View>
+                  <Turn open={detailsOpen}>
+                    <ChevronDown size={sp(4)} color={mutedFg(0.45)} strokeWidth={2} />
+                  </Turn>
+                </Press>
+
+                {detailsOpen ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.details}>
+                    <View style={styles.tagsBlock}>
+                      <Label>Tags</Label>
+                      <View style={styles.chips}>
+                        {ROUTINE_TAG_PRESETS.map((preset) => {
+                          const on = tags.some((t) => tagKey(t) === tagKey(preset))
+                          return (
+                            <Chip key={preset} on={on} onPress={() => togglePresetTag(preset)}>
+                              {preset}
+                            </Chip>
+                          )
+                        })}
+                      </View>
+                      <View style={styles.tagAdd}>
+                        <Input
+                          value={tagInput}
+                          onChangeText={setTagInput}
+                          onSubmitEditing={addTagFromInput}
+                          placeholder="Add tag…"
+                          accessibilityLabel="Custom tag"
+                          returnKeyType="done"
+                          submitBehavior="submit"
+                          height={sp(11)}
+                          wrapStyle={styles.fill}
+                        />
+                        <Press onPress={addTagFromInput} feedback="light" style={styles.outlineButton}>
+                          <T v="sm" w="medium">
+                            Add
+                          </T>
+                        </Press>
+                      </View>
+                      {tags.length > 0 ? (
+                        <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth} style={styles.chips}>
+                          <LayoutAnimationConfig skipEntering>
+                            {tags.map((t) => (
+                              <Animated.View
+                                key={t + tagKey(t)}
+                                entering={popIn}
+                                exiting={exit.fade}
+                                layout={layout.smooth}
+                                style={styles.tag}
+                              >
+                                <T size={px(10)} w="medium" c={CYAN_50} style={styles.chipText}>
+                                  {t}
+                                </T>
+                                <Press
+                                  onPress={() => removeTag(t)}
+                                  accessibilityLabel={`Remove ${t}`}
+                                  hitSlop={12}
+                                  style={styles.tagRemove}
+                                >
+                                  <X size={sp(3)} color={alpha(CYAN_50, 0.7)} strokeWidth={2} />
+                                </Press>
+                              </Animated.View>
+                            ))}
+                          </LayoutAnimationConfig>
+                        </Animated.View>
+                      ) : null}
+                    </View>
+
+                    <Animated.View layout={layout.smooth} style={styles.cover}>
+                      {cover ? (
+                        <>
+                          <Image
+                            source={{ uri: cover }}
+                            style={styles.coverFill}
+                            contentFit="cover"
+                            transition={COVER_FADE_MS}
+                            accessible={false}
+                          />
+                          <LinearGradient colors={["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.55)"]} style={styles.coverBar}>
+                            <Press
+                              onPress={() => void pickCover()}
+                              disabled={coverUploading}
+                              style={[styles.coverButton, styles.coverChange]}
+                            >
+                              <T v="sm" w="medium" c={colors.primaryForeground}>
+                                {coverUploading ? "Uploading…" : "Change"}
+                              </T>
+                            </Press>
+                            <Press
+                              onPress={() => setCoverImageUrl(null)}
+                              disabled={coverUploading}
+                              style={[styles.coverButton, styles.coverRemove]}
+                            >
+                              <T v="sm" w="medium" c={colors.white}>
+                                Remove
+                              </T>
+                            </Press>
+                          </LinearGradient>
+                        </>
+                      ) : (
+                        <Press
+                          onPress={() => void pickCover()}
+                          disabled={coverUploading}
+                          pressedScale={0.99}
+                          pressedOpacity={0.75}
+                          style={styles.coverEmpty}
+                        >
+                          {coverUploading ? (
+                            <T v="xs" c={mutedFg(0.7)}>
+                              Uploading…
+                            </T>
+                          ) : (
+                            <>
+                              <ImagePlus size={sp(7)} color={mutedFg(0.42)} strokeWidth={2} />
+                              <T v="xs" w="medium" c={mutedFg(0.7)}>
+                                Add cover image
+                              </T>
+                              <T size={px(10)} c={mutedFg(0.5)}>
+                                JPEG, PNG, or WebP · up to 8 MB
+                              </T>
+                            </>
+                          )}
+                        </Press>
+                      )}
+                    </Animated.View>
+                    {coverError ? (
+                      <Animated.View entering={enter.fade} exiting={exit.fade}>
+                        <T size={px(11)} c={colors.destructive} accessibilityRole="alert">
+                          {coverError}
+                        </T>
+                      </Animated.View>
+                    ) : null}
+                  </Animated.View>
+                ) : null}
+              </Animated.View>
+
+              {isEdit && onDelete ? (
+                <Animated.View layout={layout.smooth} style={styles.deleteBlock}>
+                  <Swap swapKey={confirmDelete}>
+                    {confirmDelete ? (
+                      <View style={styles.deleteConfirm} accessibilityRole="alert">
+                        <T v="xs" c={fg(0.85)}>
+                          Delete “{initial?.name}”? Past workouts stay in your history. This can’t be undone.
+                        </T>
+                        <View style={styles.deleteButtons}>
+                          <Press
+                            onPress={() => setConfirmDelete(false)}
+                            disabled={deleting}
+                            feedback="light"
+                            style={[styles.outlineButton, styles.fill]}
+                          >
+                            <T v="sm" w="medium">
+                              Keep routine
+                            </T>
+                          </Press>
+                          <Press
+                            onPress={() => void handleDelete()}
+                            disabled={deleting || saving}
+                            feedback="medium"
+                            style={[styles.outlineButton, styles.fill, styles.destructiveButton]}
+                          >
+                            <T v="sm" w="medium" c={colors.destructive}>
+                              {deleting ? "Deleting…" : "Delete"}
+                            </T>
+                          </Press>
+                        </View>
+                      </View>
+                    ) : (
+                      <Press onPress={() => setConfirmDelete(true)} pressedOpacity={0.6} hitSlop={8} style={styles.deleteLink}>
+                        <Trash2 size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
+                        <T size={px(11)} w="medium" c={mutedFg(0.6)}>
+                          Delete routine
+                        </T>
+                      </Press>
+                    )}
+                  </Swap>
+                </Animated.View>
+              ) : null}
+            </LayoutAnimationConfig>
           </ScrollView>
 
-          <View style={[styles.footer, { paddingBottom: Math.max(rem(1), rem(0.75) + insets.bottom) }]}>
-            {saveError ? (
-              <T v="xs" c={colors.destructive} accessibilityRole="alert" style={styles.footerNote}>
-                {saveError}
-              </T>
-            ) : missingHint ? (
-              <T size={px(11)} c={mutedFg(0.6)} style={styles.footerNote}>
-                {missingHint}
-              </T>
-            ) : null}
-            <View style={canSave ? null : styles.dim}>
+          <Animated.View
+            layout={layout.smooth}
+            style={[styles.footer, { paddingBottom: Math.max(rem(1), rem(0.75) + insets.bottom) }]}
+          >
+            <Swap swapKey={saveError ? `error:${saveError}` : (missingHint ?? "")}>
+              {saveError ? (
+                <T v="xs" c={colors.destructive} accessibilityRole="alert" style={styles.footerNote}>
+                  {saveError}
+                </T>
+              ) : missingHint ? (
+                <T size={px(11)} c={mutedFg(0.6)} style={styles.footerNote}>
+                  {missingHint}
+                </T>
+              ) : null}
+            </Swap>
+            <Dim dim={!canSave}>
               <Press
-              onPress={() => {
-                if (canSave) void handleSave()
-              }}
-              feedback={canSave ? "medium" : false}
-              accessibilityState={{ disabled: !canSave, busy: saving }}
-              style={styles.save}
-            >
-              <T v="base" w="medium" c={colors.primary}>
-                {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Routine"}
-              </T>
+                onPress={() => {
+                  if (canSave) void handleSave()
+                }}
+                feedback={canSave ? "medium" : false}
+                accessibilityState={{ disabled: !canSave, busy: saving }}
+                style={styles.save}
+              >
+                <T v="base" w="medium" c={colors.primary}>
+                  {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Routine"}
+                </T>
               </Press>
-            </View>
-          </View>
+            </Dim>
+          </Animated.View>
         </KeyboardAvoidingView>
       </SafeAreaView>
 
@@ -890,14 +960,22 @@ function Chip({
       onPress={onPress}
       accessibilityState={{ selected: on }}
       hitSlop={{ top: 4, bottom: 4 }}
-      style={[styles.chip, on ? styles.chipOn : null]}
+      style={styles.chip}
     >
+      <TintLayer on={on} off={CHIP_OFF} onTint={CHIP_ON} radius={radius.lg} />
       {icon}
       <T size={px(10)} w="medium" c={on ? CYAN_50 : colors.mutedForeground} numberOfLines={1} style={styles.chipText}>
         {children}
       </T>
     </Press>
   )
+}
+
+/** The save button's dim while the routine cannot be saved yet (the web Button's `disabled:opacity-50`). */
+function Dim({ dim, children }: { dim: boolean; children: ReactNode }) {
+  const on = useToggle(dim, 200, ease)
+  const faded = useAnimatedStyle(() => ({ opacity: 1 - 0.5 * on.value }))
+  return <Animated.View style={faded}>{children}</Animated.View>
 }
 
 function RowAction({
@@ -934,7 +1012,6 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   fill: { flex: 1 },
   center: { textAlign: "center" },
-  flipped: { transform: [{ rotate: "180deg" }] },
 
   header: {
     flexDirection: "row",
@@ -961,13 +1038,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: sp(1),
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: "transparent",
-    backgroundColor: alpha(colors.muted, 0.25),
-    paddingHorizontal: sp(2),
-    paddingVertical: sp(2),
+    paddingHorizontal: sp(2) + 1,
+    paddingVertical: sp(2) + 1,
   },
-  chipOn: { backgroundColor: alpha(CYAN_400, 0.22), borderColor: alpha(CYAN_300, 0.45) },
   chipText: { flexShrink: 1, lineHeight: px(10) * 1.375 },
 
   inputWrap: {
@@ -1151,5 +1224,4 @@ const styles = StyleSheet.create({
     borderColor: alpha(colors.primary, 0.25),
     backgroundColor: alpha(colors.primary, 0.1),
   },
-  dim: { opacity: 0.5 },
 })

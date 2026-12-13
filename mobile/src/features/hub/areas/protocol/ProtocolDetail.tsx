@@ -2,18 +2,24 @@
  * Protocol's scroll detail: where the dose cycle stands (a pill per day), the
  * last dose and how it has stepped, the last few doses as bars, and hunger
  * against the person's usual. Port of `ProtocolDetail` in HubBodyDetails.tsx.
+ *
+ * Motion: the marks grow in with the section's scroll progress. Phone-only,
+ * where the web jumps: after an appetite log the hunger dot and the usual
+ * tick glide along the scale to their new places.
  */
 import { addDays, format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
 import { CalendarDays, Check, Syringe, TrendingDown, TrendingUp } from "lucide-react-native"
-import { useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { useState, type ReactNode } from "react"
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
+import Animated, { useAnimatedStyle } from "react-native-reanimated"
 
 import { compareToUsual, doseCycle, doseHistory } from "@/lib/hub-body-feed"
 import { PEPTIDE_COLOR, injectionSiteLabel } from "@/lib/peptides"
 import { parseLocalDate } from "@/lib/utils"
 
 import { trimMg, type ProtocolState } from "~/features/hub/areas/protocol/data"
+import { useGlide } from "~/features/hub/areas/water/motion"
 import { AMBER_200, EMERALD_200 } from "~/features/hub/areas/water/palette"
 import { FeedDetailCard } from "~/features/hub/feed/Feed"
 import { DetailHeading, Fade, GrowX, GrowY, StatChip, Strong } from "~/features/hub/feed/marks"
@@ -278,24 +284,30 @@ export function ProtocolDetail({ protocol }: { protocol: ProtocolState }) {
             <LinearGradient colors={HUNGER_TRACK} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.scaleTrack} />
             {scaleWidth > 0 && hungerUsual && (
               <>
-                <Fade style={[styles.anchor, styles.usualLabel, { left: usualLabelAt }]}>
-                  <T size={px(9)} w="medium" c={colors.mutedForeground} tabular style={styles.usualText}>
-                    usual {hungerUsual.usual}
-                  </T>
-                </Fade>
-                <Fade style={[styles.anchor, { left: usualAt * scaleWidth }]}>
-                  <View style={styles.usualTick} />
-                </Fade>
+                <SlideX x={usualLabelAt} style={[styles.anchor, styles.usualLabel]}>
+                  <Fade style={styles.anchorBox}>
+                    <T size={px(9)} w="medium" c={colors.mutedForeground} tabular style={styles.usualText}>
+                      usual {hungerUsual.usual}
+                    </T>
+                  </Fade>
+                </SlideX>
+                <SlideX x={usualAt * scaleWidth} style={styles.anchor}>
+                  <Fade style={styles.anchorBox}>
+                    <View style={styles.usualTick} />
+                  </Fade>
+                </SlideX>
               </>
             )}
             {scaleWidth > 0 && (
-              <Fade style={[styles.anchor, { left: hungerAt * scaleWidth }]}>
-                <View style={styles.hungerDot}>
-                  <T size={px(10)} w="bold" c="#000000" tabular style={styles.hungerDotText}>
-                    {latestHunger.hungerLevel}
-                  </T>
-                </View>
-              </Fade>
+              <SlideX x={hungerAt * scaleWidth} style={styles.anchor}>
+                <Fade style={styles.anchorBox}>
+                  <View style={styles.hungerDot}>
+                    <T size={px(10)} w="bold" c="#000000" tabular style={styles.hungerDotText}>
+                      {latestHunger.hungerLevel}
+                    </T>
+                  </View>
+                </Fade>
+              </SlideX>
             )}
           </View>
           <View style={styles.scaleEnds} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -310,6 +322,13 @@ export function ProtocolDetail({ protocol }: { protocol: ProtocolState }) {
       )}
     </FeedDetailCard>
   )
+}
+
+/** A mark on the hunger scale that glides to a new place instead of jumping (phone-only). */
+function SlideX({ x, style, children }: { x: number; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  const left = useGlide(x)
+  const animated = useAnimatedStyle(() => ({ left: left.value }))
+  return <Animated.View style={[style, animated]}>{children}</Animated.View>
 }
 
 const styles = StyleSheet.create({
@@ -349,6 +368,7 @@ const styles = StyleSheet.create({
   scaleTrack: { ...absoluteFill, borderRadius: 9999 },
   // A zero-size point on the track that its mark centres itself on.
   anchor: { position: "absolute", top: sp(1), width: 0, height: 0, alignItems: "center", justifyContent: "center" },
+  anchorBox: { width: 0, height: 0, alignItems: "center", justifyContent: "center" },
   usualLabel: { top: -sp(2.5) - px(9) * 0.75 },
   usualText: { width: rem(4), textAlign: "center" },
   usualTick: { width: sp(0.5), height: sp(4), borderRadius: 9999, backgroundColor: white(0.6) },

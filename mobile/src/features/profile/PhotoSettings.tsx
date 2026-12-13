@@ -7,15 +7,17 @@ import * as ImagePicker from "expo-image-picker"
 import { Camera, ImageUp, Trash2 } from "lucide-react-native"
 import { useState } from "react"
 import { Platform, StyleSheet, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { apiFetch } from "~/api/client"
 import { apiSend, useLogSaved } from "~/data/query"
 import { messageOf, useRefreshUser } from "~/features/profile/data"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
-import { Btn, HudDivider, Note, Panel, SectionDescription, SectionHeading, text } from "~/features/profile/ui"
+import { Btn, HudDivider, NoteReveal, Panel, SectionDescription, SectionHeading, text } from "~/features/profile/ui"
 import { useUser } from "~/session/SessionContext"
 import { rem, sp } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { enter, exit } from "~/ui/motion"
 
 const MAX_FILE_BEFORE_CROP = 12 * 1024 * 1024
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
@@ -119,26 +121,28 @@ export function PhotoSettings() {
             <Btn size="sm" icon={ImageUp} onPress={() => void pick()} busy={busy}>
               {busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
             </Btn>
-            {hasPhoto && (
-              <Btn size="sm" variant="destructive" icon={Trash2} onPress={() => void remove()} disabled={busy}>
-                Remove
-              </Btn>
-            )}
+            <LayoutAnimationConfig skipEntering>
+              {hasPhoto && (
+                <Animated.View entering={enter.fade} exiting={exit.fade}>
+                  <Btn size="sm" variant="destructive" icon={Trash2} onPress={() => void remove()} disabled={busy}>
+                    Remove
+                  </Btn>
+                </Animated.View>
+              )}
+            </LayoutAnimationConfig>
           </View>
           <SectionDescription>JPEG, PNG or WebP, up to 12 MB. You can crop it to a square before saving.</SectionDescription>
         </View>
       </View>
-      {message ? (
-        <Note kind="error" size={text.xs}>
-          {message}
-        </Note>
-      ) : null}
+      <NoteReveal kind="error" text={message} size={text.xs} gap={PANEL_GAP} />
     </Panel>
   )
 }
 
+const PANEL_GAP = sp(5)
+
 const styles = StyleSheet.create({
-  panel: { padding: sp(4), gap: sp(5) },
+  panel: { padding: sp(4), gap: PANEL_GAP },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(4), rowGap: sp(3) },
   side: { flex: 1, minWidth: rem(9), gap: sp(2.5) },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: sp(2) },

@@ -14,6 +14,7 @@ import { READINESS_BAND_ACCENT, READINESS_BAND_LABEL, readinessBand, type Readin
 
 import { FeedAreaTitle } from "~/features/hub/feed/Feed"
 import { colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { useMotionReduced } from "~/ui/motion"
 import { T } from "~/ui/Text"
 
 import { HEART_COLOR, HRV_COLOR, lh } from "./parts"
@@ -34,7 +35,10 @@ export const READINESS_NEUTRAL = "#64748b"
 
 const RADIUS = 21
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-const SETTLE = { duration: 700, easing: Easing.out(Easing.cubic) }
+/** The web's `duration-700 ease-out` (Tailwind's ease-out curve). */
+const SETTLE = { duration: 700, easing: Easing.bezier(0, 0, 0.2, 1) }
+/** The web's `transition-opacity duration-500` on the scale's bands. */
+const BAND_FADE = { duration: 500, easing: Easing.bezier(0.4, 0, 0.2, 1) }
 const MARKER = sp(3)
 const TRACK = sp(1.5)
 
@@ -63,10 +67,11 @@ export function ReadinessHeader({
   const disc = glyph * 0.62
 
   // The arc sweeps to the score and the marker slides to it, as on the web (700ms ease-out).
+  const reduced = useMotionReduced()
   const fill = useSharedValue(0)
   useEffect(() => {
-    fill.value = withTiming(score ?? 0, SETTLE)
-  }, [score, fill])
+    fill.value = reduced ? (score ?? 0) : withTiming(score ?? 0, SETTLE)
+  }, [score, reduced, fill])
   const arc = useAnimatedProps(() => ({ strokeDashoffset: CIRCUMFERENCE * (1 - fill.value / 100) }))
   const marker = useAnimatedStyle(() => ({ left: `${fill.value}%` }))
 
@@ -163,13 +168,11 @@ export function ReadinessHeader({
       <View style={styles.scale} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <View style={styles.track}>
           {READINESS_SCALE.map(({ band: key, from, to }) => (
-            <View
+            <Segment
               key={key}
-              style={[
-                styles.segment,
-                { flex: to - from, backgroundColor: READINESS_BAND_ACCENT[key], opacity: key === band ? 0.95 : 0.22 },
-                key === band && { boxShadow: `0 0 10px ${wash(accent, 55)}` },
-              ]}
+              flex={to - from}
+              color={READINESS_BAND_ACCENT[key]}
+              glow={key === band ? `0 0 10px ${wash(accent, 55)}` : null}
             />
           ))}
           {score != null && (
@@ -192,6 +195,20 @@ export function ReadinessHeader({
         </View>
       </View>
     </View>
+  )
+}
+
+/** One band of the scale: today's lights up, the rest dim, easing across as the score moves between bands. */
+function Segment({ flex, color, glow }: { flex: number; color: string; glow: string | null }) {
+  const reduced = useMotionReduced()
+  const target = glow != null ? 0.95 : 0.22
+  const opacity = useSharedValue(target)
+  useEffect(() => {
+    opacity.value = reduced ? target : withTiming(target, BAND_FADE)
+  }, [target, reduced, opacity])
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }))
+  return (
+    <Animated.View style={[styles.segment, { flex, backgroundColor: color }, glow != null && { boxShadow: glow }, animated]} />
   )
 }
 

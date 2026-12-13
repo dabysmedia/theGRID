@@ -22,6 +22,8 @@ import { MachineBrandMark } from "./MachineBrandMark"
 import { AwDialog, AwInput, ctaSurface, primary } from "./ui"
 
 export type MachinePickerProps = {
+  /** False once the caller has dismissed it: it stays mounted a moment so the dialog can close. */
+  open?: boolean
   exerciseName: string
   value: MachineSelection
   /** Machines already used for this movement, surfaced first. */
@@ -30,12 +32,12 @@ export type MachinePickerProps = {
   onClose: () => void
 }
 
-export function MachinePicker({ exerciseName, value, recentMachineIds, onSelect, onClose }: MachinePickerProps) {
+export function MachinePicker({ open = true, exerciseName, value, recentMachineIds, onSelect, onClose }: MachinePickerProps) {
   const insets = useSafeAreaInsets()
-  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const [search, setSearch] = useState("")
   const [customName, setCustomName] = useState("")
-  useEffect(() => setOpen(true), [])
+  useEffect(() => setMounted(true), [])
 
   const filtered = searchMachineBrands(search)
   const recentBrands: MachineBrand[] = []
@@ -91,7 +93,7 @@ export function MachinePicker({ exerciseName, value, recentMachineIds, onSelect,
   )
 
   return (
-    <AwDialog open={open} onClose={onClose} label={`Machine for ${exerciseName}`} fill closeButton>
+    <AwDialog open={mounted && open} onClose={onClose} label={`Machine for ${exerciseName}`} fill closeButton>
       <View style={styles.header}>
         <T v="base" w="semibold" accessibilityRole="header">
           Machine for {exerciseName}

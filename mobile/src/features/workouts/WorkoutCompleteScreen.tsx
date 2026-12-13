@@ -3,6 +3,11 @@
  * volume / sets, new records, each movement's best set, and the prompt to post
  * a progress photo to the journal. Port of the web app's
  * src/components/workouts/WorkoutCompleteScreen.tsx.
+ *
+ * Motion follows the web: the recap rises in (`aw-rise`), the ring draws and the tick follows (`aw-ring-draw`,
+ * `aw-check-draw`, `aw-burst`), the empty frame scans (`aw-scan`), a new photo flashes and settles in
+ * (`aw-shutter`, `aw-photo-reveal` without the blur) and the posted tick pops (`aw-check-pop`). Phone-only,
+ * where the web snaps: the sheet's steps and its upload status cross-fade, errors fade in.
  */
 import { format } from "date-fns"
 import { Image } from "expo-image"
@@ -13,6 +18,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   Easing,
+  LayoutAnimationConfig,
+  ReduceMotion,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -35,8 +42,11 @@ import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
+import { Swap } from "~/ui/Swap"
 import { T, fontFamily } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { enter, exit, useMotionReduced } from "~/ui/motion"
+
+import { CheckPop } from "./motion"
 
 const RING_RADIUS = 52
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
@@ -74,7 +84,7 @@ function Rise({ delay, children, style }: { delay: number; children: ReactNode; 
   const reduced = useMotionReduced()
   const t = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
-    t.value = withDelay(delay, withTiming(1, { duration: 520, easing: EASE }))
+    t.value = withDelay(delay, withTiming(1, { duration: 520, easing: EASE, reduceMotion: ReduceMotion.System }))
   }, [delay, t])
   const animated = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: (1 - t.value) * 14 }] }))
   return <Animated.View style={[style, animated]}>{children}</Animated.View>
@@ -87,8 +97,8 @@ function CompleteMark() {
   const tick = useSharedValue(reduced ? 1 : 0)
   const burst = useSharedValue(0)
   useEffect(() => {
-    ring.value = withDelay(120, withTiming(1, { duration: 900, easing: EASE }))
-    tick.value = withDelay(700, withTiming(1, { duration: 420, easing: EASE }))
+    ring.value = withDelay(120, withTiming(1, { duration: 900, easing: EASE, reduceMotion: ReduceMotion.System }))
+    tick.value = withDelay(700, withTiming(1, { duration: 420, easing: EASE, reduceMotion: ReduceMotion.System }))
     if (!reduced) burst.value = withDelay(650, withTiming(1, { duration: 900, easing: EASE }))
   }, [burst, reduced, ring, tick])
   const ringProps = useAnimatedProps(() => ({ strokeDashoffset: RING_LENGTH * (1 - ring.value) }))
@@ -157,12 +167,26 @@ function ScanLine() {
 
 /** A white flash over a photo that was just taken (the web's `.aw-shutter`). */
 function Shutter() {
+  const reduced = useMotionReduced()
   const t = useSharedValue(0)
   useEffect(() => {
+    // No flash at all with Reduce Motion, as on the web.
+    if (reduced) return
     t.value = withSequence(withTiming(0.85, { duration: 84 }), withTiming(0, { duration: 336, easing: Easing.out(Easing.ease) }))
-  }, [t])
+  }, [reduced, t])
   const animated = useAnimatedStyle(() => ({ opacity: t.value }))
   return <Animated.View pointerEvents="none" style={[styles.fill, styles.shutter, animated]} />
+}
+
+/** The web's `aw-photo-reveal`: a new photo settles from a touch larger (560ms) as it fades in. */
+function PhotoReveal({ children }: { children: ReactNode }) {
+  const reduced = useMotionReduced()
+  const t = useSharedValue(reduced ? 1 : 0)
+  useEffect(() => {
+    t.value = withTiming(1, { duration: 560, easing: EASE, reduceMotion: ReduceMotion.System })
+  }, [t])
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: 1.04 - 0.04 * t.value }] }))
+  return <Animated.View style={[styles.fill, animated]}>{children}</Animated.View>
 }
 
 export function WorkoutCompleteScreen({
@@ -446,13 +470,18 @@ export function WorkoutCompleteScreen({
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(rem(1), insets.bottom) }]}>
-        {!posted ? (
-          <BarButton icon={<Camera size={sp(4)} color={colors.foreground} strokeWidth={2} />} onPress={() => setPhotoOpen(true)}>
-            Progress photo
-          </BarButton>
-        ) : (
-          <BarButton onPress={onOpenJournal}>View journal</BarButton>
-        )}
+        {/* "Progress photo" gives way to "View journal" once posted. */}
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View key={posted ? "journal" : "photo"} entering={enter.swap} exiting={exit.swap} style={styles.footerSlot}>
+            {!posted ? (
+              <BarButton icon={<Camera size={sp(4)} color={colors.foreground} strokeWidth={2} />} onPress={() => setPhotoOpen(true)}>
+                Progress photo
+              </BarButton>
+            ) : (
+              <BarButton onPress={onOpenJournal}>View journal</BarButton>
+            )}
+          </Animated.View>
+        </LayoutAnimationConfig>
         <BarButton accent trailing={<ArrowRight size={sp(4)} color={colors.primary} strokeWidth={2} />} onPress={onDone}>
           Done
         </BarButton>
@@ -467,199 +496,214 @@ export function WorkoutCompleteScreen({
         }
         accent={colors.primary}
       >
-        {posted ? (
-          <View style={styles.postedSheet}>
-            <View style={styles.postedCheck}>
-              <Check size={sp(8)} color={colors.primary} strokeWidth={2} />
+        <Swap swapKey={posted}>
+          {posted ? (
+            <View style={styles.postedSheet}>
+              <CheckPop style={styles.postedCheck}>
+                <Check size={sp(8)} color={colors.primary} strokeWidth={2} />
+              </CheckPop>
+              <T v="sm" c={mutedFg(0.7)} style={[styles.centerText, styles.postedNote]}>
+                Your photo and today’s session are on your timeline.
+              </T>
+              <View style={styles.sheetButtons}>
+                <BarButton height={sp(13)} onPress={onOpenJournal}>
+                  View journal
+                </BarButton>
+                <BarButton accent height={sp(13)} onPress={onDone}>
+                  Done
+                </BarButton>
+              </View>
             </View>
-            <T v="sm" c={mutedFg(0.7)} style={[styles.centerText, styles.postedNote]}>
-              Your photo and today’s session are on your timeline.
-            </T>
-            <View style={styles.sheetButtons}>
-              <BarButton height={sp(13)} onPress={onOpenJournal}>
-                View journal
-              </BarButton>
-              <BarButton accent height={sp(13)} onPress={onDone}>
-                Done
-              </BarButton>
-            </View>
-          </View>
-        ) : (
-          <View>
-            <View style={styles.frame}>
-              <Svg width="100%" height="100%" style={styles.fill} pointerEvents="none">
-                <Defs>
-                  <RadialGradient
-                    id={frameId}
-                    cx="0"
-                    cy="0"
-                    r="1"
-                    gradientUnits="objectBoundingBox"
-                    gradientTransform="translate(0.5 0.35) scale(0.75 0.9)"
-                  >
-                    <Stop offset="0" stopColor="#161c23" />
-                    <Stop offset="0.75" stopColor="#07090c" />
-                  </RadialGradient>
-                </Defs>
-                <Rect width="100%" height="100%" fill={`url(#${frameId})`} />
-              </Svg>
-              {stage === "preview" && previewUri ? (
-                <>
-                  <Image
-                    source={{ uri: previewUri }}
-                    style={styles.fill}
-                    contentFit="cover"
-                    transition={560}
-                    accessibilityLabel="Your progress photo"
-                  />
-                  <Shutter key={previewUri} />
-                  <LinearGradient
-                    colors={["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.45)", "rgba(0, 0, 0, 0.85)"]}
-                    style={styles.photoCaption}
-                  >
-                    <T v="hudMicro" c={alpha(colors.primary, 0.9)}>
-                      {dateLabel}
-                    </T>
-                    <T v="lg" w="semibold" c={colors.white} numberOfLines={1} style={styles.photoName}>
-                      {sessionName}
-                    </T>
-                    <T size={px(12)} c={white(0.7)} tabular style={styles.movementMeta}>
-                      {durationLabel} · {setsLabel} · {volumeLabel}
-                    </T>
-                  </LinearGradient>
-                  {upload.status !== "idle" ? (
-                    <View
-                      style={[
-                        styles.uploadPill,
-                        upload.status === "ready"
-                          ? { backgroundColor: alpha(colors.primary, 0.85) }
-                          : upload.status === "error"
-                            ? { backgroundColor: alpha(colors.destructive, 0.85) }
-                            : null,
-                      ]}
+          ) : (
+            <View>
+              <View style={styles.frame}>
+                <Svg width="100%" height="100%" style={styles.fill} pointerEvents="none">
+                  <Defs>
+                    <RadialGradient
+                      id={frameId}
+                      cx="0"
+                      cy="0"
+                      r="1"
+                      gradientUnits="objectBoundingBox"
+                      gradientTransform="translate(0.5 0.35) scale(0.75 0.9)"
                     >
-                      {upload.status === "uploading" ? (
-                        <ActivityIndicator size="small" color={white(0.85)} style={styles.uploadSpinner} />
-                      ) : upload.status === "ready" ? (
-                        <Check size={sp(3)} color={colors.primaryForeground} strokeWidth={2.5} />
-                      ) : null}
-                      <T
-                        size={px(10)}
-                        w="semibold"
-                        c={upload.status === "ready" ? colors.primaryForeground : upload.status === "error" ? colors.white : white(0.85)}
-                        style={styles.uploadText}
-                      >
-                        {upload.status === "uploading" ? "Uploading" : upload.status === "ready" ? "Ready" : "Upload failed"}
+                      <Stop offset="0" stopColor="#161c23" />
+                      <Stop offset="0.75" stopColor="#07090c" />
+                    </RadialGradient>
+                  </Defs>
+                  <Rect width="100%" height="100%" fill={`url(#${frameId})`} />
+                </Svg>
+                {stage === "preview" && previewUri ? (
+                  <>
+                    <PhotoReveal key={previewUri}>
+                      <Image
+                        source={{ uri: previewUri }}
+                        style={styles.fill}
+                        contentFit="cover"
+                        transition={560}
+                        accessibilityLabel="Your progress photo"
+                      />
+                    </PhotoReveal>
+                    <Shutter key={previewUri} />
+                    <LinearGradient
+                      colors={["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.45)", "rgba(0, 0, 0, 0.85)"]}
+                      style={styles.photoCaption}
+                    >
+                      <T v="hudMicro" c={alpha(colors.primary, 0.9)}>
+                        {dateLabel}
                       </T>
+                      <T v="lg" w="semibold" c={colors.white} numberOfLines={1} style={styles.photoName}>
+                        {sessionName}
+                      </T>
+                      <T size={px(12)} c={white(0.7)} tabular style={styles.movementMeta}>
+                        {durationLabel} · {setsLabel} · {volumeLabel}
+                      </T>
+                    </LinearGradient>
+                    {upload.status !== "idle" ? (
+                      <Animated.View
+                        key={upload.status}
+                        entering={enter.fade}
+                        exiting={exit.fade}
+                        style={[
+                          styles.uploadPill,
+                          upload.status === "ready"
+                            ? { backgroundColor: alpha(colors.primary, 0.85) }
+                            : upload.status === "error"
+                              ? { backgroundColor: alpha(colors.destructive, 0.85) }
+                              : null,
+                        ]}
+                      >
+                        {upload.status === "uploading" ? (
+                          <ActivityIndicator size="small" color={white(0.85)} style={styles.uploadSpinner} />
+                        ) : upload.status === "ready" ? (
+                          <Check size={sp(3)} color={colors.primaryForeground} strokeWidth={2.5} />
+                        ) : null}
+                        <T
+                          size={px(10)}
+                          w="semibold"
+                          c={upload.status === "ready" ? colors.primaryForeground : upload.status === "error" ? colors.white : white(0.85)}
+                          style={styles.uploadText}
+                        >
+                          {upload.status === "uploading" ? "Uploading" : upload.status === "ready" ? "Ready" : "Upload failed"}
+                        </T>
+                      </Animated.View>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    {/* Rule-of-thirds guides. */}
+                    {[1, 2].map((n) => (
+                      <View key={`v${n}`} style={[styles.guideV, { left: `${n * 33.333}%` }]} />
+                    ))}
+                    {[1, 2].map((n) => (
+                      <View key={`h${n}`} style={[styles.guideH, { top: `${n * 33.333}%` }]} />
+                    ))}
+                    <View style={styles.figure}>
+                      <PersonStanding size={sp(40)} color={white(0.07)} strokeWidth={1} />
                     </View>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  {/* Rule-of-thirds guides. */}
-                  {[1, 2].map((n) => (
-                    <View key={`v${n}`} style={[styles.guideV, { left: `${n * 33.333}%` }]} />
-                  ))}
-                  {[1, 2].map((n) => (
-                    <View key={`h${n}`} style={[styles.guideH, { top: `${n * 33.333}%` }]} />
-                  ))}
-                  <View style={styles.figure}>
-                    <PersonStanding size={sp(40)} color={white(0.07)} strokeWidth={1} />
-                  </View>
-                  <ScanLine />
-                  <T size={px(11)} w="medium" c={white(0.45)} style={styles.frameHint}>
-                    Same spot · same light · same pose
-                  </T>
-                </>
-              )}
-              <View style={[styles.corner, styles.cornerTL]} />
-              {stage === "preview" ? null : <View style={[styles.corner, styles.cornerTR]} />}
-              <View style={[styles.corner, styles.cornerBL]} />
-              <View style={[styles.corner, styles.cornerBR]} />
-            </View>
+                    <ScanLine />
+                    <T size={px(11)} w="medium" c={white(0.45)} style={styles.frameHint}>
+                      Same spot · same light · same pose
+                    </T>
+                  </>
+                )}
+                <View style={[styles.corner, styles.cornerTL]} />
+                {stage === "preview" ? null : <View style={[styles.corner, styles.cornerTR]} />}
+                <View style={[styles.corner, styles.cornerBL]} />
+                <View style={[styles.corner, styles.cornerBR]} />
+              </View>
 
-            {stage === "preview" ? (
-              <View style={styles.controls}>
-                <View>
-                  <T v="hudMicro" c={mutedFg(0.55)}>
-                    Caption
-                  </T>
-                  <TextInput
-                    value={caption}
-                    onChangeText={setCaption}
-                    maxLength={JOURNAL_CONTENT_MAX}
-                    multiline
-                    numberOfLines={2}
-                    placeholder="How did it feel?"
-                    placeholderTextColor={mutedFg(0.4)}
-                    accessibilityLabel="Caption"
-                    selectionColor={colors.primary}
-                    keyboardAppearance="dark"
-                    style={styles.caption}
-                  />
-                </View>
-                {upload.status === "error" ? (
-                  <T size={px(12)} c={colors.destructive} accessibilityRole="alert">
-                    {upload.message}
-                  </T>
-                ) : null}
-                {postError ? (
-                  <T size={px(12)} c={colors.destructive} accessibilityRole="alert">
-                    {postError}
-                  </T>
-                ) : null}
-                <View style={styles.sheetButtons}>
-                  <BarButton
-                    height={sp(13)}
-                    grow={false}
-                    icon={<RotateCcw size={sp(4)} color={colors.foreground} strokeWidth={2} />}
-                    onPress={retake}
-                  >
-                    Retake
-                  </BarButton>
-                  <BarButton
-                    accent
-                    height={sp(13)}
-                    disabled={upload.status !== "ready" || posting}
-                    icon={posting ? <ActivityIndicator size="small" color={colors.primary} /> : undefined}
-                    onPress={() => void post()}
-                  >
-                    {posting ? "Posting" : "Post to journal"}
-                  </BarButton>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.controls}>
-                <View style={styles.sheetButtons}>
-                  <BarButton
-                    accent
-                    icon={<Camera size={sp(4.5)} color={colors.primary} strokeWidth={2} />}
-                    onPress={() => void pick("camera")}
-                  >
-                    Take photo
-                  </BarButton>
-                  <BarButton
-                    grow={false}
-                    icon={<ImagePlus size={sp(4.5)} color={colors.foreground} strokeWidth={2} />}
-                    onPress={() => void pick("library")}
-                  >
-                    Library
-                  </BarButton>
-                </View>
-                {pickError ? (
-                  <T size={px(12)} c={colors.destructive} accessibilityRole="alert" style={styles.centerText}>
-                    {pickError}
-                  </T>
-                ) : null}
-                <Press onPress={() => setPhotoOpen(false)} pressedOpacity={0.6} hitSlop={8} style={styles.notToday}>
-                  <T size={13} w="medium" c={mutedFg(0.6)}>
-                    Not today
-                  </T>
-                </Press>
-              </View>
-            )}
-          </View>
-        )}
+              <Swap swapKey={stage === "preview"}>
+                {stage === "preview" ? (
+                  <View style={styles.controls}>
+                    <View>
+                      <T v="hudMicro" c={mutedFg(0.55)}>
+                        Caption
+                      </T>
+                      <TextInput
+                        value={caption}
+                        onChangeText={setCaption}
+                        maxLength={JOURNAL_CONTENT_MAX}
+                        multiline
+                        numberOfLines={2}
+                        placeholder="How did it feel?"
+                        placeholderTextColor={mutedFg(0.4)}
+                        accessibilityLabel="Caption"
+                        selectionColor={colors.primary}
+                        keyboardAppearance="dark"
+                        style={styles.caption}
+                      />
+                    </View>
+                    {upload.status === "error" ? (
+                      <Animated.View entering={enter.fade} exiting={exit.fade}>
+                        <T size={px(12)} c={colors.destructive} accessibilityRole="alert">
+                          {upload.message}
+                        </T>
+                      </Animated.View>
+                    ) : null}
+                    {postError ? (
+                      <Animated.View entering={enter.fade} exiting={exit.fade}>
+                        <T size={px(12)} c={colors.destructive} accessibilityRole="alert">
+                          {postError}
+                        </T>
+                      </Animated.View>
+                    ) : null}
+                    <View style={styles.sheetButtons}>
+                      <BarButton
+                        height={sp(13)}
+                        grow={false}
+                        icon={<RotateCcw size={sp(4)} color={colors.foreground} strokeWidth={2} />}
+                        onPress={retake}
+                      >
+                        Retake
+                      </BarButton>
+                      <BarButton
+                        accent
+                        height={sp(13)}
+                        disabled={upload.status !== "ready" || posting}
+                        icon={posting ? <ActivityIndicator size="small" color={colors.primary} /> : undefined}
+                        onPress={() => void post()}
+                      >
+                        {posting ? "Posting" : "Post to journal"}
+                      </BarButton>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.controls}>
+                    <View style={styles.sheetButtons}>
+                      <BarButton
+                        accent
+                        icon={<Camera size={sp(4.5)} color={colors.primary} strokeWidth={2} />}
+                        onPress={() => void pick("camera")}
+                      >
+                        Take photo
+                      </BarButton>
+                      <BarButton
+                        grow={false}
+                        icon={<ImagePlus size={sp(4.5)} color={colors.foreground} strokeWidth={2} />}
+                        onPress={() => void pick("library")}
+                      >
+                        Library
+                      </BarButton>
+                    </View>
+                    {pickError ? (
+                      <Animated.View entering={enter.fade} exiting={exit.fade}>
+                        <T size={px(12)} c={colors.destructive} accessibilityRole="alert" style={styles.centerText}>
+                          {pickError}
+                        </T>
+                      </Animated.View>
+                    ) : null}
+                    <Press onPress={() => setPhotoOpen(false)} pressedOpacity={0.6} hitSlop={8} style={styles.notToday}>
+                      <T size={13} w="medium" c={mutedFg(0.6)}>
+                        Not today
+                      </T>
+                    </Press>
+                  </View>
+                )}
+              </Swap>
+            </View>
+          )}
+        </Swap>
       </Sheet>
     </View>
   )
@@ -790,6 +834,7 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.04),
   },
   barGrow: { flex: 1 },
+  footerSlot: { flex: 1, flexDirection: "row" },
   barFixed: { paddingHorizontal: sp(5) },
   barAccent: { borderColor: alpha(colors.primary, 0.25), backgroundColor: alpha(colors.primary, 0.1) },
 

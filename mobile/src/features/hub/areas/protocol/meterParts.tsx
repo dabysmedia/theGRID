@@ -2,6 +2,10 @@
  * Pieces the Protocol full view repeats: a ruled section, its heading line,
  * the big violet readout and the filled meter bar. Ports of the matching
  * blocks in HubPeptidesExpand, PeptideHalfLifeMeter.tsx and PeptideHungerMeter.tsx.
+ *
+ * Motion: a meter's fill glides to its new level (the web's
+ * `transition-[width] duration-500`); the readout settles in when a log
+ * changes it (phone-only).
  */
 import { LinearGradient } from "expo-linear-gradient"
 import type { ReactNode } from "react"
@@ -10,6 +14,7 @@ import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from
 import { PEPTIDE_COLOR } from "@/lib/peptides"
 
 import { VIOLET } from "~/features/hub/areas/protocol/palette"
+import { GlideWidth, meterGlide, Settle } from "~/features/hub/areas/water/motion"
 import { alpha, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
@@ -43,13 +48,15 @@ export function Micro({ children, opacity = 0.45, style }: { children: ReactNode
 /** "8.5 MG" */
 export function MeterValue({ value, unit }: { value: string; unit: string }) {
   return (
-    <T size={rem(1.875)} w="semibold" c={PEPTIDE_COLOR} tabular style={styles.value}>
-      {value}
-      <T size={px(11)} w="semibold" c={mutedFg(0.65)} style={styles.unit}>
-        {" "}
-        {unit.toUpperCase()}
+    <Settle value={value}>
+      <T size={rem(1.875)} w="semibold" c={PEPTIDE_COLOR} tabular style={styles.value}>
+        {value}
+        <T size={px(11)} w="semibold" c={mutedFg(0.65)} style={styles.unit}>
+          {" "}
+          {unit.toUpperCase()}
+        </T>
       </T>
-    </T>
+    </Settle>
   )
 }
 
@@ -67,7 +74,7 @@ export function MeterBar({
   const width = Math.max(0, Math.min(100, Math.round(percent)))
   return (
     <View style={styles.track}>
-      <View style={[styles.fill, { width: `${width}%` }, color ? { backgroundColor: color } : null]}>
+      <GlideWidth percent={width} config={meterGlide} style={[styles.fill, color ? { backgroundColor: color } : null]}>
         {!color && (
           <LinearGradient
             colors={[alpha(PEPTIDE_COLOR, 0.6), PEPTIDE_COLOR]}
@@ -76,7 +83,7 @@ export function MeterBar({
             style={absoluteFill}
           />
         )}
-      </View>
+      </GlideWidth>
       {children}
     </View>
   )

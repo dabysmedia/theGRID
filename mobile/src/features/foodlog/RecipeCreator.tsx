@@ -7,6 +7,7 @@ import { Image } from "expo-image"
 import * as ImagePicker from "expo-image-picker"
 import { ChevronLeft, ImagePlus, Plus, Save } from "lucide-react-native"
 import { ScrollView, StyleSheet, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { draftMealItemTotals } from "@/lib/calories/log-food"
 
@@ -14,13 +15,16 @@ import { resolveFoodImage } from "~/features/hub/areas/food/foodLog"
 import { Tx } from "~/features/hub/areas/food/parts"
 import { FOOD_PRIMARY, GUTTER, LabeledInput, PillLink, SurfaceCard } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
+import { enter, exit } from "~/ui/motion"
 
 const UPLOADABLE = new Set(["image/jpeg", "image/png", "image/webp"])
+const CONTENT_GAP = sp(4)
 
 export function RecipeCreator({
   state,
@@ -35,6 +39,7 @@ export function RecipeCreator({
 }) {
   const picture = resolveFoodImage(state.recipeImageUrl)
   const count = state.draftMealItems.length
+  const error = useHeld(state.recipeError)
 
   async function pickPicture() {
     if (state.recipeImageUploading) return
@@ -84,26 +89,31 @@ export function RecipeCreator({
         accessibilityLabel={picture ? "Change picture" : "Add a recipe picture"}
         style={styles.picture}
       >
-        {picture ? (
-          <>
-            <Image source={{ uri: picture }} contentFit="cover" transition={160} accessible={false} style={styles.pictureImage} />
-            <View style={styles.pictureBadge}>
-              <Tx size={px(10)} w="semibold" c={colors.white}>
-                Change picture
-              </Tx>
-            </View>
-          </>
-        ) : (
-          <>
-            <ImagePlus size={sp(6)} color={mutedFg(0.6)} strokeWidth={2} />
-            <T v="xs" w="semibold" style={styles.pictureTitle}>
-              Add a recipe picture
-            </T>
-            <T v="xs" c={colors.mutedForeground} style={styles.pictureHint}>
-              JPEG, PNG or WebP · 6 MB max
-            </T>
-          </>
-        )}
+        {/* The empty prompt gives way to the picture with a cross-fade. */}
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View key={picture ? "picture" : "empty"} entering={enter.fade} exiting={exit.fade} style={styles.pictureFace}>
+            {picture ? (
+              <>
+                <Image source={{ uri: picture }} contentFit="cover" transition={160} accessible={false} style={styles.pictureImage} />
+                <View style={styles.pictureBadge}>
+                  <Tx size={px(10)} w="semibold" c={colors.white}>
+                    Change picture
+                  </Tx>
+                </View>
+              </>
+            ) : (
+              <>
+                <ImagePlus size={sp(6)} color={mutedFg(0.6)} strokeWidth={2} />
+                <T v="xs" w="semibold" style={styles.pictureTitle}>
+                  Add a recipe picture
+                </T>
+                <T v="xs" c={colors.mutedForeground} style={styles.pictureHint}>
+                  JPEG, PNG or WebP · 6 MB max
+                </T>
+              </>
+            )}
+          </Animated.View>
+        </LayoutAnimationConfig>
       </Press>
 
       <SurfaceCard style={styles.ingredients}>
@@ -147,11 +157,11 @@ export function RecipeCreator({
         </Press>
       </SurfaceCard>
 
-      {state.recipeError ? (
+      <Reveal open={!!state.recipeError} gap={CONTENT_GAP}>
         <T v="xs" c={colors.destructive} accessibilityRole="alert">
-          {state.recipeError}
+          {error}
         </T>
-      ) : null}
+      </Reveal>
 
       <Button
         color={FOOD_PRIMARY}
@@ -173,7 +183,7 @@ export function RecipeCreator({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: sp(4) },
+  content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: CONTENT_GAP },
   title: { marginTop: sp(1) },
 
   picture: {
@@ -187,6 +197,7 @@ const styles = StyleSheet.create({
     borderColor: white(0.15),
     backgroundColor: white(0.025),
   },
+  pictureFace: { ...absoluteFill, alignItems: "center", justifyContent: "center" },
   pictureImage: { ...absoluteFill },
   pictureBadge: {
     borderRadius: radius.full,

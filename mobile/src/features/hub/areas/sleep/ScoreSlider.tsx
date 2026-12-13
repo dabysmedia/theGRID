@@ -5,12 +5,15 @@
  */
 import { useEffect, useRef, useState } from "react"
 import { PanResponder, StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from "react-native"
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 
 import { SLEEP_SCORE_BAND_LABEL, displaySleepScore, sleepScoreBand, type SleepScoreBand } from "@/lib/sleep-score"
 
 import { rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { ease, enter, exit, timing, useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 const DEFAULT_COLOR = "#6366f1"
@@ -21,6 +24,8 @@ const SCORE_BAND_COLOR: Record<SleepScoreBand, string> = {
   poor: "#ef4444",
 }
 const THUMB = sp(5)
+/** The fill's colour easing between bands as the score crosses them. */
+const COLOR_FADE = { duration: 160, easing: ease }
 
 export function ScoreSlider({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
   const band = sleepScoreBand(value)
@@ -31,6 +36,22 @@ export function ScoreSlider({ value, onChange }: { value: number | null; onChang
   useEffect(() => {
     latest.current = { value, onChange }
   })
+
+  // Under the finger the thumb follows exactly; cleared, it glides home instead of jumping.
+  const reduced = useMotionReduced()
+  const dragging = useRef(false)
+  const position = useSharedValue(ratio)
+  useEffect(() => {
+    position.value = dragging.current || reduced ? ratio : withTiming(ratio, timing.base)
+  }, [ratio, reduced, position])
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${position.value * 100}%`,
+    backgroundColor: reduced ? color : withTiming(color, COLOR_FADE),
+  }))
+  const thumbStyle = useAnimatedStyle(() => ({
+    left: `${position.value * 100}%`,
+    backgroundColor: reduced ? color : withTiming(color, COLOR_FADE),
+  }))
 
   const [track] = useState(() => {
     let width = 0
@@ -49,11 +70,18 @@ export function ScoreSlider({ value, onChange }: { value: number | null; onChang
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (event) => {
+        dragging.current = true
         // The track view has no touchable children, so locationX is measured from its left edge.
         left = event.nativeEvent.pageX - event.nativeEvent.locationX
         set(event.nativeEvent.pageX)
       },
       onPanResponderMove: (event) => set(event.nativeEvent.pageX),
+      onPanResponderRelease: () => {
+        dragging.current = false
+      },
+      onPanResponderTerminate: () => {
+        dragging.current = false
+      },
       onPanResponderTerminationRequest: () => false,
     })
     return {
@@ -90,9 +118,9 @@ export function ScoreSlider({ value, onChange }: { value: number | null; onChang
         >
           <View style={styles.inset} pointerEvents="none">
             <View style={styles.track}>
-              <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: color }]} />
+              <Animated.View style={[styles.fill, fillStyle]} />
             </View>
-            <View style={[styles.thumb, { left: `${ratio * 100}%`, backgroundColor: color }]} />
+            <Animated.View style={[styles.thumb, thumbStyle]} />
           </View>
         </View>
         <View style={styles.readout}>
@@ -105,12 +133,17 @@ export function ScoreSlider({ value, onChange }: { value: number | null; onChang
 
       <View style={styles.footer}>
         <Press onPress={() => onChange(null)} hitSlop={12}>
-          <T v="hudMicro">{value == null ? "No score (optional)" : "Clear score"}</T>
+          {/* The label cross-fades between its two wordings. */}
+          <Swap swapKey={value == null}>
+            <T v="hudMicro">{value == null ? "No score (optional)" : "Clear score"}</T>
+          </Swap>
         </Press>
         {band && (
-          <T v="hudCaption" c={color} style={styles.plain}>
-            {SLEEP_SCORE_BAND_LABEL[band]}
-          </T>
+          <Animated.View entering={enter.fade} exiting={exit.fade}>
+            <T v="hudCaption" c={color} style={styles.plain}>
+              {SLEEP_SCORE_BAND_LABEL[band]}
+            </T>
+          </Animated.View>
         )}
       </View>
     </View>

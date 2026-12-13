@@ -3,12 +3,18 @@
  * shot, the two log buttons, how often to inject, the schedule countdown, the
  * circulating and hunger meters, and every recent injection. Port of
  * `HubPeptidesExpand` (with `hideHero`) in HubExpandPanels.tsx.
+ *
+ * Motion: the frequency chips fade between states (the web Button's 200ms
+ * colour change), the accordions' chevrons turn over (200ms for Past weeks,
+ * 300ms ease-out for a dose row) and the meters glide (see meterParts). The
+ * custom interval field fades in and out (phone-only; the web swaps it).
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
 import { ChevronDown, Plus, Syringe } from "lucide-react-native"
 import { useMemo, useState, type ReactNode } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
+import Animated, { interpolateColor, ReduceMotion, useAnimatedStyle, type WithTimingConfig } from "react-native-reanimated"
 
 import { INJECTION_INTERVAL_PRESETS, dosedWeekNumberMap, groupInjectionsByDosedWeek, injectionSiteLabel } from "@/lib/peptides"
 
@@ -19,14 +25,20 @@ import { MeterBar, Micro, Section, SectionHeading } from "~/features/hub/areas/p
 import { VIOLET } from "~/features/hub/areas/protocol/palette"
 import { PeptideHalfLifeMeter } from "~/features/hub/areas/protocol/PeptideHalfLifeMeter"
 import { PeptideHungerMeter } from "~/features/hub/areas/protocol/PeptideHungerMeter"
+import { AnimatedT, buttonFade, OnLayer, riseIn, twEase, useToggle } from "~/features/hub/areas/water/motion"
 import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
+import { easeOut, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const PRESETS: readonly number[] = INJECTION_INTERVAL_PRESETS
+/** Past weeks' chevron: `transition-transform duration-200`. */
+const TURN: WithTimingConfig = { duration: 200, easing: twEase, reduceMotion: ReduceMotion.System }
+/** A dose row's chevron: `duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`. */
+const TURN_ROW: WithTimingConfig = { duration: 300, easing: easeOut, reduceMotion: ReduceMotion.System }
 
 export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
   const { entries, hungerLogs, lastDoseMg, lastInjectedAt, lastSiteUsed, next, todayMg, intervalDays, setIntervalDays, dosedWeekCount } =
@@ -152,7 +164,7 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
           </Chip>
         </View>
         {customShown && (
-          <View style={styles.custom}>
+          <Animated.View entering={riseIn} exiting={exit.fade} style={styles.custom}>
             <TextInput
               value={customInterval || String(intervalDays)}
               onChangeText={setCustomInterval}
@@ -168,7 +180,7 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
               style={styles.customInput}
             />
             <T v="hudCaption">days between shots</T>
-          </View>
+          </Animated.View>
         )}
       </Section>
 
@@ -273,7 +285,7 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
                       {pastDoseCount === 1 ? "" : "s"}
                     </Micro>
                   </View>
-                  <Chevron open={pastWeeksOpen} />
+                  <Chevron open={pastWeeksOpen} turn={TURN} />
                 </Press>
                 <Collapse open={pastWeeksOpen}>
                   <View style={styles.groups}>
@@ -307,7 +319,7 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
                                   </Micro>
                                 </Collapse>
                               </View>
-                              <Chevron open={shown} />
+                              <Chevron open={shown} turn={TURN_ROW} />
                             </Press>
                           )
                         })}
@@ -329,27 +341,32 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
 
 /** One choice in the frequency row (the web's `GlassChip`). */
 function Chip({ selected, onPress, children }: { selected: boolean; onPress: () => void; children: ReactNode }) {
+  const shown = useToggle(selected, buttonFade)
+  const textColor = useAnimatedStyle(() => ({
+    color: interpolateColor(shown.value, [0, 1], [colors.mutedForeground, colors.primary]),
+  }))
   return (
-    <Press
-      onPress={onPress}
-      accessibilityState={{ selected }}
-      style={[
-        styles.chip,
-        selected ? { backgroundColor: wash(colors.primary, 12), borderColor: wash(colors.primary, 30) } : null,
-      ]}
-    >
-      <T v="hudChip" c={selected ? colors.primary : colors.mutedForeground}>
+    <Press onPress={onPress} accessibilityState={{ selected }} style={styles.chip}>
+      <OnLayer on={selected} config={buttonFade} style={styles.chipOn} />
+      <AnimatedT v="hudChip" style={textColor}>
         {children}
-      </T>
+      </AnimatedT>
     </Press>
   )
 }
 
-function Chevron({ open }: { open: boolean }) {
+/** Turns over as its accordion opens; its tint changes with it. */
+function Chevron({ open, turn }: { open: boolean; turn: WithTimingConfig }) {
+  const shown = useToggle(open, turn)
+  const rotate = useAnimatedStyle(() => ({ transform: [{ rotate: `${shown.value * 180}deg` }] }))
+  const tint = useAnimatedStyle(() => ({ opacity: shown.value }))
   return (
-    <View style={open ? styles.flipped : null}>
-      <ChevronDown size={sp(3.5)} color={open ? alpha(VIOLET.s200, 0.7) : mutedFg(0.4)} strokeWidth={2} />
-    </View>
+    <Animated.View style={rotate}>
+      <ChevronDown size={sp(3.5)} color={mutedFg(0.4)} strokeWidth={2} />
+      <Animated.View style={[styles.chevronTint, tint]}>
+        <ChevronDown size={sp(3.5)} color={alpha(VIOLET.s200, 0.7)} strokeWidth={2} />
+      </Animated.View>
+    </Animated.View>
   )
 }
 
@@ -399,6 +416,12 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(colors.background, 0.3),
     paddingHorizontal: sp(4),
   },
+  chipOn: {
+    borderRadius: rem(0.75),
+    borderWidth: 1,
+    borderColor: wash(colors.primary, 30),
+    backgroundColor: wash(colors.primary, 12),
+  },
   custom: { flexDirection: "row", alignItems: "center", gap: sp(2) },
   customInput: {
     width: sp(20),
@@ -432,7 +455,7 @@ const styles = StyleSheet.create({
     paddingVertical: sp(2.5),
   },
   pastTitle: { letterSpacing: px(12) * 0.14 },
-  flipped: { transform: [{ rotate: "180deg" }] },
+  chevronTint: { position: "absolute", left: 0, top: 0 },
   groups: { gap: sp(2), borderTopWidth: 1, borderTopColor: white(0.04), paddingTop: sp(1), paddingBottom: sp(2) },
   groupHead: {
     flexDirection: "row",

@@ -21,12 +21,19 @@ import {
   type SetStateAction,
 } from "react"
 import { Keyboard, Platform, StyleSheet, TextInput, View, type LayoutChangeEvent } from "react-native"
-import Animated, { Easing, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, {
+  FadeIn,
+  ReduceMotion,
+  useAnimatedStyle,
+  useDerivedValue,
+  withTiming,
+} from "react-native-reanimated"
 
 import type { DraftMealItem } from "@/lib/calories/log-food"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, MEAL_SLOT_RANGE_LABEL } from "@/lib/calories/meal-slots"
 
 import { Tx } from "~/features/hub/areas/food/parts"
+import { Reveal, Settle, TintSwap, useSwapped } from "~/features/profile/motion"
 import { FoodBrowser } from "~/features/foodlog/FoodBrowser"
 import { MealTray } from "~/features/foodlog/MealTray"
 import { FOOD_PRIMARY, GUTTER } from "~/features/foodlog/parts"
@@ -44,12 +51,13 @@ import type {
 } from "~/features/foodlog/types"
 import { useLogFood } from "~/features/foodlog/useLogFood"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, fg, motion, mutedFg, px, radius, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
+import { ease, easeGlide, exit } from "~/ui/motion"
 
 type SearchInput = ComponentRef<typeof TextInput>
 type ComposerScreen = "search" | "library" | "manual" | "recipe"
@@ -153,6 +161,9 @@ export function LogFoodComposer({
   const subtitle = editedDay ? `${displayDate(editedDay)} · ${slotLabel}` : displayDate(activeDate)
 
   const showTabs = !portionOpen && !editingSaved && !editingEntry && visibleScreen !== "recipe" && capture == null
+  // Which view fills the body: a change settles the new one in (the web's `food-browse-in`).
+  const bodyKey = capture ?? (editingSaved ? "saved" : visibleScreen === "manual" || visibleScreen === "recipe" ? visibleScreen : "browse")
+  const bodySwapped = useSwapped(bodyKey)
   // The tray holds the meal; the recipe builder and the editors carry their own buttons.
   const showTray =
     !editingEntry &&
@@ -191,7 +202,8 @@ export function LogFoodComposer({
 
   return (
     <Sheet open={open} onClose={close} title={title} subtitle={subtitle} accent={FOOD_PRIMARY} scroll={false} footer={footer}>
-      {showTabs ? (
+      {/* The slot and the tabs fold away while a food's details, an editor or a capture view has the sheet. */}
+      <Reveal open={showTabs}>
         <View style={styles.header}>
           {!keyboardOpen ? (
             <View
@@ -209,14 +221,15 @@ export function LogFoodComposer({
             </View>
           ) : null}
           <ComposerTabs
-            value={visibleScreen}
+            // Kept mounted while folded away; the recipe builder belongs to the Library.
+            value={visibleScreen === "recipe" ? "library" : visibleScreen}
             onChange={(id) => {
               Keyboard.dismiss()
               showScreen(id)
             }}
           />
         </View>
-      ) : null}
+      </Reveal>
 
       {state.vacationBlocksLog && !editingEntry && !editingMeal ? (
         <View style={styles.vacation}>
@@ -226,7 +239,7 @@ export function LogFoodComposer({
         </View>
       ) : null}
 
-      {browsing && !portionOpen ? (
+      <Reveal open={browsing && !portionOpen}>
         <FoodSearchBar
           inputRef={searchInputRef}
           query={query}
@@ -237,9 +250,10 @@ export function LogFoodComposer({
             setCapture("barcode")
           }}
         />
-      ) : null}
+      </Reveal>
 
-      <View style={styles.fill}>
+      {/* `food-browse-in`: 6pt up and in over 220ms on the dock's curve; still on first show. */}
+      <Settle key={bodyKey} animate={bodySwapped} y={6} duration={220} delay={40} easing={easeGlide} style={styles.fill}>
         {capture === "barcode" ? (
           /*
            * MOUNT POINT 1 of 3: the barcode scanner.
@@ -339,7 +353,7 @@ export function LogFoodComposer({
             onPortionChange={handlePortionChange}
           />
         )}
-      </View>
+      </Settle>
     </Sheet>
   )
 }
@@ -397,8 +411,10 @@ function ComposerTabs({ value, onChange }: { value: ComposerTab; onChange: (valu
   const [width, setWidth] = useState(0)
   const index = COMPOSER_TABS.findIndex((tab) => tab.id === value)
   const tabWidth = Math.max(0, (width - TAB_GAP * (COMPOSER_TABS.length - 1)) / COMPOSER_TABS.length)
+  // The web's Segmented thumb: --motion-base on --motion-ease.
   const offset = useDerivedValue(
-    () => withTiming(index * (tabWidth + TAB_GAP), { duration: motion.base, easing: Easing.bezier(0.22, 1, 0.36, 1) }),
+    () =>
+      withTiming(index * (tabWidth + TAB_GAP), { duration: 280, easing: ease, reduceMotion: ReduceMotion.System }),
     [index, tabWidth],
   )
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }))
@@ -410,7 +426,6 @@ function ComposerTabs({ value, onChange }: { value: ComposerTab; onChange: (valu
         {width > 0 ? <Animated.View style={[styles.tabThumb, { width: tabWidth }, thumb]} /> : null}
         {COMPOSER_TABS.map(({ id, label, icon: Icon }) => {
           const selected = id === value
-          const color = selected ? FOOD_PRIMARY : colors.mutedForeground
           return (
             <Press
               key={id}
@@ -421,10 +436,22 @@ function ComposerTabs({ value, onChange }: { value: ComposerTab; onChange: (valu
               accessibilityLabel={label}
               style={styles.tab}
             >
-              <Icon size={sp(3.5)} color={color} strokeWidth={2} />
-              <T v="xs" w="medium" c={color} numberOfLines={1}>
-                {label}
-              </T>
+              {/* The label takes the accent as the thumb arrives (`transition-[color] duration-200`). */}
+              <TintSwap
+                on={selected}
+                style={styles.tabLabel}
+                render={(active) => {
+                  const color = active ? FOOD_PRIMARY : colors.mutedForeground
+                  return (
+                    <>
+                      <Icon size={sp(3.5)} color={color} strokeWidth={2} />
+                      <T v="xs" w="medium" c={color} numberOfLines={1}>
+                        {label}
+                      </T>
+                    </>
+                  )
+                }}
+              />
             </Press>
           )
         })}
@@ -432,6 +459,9 @@ function ComposerTabs({ value, onChange }: { value: ComposerTab; onChange: (valu
     </View>
   )
 }
+
+/** The clear button fades in with the first letter typed. */
+const clearIn = FadeIn.duration(160).easing(ease)
 
 /** Search stays in normal flow above the independently scrolling results. */
 function FoodSearchBar({
@@ -473,17 +503,19 @@ function FoodSearchBar({
           <Search size={sp(4)} color={mutedFg(0.5)} strokeWidth={2} />
         </View>
         {query ? (
-          <Press
-            onPress={() => {
-              onQueryChange("")
-              inputRef.current?.focus()
-            }}
-            accessibilityLabel="Clear search"
-            hitSlop={6}
-            style={styles.searchClear}
-          >
-            <X size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
-          </Press>
+          <Animated.View entering={clearIn} exiting={exit.fade} style={styles.searchClear}>
+            <Press
+              onPress={() => {
+                onQueryChange("")
+                inputRef.current?.focus()
+              }}
+              accessibilityLabel="Clear search"
+              hitSlop={6}
+              style={styles.searchClearButton}
+            >
+              <X size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+            </Press>
+          </Animated.View>
         ) : null}
       </View>
       <Press
@@ -543,6 +575,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: alpha(FOOD_PRIMARY, 0.1),
   },
+  tabLabel: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1) },
   tab: {
     flex: 1,
     minWidth: 0,
@@ -592,9 +625,8 @@ const styles = StyleSheet.create({
   },
   searchInputFocused: { borderColor: alpha(FOOD_PRIMARY, 0.5), backgroundColor: white(0.05) },
   searchIcon: { position: "absolute", left: sp(3.5) },
-  searchClear: {
-    position: "absolute",
-    right: sp(1.5),
+  searchClear: { position: "absolute", right: sp(1.5) },
+  searchClearButton: {
     width: sp(8),
     height: sp(8),
     alignItems: "center",

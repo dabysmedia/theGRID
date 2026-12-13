@@ -8,6 +8,7 @@
 import { Activity, Plus, X } from "lucide-react-native"
 import { useCallback, useEffect, useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
+import Animated from "react-native-reanimated"
 
 import {
   DEFAULT_PLANNED_CARDIO_MINUTES,
@@ -35,9 +36,12 @@ import {
 import { apiFetch } from "~/api/client"
 import { useLogSaved } from "~/data/query"
 import { round, tw } from "~/features/hub/areas/grade/palette"
+import { ColorLayer } from "~/features/hub/areas/grade/parts"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { enter } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/features/hub/areas/grade/Text"
 import { fontFamily } from "~/ui/Text"
 
@@ -163,31 +167,34 @@ export function PlanDay({
 
   return (
     <View style={styles.planDay}>
-      {loading ? (
-        <T v="xs" c={colors.mutedForeground} accessibilityLiveRegion="polite">
-          Loading…
-        </T>
-      ) : (
-        <>
-          <WorkoutOptions
-            focuses={focuses}
-            splitLabel={splitLabel}
-            plans={plans}
-            busy={savingKey != null}
-            onFocus={(focus) => void choose({ kind: "focus", focus }, focus.id)}
-            onClear={() => void choose(null, "clear")}
-            routines={templates}
-            onRoutine={(routine) => void choose({ kind: "routine", routine }, "routine:" + routine.id)}
-          />
-          <CardioOptions planned={cardio} busy={savingKey != null} onPick={(minutes) => void chooseCardio(minutes)} />
-        </>
-      )}
+      {/* The day's options fade in over "Loading…" rather than replacing it outright. */}
+      <Swap swapKey={loading}>
+        {loading ? (
+          <T v="xs" c={colors.mutedForeground} accessibilityLiveRegion="polite">
+            Loading…
+          </T>
+        ) : (
+          <View style={styles.planDay}>
+            <WorkoutOptions
+              focuses={focuses}
+              splitLabel={splitLabel}
+              plans={plans}
+              busy={savingKey != null}
+              onFocus={(focus) => void choose({ kind: "focus", focus }, focus.id)}
+              onClear={() => void choose(null, "clear")}
+              routines={templates}
+              onRoutine={(routine) => void choose({ kind: "routine", routine }, "routine:" + routine.id)}
+            />
+            <CardioOptions planned={cardio} busy={savingKey != null} onPick={(minutes) => void chooseCardio(minutes)} />
+          </View>
+        )}
+      </Swap>
       {error ? (
-        <View style={styles.error}>
+        <Animated.View entering={enter.fade} style={styles.error}>
           <T v="xs" c={colors.destructive} accessibilityRole="alert">
             {error}
           </T>
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   )
@@ -235,8 +242,10 @@ function WorkoutOptions({
               onPress={() => onFocus(focus)}
               accessibilityState={{ selected: active, disabled: busy }}
               feedback="light"
-              style={[styles.focus, wide ? styles.whole : styles.half, active ? styles.optionOn : null]}
+              style={[styles.focus, wide ? styles.whole : styles.half]}
             >
+              {/* transition-colors: the picked option's wash eases in and out. */}
+              <ColorLayer bg={active ? OPTION_ON : OPTION_OFF} style={styles.optionFace} />
               <T v="sm" w="semibold" c={active ? colors.primary : colors.foreground}>
                 {focus.label}
               </T>
@@ -262,8 +271,9 @@ function WorkoutOptions({
                   onPress={() => onRoutine(routine)}
                   accessibilityState={{ selected: active, disabled: busy }}
                   feedback="light"
-                  style={[styles.routine, styles.half, active ? styles.optionOn : null]}
+                  style={[styles.routine, styles.half]}
                 >
+                  <ColorLayer bg={active ? OPTION_ON : OPTION_OFF} style={styles.optionFace} />
                   <T v="sm" w="semibold" c={active ? colors.primary : colors.foreground} numberOfLines={1}>
                     {routine.name}
                   </T>
@@ -274,11 +284,13 @@ function WorkoutOptions({
         </View>
       ) : null}
       {plans.length > 0 ? (
-        <Press disabled={busy} onPress={onClear} hitSlop={12} pressedOpacity={0.7} style={styles.clear}>
-          <T size={px(11)} w="semibold" c={mutedFg(0.55)} style={styles.clearText}>
-            CLEAR WORKOUT
-          </T>
-        </Press>
+        <Animated.View entering={enter.fade} style={styles.clear}>
+          <Press disabled={busy} onPress={onClear} hitSlop={12} pressedOpacity={0.7}>
+            <T size={px(11)} w="semibold" c={mutedFg(0.55)} style={styles.clearText}>
+              CLEAR WORKOUT
+            </T>
+          </Press>
+        </Animated.View>
       ) : null}
     </View>
   )
@@ -337,8 +349,9 @@ function CardioOptions({
                 active ? `Unplan ${minutes} minutes of cardio` : `Plan ${minutes} minutes of cardio`
               }
               feedback="light"
-              style={[styles.preset, active ? styles.presetOn : null]}
+              style={styles.preset}
             >
+              <ColorLayer bg={active ? PRESET_ON : OPTION_OFF} style={styles.optionFace} />
               <Activity size={sp(3.5)} color={text} strokeWidth={2} opacity={0.7} />
               <T v="sm" w="semibold" c={text} tabular numberOfLines={1}>
                 {minutes} min
@@ -348,7 +361,8 @@ function CardioOptions({
         })}
       </View>
       <View style={styles.customRow}>
-        <View style={[styles.inputWrap, customPlanned ? styles.inputPlanned : null]}>
+        <View style={styles.inputWrap}>
+          <ColorLayer bg={INPUT_BG} border={customPlanned ? INPUT_PLANNED : INPUT_BORDER} style={styles.inputFace} />
           <TextInput
             value={custom}
             onChangeText={(text) => setCustom(text.replace(/[^0-9]/g, ""))}
@@ -385,16 +399,25 @@ function CardioOptions({
         </Press>
       </View>
       {planned ? (
-        <Press disabled={busy} onPress={() => onPick(null)} hitSlop={12} pressedOpacity={0.7} style={styles.remove}>
-          <X size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
-          <T size={px(11)} w="semibold" c={mutedFg(0.55)} style={styles.clearText}>
-            REMOVE CARDIO
-          </T>
-        </Press>
+        <Animated.View entering={enter.fade} style={styles.clear}>
+          <Press disabled={busy} onPress={() => onPick(null)} hitSlop={12} pressedOpacity={0.7} style={styles.remove}>
+            <X size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
+            <T size={px(11)} w="semibold" c={mutedFg(0.55)} style={styles.clearText}>
+              REMOVE CARDIO
+            </T>
+          </Press>
+        </Animated.View>
       ) : null}
     </View>
   )
 }
+
+const OPTION_OFF = white(0.04)
+const OPTION_ON = alpha(colors.primary, 0.15)
+const PRESET_ON = alpha(tw.teal300, 0.15)
+const INPUT_BG = "rgba(0, 0, 0, 0.15)"
+const INPUT_BORDER = white(0.09)
+const INPUT_PLANNED = alpha(tw.teal300, 0.3)
 
 const styles = StyleSheet.create({
   planDay: { gap: sp(4) },
@@ -410,7 +433,6 @@ const styles = StyleSheet.create({
     borderRadius: round["2xl"],
     paddingHorizontal: sp(3),
     paddingVertical: sp(2.5),
-    backgroundColor: white(0.04),
   },
   hint: { marginTop: sp(0.5), lineHeight: px(11) * 1.375 },
   routines: { gap: sp(2) },
@@ -420,9 +442,8 @@ const styles = StyleSheet.create({
     borderRadius: round["2xl"],
     paddingHorizontal: sp(3),
     paddingVertical: sp(2),
-    backgroundColor: white(0.04),
   },
-  optionOn: { backgroundColor: alpha(colors.primary, 0.15) },
+  optionFace: { borderRadius: round["2xl"] },
   clear: { alignSelf: "flex-start" },
   clearText: { letterSpacing: px(11) * 0.1 },
   cardio: { gap: sp(2) },
@@ -438,9 +459,7 @@ const styles = StyleSheet.create({
     borderRadius: round["2xl"],
     paddingHorizontal: sp(1),
     paddingVertical: sp(2),
-    backgroundColor: white(0.04),
   },
-  presetOn: { backgroundColor: alpha(tw.teal300, 0.15) },
   customRow: { flexDirection: "row", gap: sp(2) },
   inputWrap: {
     flex: 1,
@@ -451,11 +470,10 @@ const styles = StyleSheet.create({
     gap: sp(2),
     borderRadius: round.xl,
     borderWidth: 1,
-    borderColor: white(0.09),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    borderColor: "transparent",
     paddingHorizontal: sp(3),
   },
-  inputPlanned: { borderColor: alpha(tw.teal300, 0.3) },
+  inputFace: { top: -1, left: -1, right: -1, bottom: -1, borderRadius: round.xl, borderWidth: 1 },
   input: {
     flex: 1,
     minWidth: 0,

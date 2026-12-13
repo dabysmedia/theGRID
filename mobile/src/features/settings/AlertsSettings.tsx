@@ -37,11 +37,13 @@ import {
 
 import { ApiError } from "~/api/client"
 import { useApi } from "~/data/query"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { request, serverError } from "~/features/settings/api"
 import { BlockHeading, HudDivider, Note, Small, SourceIcon, Toggle, snug } from "~/features/settings/parts"
 import { PickerField } from "~/features/settings/PickerField"
 import { alpha, colors, mutedFg, px, radius, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 type PreferenceState = { enabled: boolean; timeOfDay: string | null }
@@ -75,6 +77,7 @@ export function AlertsSettings() {
   const [local, setLocal] = useState<Partial<Record<NotificationKey, PreferenceState>>>({})
   const [savingKey, setSavingKey] = useState<NotificationKey | null>(null)
   const [message, setMessage] = useState("")
+  const shownMessage = useHeld(message)
 
   const stateOf = (def: NotificationDef): PreferenceState => {
     const row = data?.preferences.find((r) => r.key === def.key && r.key in NOTIFICATION_BY_KEY)
@@ -122,7 +125,9 @@ export function AlertsSettings() {
         Notifications to this app are not available yet. Your choices below still apply to THEGRID on the web.
       </Small>
 
-      {message ? <Note kind="err">{message}</Note> : null}
+      <Reveal open={Boolean(message)} gap={BLOCK_GAP}>
+        <Note kind="err">{shownMessage}</Note>
+      </Reveal>
 
       <View style={styles.reminders}>
         <HudDivider />
@@ -135,6 +140,7 @@ export function AlertsSettings() {
           </Small>
         </View>
 
+        <Swap swapKey={isLoading ? "loading" : data ? "ready" : "error"}>
         {isLoading ? (
           <Small c={mutedFg(0.7)}>Loading preferences…</Small>
         ) : !data ? (
@@ -162,7 +168,9 @@ export function AlertsSettings() {
                           <Small c={mutedFg(0.75)} leading="snug">
                             {def.description}
                           </Small>
-                          {def.timeEditable && state.enabled ? (
+                          {/* The time grows in under a reminder as it is switched on, and folds away when it is off. */}
+                          {def.timeEditable ? (
+                            <Reveal open={state.enabled} gap={ROW_TEXT_GAP}>
                             <View style={styles.time}>
                               <PickerField
                                 mode="time"
@@ -173,6 +181,7 @@ export function AlertsSettings() {
                                 disabled={saving}
                               />
                             </View>
+                            </Reveal>
                           ) : null}
                           {!def.timeEditable ? (
                             <T size={px(10)} c={mutedFg(0.55)} style={styles.eventBased}>
@@ -194,13 +203,17 @@ export function AlertsSettings() {
             ))}
           </View>
         )}
+        </Swap>
       </View>
     </View>
   )
 }
 
+const BLOCK_GAP = sp(5)
+const ROW_TEXT_GAP = sp(1)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(5) },
+  block: { gap: BLOCK_GAP },
   reminders: { gap: sp(5) },
   intro: { gap: sp(1) },
   remindersTitle: { textTransform: "uppercase", letterSpacing: px(10) * 0.22 },
@@ -220,7 +233,7 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(colors.muted, 0.05),
   },
   rowIcon: { marginTop: sp(0.5) },
-  rowText: { flex: 1, minWidth: 0, gap: sp(1) },
+  rowText: { flex: 1, minWidth: 0, gap: ROW_TEXT_GAP },
   time: { paddingTop: sp(1), alignSelf: "flex-start" },
   eventBased: { textTransform: "uppercase", letterSpacing: px(10) * 0.14 },
 })

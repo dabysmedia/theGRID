@@ -2,6 +2,11 @@
  * The live workout: the web app's `ActiveWorkout` (src/app/workouts/page.tsx). One movement at a time with its
  * set table, the rest timer that folds up from the bottom, the workout, exercise and rest sheets, and the
  * finish / discard confirmation. It fills whatever it is mounted in and keeps clear of the safe areas itself.
+ *
+ * Motion follows the web: movements leave left and arrive from the right (`workout-card-exit` / `-enter`), a
+ * finished one pops a tick as it goes (`workout-complete-pop`), the progress rail fills and lifts the movement
+ * on screen. Phone-only, where the web snaps: the set table and the movement overview cross-fade, content
+ * under the table glides as sets come and go, and the dialogs stay on screen while they close.
  */
 import { plateCalcPrefillWeight } from "@/lib/plate-calculator"
 import { DEFAULT_WORKOUT_REST, type WorkoutRestConfig } from "@/lib/workout-rest-config"
@@ -45,6 +50,9 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentRef, type Re
 import { Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import Animated, {
   Easing,
+  interpolateColor,
+  LayoutAnimationConfig,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -59,8 +67,12 @@ import { useSession } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
+
+import { cssEaseOut, TintLayer, useLinger, useToggle, type Tint } from "../motion"
 
 import { Coach, CoachWhy, type SetEffortPatch } from "./Coach"
 import { loadExerciseLibrary } from "./exerciseLibrary"
@@ -137,6 +149,8 @@ const AMBER_400 = "#fbbf24"
 const RED_400 = "#f87171"
 const RED_300 = "#fca5a5"
 const KEEP_AWAKE_TAG = "active-workout"
+/** How long a dialog stays mounted after it is dismissed: its 180ms close, and a frame or two. */
+const DIALOG_LINGER_MS = 240
 
 type CardPhase = "idle" | "out" | "in" | "celebrate"
 
@@ -834,13 +848,19 @@ function LiveWorkout({
 
   /* ── What is on screen ── */
 
+  // Dialogs stay mounted for their closing animation (180ms) once their state clears.
+  const picker = useLinger(showPicker ? true : null, DIALOG_LINGER_MS)
+  const plateCalc = useLinger(plateCalcTarget, DIALOG_LINGER_MS)
+  const machinePick = useLinger(machinePickerExId, DIALOG_LINGER_MS)
+  const confirm = useLinger(confirmEndAction, DIALOG_LINGER_MS)
+
   const loggedVol = completedVolume(exercises)
   const queue = getActiveWorkoutQueue(exercises, skippedExerciseIds)
   const pinnedExercise = pinnedExerciseId != null ? (exercises.find((e) => e.id === pinnedExerciseId) ?? null) : null
   const targetExerciseId = pinnedExercise?.id ?? queue.current?.id ?? null
   const ex = displayedExerciseId != null ? (exercises.find((e) => e.id === displayedExerciseId) ?? null) : null
   const machinePickerExercise =
-    machinePickerExId != null ? (exercises.find((e) => e.id === machinePickerExId) ?? null) : null
+    machinePick.value != null ? (exercises.find((e) => e.id === machinePick.value) ?? null) : null
 
   /** Distinct machines a movement has been logged on, newest first. */
   const recentMachinesFor = (name: string): string[] => {
@@ -910,6 +930,7 @@ function LiveWorkout({
   const upNextLabel = logSet ? `Set ${logSet.setNumber} next` : queue.next ? `${queue.next.name} next` : "Last set done"
   const loggedSets = queue.completedSets
   const swapTarget = swapExerciseId != null ? (exercises.find((e) => e.id === swapExerciseId) ?? null) : null
+  const why = useLinger(coachWhyOpen && ex ? ex.id : null, DIALOG_LINGER_MS)
 
   /** Open the plate calculator for `exercise`, prefilled with the weight in hand. */
   function openPlateCalculator(exercise: SessionExercise) {
@@ -1054,18 +1075,20 @@ function LiveWorkout({
             style={styles.progress}
             accessibilityLabel={`${queue.completedSets} of ${queue.totalSets} sets complete. Open exercise overview`}
           >
-            <View style={styles.segments}>
-              {exercises.map((item) => {
-                const done = item.sets.filter((s) => s.completed).length
-                return (
-                  <Segment
-                    key={item.id}
-                    fraction={item.sets.length > 0 ? done / item.sets.length : 0}
-                    shown={item.id === ex?.id}
-                  />
-                )
-              })}
-            </View>
+            <LayoutAnimationConfig skipEntering>
+              <View style={styles.segments}>
+                {exercises.map((item) => {
+                  const done = item.sets.filter((s) => s.completed).length
+                  return (
+                    <Segment
+                      key={item.id}
+                      fraction={item.sets.length > 0 ? done / item.sets.length : 0}
+                      shown={item.id === ex?.id}
+                    />
+                  )
+                })}
+              </View>
+            </LayoutAnimationConfig>
             <View style={styles.progressCaption}>
               <T size={px(11)} tabular c={mutedFg(0.6)}>
                 {queue.completedSets}/{queue.totalSets} sets · {queue.completedMovements}/{queue.movementTotal} done
@@ -1137,21 +1160,23 @@ function LiveWorkout({
                       {option.hint}
                     </T>
                     {building ? (
-                      <View style={styles.building}>
+                      <Animated.View entering={enter.fade} style={styles.building}>
                         <Spinner size={sp(3)} color={colors.primary} />
                         <T size={px(10)} w="semibold" c={colors.primary} style={styles.buildingText}>
                           Building
                         </T>
-                      </View>
+                      </Animated.View>
                     ) : null}
                   </Press>
                 )
               })}
             </View>
             {freeFormError ? (
-              <T size={px(12)} c={colors.destructive} accessibilityRole="alert" style={styles.centerText}>
-                {freeFormError}
-              </T>
+              <Animated.View entering={enter.fade}>
+                <T size={px(12)} c={colors.destructive} accessibilityRole="alert" style={styles.centerText}>
+                  {freeFormError}
+                </T>
+              </Animated.View>
             ) : null}
             <Press disabled={freeFormBusy} onPress={openAddExercise} style={styles.quietAction}>
               <Plus size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
@@ -1162,6 +1187,17 @@ function LiveWorkout({
           </View>
         ) : ex ? (
           <CardMotion key={ex.id} phase={cardPhase}>
+            {/* Inside the card, as on the web, so the tick fades out with the movement it celebrates. */}
+            {cardPhase === "celebrate" ? (
+              <View style={styles.celebrate} pointerEvents="none">
+                <Pop>
+                  <View style={styles.celebrateBadge}>
+                    <Check size={sp(10)} color={colors.primary} strokeWidth={2} />
+                  </View>
+                </Pop>
+              </View>
+            ) : null}
+
             {viewingOffQueue ? (
               <Rise style={styles.offQueue}>
                 <T size={px(12)} c={mutedFg(0.65)}>
@@ -1261,101 +1297,110 @@ function LiveWorkout({
               </View>
             </View>
 
-            {showMovementSummary ? (
-              <View style={styles.summary}>
-                <MovementComplete
-                  exercise={ex}
-                  sessions={previousSessions}
-                  sessionId={session.id}
-                  trainingStyle={trainingStyle}
-                  isLastMovement={queue.remaining.length === 0}
-                  onContinue={() => continueFromSummary(ex.id)}
-                  onEditSets={() => setSummaryEditExId(ex.id)}
-                  onAddOptionalSet={(weight, reps) => addOptionalSet(ex.id, weight, reps)}
-                />
-              </View>
-            ) : (
-              <>
-                <View style={styles.table}>
-                  <SetTable
+            <Swap swapKey={showMovementSummary}>
+              {showMovementSummary ? (
+                <View style={styles.summary}>
+                  <MovementComplete
                     exercise={ex}
-                    prevSets={exPrevSets}
-                    logSetId={logSet?.id ?? null}
-                    lastLoggedSetId={lastLoggedSetId}
-                    ghostSetIds={ghostSetIds}
-                    effortSetId={effortTarget?.exId === ex.id ? effortTarget.setId : null}
-                    effortFlags={effortFlags}
-                    targetRir={targetRir}
-                    restFlash={restFlash}
-                    onCycleType={(setId) => cycleSetType(ex.id, setId)}
-                    onCopyPrevious={(setId, prev) => copyPreviousIntoSet(ex.id, setId, prev)}
-                    onChange={(setId, field, value) => updateSet(ex.id, setId, field, value)}
-                    onTouch={(setId) => clearGhost([setId])}
-                    onCheck={(set) => tapSetCheck(ex.id, set)}
-                    onRemove={(setId) => removeSet(ex.id, setId)}
-                    onToggleFlag={(flag) => setEffortFlags((flags) => ({ ...flags, [flag]: !flags[flag] }))}
-                    onCancelEffort={() => setEffortTarget(null)}
-                    onLogEffort={(setId, rir) => logWithEffort(ex.id, setId, rir)}
-                    onFieldFocus={(input) => {
-                      focusedInput.current = input
-                      if (keyboardHeight > 0) setTimeout(revealField, 80)
-                    }}
-                  />
-                </View>
-
-                <Press onPress={() => addSet(ex.id)} pressedScale={0.99} style={styles.addSet}>
-                  <Plus size={sp(4)} color={mutedFg(0.65)} strokeWidth={2} />
-                  <T size={13} w="semibold" c={mutedFg(0.65)}>
-                    Add set
-                  </T>
-                </Press>
-                {ex.sets.length > 1 ? (
-                  <T size={px(11)} c={mutedFg(0.35)} style={styles.hint}>
-                    Swipe a set left to remove it · tap the set number to change its type
-                  </T>
-                ) : null}
-
-                {exComplete && summaryEditExId === ex.id ? (
-                  <Press onPress={() => setSummaryEditExId(null)} pressedScale={0.99} style={styles.doneEditing}>
-                    <Check size={sp(4)} color={colors.primary} strokeWidth={2} />
-                    <T size={13} w="semibold" c={colors.primary}>
-                      Done editing — view summary
-                    </T>
-                  </Press>
-                ) : (
-                  <Coach
-                    key={ex.id}
-                    exercise={ex}
-                    setCount={ex.sets.length}
                     sessions={previousSessions}
                     sessionId={session.id}
                     trainingStyle={trainingStyle}
-                    onApplyToNextSet={(weight, reps, auto) => applyRecToNextSet(ex.id, weight, reps, auto)}
+                    isLastMovement={queue.remaining.length === 0}
+                    onContinue={() => continueFromSummary(ex.id)}
+                    onEditSets={() => setSummaryEditExId(ex.id)}
                     onAddOptionalSet={(weight, reps) => addOptionalSet(ex.id, weight, reps)}
-                    onOpenWhy={() => setCoachWhyOpen(true)}
                   />
-                )}
+                </View>
+              ) : (
+                <>
+                  <View style={styles.table}>
+                    <SetTable
+                      exercise={ex}
+                      prevSets={exPrevSets}
+                      logSetId={logSet?.id ?? null}
+                      lastLoggedSetId={lastLoggedSetId}
+                      ghostSetIds={ghostSetIds}
+                      effortSetId={effortTarget?.exId === ex.id ? effortTarget.setId : null}
+                      effortFlags={effortFlags}
+                      targetRir={targetRir}
+                      restFlash={restFlash}
+                      onCycleType={(setId) => cycleSetType(ex.id, setId)}
+                      onCopyPrevious={(setId, prev) => copyPreviousIntoSet(ex.id, setId, prev)}
+                      onChange={(setId, field, value) => updateSet(ex.id, setId, field, value)}
+                      onTouch={(setId) => clearGhost([setId])}
+                      onCheck={(set) => tapSetCheck(ex.id, set)}
+                      onRemove={(setId) => removeSet(ex.id, setId)}
+                      onToggleFlag={(flag) => setEffortFlags((flags) => ({ ...flags, [flag]: !flags[flag] }))}
+                      onCancelEffort={() => setEffortTarget(null)}
+                      onLogEffort={(setId, rir) => logWithEffort(ex.id, setId, rir)}
+                      onFieldFocus={(input) => {
+                        focusedInput.current = input
+                        if (keyboardHeight > 0) setTimeout(revealField, 80)
+                      }}
+                    />
+                  </View>
 
-                {queue.next && queue.next.id !== ex.id && !queue.allSetsComplete ? (
-                  <Press
-                    onPress={() => setOverviewOpen(true)}
-                    pressedScale={1}
-                    pressedOpacity={0.75}
-                    style={styles.upNext}
-                  >
-                    <View style={styles.upNextText}>
-                      <T v="hudMicro" c={mutedFg(0.45)}>
-                        Up next
+                  {/* Glides down or up as sets are added and removed above it. */}
+                  <Animated.View layout={layout.smooth}>
+                    <Press onPress={() => addSet(ex.id)} pressedScale={0.99} style={styles.addSet}>
+                      <Plus size={sp(4)} color={mutedFg(0.65)} strokeWidth={2} />
+                      <T size={13} w="semibold" c={mutedFg(0.65)}>
+                        Add set
                       </T>
-                      <T size={14} w="medium" c={fg(0.8)} numberOfLines={1} style={styles.upNextName}>
-                        {queue.next.name}
-                      </T>
-                    </View>
-                    <ChevronRight size={sp(4)} color={mutedFg(0.4)} strokeWidth={2} />
-                  </Press>
-                ) : null}
-              </>
-            )}
+                    </Press>
+                    {ex.sets.length > 1 ? (
+                      <Animated.View entering={enter.fade} exiting={exit.fade}>
+                        <T size={px(11)} c={mutedFg(0.35)} style={styles.hint}>
+                          Swipe a set left to remove it · tap the set number to change its type
+                        </T>
+                      </Animated.View>
+                    ) : null}
+
+                    <Swap swapKey={exComplete && summaryEditExId === ex.id}>
+                      {exComplete && summaryEditExId === ex.id ? (
+                        <Press onPress={() => setSummaryEditExId(null)} pressedScale={0.99} style={styles.doneEditing}>
+                          <Check size={sp(4)} color={colors.primary} strokeWidth={2} />
+                          <T size={13} w="semibold" c={colors.primary}>
+                            Done editing — view summary
+                          </T>
+                        </Press>
+                      ) : (
+                        <Coach
+                          key={ex.id}
+                          exercise={ex}
+                          setCount={ex.sets.length}
+                          sessions={previousSessions}
+                          sessionId={session.id}
+                          trainingStyle={trainingStyle}
+                          onApplyToNextSet={(weight, reps, auto) => applyRecToNextSet(ex.id, weight, reps, auto)}
+                          onAddOptionalSet={(weight, reps) => addOptionalSet(ex.id, weight, reps)}
+                          onOpenWhy={() => setCoachWhyOpen(true)}
+                        />
+                      )}
+                    </Swap>
+
+                    {queue.next && queue.next.id !== ex.id && !queue.allSetsComplete ? (
+                      <Press
+                        onPress={() => setOverviewOpen(true)}
+                        pressedScale={1}
+                        pressedOpacity={0.75}
+                        style={styles.upNext}
+                      >
+                        <View style={styles.upNextText}>
+                          <T v="hudMicro" c={mutedFg(0.45)}>
+                            Up next
+                          </T>
+                          <T size={14} w="medium" c={fg(0.8)} numberOfLines={1} style={styles.upNextName}>
+                            {queue.next.name}
+                          </T>
+                        </View>
+                        <ChevronRight size={sp(4)} color={mutedFg(0.4)} strokeWidth={2} />
+                      </Press>
+                    ) : null}
+                  </Animated.View>
+                </>
+              )}
+            </Swap>
           </CardMotion>
         ) : queue.allSetsComplete ? (
           <View style={styles.allDone}>
@@ -1386,16 +1431,6 @@ function LiveWorkout({
           </View>
         ) : null}
       </ScrollView>
-
-      {cardPhase === "celebrate" ? (
-        <View style={styles.celebrate} pointerEvents="none">
-          <Pop>
-            <View style={styles.celebrateBadge}>
-              <Check size={sp(10)} color={colors.primary} strokeWidth={2} />
-            </View>
-          </Pop>
-        </View>
-      ) : null}
 
       <RestDock
         restEndsAt={restEndsAt}
@@ -1554,7 +1589,7 @@ function LiveWorkout({
           </T>
           <SwitchTrack checked={restConfig.enabled} />
         </Press>
-        <View style={[styles.presets, restConfig.enabled ? null : styles.presetsOff]} pointerEvents={restConfig.enabled ? "auto" : "none"}>
+        <RestPresets enabled={restConfig.enabled}>
           {REST_PRESETS.map(({ sec, label }) => {
             const selected = restConfig.seconds === sec
             return (
@@ -1562,16 +1597,17 @@ function LiveWorkout({
                 key={sec}
                 onPress={() => setRestConfig(saveWorkoutRestConfig({ seconds: sec }))}
                 pressedScale={0.97}
-                style={[styles.preset, selected ? ctaSurface : styles.presetPlain]}
+                style={styles.preset}
                 accessibilityState={{ selected }}
               >
+                <TintLayer on={selected} off={PRESET_PLAIN} onTint={PRESET_SELECTED} radius={radius["2xl"]} />
                 <T size={14} w="semibold" tabular c={selected ? colors.primary : fg(0.8)}>
                   {label}
                 </T>
               </Press>
             )
           })}
-        </View>
+        </RestPresets>
       </AwSheet>
 
       <AwSheet open={exerciseMenuOpen && ex != null} onClose={closeExerciseMenu} title={ex?.name ?? "Exercise"}>
@@ -1641,11 +1677,11 @@ function LiveWorkout({
         onClose={() => setConfirmEndAction(null)}
         dismissable={!ending}
         maxWidth={rem(24)}
-        label={confirmEndAction === "discard" ? "Discard this workout?" : "Finish workout?"}
+        label={confirm.value === "discard" ? "Discard this workout?" : "Finish workout?"}
       >
-        {confirmEndAction ? (
+        {confirm.value ? (
           <ConfirmEnd
-            action={confirmEndAction}
+            action={confirm.value}
             ending={ending}
             startedAt={session.startedAt}
             loggedSets={loggedSets}
@@ -1657,8 +1693,9 @@ function LiveWorkout({
         ) : null}
       </AwDialog>
 
-      {coachWhyOpen && ex ? (
+      {why.value && ex ? (
         <CoachWhy
+          open={why.open}
           exercise={ex}
           sessions={previousSessions}
           sessionId={session.id}
@@ -1668,12 +1705,13 @@ function LiveWorkout({
         />
       ) : null}
 
-      {plateCalcTarget ? (
+      {plateCalc.value ? (
         <PlateCalculator
-          initialWeight={plateCalcTarget.weight}
+          open={plateCalc.open}
+          initialWeight={plateCalc.value.weight}
           onClose={() => setPlateCalcTarget(null)}
           onApply={(weightLb) => {
-            if (plateCalcTarget.setId) updateSet(plateCalcTarget.exId, plateCalcTarget.setId, "weight", weightLb)
+            if (plateCalcTarget?.setId) updateSet(plateCalcTarget.exId, plateCalcTarget.setId, "weight", weightLb)
             setPlateCalcTarget(null)
           }}
         />
@@ -1681,6 +1719,7 @@ function LiveWorkout({
 
       {machinePickerExercise ? (
         <MachinePicker
+          open={machinePick.open}
           exerciseName={machinePickerExercise.name}
           value={{
             machineId: machinePickerExercise.machineId ?? null,
@@ -1692,8 +1731,9 @@ function LiveWorkout({
         />
       ) : null}
 
-      {showPicker ? (
+      {picker.value ? (
         <ExercisePicker
+          open={picker.open}
           title={swapTarget ? "Swap exercise" : "Add Exercise"}
           focusMuscle={swapTarget?.primaryMuscles?.[0]?.name ?? null}
           focusGroups={freeFormSplit ? pickerGroupsForFocus(freeFormSplit) : inferPickerGroupsFromText(session.name)}
@@ -1743,17 +1783,38 @@ function ElapsedLine({ startedAt, text }: { startedAt: string; text: (timer: str
   )
 }
 
-/** One movement's share of the progress rail. */
+/**
+ * One movement's share of the progress rail: it fills over 500ms `ease-out`, and the movement on screen lifts
+ * (`scale-y-[1.35]`) and brightens over 300ms. Movements added or removed make room smoothly (phone-only).
+ */
 function Segment({ fraction, shown }: { fraction: number; shown: boolean }) {
   const width = useSharedValue(fraction)
   useEffect(() => {
-    width.value = withTiming(fraction, { duration: 500, easing: Easing.out(Easing.cubic) })
+    width.value = withTiming(fraction, { duration: 500, easing: cssEaseOut, reduceMotion: ReduceMotion.System })
   }, [fraction, width])
+  const focus = useToggle(shown, 300)
   const fill = useAnimatedStyle(() => ({ width: `${width.value * 100}%` }))
+  const track = useAnimatedStyle(() => ({
+    height: SEGMENT_HEIGHT * (1 + 0.35 * focus.value),
+    backgroundColor: interpolateColor(focus.value, [0, 1], [SEGMENT_IDLE, SEGMENT_SHOWN]),
+  }))
   return (
-    <View style={[styles.segment, shown ? styles.segmentShown : null]}>
-      <Animated.View style={[styles.segmentFill, fill]} />
-    </View>
+    <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth} style={styles.segmentSlot}>
+      <Animated.View style={[styles.segment, track]}>
+        <Animated.View style={[styles.segmentFill, fill]} />
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+/** The rest presets, dimmed while auto-start is off (`transition-opacity`). */
+function RestPresets({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const on = useToggle(enabled)
+  const dim = useAnimatedStyle(() => ({ opacity: 0.35 + 0.65 * on.value }))
+  return (
+    <Animated.View style={[styles.presets, dim]} pointerEvents={enabled ? "auto" : "none"}>
+      {children}
+    </Animated.View>
   )
 }
 
@@ -1765,10 +1826,10 @@ function CardMotion({ phase, children }: { phase: CardPhase; children: ReactNode
     if (phase === "in") {
       side.value = 1
       settle.value = 0
-      settle.value = withTiming(1, { duration: 450, easing: Easing.bezier(0.16, 1, 0.3, 1) })
+      settle.value = withTiming(1, { duration: 450, easing: Easing.bezier(0.16, 1, 0.3, 1), reduceMotion: ReduceMotion.System })
     } else if (phase === "out" || phase === "celebrate") {
       side.value = -1
-      settle.value = withTiming(0, { duration: 380, easing: Easing.bezier(0.4, 0, 0.2, 1) })
+      settle.value = withTiming(0, { duration: 380, easing: Easing.bezier(0.4, 0, 0.2, 1), reduceMotion: ReduceMotion.System })
     } else {
       settle.value = 1
     }
@@ -1786,8 +1847,12 @@ function Pop({ children }: { children: ReactNode }) {
   const opacity = useSharedValue(0)
   useEffect(() => {
     const easing = Easing.bezier(0.16, 1, 0.3, 1)
-    opacity.value = withTiming(1, { duration: 275, easing })
-    scale.value = withSequence(withTiming(1.12, { duration: 275, easing }), withTiming(1, { duration: 225, easing }))
+    opacity.value = withTiming(1, { duration: 275, easing, reduceMotion: ReduceMotion.System })
+    scale.value = withSequence(
+      ReduceMotion.System,
+      withTiming(1.12, { duration: 275, easing }),
+      withTiming(1, { duration: 225, easing }),
+    )
   }, [scale, opacity])
   const pop = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }))
   return <Animated.View style={pop}>{children}</Animated.View>
@@ -1852,6 +1917,12 @@ function ConfirmEnd({
   )
 }
 
+const SEGMENT_HEIGHT = sp(1.5)
+const SEGMENT_IDLE = white(0.08)
+const SEGMENT_SHOWN = white(0.14)
+const PRESET_PLAIN: Tint = { background: primary(0), border: white(0.09) }
+const PRESET_SELECTED: Tint = { background: primary(0.1), border: primary(0.25) }
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SURFACE, overflow: "hidden" },
   glow: { position: "absolute", left: 0, right: 0, top: 0, height: sp(56) },
@@ -1883,14 +1954,8 @@ const styles = StyleSheet.create({
   },
   progress: { marginTop: sp(4) },
   segments: { flexDirection: "row", gap: sp(1), height: sp(1.5) * 1.35, alignItems: "center" },
-  segment: {
-    flex: 1,
-    height: sp(1.5),
-    borderRadius: radius.full,
-    backgroundColor: white(0.08),
-    overflow: "hidden",
-  },
-  segmentShown: { height: sp(1.5) * 1.35, backgroundColor: white(0.14) },
+  segmentSlot: { flex: 1 },
+  segment: { height: SEGMENT_HEIGHT, borderRadius: radius.full, backgroundColor: SEGMENT_IDLE, overflow: "hidden" },
   segmentFill: { height: "100%", borderRadius: radius.full, backgroundColor: colors.primary },
   progressCaption: { marginTop: sp(2) - (sp(1.5) * 0.35) / 2, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   progressVolume: { flexDirection: "row", alignItems: "center", gap: sp(1) },
@@ -2008,7 +2073,7 @@ const styles = StyleSheet.create({
   allDoneTitle: { marginTop: sp(5) },
   allDoneLine: { marginTop: sp(1.5), textAlign: "center" },
   finishCta: { marginTop: sp(7), height: sp(14), width: "100%", maxWidth: rem(18) },
-  celebrate: { position: "absolute", left: 0, right: 0, top: "30%", alignItems: "center", zIndex: 20 },
+  celebrate: { position: "absolute", left: 0, right: 0, top: sp(24), alignItems: "center", zIndex: 20 },
   celebrateBadge: {
     width: sp(20),
     height: sp(20),
@@ -2063,7 +2128,6 @@ const styles = StyleSheet.create({
     borderBottomColor: white(0.06),
   },
   presets: { marginTop: sp(4), flexDirection: "row", flexWrap: "wrap", gap: sp(2), paddingBottom: sp(1) },
-  presetsOff: { opacity: 0.35 },
   preset: {
     flexBasis: "30%",
     flexGrow: 1,
@@ -2072,7 +2136,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  presetPlain: { borderWidth: 1, borderColor: white(0.09) },
   confirmText: { gap: sp(2), paddingHorizontal: sp(5), paddingTop: sp(5), paddingBottom: sp(3) },
   confirmButtons: { flexDirection: "row", gap: sp(2.5), paddingHorizontal: sp(5), paddingBottom: sp(5), paddingTop: sp(2) },
 })

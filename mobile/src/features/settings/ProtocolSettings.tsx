@@ -6,11 +6,13 @@ import { ShieldCheck, Syringe } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { request, serverError, useSessionRefresh } from "~/features/settings/api"
 import { BlockTitle, IconChip, Small, Toggle } from "~/features/settings/parts"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, mutedFg, sp } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 export function ProtocolSettings() {
@@ -23,6 +25,8 @@ export function ProtocolSettings() {
   const [error, setError] = useState("")
 
   const enabled = pending ?? user.protocolEnabled ?? true
+  const heldError = useHeld(error)
+  const heldMessage = useHeld(message)
 
   const update = async (next: boolean) => {
     if (busy || next === enabled) return
@@ -51,7 +55,10 @@ export function ProtocolSettings() {
     <View style={styles.block}>
       <View style={styles.row}>
         <View style={styles.lead}>
-          <IconChip icon={enabled ? Syringe : ShieldCheck} tone={enabled ? "primary" : "neutral"} style={styles.chip} />
+          {/* The chip's glyph and tone cross-fade as the switch flips. */}
+          <Swap swapKey={enabled} style={styles.chip}>
+            <IconChip icon={enabled ? Syringe : ShieldCheck} tone={enabled ? "primary" : "neutral"} />
+          </Swap>
           <View style={styles.text}>
             <BlockTitle>Protocol tools</BlockTitle>
             <Small c={mutedFg(0.8)} leading="relaxed" style={styles.description}>
@@ -67,18 +74,22 @@ export function ProtocolSettings() {
       <T v="hudCaption" c={mutedFg(0.55)}>
         Saved per authenticated profile
       </T>
-      {error ? (
+      <Reveal open={Boolean(error)} gap={BLOCK_GAP}>
         <Small c={colors.destructive} role="alert">
-          {error}
+          {heldError}
         </Small>
-      ) : null}
-      {message ? <Small c={alpha(colors.primary, 0.9)}>{message}</Small> : null}
+      </Reveal>
+      <Reveal open={Boolean(message)} gap={BLOCK_GAP}>
+        <Small c={alpha(colors.primary, 0.9)}>{heldMessage}</Small>
+      </Reveal>
     </View>
   )
 }
 
+const BLOCK_GAP = sp(3)
+
 const styles = StyleSheet.create({
-  block: { gap: sp(3) },
+  block: { gap: BLOCK_GAP },
   row: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: sp(4) },
   lead: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: sp(3) },
   chip: { marginTop: sp(0.5) },

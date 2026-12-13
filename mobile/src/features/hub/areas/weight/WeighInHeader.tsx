@@ -3,6 +3,12 @@
  * sparkline, the all-time low and the trend beside it. Port of the embedded
  * `DailyWeighIn` (src/components/DailyWeighIn.tsx). Tapping the number reveals
  * "Edit weight", which opens the log sheet (the web edits in place).
+ *
+ * Motion: the weight counts up to each new value (the web's useCountUp, 1s),
+ * the sparkline wipes in once (`hub-weight-spark-reveal`) and "Edit weight"
+ * fades in (`animate-in fade-in duration-200`). Phone-only, where the web
+ * swaps: a new weigh-in crossfades the sparkline to its new shape, the change
+ * vs last fades in and settles, and "Edit weight" fades out again.
  */
 import { format } from "date-fns"
 import { ArrowDown, ArrowUp, Minus, TrendingDown, TrendingUp } from "lucide-react-native"
@@ -10,6 +16,9 @@ import { useEffect, useId, useState, type ReactNode } from "react"
 import { StyleSheet, View, useWindowDimensions } from "react-native"
 import Animated, {
   Easing,
+  FadeIn,
+  LayoutAnimationConfig,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -25,7 +34,8 @@ import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { Settle } from "~/features/hub/areas/water/motion"
+import { enter, exit, useCountUp, useMotionReduced } from "~/ui/motion"
 
 const SPARK_W = 88
 const SPARK_H = 24
@@ -43,6 +53,8 @@ const AMBER_100 = "#fef3c7"
 const AMBER_500 = "#f59e0b"
 /** The ring around the sparkline's last dot (`oklch(0.16 0.01 250)`). */
 const SPARK_DOT_RING = "#0a0e11"
+/** "Edit weight": `animate-in fade-in duration-200`. */
+const EDIT_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.System)
 
 type Spark = { line: string; area: string; lastX: number; lastY: number; dots: { x: number; y: number }[] }
 
@@ -67,34 +79,6 @@ function weightWeekSpark(values: number[]): Spark | null {
   return { line, area, lastX: last.x, lastY: last.y, dots }
 }
 
-/** Counts up from zero to `value` over a second, as the web's `useCountUp` does. */
-function useCountUp(value: number | null, durationMs = 1000): number | null {
-  const reduced = useMotionReduced()
-  const [shown, setShown] = useState<number | null>(value == null ? null : 0)
-
-  useEffect(() => {
-    let frame = 0
-    if (value == null || reduced) {
-      frame = requestAnimationFrame(() => setShown(value))
-      return () => cancelAnimationFrame(frame)
-    }
-    const startedAt = Date.now()
-    const tick = () => {
-      const progress = Math.min(1, (Date.now() - startedAt) / durationMs)
-      if (progress >= 1) {
-        setShown(value)
-        return
-      }
-      setShown(value * (1 - Math.pow(1 - progress, 3)))
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [durationMs, reduced, value])
-
-  return shown
-}
-
 /** The large read-only weight; never a text field, so it cannot raise the keyboard. */
 function WeightReadout({ value, color }: { value: number | null; color: string }) {
   const animated = useCountUp(value)
@@ -114,11 +98,16 @@ function WeightReadout({ value, color }: { value: number | null; color: string }
 
 /** The week's sparkline, wiped in from the left once (the web's `hub-weight-spark-reveal`). */
 function WeekSparkline({ spark, color }: { spark: Spark; color: string }) {
-  const gradientId = "weighSpark" + useId().replace(/[^a-zA-Z0-9]/g, "")
+  // Per colour too: while the line crossfades, the outgoing drawing keeps its own fill on the web build.
+  const gradientId = "weighSpark" + useId().replace(/[^a-zA-Z0-9]/g, "") + color.replace(/[^a-zA-Z0-9]/g, "")
   const reduced = useMotionReduced()
   const reveal = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
-    reveal.value = withDelay(120, withTiming(1, { duration: 880, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))
+    reveal.value = withDelay(
+      120,
+      withTiming(1, { duration: 880, easing: Easing.bezier(0.22, 0.7, 0.18, 1), reduceMotion: ReduceMotion.System }),
+      ReduceMotion.System,
+    )
   }, [reveal])
   const wipe = useAnimatedStyle(() => ({ width: (SPARK_BOX_W + SPARK_BLEED * 2) * reveal.value, opacity: reveal.value }))
   // The drawing is a little larger than its box, so the dots on its edges are not cut in half.
@@ -127,24 +116,29 @@ function WeekSparkline({ spark, color }: { spark: Spark; color: string }) {
   return (
     <View style={styles.sparkBox}>
       <Animated.View style={[styles.sparkWipe, wipe]}>
-        <Svg
-          width={SPARK_BOX_W + SPARK_BLEED * 2}
-          height={SPARK_BOX_H + SPARK_BLEED * 2}
-          viewBox={`${-bleed} ${-bleed} ${SPARK_W + bleed * 2} ${SPARK_H + bleed * 2}`}
-        >
-          <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={color} stopOpacity={0.28} />
-              <Stop offset="1" stopColor={color} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Path d={spark.area} fill={`url(#${gradientId})`} />
-          <Path d={spark.line} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
-          {spark.dots.slice(0, -1).map((dot, index) => (
-            <Circle key={index} cx={dot.x} cy={dot.y} r={1.15} fill={color} opacity={0.55} />
-          ))}
-          <Circle cx={spark.lastX} cy={spark.lastY} r={2.35} fill={color} stroke={SPARK_DOT_RING} strokeWidth={1.15} />
-        </Svg>
+        {/* A new weigh-in crossfades the line to its new shape (the first one only wipes in). */}
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View key={`${color}|${spark.line}`} entering={enter.fade} exiting={exit.fade} style={styles.sparkLayer}>
+            <Svg
+              width={SPARK_BOX_W + SPARK_BLEED * 2}
+              height={SPARK_BOX_H + SPARK_BLEED * 2}
+              viewBox={`${-bleed} ${-bleed} ${SPARK_W + bleed * 2} ${SPARK_H + bleed * 2}`}
+            >
+              <Defs>
+                <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={color} stopOpacity={0.28} />
+                  <Stop offset="1" stopColor={color} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Path d={spark.area} fill={`url(#${gradientId})`} />
+              <Path d={spark.line} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+              {spark.dots.slice(0, -1).map((dot, index) => (
+                <Circle key={index} cx={dot.x} cy={dot.y} r={1.15} fill={color} opacity={0.55} />
+              ))}
+              <Circle cx={spark.lastX} cy={spark.lastY} r={2.35} fill={color} stroke={SPARK_DOT_RING} strokeWidth={1.15} />
+            </Svg>
+          </Animated.View>
+        </LayoutAnimationConfig>
       </Animated.View>
     </View>
   )
@@ -295,34 +289,40 @@ export function WeighInHeader({
             {unit}
           </T>
           {editRevealed && (
-            <Press
-              onPress={() => {
-                setRevealedOn(null)
-                onEdit()
-              }}
-              feedback="light"
-              hitSlop={8}
-              style={styles.editButton}
-            >
-              <T v="hudMicro">Edit weight</T>
-            </Press>
+            <Animated.View entering={EDIT_IN} exiting={exit.fade} style={styles.editSlot}>
+              <Press
+                onPress={() => {
+                  setRevealedOn(null)
+                  onEdit()
+                }}
+                feedback="light"
+                hitSlop={8}
+                style={styles.editButton}
+              >
+                <T v="hudMicro">Edit weight</T>
+              </Press>
+            </Animated.View>
           )}
           {trailing != null && <View style={styles.trailing}>{trailing}</View>}
         </View>
 
         <View style={styles.deltaRow}>
-          {delta != null && delta !== 0 && (
-            <>
-              {delta > 0 ? (
-                <ArrowUp size={sp(3)} color={alpha("#f87171", 0.9)} strokeWidth={2} />
-              ) : (
-                <ArrowDown size={sp(3)} color={LOSING} strokeWidth={2} />
-              )}
-              <T v="xs" c={colors.mutedForeground} tabular numberOfLines={1}>
-                {Math.abs(delta)} {unit} vs last
-              </T>
-            </>
-          )}
+          <LayoutAnimationConfig skipEntering>
+            {delta != null && delta !== 0 && (
+              <Animated.View entering={enter.fade} exiting={exit.fade}>
+                <Settle value={delta} rise={3} style={styles.delta}>
+                  {delta > 0 ? (
+                    <ArrowUp size={sp(3)} color={alpha("#f87171", 0.9)} strokeWidth={2} />
+                  ) : (
+                    <ArrowDown size={sp(3)} color={LOSING} strokeWidth={2} />
+                  )}
+                  <T v="xs" c={colors.mutedForeground} tabular numberOfLines={1}>
+                    {Math.abs(delta)} {unit} vs last
+                  </T>
+                </Settle>
+              </Animated.View>
+            )}
+          </LayoutAnimationConfig>
         </View>
       </View>
     </View>
@@ -344,6 +344,7 @@ const styles = StyleSheet.create({
   },
   sparkBox: { width: SPARK_BOX_W, maxWidth: "100%", height: SPARK_BOX_H },
   sparkWipe: { position: "absolute", left: -SPARK_BLEED, top: -SPARK_BLEED, bottom: -SPARK_BLEED, overflow: "hidden" },
+  sparkLayer: { position: "absolute", left: 0, top: 0 },
   sparkLabel: { letterSpacing: px(8) * 0.14, lineHeight: px(8) },
   chips: { flexShrink: 0, alignItems: "flex-end" },
   chip: { flexDirection: "row", alignItems: "center", gap: sp(1), paddingHorizontal: sp(1), paddingVertical: sp(0.5) },
@@ -359,8 +360,8 @@ const styles = StyleSheet.create({
   readoutButton: { flex: 1, minWidth: 0 },
   readout: { lineHeight: rem(1.875), letterSpacing: rem(1.875) * -0.025 },
   unit: { paddingBottom: sp(1.5) },
+  editSlot: { alignSelf: "center" },
   editButton: {
-    alignSelf: "center",
     height: sp(7),
     justifyContent: "center",
     paddingHorizontal: sp(2.5),
@@ -370,7 +371,8 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
   },
   trailing: { alignSelf: "center" },
-  deltaRow: { flexDirection: "row", alignItems: "center", gap: sp(1), marginTop: sp(2) },
+  deltaRow: { flexDirection: "row", alignItems: "center", marginTop: sp(2) },
+  delta: { flexDirection: "row", alignItems: "center", gap: sp(1) },
   vacation: { gap: sp(3) },
   vacationTitle: { textTransform: "uppercase", letterSpacing: px(11) * 0.2 },
   vacationNote: {

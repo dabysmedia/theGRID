@@ -7,10 +7,17 @@
  *
  * Port of src/components/hub/HubFoodSection.tsx with CaloriesFocusPanel.tsx
  * and `FoodLogPausedNote` from CaloriesExpandShell.tsx.
+ *
+ * Motion: each block's bar glides to its new share (the web's
+ * `transition-[width] duration-500 ease-out`). Phone-only, where the web swaps
+ * the numbers: the calories eaten count to their new total after a log, a
+ * block's total settles in, and the timeline's macro line and status line
+ * fade in with the day's first food.
  */
 import { Plus, Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import {
   FALLBACK_CALORIE_GOAL_MODE,
@@ -27,6 +34,7 @@ import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditM
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
 import { useFoodLog, type FoodLog, type SlotGroup } from "~/features/hub/areas/food/foodLog"
 import { FOOD_COLOR, MacroRow, RED, ROUND, Tx } from "~/features/hub/areas/food/parts"
+import { barGlideShort, GlideWidth, Settle, useCountTo } from "~/features/hub/areas/water/motion"
 import { useDashboard } from "~/features/hub/data"
 import { FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
@@ -34,7 +42,9 @@ import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
+import { enter, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 const EMPTY_TILE_DOT = "#3a4350"
@@ -51,6 +61,9 @@ export function FoodArea() {
   const log = useFoodLog()
 
   const consumed = data.calories.todayValue
+  // Counts to the new total after a log instead of jumping (phone-only).
+  const countedCalories = useCountTo(Math.round(consumed))
+  const shownCalories = Math.round(countedCalories)
   const target = data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories
   const mode = parseCalorieGoalMode(data.calories.mode) ?? FALLBACK_CALORIE_GOAL_MODE
   const vacationBlocked = isVacationBlockingCalendarDay(user.vacationResumeDate, activeDate)
@@ -108,7 +121,7 @@ export function FoodArea() {
           <FeedSectionHeader
             icon={Utensils}
             title="Food"
-            value={consumed > 0 ? Math.round(consumed).toLocaleString() : "0"}
+            value={shownCalories > 0 ? shownCalories.toLocaleString() : "0"}
             unit="cal eaten"
             caption={
               vacationBlocked
@@ -217,24 +230,25 @@ function SlotTile({
           {label.toUpperCase()}
         </Tx>
       </View>
-      <T v="sm" w="semibold" tabular numberOfLines={1} style={styles.tileValue}>
-        {count > 0 ? totals.calories.toLocaleString() : ready ? "—" : "·"}
-        {count > 0 && (
-          <Tx size={px(10)} w="medium" c={colors.mutedForeground}>
-            {" "}
-            cal
-          </Tx>
-        )}
-      </T>
+      <Settle value={count > 0 ? totals.calories : -1} rise={3} style={styles.tileValue}>
+        <T v="sm" w="semibold" tabular numberOfLines={1}>
+          {count > 0 ? totals.calories.toLocaleString() : ready ? "—" : "·"}
+          {count > 0 && (
+            <Tx size={px(10)} w="medium" c={colors.mutedForeground}>
+              {" "}
+              cal
+            </Tx>
+          )}
+        </T>
+      </Settle>
       <Tx size={narrow ? px(9) : px(10)} c={mutedFg(0.7)} numberOfLines={1}>
         {count > 0 ? countLabel : isCurrent ? "Now · add" : "Empty"}
       </Tx>
       <View style={styles.tileTrack}>
-        <View
-          style={[
-            styles.tileFill,
-            { width: `${Math.min(100, (totals.calories / barScale) * 100)}%`, backgroundColor: accent },
-          ]}
+        <GlideWidth
+          percent={Math.min(100, (totals.calories / barScale) * 100)}
+          config={barGlideShort}
+          style={[styles.tileFill, { backgroundColor: accent }]}
         />
       </View>
     </Press>
@@ -266,20 +280,26 @@ function FoodDetail({
         <T v="hudMicro" accessibilityRole="header">
           Today&apos;s timeline
         </T>
-        {hasFood ? (
-          <MacroRow totals={log.dayTotals} />
-        ) : (
-          <T v="hudCaption" style={styles.plainCaption}>
-            Morning · Afternoon · Evening
-          </T>
-        )}
+        <Swap swapKey={hasFood}>
+          {hasFood ? (
+            <MacroRow totals={log.dayTotals} />
+          ) : (
+            <T v="hudCaption" style={styles.plainCaption}>
+              Morning · Afternoon · Evening
+            </T>
+          )}
+        </Swap>
       </View>
 
-      {hasFood ? (
-        <Tx size={px(11)} c={mutedFg(0.75)} tabular style={styles.statusLine}>
-          {calorieDayStatusLine(consumed, target, mode)}
-        </Tx>
-      ) : null}
+      <LayoutAnimationConfig skipEntering>
+        {hasFood ? (
+          <Animated.View entering={enter.fade} exiting={exit.fade}>
+            <Tx size={px(11)} c={mutedFg(0.75)} tabular style={styles.statusLine}>
+              {calorieDayStatusLine(consumed, target, mode)}
+            </Tx>
+          </Animated.View>
+        ) : null}
+      </LayoutAnimationConfig>
 
       <View style={styles.timeline}>
         <FoodTimeline

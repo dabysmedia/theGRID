@@ -6,15 +6,18 @@
 import { Trash2 } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
+import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
 
 import { apiSend } from "~/data/query"
 import { COLOR_OPTIONS, ICON_MAP, ICON_OPTIONS, type Habit } from "~/features/habits/model"
 import { messageOf } from "~/features/profile/data"
-import { Btn, FieldLabel, Input, Note, leading, text } from "~/features/profile/ui"
+import { TW_EASE, TintSwap, ToneLayer } from "~/features/profile/motion"
+import { Btn, FieldLabel, Input, NoteReveal, leading, text } from "~/features/profile/ui"
 import { alpha, colors, radius, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 /** Which habit the sheet edits (null = a new one); `seq` changes on every open so the form starts clean. */
@@ -85,9 +88,12 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
     }
   }
 
-  if (deleteConfirm && editing) {
-    return (
-      <>
+  // The confirmation and the form give way to each other in place.
+  const confirming = deleteConfirm && editing != null
+  return (
+    <Swap swapKey={confirming}>
+      {confirming ? (
+      <View style={styles.stack}>
         <T size={text.sm} c={colors.mutedForeground} style={{ lineHeight: leading.relaxed(text.sm) }}>
           Delete{" "}
           <T size={text.sm} w="medium" style={{ lineHeight: leading.relaxed(text.sm) }}>
@@ -95,7 +101,7 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
           </T>
           ? This cannot be undone.
         </T>
-        {error ? <Note kind="error">{error}</Note> : null}
+        <NoteReveal kind="error" text={error} gap={STACK_GAP} />
         <View style={styles.confirmRow}>
           <Btn variant="outline" onPress={() => setDeleteConfirm(false)} disabled={busy} style={styles.grow}>
             Cancel
@@ -104,12 +110,9 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
             Delete
           </Btn>
         </View>
-      </>
-    )
-  }
-
-  return (
-    <>
+      </View>
+      ) : (
+      <View style={styles.stack}>
       <Input
         placeholder="Habit name"
         value={name}
@@ -135,9 +138,16 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
                 accessibilityState={{ checked: selected }}
                 accessibilityLabel={`Icon ${key}`}
                 hitSlop={2}
-                style={[styles.iconChoice, selected ? styles.iconChoiceSelected : null]}
+                style={styles.iconChoice}
               >
-                <Icon size={sp(3.5)} color={selected ? color : colors.foreground} strokeWidth={2} />
+                {/* Chosen: the card takes the selected tone and the glyph the habit colour (`.ui-press`, 180ms). */}
+                <ToneLayer on={selected} off={ICON_IDLE} onTone={ICON_SELECTED} radius={radius.xl} />
+                <TintSwap
+                  on={selected}
+                  duration={180}
+                  style={styles.iconGlyph}
+                  render={(active) => <Icon size={sp(3.5)} color={active ? color : colors.foreground} strokeWidth={2} />}
+                />
               </Press>
             )
           })}
@@ -159,14 +169,14 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
                 hitSlop={7}
                 style={styles.swatchTarget}
               >
-                <View style={[styles.swatch, { backgroundColor: option }, selected ? styles.swatchSelected : null]} />
+                <Swatch color={option} selected={selected} />
               </Press>
             )
           })}
         </View>
       </View>
 
-      {error ? <Note kind="error">{error}</Note> : null}
+      <NoteReveal kind="error" text={error} gap={STACK_GAP} />
 
       <Btn onPress={() => void submit()} disabled={!trimmed} busy={busy}>
         {editing ? "Save changes" : "Create habit"}
@@ -177,28 +187,51 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
           Delete habit
         </Btn>
       ) : null}
-    </>
+      </View>
+      )}
+    </Swap>
   )
 }
+
+/** A colour choice: the chosen one grows a little and takes a ring (`scale-110 ring-2`, 150ms). */
+function Swatch({ color, selected }: { color: string; selected: boolean }) {
+  const p = useDerivedValue(
+    () => withTiming(selected ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
+    [selected],
+  )
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: 1 + p.value * 0.1 }] }))
+  const ring = useAnimatedStyle(() => ({ opacity: p.value }))
+  return (
+    <Animated.View style={[styles.swatch, { backgroundColor: color }, grow]}>
+      <Animated.View pointerEvents="none" style={[styles.swatchRing, ring]} />
+    </Animated.View>
+  )
+}
+
+const STACK_GAP = sp(4)
+const ICON_IDLE = { borderColor: white(0.1), backgroundColor: white(0.025) }
+const ICON_SELECTED = { borderColor: alpha(colors.primary, 0.35), backgroundColor: alpha(colors.primary, 0.07) }
 
 const styles = StyleSheet.create({
   group: { gap: sp(2) },
   icons: { flexDirection: "row", flexWrap: "wrap", gap: sp(1.5) },
+  // The Sheet lays its content out with this gap; the swap keeps it.
+  stack: { gap: STACK_GAP },
   iconChoice: {
     width: sp(10),
     height: sp(10),
     borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.025),
+    borderColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
-  iconChoiceSelected: { borderColor: alpha(colors.primary, 0.35), backgroundColor: alpha(colors.primary, 0.07) },
+  iconGlyph: { flex: 1, alignItems: "center", justifyContent: "center" },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: sp(2) },
   swatchTarget: { width: sp(7), height: sp(7) },
   swatch: { flex: 1, borderRadius: radius.lg },
-  swatchSelected: { transform: [{ scale: 1.1 }], boxShadow: `0 0 0 2px ${white(0.4)}` },
+  // `ring-2 ring-white/40`: a 2pt ring just outside the swatch.
+  swatchRing: { position: "absolute", left: -2, top: -2, right: -2, bottom: -2, borderRadius: radius.lg + 2, borderWidth: 2, borderColor: white(0.4) },
   confirmRow: { flexDirection: "row", gap: sp(2) },
   grow: { flex: 1 },
 })

@@ -25,7 +25,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native"
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import type { ProgressSnapshot } from "@/lib/grid-progress"
@@ -56,13 +56,14 @@ import {
   text,
   type TabOption,
 } from "~/features/profile/ui"
+import { Reveal, useHeld } from "~/features/profile/motion"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
 import { T, kellySlab } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { timing, useMotionReduced } from "~/ui/motion"
 
 type ProfileView = "progress" | "program" | "stats"
 
@@ -136,7 +137,8 @@ function ProfileContent({ user }: { user: SessionUser }) {
     if (next !== pinned) setPinned(next)
   }
 
-  const level = snapshot?.level
+  // Held so the level block, which grows in once the snapshot lands, never empties while it shows.
+  const level = useHeld(snapshot?.level)
   const streak = snapshot?.goalStreak?.current ?? 0
   const ranks = overview?.ranks
   const split = TRAINING_SPLIT_DEFINITIONS[normalizeTrainingSplit(user.trainingSplit)]
@@ -189,6 +191,7 @@ function ProfileContent({ user }: { user: SessionUser }) {
               <Btn size="icon" variant="outline" icon={Settings} onPress={() => router.push({ pathname: "/settings", params: { from: "profile" } })} accessibilityLabel="Open settings" />
             </View>
 
+            <Reveal open={snapshot?.level != null}>
             {level && (
               <View style={styles.level}>
                 <View style={styles.levelRow}>
@@ -221,6 +224,7 @@ function ProfileContent({ user }: { user: SessionUser }) {
                 </T>
               </View>
             )}
+            </Reveal>
 
             <View style={styles.heroTiles}>
               <View style={[styles.heroTile, styles.streakTile]} accessible accessibilityLabel={`Goal streak: ${streak} ${streak === 1 ? "day" : "days"}`}>
@@ -252,9 +256,10 @@ function ProfileContent({ user }: { user: SessionUser }) {
         </View>
 
         <View
-          style={[styles.tabsBar, pinned ? styles.tabsBarPinned : null]}
+          style={styles.tabsBar}
           onLayout={(event: LayoutChangeEvent) => setTabsHeight(event.nativeEvent.layout.height)}
         >
+          <PinnedBacking pinned={pinned} />
           <Tabs label="Profile view" value={view} onChange={(next) => setView(next)} options={VIEWS} />
         </View>
 
@@ -319,6 +324,13 @@ function HeroWash({ accent }: { accent: string }) {
   )
 }
 
+/** The pinned bar's solid backing and hairline, fading in as it pins and out as it lets go. */
+function PinnedBacking({ pinned }: { pinned: boolean }) {
+  const shown = useDerivedValue(() => withTiming(pinned ? 1 : 0, timing.fast), [pinned])
+  const animated = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return <Animated.View pointerEvents="none" style={[styles.fill, styles.tabsBarPinned, animated]} />
+}
+
 /** One tab's content: kept mounted while hidden, and settling in each time it is shown (`.ui-view-enter`). */
 function Pane({ visible, children }: { visible: boolean; children: ReactNode }) {
   const reduced = useMotionReduced()
@@ -375,6 +387,7 @@ function StatsTab({
         />
       )}
       {error && (
+        <Enter>
         <View style={styles.statsError} accessibilityRole="alert">
           <T v="hudCaption" c={colors.mutedForeground} style={styles.statsErrorText}>
             Could not load profile stats.
@@ -385,6 +398,7 @@ function StatsTab({
             </T>
           </Press>
         </View>
+        </Enter>
       )}
       {!overview && !error && (
         <View style={styles.skeletons} accessibilityLabel="Loading profile stats" accessibilityState={{ busy: true }}>

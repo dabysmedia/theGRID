@@ -7,6 +7,7 @@
 import { format } from "date-fns"
 import { CalendarCheck, CalendarClock, Flame, HeartPulse, Route } from "lucide-react-native"
 import { StyleSheet, View } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import { cardioActivityLabel, cardioSessionAverageBpm } from "@/lib/cardio"
 import { CARDIO_INTENSITY, type CardioIntensityKey } from "@/lib/cardio-intensity"
@@ -14,11 +15,13 @@ import { shiftDayKey, type CardioSummary } from "@/lib/cardio-summary"
 import { parseLocalDate } from "@/lib/utils"
 
 import type { CardioSession } from "~/features/hub/areas/cardio/data"
+import { rowIn } from "~/features/hub/areas/water/motion"
 import { AMBER_200, AMBER_300, CARDIO_TONE, ROSE, SLATE_400 } from "~/features/hub/areas/water/palette"
 import { WeekBars } from "~/features/hub/areas/water/WeekBars"
 import { FeedDetailCard, FeedMore, type FeedMoreState } from "~/features/hub/feed/Feed"
 import { DetailHeading, GrowX, Rise, StatChip, Strong } from "~/features/hub/feed/marks"
 import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { enter, exit, layout } from "~/ui/motion"
 import { T } from "~/ui/Text"
 
 const CARDIO_COLOR = CARDIO_TONE.color
@@ -343,51 +346,56 @@ export function CardioDetail({
                     </>
                   ) : null}
                 </DetailHeading>
-                {plannedText && sessions.length === 0 && (
-                  <View style={styles.planned}>
-                    <CalendarClock size={sp(3.5)} color={alpha(AMBER_200, 0.8)} strokeWidth={2} />
-                    <T size={px(12)} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.plannedText}>
-                      {plannedText}
-                    </T>
-                    <View style={styles.plannedBadge}>
-                      <T size={px(10)} w="semibold" c={AMBER_200}>
-                        {isToday ? "Planned today" : "Planned"}
+                {/* Phone-only: a session logged from the sheet rises in (and a planned one gives way to it). */}
+                <LayoutAnimationConfig skipEntering>
+                  {plannedText && sessions.length === 0 && (
+                    <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.planned}>
+                      <CalendarClock size={sp(3.5)} color={alpha(AMBER_200, 0.8)} strokeWidth={2} />
+                      <T size={px(12)} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.plannedText}>
+                        {plannedText}
                       </T>
-                    </View>
-                  </View>
-                )}
-                {rows.length > 0 && (
-                  <View style={styles.sessions}>
-                    {rows.map((row, index) => (
-                      <Rise key={row.id} index={index} step={0.08} span={0.4} style={styles.session}>
-                        {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
-                        <View style={styles.sessionTop}>
-                          <View style={styles.sessionName}>
-                            <View style={[styles.activityDot, { backgroundColor: activityColor(row.activityType) }]} />
-                            <T size={px(13)} w="medium" c={fg(0.92)} numberOfLines={1} style={styles.shrink}>
-                              {row.name}
-                            </T>
-                            {row.intensity && <IntensityTag intensity={row.intensity} />}
-                          </View>
-                          <T size={px(10)} c={mutedFg(0.7)} tabular>
-                            {dayName(row.day, today)}
-                            {row.startTime ? ` · ${clock(row.startTime)}` : ""}
-                          </T>
-                        </View>
-                        <T size={px(11)} c={colors.mutedForeground} tabular numberOfLines={1} style={styles.sessionFacts}>
-                          {sessionFacts(row)}
+                      <View style={styles.plannedBadge}>
+                        <T size={px(10)} w="semibold" c={AMBER_200}>
+                          {isToday ? "Planned today" : "Planned"}
                         </T>
-                        <ZoneStrip
-                          zones={row.zones}
-                          label={`Heart-rate zones: ${row.zones
-                            .filter((zone) => zone.minutes > 0)
-                            .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
-                            .join(", ")}`}
-                        />
-                      </Rise>
-                    ))}
-                  </View>
-                )}
+                      </View>
+                    </Animated.View>
+                  )}
+                  {rows.length > 0 && (
+                    <View style={styles.sessions}>
+                      {rows.map((row, index) => (
+                        <Animated.View key={row.id} entering={rowIn} exiting={exit.row} layout={layout.smooth}>
+                          <Rise index={index} step={0.08} span={0.4} style={styles.session}>
+                            {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
+                            <View style={styles.sessionTop}>
+                              <View style={styles.sessionName}>
+                                <View style={[styles.activityDot, { backgroundColor: activityColor(row.activityType) }]} />
+                                <T size={px(13)} w="medium" c={fg(0.92)} numberOfLines={1} style={styles.shrink}>
+                                  {row.name}
+                                </T>
+                                {row.intensity && <IntensityTag intensity={row.intensity} />}
+                              </View>
+                              <T size={px(10)} c={mutedFg(0.7)} tabular>
+                                {dayName(row.day, today)}
+                                {row.startTime ? ` · ${clock(row.startTime)}` : ""}
+                              </T>
+                            </View>
+                            <T size={px(11)} c={colors.mutedForeground} tabular numberOfLines={1} style={styles.sessionFacts}>
+                              {sessionFacts(row)}
+                            </T>
+                            <ZoneStrip
+                              zones={row.zones}
+                              label={`Heart-rate zones: ${row.zones
+                                .filter((zone) => zone.minutes > 0)
+                                .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
+                                .join(", ")}`}
+                            />
+                          </Rise>
+                        </Animated.View>
+                      ))}
+                    </View>
+                  )}
+                </LayoutAnimationConfig>
               </View>
             )}
 

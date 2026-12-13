@@ -216,7 +216,7 @@ export function HeartRateDayChart({
   }, [end, points.length, start])
 
   const hairline = useAnimatedStyle(() => ({
-    opacity: scrub.active.value,
+    opacity: scrub.shown.value,
     transform: [{ translateX: scrub.x.value }],
   }))
 

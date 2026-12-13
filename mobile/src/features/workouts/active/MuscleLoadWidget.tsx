@@ -2,6 +2,10 @@
  * The session's muscle load, shown under the exercise list (src/components/workouts/SessionMuscleLoadWidget.tsx):
  * two small body figures tinted by the working sets logged so far, a tile per muscle with completed / planned
  * sets, and a detail list behind the chevron. Muscles of the movement on screen come first and are outlined.
+ *
+ * Motion follows the web: the detail grows open (`HubCollapse`, 280ms), the chevron turns over (200ms) and the
+ * bars grow to each new count (`transition-[width] duration-500 ease-out`). Phone-only, where the web snaps:
+ * tiles glide into their new order when the movement changes, and the outline of the movement on screen fades.
  */
 import { bodyHighlighterViewBox, bodySegmentsForView } from "@/lib/anatomy-health/body-highlighter"
 import { weeklySetsToLoadTier, type LoadTier } from "@/lib/anatomy-health/load-colors"
@@ -14,16 +18,20 @@ import {
 } from "@/lib/workouts/muscle-volume"
 import { LinearGradient } from "expo-linear-gradient"
 import { ChevronDown } from "lucide-react-native"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 import Svg, { Path } from "react-native-svg"
 
 import type { MuscleTag, SessionExercise } from "~/features/workouts/types"
 import { colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
+import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { fontFamily, T } from "~/ui/Text"
 
+import { FillWidth, Turn, useTint, type Tint } from "../motion"
 import { primary } from "./ui"
 
 export type MuscleLoadWidgetProps = {
@@ -156,30 +164,32 @@ export function MuscleLoadWidget({ exercises, currentPrimaryMuscles, currentSeco
           contentContainerStyle={styles.tilesContent}
           accessibilityLabel={summary}
         >
-          {rows.map((row) => {
-            const current = isCurrent(row.muscle)
-            const ratio =
-              row.plannedSets > 0 ? Math.min(1, row.completedSets / row.plannedSets) : row.completedSets > 0 ? 1 : 0
-            return (
-              <View key={row.muscle} style={[styles.tile, current ? styles.tileCurrent : null]}>
-                <T size={px(10)} w="semibold" c={fg(0.88)} numberOfLines={1} style={styles.tileName}>
-                  {row.muscle}
-                </T>
-                <T size={15} w="bold" tabular style={styles.tileCount}>
-                  {formatSetCount(row.completedSets)}
-                  <T size={px(10)} w="medium" c={mutedFg(0.55)}>
-                    {" "}
-                    / {formatSetCount(row.plannedSets)}
+          <LayoutAnimationConfig skipEntering>
+            {rows.map((row) => {
+              const ratio =
+                row.plannedSets > 0 ? Math.min(1, row.completedSets / row.plannedSets) : row.completedSets > 0 ? 1 : 0
+              return (
+                <Tile key={row.muscle} current={isCurrent(row.muscle)}>
+                  <T size={px(10)} w="semibold" c={fg(0.88)} numberOfLines={1} style={styles.tileName}>
+                    {row.muscle}
                   </T>
-                </T>
-                <View style={styles.tileBar}>
-                  <View
-                    style={[styles.tileBarFill, { width: `${Math.round(ratio * 100)}%`, backgroundColor: swatchOf(row.color) }]}
-                  />
-                </View>
-              </View>
-            )
-          })}
+                  <T size={15} w="bold" tabular style={styles.tileCount}>
+                    {formatSetCount(row.completedSets)}
+                    <T size={px(10)} w="medium" c={mutedFg(0.55)}>
+                      {" "}
+                      / {formatSetCount(row.plannedSets)}
+                    </T>
+                  </T>
+                  <View style={styles.tileBar}>
+                    <FillWidth
+                      fraction={Math.round(ratio * 100) / 100}
+                      style={[styles.tileBarFill, { backgroundColor: swatchOf(row.color) }]}
+                    />
+                  </View>
+                </Tile>
+              )
+            })}
+          </LayoutAnimationConfig>
         </ScrollView>
 
         <Press
@@ -188,13 +198,13 @@ export function MuscleLoadWidget({ exercises, currentPrimaryMuscles, currentSeco
           accessibilityState={{ expanded }}
           accessibilityLabel={expanded ? "Hide muscle set details" : "Show muscle set details"}
         >
-          <View style={expanded ? styles.flipped : null}>
+          <Turn open={expanded} duration={200}>
             <ChevronDown size={sp(4)} color={mutedFg(0.6)} strokeWidth={2} />
-          </View>
+          </Turn>
         </Press>
       </View>
 
-      {expanded ? (
+      <Collapse open={expanded} lazy duration={280}>
         <View style={styles.detail}>
           {rows.map((row) => {
             const fillPct = Math.min(100, (row.completedSets / barMax) * 100)
@@ -218,17 +228,30 @@ export function MuscleLoadWidget({ exercises, currentPrimaryMuscles, currentSeco
                 </View>
                 <View style={styles.detailBar}>
                   <View style={[styles.detailPlan, { width: `${planPct}%` }]} />
-                  <View style={[styles.detailFill, { width: `${fillPct}%`, backgroundColor: swatchOf(row.color) }]} />
+                  <FillWidth fraction={fillPct / 100} style={[styles.detailFill, { backgroundColor: swatchOf(row.color) }]} />
                 </View>
               </View>
             )
           })}
           <T style={styles.footnote}>Working sets · secondaries at 40%</T>
         </View>
-      ) : null}
+      </Collapse>
     </View>
   )
 }
+
+/** One muscle's tile: glides to its place in the row, and its outline fades as its movement comes on screen. */
+function Tile({ current, children }: { current: boolean; children: ReactNode }) {
+  const tint = useTint(current, TILE_IDLE, TILE_CURRENT)
+  return (
+    <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth} style={[styles.tile, tint]}>
+      {children}
+    </Animated.View>
+  )
+}
+
+const TILE_IDLE: Tint = { background: "rgba(0, 0, 0, 0.2)", border: white(0.06) }
+const TILE_CURRENT: Tint = { background: primary(0.08), border: primary(0.35) }
 
 const styles = StyleSheet.create({
   root: {
@@ -272,12 +295,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: white(0.06),
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
     paddingHorizontal: sp(2),
     paddingVertical: sp(1.5),
   },
-  tileCurrent: { borderColor: primary(0.35), backgroundColor: primary(0.08) },
   tileName: { lineHeight: px(10) * 1.25 },
   tileCount: { marginTop: sp(0.5), lineHeight: 17 },
   tileBar: { marginTop: sp(1.5), height: sp(0.5), borderRadius: radius.full, backgroundColor: white(0.08), overflow: "hidden" },
@@ -291,7 +311,6 @@ const styles = StyleSheet.create({
     borderColor: white(0.06),
     backgroundColor: "rgba(0, 0, 0, 0.2)",
   },
-  flipped: { transform: [{ rotate: "180deg" }] },
   detail: { gap: sp(1.5), borderTopWidth: 1, borderTopColor: white(0.06), paddingHorizontal: sp(3), paddingVertical: sp(2.5) },
   detailRow: { gap: sp(1) },
   detailHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: sp(2) },

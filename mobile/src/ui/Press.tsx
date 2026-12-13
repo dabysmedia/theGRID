@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from "react-native"
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated"
 
 import { motion } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -36,9 +36,11 @@ export function Press({
   ...rest
 }: Props) {
   const pressed = useSharedValue(0)
+  // Disabling dims the surface gently rather than in one step (a Save that turns into "Saving…").
+  const dim = useDerivedValue(() => withTiming(disabled ? 0.5 : 1, { duration: motion.fast }), [disabled])
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - pressed.value * (1 - pressedScale) }],
-    opacity: 1 - pressed.value * (1 - pressedOpacity),
+    opacity: dim.value * (1 - pressed.value * (1 - pressedOpacity)),
   }))
   return (
     <AnimatedPressable
@@ -57,7 +59,7 @@ export function Press({
         if (feedback) haptic(feedback)
         onPress?.(event)
       }}
-      style={[style, animated, disabled ? { opacity: 0.5 } : null]}
+      style={[style, animated]}
     >
       {children}
     </AnimatedPressable>
