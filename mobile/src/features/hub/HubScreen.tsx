@@ -22,10 +22,25 @@ import { WaterArea } from "~/features/hub/areas/water/WaterArea"
 import { WeightArea } from "~/features/hub/areas/weight/WeightArea"
 import { FeedScroll } from "~/features/hub/feed/Feed"
 import { HUB_BAR, HubHeader } from "~/features/hub/HubHeader"
+import { HubLayoutFooter } from "~/features/hub/layout/HubLayoutFooter"
+import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { colors, sp } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { haptic } from "~/ui/haptics"
+
+/** Each movable area's component. */
+const AREAS: Record<HubArea, () => React.ReactNode> = {
+  food: FoodArea,
+  training: TrainingArea,
+  steps: StepsArea,
+  sleep: SleepArea,
+  weight: WeightArea,
+  readiness: HeartArea,
+  cardio: CardioArea,
+  water: WaterArea,
+  protocol: ProtocolArea,
+}
 
 /** Side gutter: the web hub card's inset plus its own padding on a phone. */
 export const HUB_GUTTER = sp(5.5)
@@ -33,6 +48,9 @@ export const HUB_GUTTER = sp(5.5)
 export function HubScreen() {
   const client = useQueryClient()
   const { prefs } = useAppPreferences()
+  // The reader's areas wait the instant the stored layout takes to load, so a
+  // hidden area never mounts and a moved one never jumps.
+  const { visible, ready: layoutReady } = useHubLayout()
   const insets = useSafeAreaInsets()
   const chrome = insets.top + HUB_BAR
   const [refreshing, setRefreshing] = useState(false)
@@ -61,21 +79,19 @@ export function HubScreen() {
             ) : undefined
           }
         >
-          {/* The day as a grade and the crew come first. Below the rings the
-              areas run from most used to least: food, training, steps, sleep,
-              weight, readiness, cardio, water, protocol. */}
+          {/* The day as a grade and the crew come first, then the rings. Below
+              them the areas the reader has kept, in their order (by default
+              from most used to least: food, training, steps, sleep, weight,
+              readiness, cardio, water, protocol). */}
           <GradeArea />
           <CrewArea />
           <RingsArea />
-          <FoodArea />
-          <TrainingArea />
-          <StepsArea />
-          <SleepArea />
-          <WeightArea />
-          <HeartArea />
-          <CardioArea />
-          <WaterArea />
-          <ProtocolArea />
+          {layoutReady &&
+            visible.map((area) => {
+              const Area = AREAS[area]
+              return <Area key={area} />
+            })}
+          {layoutReady && <HubLayoutFooter />}
         </FeedScroll>
       </View>
     </View>

@@ -85,6 +85,7 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="workouts" />
           <Stack.Screen name="journal" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="hub-layout" />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="unlock" />

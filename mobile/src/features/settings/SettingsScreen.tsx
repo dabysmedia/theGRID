@@ -2,10 +2,10 @@
  * App settings: how THEGRID behaves, not what you're training for (training plan, goals
  * and targets live on the profile). Port of src/components/hub/SettingsPanel.tsx: the same
  * six sections in the same order. On the web it is a panel that takes over the hub; here
- * it is a pushed screen.
+ * it is a pushed screen. One app-only section, Your hub, sits second.
  */
 import { useLocalSearchParams } from "expo-router"
-import { BellRing, KeyRound, PlugZap, Sparkles } from "lucide-react-native"
+import { BellRing, KeyRound, LayoutGrid, PlugZap, Sparkles } from "lucide-react-native"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AgentAccessSettings } from "~/features/settings/AgentAccessSettings"
@@ -14,6 +14,7 @@ import { AppPreferencesSettings } from "~/features/settings/AppPreferencesSettin
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { GoogleHealthSettings, StravaSettings, WhoopSettings } from "~/features/settings/Connections"
 import { GarminSettings } from "~/features/settings/GarminSettings"
+import { HubLayoutSettings } from "~/features/settings/HubLayoutSettings"
 import { Hairline, HudDivider, SectionCard, SectionHeading } from "~/features/settings/parts"
 import { ProtocolSettings } from "~/features/settings/ProtocolSettings"
 import { VacationModeSettings } from "~/features/settings/VacationModeSettings"
@@ -51,6 +52,16 @@ export function SettingsScreen() {
 
             <SectionCard index={2} still={still}>
               <SectionHeading
+                icon={LayoutGrid}
+                title="Your hub"
+                description="Choose which areas your hub shows and put them in your order. Saved per profile on this device."
+              />
+              <HudDivider />
+              <HubLayoutSettings />
+            </SectionCard>
+
+            <SectionCard index={3} still={still}>
+              <SectionHeading
                 icon={Sparkles}
                 title="App experience"
                 description="How the app feels on this device. Saved per profile."
@@ -59,11 +70,11 @@ export function SettingsScreen() {
               <AppPreferencesSettings />
             </SectionCard>
 
-            <SectionCard index={3} still={still}>
+            <SectionCard index={4} still={still}>
               <ProtocolSettings />
             </SectionCard>
 
-            <SectionCard index={4} still={still}>
+            <SectionCard index={5} still={still}>
               <SectionHeading
                 icon={PlugZap}
                 title="Connections"
@@ -81,7 +92,7 @@ export function SettingsScreen() {
               </View>
             </SectionCard>
 
-            <SectionCard index={5} still={still}>
+            <SectionCard index={6} still={still}>
               <SectionHeading
                 icon={BellRing}
                 title="Alerts"
@@ -91,7 +102,7 @@ export function SettingsScreen() {
               <AlertsSettings />
             </SectionCard>
 
-            <SectionCard index={6} still={still}>
+            <SectionCard index={7} still={still}>
               <SectionHeading
                 icon={KeyRound}
                 title="Agent access"

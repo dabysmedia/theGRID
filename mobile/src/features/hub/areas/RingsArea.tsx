@@ -1,7 +1,8 @@
 /**
  * The three instrument rings. Each is a shortcut that glides to its own area
  * further down the feed. Port of the "Calories, steps and sleep" FeedSection
- * in WeeklyHero.tsx.
+ * in WeeklyHero.tsx. A ring whose area the reader has switched off is left out
+ * (it would have nowhere to go); with all three off the row goes too.
  */
 import { Flame, Footprints, Moon } from "lucide-react-native"
 import { useEffect, type ReactNode } from "react"
@@ -13,6 +14,7 @@ import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
 import { useDashboard } from "~/features/hub/data"
 import { FeedSection, useFocusSection } from "~/features/hub/feed/Feed"
+import { useHubLayout } from "~/features/hub/layout/hubLayout"
 import { ProgressRing } from "~/features/hub/ProgressRing"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
@@ -25,6 +27,10 @@ export function RingsArea() {
   const user = useUser()
   const focus = useFocusSection()
   const { height } = useWindowDimensions()
+  const { shows, ready } = useHubLayout()
+  const calories = shows("food")
+  const steps = shows("steps")
+  const sleep = shows("sleep")
 
   // The web app's --hub-ring-size: clamp(4.5rem, 11svh, 6rem).
   const size = Math.max(rem(4.5), Math.min(height * 0.11, rem(6)))
@@ -32,52 +38,58 @@ export function RingsArea() {
   const vacation = isVacationBlockingCalendarDay(user.vacationResumeDate, activeDate)
 
   return (
-    <FeedSection label="Calories, steps and sleep">
+    <FeedSection label="Calories, steps and sleep" show={ready && (calories || steps || sleep)}>
       <View style={styles.row}>
-        <RingPop index={0}>
-          <ProgressRing
-            value={data.calories.todayValue}
-            max={data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories}
-            label="Calories"
-            unit="cal"
-            color={accents.calories}
-            icon={<Flame size={iconSize} color={accents.calories} />}
-            size={size}
-            disabled={vacation}
-            centerLabel="—"
-            onPress={() => focus("Food")}
-            accessibilityLabel="Go to food"
-            index={0}
-          />
-        </RingPop>
-        <RingPop index={1}>
-          <ProgressRing
-            value={data.steps.todayValue}
-            max={data.steps.goal ?? TRACKING_TARGET_DEFAULTS.steps}
-            label="Steps"
-            unit="steps"
-            color={accents.steps}
-            icon={<Footprints size={iconSize} color={accents.steps} />}
-            size={size}
-            onPress={() => focus("Steps")}
-            accessibilityLabel="Go to steps"
-            index={1}
-          />
-        </RingPop>
-        <RingPop index={2}>
-          <ProgressRing
-            value={data.sleep.todayValue}
-            max={data.sleep.goal ?? TRACKING_TARGET_DEFAULTS.sleep}
-            label="Sleep"
-            unit="hrs"
-            color={accents.sleepRing}
-            icon={<Moon size={iconSize} color={accents.sleepRing} />}
-            size={size}
-            onPress={() => focus("Sleep", { open: true })}
-            accessibilityLabel="Go to sleep"
-            index={2}
-          />
-        </RingPop>
+        {calories && (
+          <RingPop index={0}>
+            <ProgressRing
+              value={data.calories.todayValue}
+              max={data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories}
+              label="Calories"
+              unit="cal"
+              color={accents.calories}
+              icon={<Flame size={iconSize} color={accents.calories} />}
+              size={size}
+              disabled={vacation}
+              centerLabel="—"
+              onPress={() => focus("Food")}
+              accessibilityLabel="Go to food"
+              index={0}
+            />
+          </RingPop>
+        )}
+        {steps && (
+          <RingPop index={1}>
+            <ProgressRing
+              value={data.steps.todayValue}
+              max={data.steps.goal ?? TRACKING_TARGET_DEFAULTS.steps}
+              label="Steps"
+              unit="steps"
+              color={accents.steps}
+              icon={<Footprints size={iconSize} color={accents.steps} />}
+              size={size}
+              onPress={() => focus("Steps")}
+              accessibilityLabel="Go to steps"
+              index={1}
+            />
+          </RingPop>
+        )}
+        {sleep && (
+          <RingPop index={2}>
+            <ProgressRing
+              value={data.sleep.todayValue}
+              max={data.sleep.goal ?? TRACKING_TARGET_DEFAULTS.sleep}
+              label="Sleep"
+              unit="hrs"
+              color={accents.sleepRing}
+              icon={<Moon size={iconSize} color={accents.sleepRing} />}
+              size={size}
+              onPress={() => focus("Sleep", { open: true })}
+              accessibilityLabel="Go to sleep"
+              index={2}
+            />
+          </RingPop>
+        )}
       </View>
     </FeedSection>
   )
