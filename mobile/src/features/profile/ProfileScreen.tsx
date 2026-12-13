@@ -185,7 +185,7 @@ function ProfileContent({ user }: { user: SessionUser }) {
                   {split.label} · {style.label}
                 </T>
               </View>
-              <Btn size="icon" variant="outline" icon={Settings} onPress={() => router.push("/settings")} accessibilityLabel="Open settings" />
+              <Btn size="icon" variant="outline" icon={Settings} onPress={() => router.push({ pathname: "/settings", params: { from: "profile" } })} accessibilityLabel="Open settings" />
             </View>
 
             {level && (
