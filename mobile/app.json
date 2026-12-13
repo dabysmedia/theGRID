@@ -19,6 +19,21 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "theGRID uses the camera to scan food barcodes and photograph meals.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "theGRID uses your photos for meal photos, your profile photo and routine covers.",
+          "cameraPermission": "theGRID uses the camera to scan food barcodes and photograph meals."
+        }
       ]
     ],
     "experiments": {

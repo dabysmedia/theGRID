@@ -69,6 +69,17 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="index" />
         <Stack.Screen name="habits" />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="workouts" />
+        <Stack.Screen name="journal" />
+        <Stack.Screen name="stats" />
+        <Stack.Screen name="coach" />
+        <Stack.Screen name="goals" />
+        <Stack.Screen name="running" />
+        <Stack.Screen name="bowel" />
+        <Stack.Screen name="alcohol" />
+        <Stack.Screen name="fasting" />
+        <Stack.Screen name="community" />
+        <Stack.Screen name="settings" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="unlock" />
