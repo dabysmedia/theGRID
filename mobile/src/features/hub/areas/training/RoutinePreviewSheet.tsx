@@ -18,23 +18,32 @@ import { T } from "./Text"
 import { LIME } from "./palette"
 import { CapsButton, coverImageUri } from "./parts"
 import type { RoutineTemplate } from "./types"
-import { WorkoutComingSheet, type WorkoutAction } from "./WorkoutComingSheet"
+import type { WorkoutAction } from "./handoff"
 
 export function RoutinePreviewSheet({
   routine,
   onClose,
   startAction,
+  onAction,
+  busy,
 }: {
   /** The routine being previewed; null closes the sheet. */
   routine: RoutineTemplate | null
   onClose: () => void
   /** What "Start this routine" would start (the scheduled session, when this routine is today's plan). */
   startAction: (routine: RoutineTemplate) => WorkoutAction
+  /** Leads to the Workouts screen; the sheet closes first so the screen is not opened underneath it. */
+  onAction: (action: WorkoutAction) => void
+  /** Another start is in flight. */
+  busy: boolean
 }) {
   // Keep the last routine on the sheet while it slides away.
   const [shown, setShown] = useState(routine)
   if (routine && routine !== shown) setShown(routine)
-  const [action, setAction] = useState<WorkoutAction | null>(null)
+  const leave = (action: WorkoutAction) => {
+    onClose()
+    onAction(action)
+  }
 
   const exercises = shown ? parseRoutineExercises(shown.exercises) : []
   const tags = shown ? parseRoutineTags(shown.tags) : []
@@ -52,14 +61,14 @@ export function RoutinePreviewSheet({
       footer={
         shown ? (
           <>
-            <CapsButton icon={Play} height={sp(11)} onPress={() => setAction(startAction(shown))}>
+            <CapsButton icon={Play} height={sp(11)} disabled={busy} onPress={() => leave(startAction(shown))}>
               Start this routine
             </CapsButton>
             <CapsButton
               icon={Pencil}
               tone="quiet"
               height={sp(11)}
-              onPress={() => setAction({ kind: "edit-routine", name: shown.name })}
+              onPress={() => leave({ kind: "edit-routine", templateId: shown.id })}
             >
               Edit routine
             </CapsButton>
@@ -116,9 +125,6 @@ export function RoutinePreviewSheet({
           })}
         </View>
       )}
-
-      {/* Presented over this sheet, which stays open underneath. */}
-      <WorkoutComingSheet action={action} onClose={() => setAction(null)} />
     </Sheet>
   )
 }

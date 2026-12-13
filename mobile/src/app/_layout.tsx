@@ -15,6 +15,7 @@ import { useEffect } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { QueryProvider } from "~/data/query"
+import { ActiveWorkoutGuard } from "~/features/workouts/ActiveWorkoutGuard"
 import { QuickLogProvider } from "~/features/quicklog/QuickLog"
 import { SessionProvider, useSession } from "~/session/SessionContext"
 import { ActiveDateProvider } from "~/state/ActiveDate"
@@ -64,26 +65,30 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
   if (!ready) return null
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-      <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="habits" />
-        <Stack.Screen name="profile" />
-        <Stack.Screen name="workouts" />
-        <Stack.Screen name="journal" />
-        <Stack.Screen name="stats" />
-        <Stack.Screen name="coach" />
-        <Stack.Screen name="goals" />
-        <Stack.Screen name="running" />
-        <Stack.Screen name="bowel" />
-        <Stack.Screen name="alcohol" />
-        <Stack.Screen name="fasting" />
-        <Stack.Screen name="community" />
-        <Stack.Screen name="settings" />
-      </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="unlock" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="habits" />
+          <Stack.Screen name="profile" />
+          <Stack.Screen name="workouts" />
+          <Stack.Screen name="journal" />
+          <Stack.Screen name="stats" />
+          <Stack.Screen name="coach" />
+          <Stack.Screen name="goals" />
+          <Stack.Screen name="running" />
+          <Stack.Screen name="bowel" />
+          <Stack.Screen name="alcohol" />
+          <Stack.Screen name="fasting" />
+          <Stack.Screen name="community" />
+          <Stack.Screen name="settings" />
+        </Stack.Protected>
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="unlock" />
+        </Stack.Protected>
+      </Stack>
+      {/* A started workout pulls every other screen back to it until it is finished or discarded. */}
+      <ActiveWorkoutGuard />
+    </>
   )
 }

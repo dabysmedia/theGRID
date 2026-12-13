@@ -35,6 +35,7 @@ export function CapsButton({
   radius = rem(0.75),
   textColor,
   accessibilityLabel,
+  disabled = false,
   style,
 }: {
   children: ReactNode
@@ -50,6 +51,8 @@ export function CapsButton({
   /** Overrides the tone's text colour. */
   textColor?: string
   accessibilityLabel?: string
+  /** Dimmed and inert (another start is in flight). */
+  disabled?: boolean
   style?: StyleProp<ViewStyle>
 }) {
   const recipe = tone === "accent" ? accentButton : quietButton
@@ -58,6 +61,7 @@ export function CapsButton({
     <Press
       onPress={onPress}
       feedback="light"
+      disabled={disabled}
       accessibilityLabel={accessibilityLabel}
       // Shorter buttons still take a 44pt touch.
       hitSlop={Math.max(0, (44 - height) / 2)}

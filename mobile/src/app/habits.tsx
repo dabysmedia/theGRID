@@ -1,14 +1,6 @@
-import { mutedFg } from "~/theme"
-import { Screen } from "~/ui/Screen"
-import { T } from "~/ui/Text"
+import { HabitsScreen } from "~/features/habits/HabitsScreen"
 
-/** Placeholder until the web app's HabitsPanel is ported. */
-export default function HabitsScreen() {
-  return (
-    <Screen title="Habits">
-      <T v="sm" c={mutedFg(0.8)}>
-        Habits are not in the app yet. Use the web app for now.
-      </T>
-    </Screen>
-  )
+/** Habits: today's checklist with streaks and the month (the web hub's Habits panel). */
+export default function HabitsRoute() {
+  return <HabitsScreen />
 }

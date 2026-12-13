@@ -1,0 +1,473 @@
+/**
+ * The Habits screen: today's count, then one card per habit with its tick,
+ * streaks and the month's calendar. Port of src/components/hub/HabitsPanel.tsx
+ * (and the PageHeroStrip it opens with). Ticking is optimistic: the card
+ * changes under the finger and the server catches up.
+ */
+import { useQueryClient } from "@tanstack/react-query"
+import { eachDayOfInterval, endOfMonth, format, getDay, startOfMonth } from "date-fns"
+import { Check, CheckSquare, Flame, Pencil, Plus, TrendingUp, Trophy } from "lucide-react-native"
+import { useRef, useState } from "react"
+import { ActivityIndicator, StyleSheet, View } from "react-native"
+
+import { apiSend, useApi, useLogSaved } from "~/data/query"
+import { HabitFormSheet, type HabitFormTarget } from "~/features/habits/HabitFormSheet"
+import {
+  HABIT_COLOR,
+  ICON_MAP,
+  dateKey,
+  getLongestStreak,
+  getMonthRate,
+  getStreak,
+  withToggled,
+  type Habit,
+} from "~/features/habits/model"
+import { messageOf } from "~/features/profile/data"
+import { Btn, Enter, Note, Panel, SectionTitle, leading, text } from "~/features/profile/ui"
+import { useUser } from "~/session/SessionContext"
+import { useActiveDate } from "~/state/ActiveDate"
+import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { haptic } from "~/ui/haptics"
+import { Press } from "~/ui/Press"
+import { Screen } from "~/ui/Screen"
+import { T } from "~/ui/Text"
+
+const ORANGE_400 = "#fb923c"
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"]
+
+export function HabitsScreen() {
+  const user = useUser()
+  return <HabitTracker key={user.id} userId={user.id} />
+}
+
+function HabitTracker({ userId }: { userId: string }) {
+  const { activeDate } = useActiveDate()
+  const client = useQueryClient()
+  const logSaved = useLogSaved()
+  const query = useApi<Habit[]>("/api/habits")
+  const [form, setForm] = useState<HabitFormTarget>({ habit: null, seq: 0 })
+  const [formOpen, setFormOpen] = useState(false)
+  const [error, setError] = useState("")
+  /** Ticks still on their way to the server: the list is only re-read once they have all landed. */
+  const inFlight = useRef(0)
+
+  const habits = query.data ?? []
+  const loading = query.data == null && query.isLoading
+  const failed = query.data == null && query.error != null
+  const cacheKey = ["api", userId, "/api/habits"]
+  const setHabits = (update: (previous: Habit[]) => Habit[]) =>
+    client.setQueryData<Habit[]>(cacheKey, (previous) => update(previous ?? []))
+
+  const openForm = (habit: Habit | null) => {
+    setForm((current) => ({ habit, seq: current.seq + 1 }))
+    setFormOpen(true)
+  }
+
+  const todayStr = activeDate
+  const todayRealStr = dateKey(new Date())
+  const reference = new Date(todayStr + "T12:00:00")
+  const calendarMonth = eachDayOfInterval({ start: startOfMonth(reference), end: endOfMonth(reference) })
+  const firstDayOffset = getDay(calendarMonth[0])
+
+  const completionMap = new Map<string, Set<string>>()
+  for (const habit of habits) completionMap.set(habit.id, new Set(habit.completions.map((c) => dateKey(c.date))))
+  const doneCount = habits.filter((habit) => completionMap.get(habit.id)?.has(todayStr)).length
+  const totalCount = habits.length
+  let bestStreak = 0
+  for (const habit of habits) bestStreak = Math.max(bestStreak, getStreak(habit.completions))
+
+  async function toggleHabit(habit: Habit) {
+    const completing = !completionMap.get(habit.id)?.has(todayStr)
+    const flip = (list: Habit[]) => list.map((h) => (h.id === habit.id ? withToggled(h, todayStr) : h))
+    // The day's set is complete with this tick: the stronger tap.
+    haptic(completing && doneCount + 1 === totalCount ? "success" : "light")
+    setError("")
+    inFlight.current += 1
+    void client.cancelQueries({ queryKey: cacheKey })
+    setHabits(flip)
+    try {
+      await apiSend("POST", "/api/habits/complete", { habitId: habit.id, date: todayStr })
+    } catch (caught) {
+      setHabits(flip)
+      haptic("error")
+      setError(messageOf(caught, `Could not update ${habit.name}.`, "Could not reach the server. Try again."))
+    } finally {
+      inFlight.current -= 1
+      if (inFlight.current === 0) void logSaved()
+    }
+  }
+
+  return (
+    <Screen title="Habits" contentStyle={styles.content}>
+      <Enter>
+        <HeroStrip
+          value={totalCount === 0 ? "—" : `${doneCount}`}
+          unit={totalCount === 0 ? undefined : `/ ${totalCount}`}
+          hint={totalCount === 0 ? "add a habit" : "complete"}
+          metrics={[
+            { label: "Habits", value: String(totalCount) },
+            { label: "Best streak", value: bestStreak > 0 ? `${bestStreak}d` : "—" },
+            {
+              label: "Done today",
+              value: totalCount === 0 ? "—" : `${Math.round((doneCount / Math.max(totalCount, 1)) * 100)}%`,
+            },
+          ]}
+        />
+      </Enter>
+
+      {loading ? (
+        <View style={styles.loading} accessibilityLabel="Loading habits">
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      ) : failed ? (
+        <Panel style={styles.empty}>
+          <T v="hudCaption" c={colors.mutedForeground} style={styles.emptyText}>
+            Could not load habits.
+          </T>
+          <Btn variant="outline" onPress={() => void query.refetch()}>
+            Retry
+          </Btn>
+        </Panel>
+      ) : habits.length === 0 ? (
+        <Enter>
+          <Panel style={styles.empty}>
+            <CheckSquare size={sp(7)} color={mutedFg(0.3)} strokeWidth={2} />
+            <T v="hudCaption" c={colors.mutedForeground} style={styles.emptyText}>
+              No habits yet. Add your first one to start a streak.
+            </T>
+            <Btn icon={Plus} onPress={() => openForm(null)}>
+              New habit
+            </Btn>
+          </Panel>
+        </Enter>
+      ) : (
+        <View style={styles.list}>
+          <View style={styles.listHeader}>
+            <SectionTitle>Today&apos;s checklist</SectionTitle>
+            <Press
+              onPress={() => openForm(null)}
+              accessibilityLabel="New habit"
+              hitSlop={8}
+              pressedOpacity={0.7}
+              style={styles.newButton}
+            >
+              <Plus size={sp(3.5)} color={colors.primary} strokeWidth={2} />
+              <T size={text.sm} w="medium" c={colors.primary} style={{ lineHeight: leading.snug(text.sm) }}>
+                New
+              </T>
+            </Press>
+          </View>
+          {error ? <Note kind="error">{error}</Note> : null}
+          {habits.map((habit, index) => (
+            <Enter key={habit.id} delay={index * 40}>
+              <HabitCard
+                habit={habit}
+                dates={completionMap.get(habit.id) ?? new Set<string>()}
+                todayStr={todayStr}
+                todayRealStr={todayRealStr}
+                calendarMonth={calendarMonth}
+                firstDayOffset={firstDayOffset}
+                onToggle={() => void toggleHabit(habit)}
+                onEdit={() => openForm(habit)}
+              />
+            </Enter>
+          ))}
+        </View>
+      )}
+
+      <HabitFormSheet
+        open={formOpen}
+        target={form}
+        onClose={() => setFormOpen(false)}
+        onCreated={(habit) => setHabits((previous) => [...previous, habit])}
+        onUpdated={(habit) => setHabits((previous) => previous.map((h) => (h.id === habit.id ? habit : h)))}
+        onDeleted={(id) => {
+          setHabits((previous) => previous.filter((h) => h.id !== id))
+          void logSaved()
+        }}
+      />
+    </Screen>
+  )
+}
+
+/** The page's opening strip: the icon, today's count and three small stats. */
+function HeroStrip({
+  value,
+  unit,
+  hint,
+  metrics,
+}: {
+  value: string
+  unit?: string
+  hint: string
+  metrics: { label: string; value: string }[]
+}) {
+  return (
+    <Panel accent={HABIT_COLOR} style={styles.hero}>
+      <View style={styles.heroGlow} pointerEvents="none" />
+      <View
+        style={styles.heroTop}
+        accessible
+        accessibilityLabel={`Today: ${value}${unit ? ` ${unit.replace("/", "of")}` : ""} ${hint}`}
+      >
+        <View style={styles.heroIcon}>
+          <CheckSquare size={sp(6)} color={HABIT_COLOR} strokeWidth={2} />
+        </View>
+        <View style={styles.heroText}>
+          <T size={text.xs} w="medium" c={colors.mutedForeground} style={styles.heroEyebrow}>
+            Today
+          </T>
+          <View style={styles.heroValueRow}>
+            <T size={text["3xl"]} w="bold" tabular style={styles.heroValue}>
+              {value}
+            </T>
+            {unit ? <T v="hudUnit">{unit}</T> : null}
+            <T v="hudCaption">{hint}</T>
+          </View>
+        </View>
+      </View>
+      <View style={styles.heroMetrics}>
+        {metrics.map((metric) => (
+          <View key={metric.label} style={styles.metric} accessible accessibilityLabel={`${metric.label}: ${metric.value}`}>
+            <T v="hudMicro" numberOfLines={1} style={styles.metricLabel}>
+              {metric.label}
+            </T>
+            <T v="hudStat" size={text.lg} style={{ lineHeight: leading.tight(text.lg) }}>
+              {metric.value}
+            </T>
+          </View>
+        ))}
+      </View>
+    </Panel>
+  )
+}
+
+function HabitCard({
+  habit,
+  dates,
+  todayStr,
+  todayRealStr,
+  calendarMonth,
+  firstDayOffset,
+  onToggle,
+  onEdit,
+}: {
+  habit: Habit
+  dates: Set<string>
+  todayStr: string
+  todayRealStr: string
+  calendarMonth: Date[]
+  firstDayOffset: number
+  onToggle: () => void
+  onEdit: () => void
+}) {
+  const Icon = ICON_MAP[habit.icon] ?? CheckSquare
+  const done = dates.has(todayStr)
+  const streak = getStreak(habit.completions)
+  const best = getLongestStreak(habit.completions)
+  const monthRate = getMonthRate(habit.completions, calendarMonth, todayRealStr)
+
+  // The month as rows of seven slots; the leading and trailing gaps are empty.
+  const slots: (Date | null)[] = [...Array.from({ length: firstDayOffset }, () => null), ...calendarMonth]
+  while (slots.length % 7 !== 0) slots.push(null)
+  const weeks = Array.from({ length: slots.length / 7 }, (_, row) => slots.slice(row * 7, row * 7 + 7))
+  const doneThisMonth = calendarMonth.filter((day) => dates.has(dateKey(day))).length
+
+  return (
+    <Panel accent={habit.color} style={styles.card}>
+      <View style={styles.cardRow}>
+        <Press
+          onPress={onToggle}
+          feedback={false}
+          pressedScale={0.9}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: done }}
+          accessibilityLabel={done ? `Uncheck ${habit.name}` : `Complete ${habit.name}`}
+          style={[
+            styles.tick,
+            done
+              ? { backgroundColor: habit.color, borderColor: "transparent" }
+              : { backgroundColor: alpha(habit.color, 0.082), borderColor: alpha(habit.color, 0.2) },
+          ]}
+        >
+          {done ? (
+            <Check size={sp(5)} color={colors.white} strokeWidth={3} />
+          ) : (
+            <Icon size={sp(4)} color={habit.color} strokeWidth={1.8} />
+          )}
+        </Press>
+
+        <View style={styles.cardText}>
+          <T
+            size={text.sm}
+            w="semibold"
+            c={done ? mutedFg(0.5) : colors.foreground}
+            numberOfLines={1}
+            style={[styles.name, done ? styles.nameDone : null]}
+          >
+            {habit.name}
+          </T>
+          <View style={styles.stats}>
+            {streak > 0 && (
+              <View style={styles.stat} accessible accessibilityLabel={`${streak} day streak`}>
+                <Flame size={sp(3)} color={ORANGE_400} strokeWidth={2} />
+                <T v="hudCaption" c={fg(0.8)} tabular>
+                  {streak}d
+                </T>
+              </View>
+            )}
+            {best > 0 && (
+              <View style={styles.stat} accessible accessibilityLabel={`Best streak ${best} days`}>
+                <Trophy size={sp(3)} color={mutedFg(0.55)} strokeWidth={2} />
+                <T v="hudCaption" c={mutedFg(0.55)} tabular>
+                  {best}d best
+                </T>
+              </View>
+            )}
+            <View style={styles.stat} accessible accessibilityLabel={`${monthRate}% of this month`}>
+              <TrendingUp size={sp(3)} color={colors.primary} strokeWidth={2} />
+              <T v="hudCaption" w="semibold" c={colors.primary} tabular>
+                {monthRate}%
+              </T>
+            </View>
+          </View>
+        </View>
+
+        <Press onPress={onEdit} accessibilityLabel={`Edit ${habit.name}`} pressedOpacity={0.6} style={styles.edit}>
+          <Pencil size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+        </Press>
+      </View>
+
+      <View
+        style={styles.calendar}
+        accessible
+        accessibilityLabel={`${format(calendarMonth[0], "MMMM")}: done on ${doneThisMonth} of ${calendarMonth.length} days`}
+      >
+        <View style={styles.week}>
+          {WEEKDAYS.map((day, i) => (
+            <T key={i} v="hudMicro" c={mutedFg(0.35)} style={styles.weekday}>
+              {day}
+            </T>
+          ))}
+        </View>
+        {weeks.map((week, row) => (
+          <View key={row} style={styles.week}>
+            {week.map((day, column) => {
+              if (!day) return <View key={`gap-${column}`} style={styles.daySlot} />
+              const dk = dateKey(day)
+              const isDone = dates.has(dk)
+              const isActive = dk === todayStr
+              const isFuture = dk > todayRealStr
+              return (
+                <View
+                  key={dk}
+                  style={[
+                    styles.daySlot,
+                    styles.day,
+                    !isDone && !isFuture ? styles.dayOpen : null,
+                    isActive && !isDone ? styles.dayActive : null,
+                    isDone ? { backgroundColor: habit.color } : null,
+                  ]}
+                >
+                  <T
+                    size={px(10)}
+                    w={isDone || isActive ? "bold" : "regular"}
+                    c={isDone ? colors.white : isFuture ? mutedFg(0.15) : colors.foreground}
+                    tabular
+                    style={styles.dayText}
+                  >
+                    {format(day, "d")}
+                  </T>
+                </View>
+              )
+            })}
+          </View>
+        ))}
+      </View>
+    </Panel>
+  )
+}
+
+const styles = StyleSheet.create({
+  content: { gap: sp(6) },
+  loading: { alignItems: "center", justifyContent: "center", paddingVertical: sp(12) },
+  empty: { alignItems: "center", padding: sp(8), gap: sp(4) },
+  emptyText: { textAlign: "center", marginTop: -sp(1) },
+  list: { gap: sp(2.5) },
+  listHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: sp(3),
+    paddingHorizontal: sp(0.5),
+  },
+  newButton: {
+    height: sp(8),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1.5),
+    paddingHorizontal: sp(2.5),
+    borderRadius: radius.xl,
+  },
+  hero: { padding: sp(4), gap: sp(4) },
+  heroGlow: {
+    position: "absolute",
+    right: -sp(8),
+    top: -sp(8),
+    width: sp(32),
+    height: sp(32),
+    borderRadius: radius.full,
+    backgroundColor: alpha(HABIT_COLOR, 0.07),
+  },
+  heroTop: { flexDirection: "row", alignItems: "center", gap: sp(4) },
+  heroIcon: {
+    width: sp(14),
+    height: sp(14),
+    borderRadius: radius["2xl"],
+    borderWidth: 1,
+    borderColor: alpha(HABIT_COLOR, 0.2),
+    backgroundColor: alpha(HABIT_COLOR, 0.078),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroText: { flex: 1, minWidth: 0 },
+  heroEyebrow: { lineHeight: leading.snug(text.xs), marginBottom: sp(1) },
+  heroValueRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: sp(2), rowGap: sp(0.5) },
+  heroValue: { lineHeight: text["3xl"], letterSpacing: text["3xl"] * -0.025 },
+  heroMetrics: { flexDirection: "row", gap: sp(2) },
+  metric: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: radius["2xl"],
+    borderWidth: 1,
+    borderColor: white(0.07),
+    backgroundColor: white(0.03),
+    paddingHorizontal: sp(3),
+    paddingVertical: sp(2.5),
+  },
+  metricLabel: { marginBottom: sp(1) },
+  card: { padding: sp(3.5), gap: sp(3) },
+  cardRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
+  tick: {
+    width: sp(11),
+    height: sp(11),
+    borderRadius: radius["2xl"],
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardText: { flex: 1, minWidth: 0 },
+  name: { lineHeight: leading.snug(text.sm), letterSpacing: text.sm * 0.025 },
+  nameDone: { textDecorationLine: "line-through" },
+  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(2.5), rowGap: sp(1), marginTop: sp(1) },
+  stat: { flexDirection: "row", alignItems: "center", gap: sp(1) },
+  edit: { width: sp(11), height: sp(11), borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  calendar: { gap: sp(1) },
+  week: { flexDirection: "row", gap: sp(1) },
+  weekday: { flex: 1, textAlign: "center", paddingBottom: sp(0.5) },
+  daySlot: { flex: 1, height: sp(7) },
+  day: { borderRadius: radius.md, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
+  dayOpen: { backgroundColor: white(0.03) },
+  dayActive: { borderColor: alpha(colors.primary, 0.4) },
+  dayText: { lineHeight: px(10) },
+})

@@ -4,8 +4,8 @@
  * and a preview sheet. Port of the web app's
  * src/components/hub/HubRoutinesSection.tsx.
  *
- * Starting, creating and editing happen on the Workouts screen, which the app
- * does not have yet: those controls report an action for the caller to answer.
+ * Starting, creating and editing happen on the Workouts screen: those controls
+ * report an action, which the caller hands over (see handoff.ts).
  */
 import { Image } from "expo-image"
 import { LinearGradient } from "expo-linear-gradient"
@@ -35,7 +35,7 @@ import { LIME, LIME_150, LIME_200, LIME_300, capsLabel } from "./palette"
 import { CapsButton, coverImageUri } from "./parts"
 import { RoutinePreviewSheet } from "./RoutinePreviewSheet"
 import type { PlannedWorkout, RoutineTemplate } from "./types"
-import type { WorkoutAction } from "./WorkoutComingSheet"
+import type { WorkoutAction } from "./handoff"
 
 /** Tag chips appear once there is enough to sort through. */
 const TAG_FILTER_MIN_ROUTINES = 4
@@ -49,6 +49,7 @@ export function RoutinesSection({
   primaryPlan,
   primaryPlanTemplateId,
   onAction,
+  startingId,
   modeLabel,
   workingSetTarget,
   isToday,
@@ -63,6 +64,8 @@ export function RoutinesSection({
   primaryPlanTemplateId: string | null
   /** A control that leads to the Workouts screen was pressed. */
   onAction: (action: WorkoutAction) => void
+  /** A start in flight (`planned:<session id>`): every start control waits, its own reads "Starting…". */
+  startingId: string | null
   modeLabel: string
   /** Fixed working sets per movement for the active training style, if any. */
   workingSetTarget: number | null
@@ -92,8 +95,10 @@ export function RoutinesSection({
 
   const startAction = (routine: RoutineTemplate): WorkoutAction =>
     primaryPlan && routine.id === primaryPlanTemplateId
-      ? { kind: "start-planned", name: primaryPlan.name }
-      : { kind: "start-routine", name: routine.name }
+      ? { kind: "start-planned", sessionId: primaryPlan.id }
+      : { kind: "start-routine", templateId: routine.id }
+  const isBusy = (routine: RoutineTemplate): boolean =>
+    primaryPlan != null && routine.id === primaryPlanTemplateId && startingId === `planned:${primaryPlan.id}`
 
   const preview = previewId ? (templates.find((t) => t.id === previewId) ?? null) : null
   const chips = [{ tag: null as string | null, label: "All", count: templates.length }].concat(
@@ -298,7 +303,7 @@ export function RoutinesSection({
                       </T>
                     </Press>
                     <Press
-                      onPress={() => onAction({ kind: "edit-routine", name: routine.name })}
+                      onPress={() => onAction({ kind: "edit-routine", templateId: routine.id })}
                       accessibilityLabel={`Edit ${routine.name}`}
                       hitSlop={8}
                       style={styles.edit}
@@ -343,11 +348,12 @@ export function RoutinesSection({
                       height={sp(9)}
                       tracking={0.12}
                       radius={rem(0.5)}
+                      disabled={startingId != null}
                       onPress={() => onAction(startAction(routine))}
                       accessibilityLabel={`${isPlanned ? "Start planned" : "Start"} ${routine.name}`}
                       style={styles.tileStartButton}
                     >
-                      {isPlanned ? "Start planned" : "Start"}
+                      {isBusy(routine) ? "Starting…" : isPlanned ? "Start planned" : "Start"}
                     </CapsButton>
                   </View>
                 </View>
@@ -366,7 +372,13 @@ export function RoutinesSection({
         </View>
       ) : null}
 
-      <RoutinePreviewSheet routine={preview} onClose={() => setPreviewId(null)} startAction={startAction} />
+      <RoutinePreviewSheet
+        routine={preview}
+        onClose={() => setPreviewId(null)}
+        startAction={startAction}
+        onAction={onAction}
+        busy={startingId != null}
+      />
     </View>
   )
 }

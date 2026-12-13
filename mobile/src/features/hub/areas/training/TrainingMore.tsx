@@ -4,13 +4,13 @@
  * the routines. Port of `HubWorkoutsExpand` (with `hideHero`) in the web app's
  * src/components/hub/HubExpandPanels.tsx.
  *
- * The web buttons here lead to the Workouts screen. The app does not have it
- * yet, so each opens a sheet saying so (see WorkoutComingSheet).
+ * The buttons here lead to the Workouts screen, the way the web hub's do (see
+ * handoff.ts).
  */
 import { Image } from "expo-image"
 import { LinearGradient } from "expo-linear-gradient"
 import { Dumbbell, Play } from "lucide-react-native"
-import { useId, useState, type ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
@@ -24,12 +24,12 @@ import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 
+import { useWorkoutHandoff } from "./handoff"
 import { T } from "./Text"
 import { LIME, LIME_100, LIME_200, LIME_300, capsLabel } from "./palette"
 import { CapsButton, Enter, coverImageUri } from "./parts"
 import { RoutinesSection } from "./RoutinesSection"
 import type { PlannedWorkout, RoutineTemplate, TrainingSummary } from "./types"
-import { WorkoutComingSheet, type WorkoutAction } from "./WorkoutComingSheet"
 
 /** Where the routines come from. The area asks ahead of time, so the full view opens already filled. */
 export const ROUTINES_PATH = "/api/workout-templates"
@@ -41,7 +41,7 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
   const user = useUser()
   const { isToday } = useActiveDate()
   const glowId = "trainingGlow" + useId().replace(/[^a-zA-Z0-9]/g, "")
-  const [action, setAction] = useState<WorkoutAction | null>(null)
+  const handoff = useWorkoutHandoff()
 
   const templatesQuery = useApi<RoutineTemplate[]>(ROUTINES_PATH)
   const templates = Array.isArray(templatesQuery.data) ? templatesQuery.data : []
@@ -86,7 +86,10 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
             moreScheduled={plannedToday.length - 1}
             coverImageUrl={primaryPlanTemplate?.coverImageUrl}
             workingSetTarget={styleDefinition.workingSetTarget}
-            onStart={() => setAction({ kind: "start-planned", name: primaryPlan.name })}
+            starting={handoff.startingId === `planned:${primaryPlan.id}`}
+            disabled={handoff.startingId != null}
+            error={handoff.plannedStartError}
+            onStart={() => handoff.run({ kind: "start-planned", sessionId: primaryPlan.id })}
           />
         ) : (
           <>
@@ -125,7 +128,8 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
               </View>
               <CapsButton
                 icon={Play}
-                onPress={() => setAction({ kind: "start-free" })}
+                disabled={handoff.startingId != null}
+                onPress={() => handoff.run({ kind: "start-free" })}
                 accessibilityLabel="Start training"
                 style={styles.freeButton}
               >
@@ -144,14 +148,13 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
           plannedToday={plannedToday}
           primaryPlan={primaryPlan}
           primaryPlanTemplateId={primaryPlanTemplate?.id ?? null}
-          onAction={setAction}
+          onAction={handoff.run}
+          startingId={handoff.startingId}
           modeLabel={styleDefinition.label}
           workingSetTarget={styleDefinition.workingSetTarget ?? null}
           isToday={isToday}
         />
       </Enter>
-
-      <WorkoutComingSheet action={action} onClose={() => setAction(null)} />
     </View>
   )
 }
@@ -162,6 +165,9 @@ function ScheduledWorkout({
   moreScheduled,
   coverImageUrl,
   workingSetTarget,
+  starting,
+  disabled,
+  error,
   onStart,
 }: {
   plan: PlannedWorkout
@@ -169,6 +175,12 @@ function ScheduledWorkout({
   moreScheduled: number
   coverImageUrl?: string | null
   workingSetTarget: number | null
+  /** This session is being made live. */
+  starting: boolean
+  /** Any start is in flight. */
+  disabled: boolean
+  /** Why the last attempt to start it failed. */
+  error: string | null
   onStart: () => void
 }) {
   const exercises = parseRoutineExercises(plan.exercises)
@@ -240,11 +252,17 @@ function ScheduledWorkout({
             height={sp(11)}
             textSize={px(11)}
             textColor={LIME_100}
+            disabled={disabled}
             onPress={onStart}
             style={styles.scheduledButton}
           >
-            Start scheduled workout
+            {starting ? "Starting…" : "Start scheduled workout"}
           </CapsButton>
+          {error ? (
+            <T size={px(11)} c={colors.destructive} accessibilityRole="alert" style={styles.scheduledError}>
+              {error}
+            </T>
+          ) : null}
         </View>
       </View>
     </View>
@@ -345,6 +363,7 @@ const styles = StyleSheet.create({
     paddingVertical: sp(1),
   },
   scheduledAction: { marginTop: "auto", paddingTop: sp(4) },
+  scheduledError: { marginTop: sp(2) },
   scheduledButton: {
     paddingHorizontal: sp(5),
     borderColor: alpha(LIME_200, 0.25),

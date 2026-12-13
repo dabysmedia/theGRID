@@ -12,6 +12,12 @@ type SessionValue = {
   state: SessionState
   /** Ask the server who the stored session belongs to. True when signed in. */
   restore: () => Promise<boolean>
+  /**
+   * Re-read the signed-in profile after something about it changed (photo,
+   * training split, work cycle…). Unlike `restore`, a server that cannot be
+   * reached leaves the session as it is.
+   */
+  refresh: () => Promise<void>
   unlock: (userId: string, pin: string) => Promise<void>
   signOut: () => Promise<void>
 }
@@ -36,6 +42,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // and retries from there.
       apply(null)
       return false
+    }
+  }, [apply])
+
+  const refresh = useCallback(async () => {
+    try {
+      apply(await restoreSession())
+    } catch {
+      // Offline or a server hiccup: keep showing what we have.
     }
   }, [apply])
 
@@ -69,7 +83,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null)
   }, [apply, restore])
 
-  const value = useMemo(() => ({ state, restore, unlock, signOut }), [state, restore, unlock, signOut])
+  const value = useMemo(
+    () => ({ state, restore, refresh, unlock, signOut }),
+    [state, restore, refresh, unlock, signOut],
+  )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 

@@ -1,12 +1,6 @@
-import { mutedFg } from "~/theme"
-import { Screen } from "~/ui/Screen"
-import { T } from "~/ui/Text"
+import { WorkoutsScreen } from "~/features/workouts/WorkoutsScreen"
 
-/** Placeholder until the web app's Workouts screen is ported. */
+/** Workouts: a live session, the routine builder and the finish recap (see WorkoutsScreen). */
 export default function WorkoutsRoute() {
-  return (
-    <Screen title="Workouts">
-      <T c={mutedFg(0.8)}>Workouts is on its way to the app.</T>
-    </Screen>
-  )
+  return <WorkoutsScreen />
 }
