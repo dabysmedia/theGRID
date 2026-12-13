@@ -1,5 +1,5 @@
 /**
- * Motion pieces the Water, Cardio, Food, Training, Weight and Protocol areas
+ * Motion pieces the Water, Cardio, Food, Training and Weight areas
  * and the quick-log sheets share, on top of ~/ui/motion: the web's
  * `water-value-change` settle for a number that just changed, values and
  * widths that glide to where they are going (the web's `transition-[width]`
@@ -36,8 +36,6 @@ export const buttonFade: WithTimingConfig = { duration: 200, easing: ease, reduc
 export const barGlide: WithTimingConfig = { duration: 700, easing: twEaseOut, reduceMotion: ReduceMotion.System }
 /** `transition-[width] duration-500 ease-out`: the food blocks' bars. */
 export const barGlideShort: WithTimingConfig = { duration: 500, easing: twEaseOut, reduceMotion: ReduceMotion.System }
-/** `transition-[width] duration-500`: the protocol meters. */
-export const meterGlide: WithTimingConfig = { duration: 500, easing: twEase, reduceMotion: ReduceMotion.System }
 
 /**
  * ~/ui/motion's `enter.row` and `enter.fadeUp` on the phone. The browser

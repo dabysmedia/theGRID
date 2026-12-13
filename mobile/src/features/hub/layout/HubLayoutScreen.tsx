@@ -10,7 +10,6 @@ import Animated from "react-native-reanimated"
 
 import { AreaPicker } from "~/features/hub/layout/AreaPicker"
 import { HUB_AREAS, useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
-import { useUser } from "~/session/SessionContext"
 import { colors, mutedFg, radius, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
@@ -19,11 +18,8 @@ import { enter, exit } from "~/ui/motion"
 
 export function HubLayoutScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>()
-  const user = useUser()
   const { layout, update, ready } = useHubLayout()
-  // Protocol is offered only while it is switched on (Settings → Protocol).
-  const protocolOn = user.protocolEnabled === true
-  const listed = layout.order.filter((area) => area !== "protocol" || protocolOn)
+  const listed = layout.order
   const isDefault =
     layout.hidden.length === 0 && layout.order.every((area, index) => area === HUB_AREAS[index])
 

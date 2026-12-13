@@ -148,7 +148,7 @@ export function GradeLetterBadge({
   style?: StyleProp<ViewStyle>
 }) {
   return (
-    <GradeSurface grade={grade} radius={radius} style={[{ width: size, height: size }, style]}>
+    <GradeSurface grade={grade} radius={radius} style={[{ width: size, height: size }, style]} contentStyle={styles.fixedContent}>
       <View accessible accessibilityLabel={label ?? `Grade ${grade}`} style={styles.center}>
         <Letter grade={grade} size={letter} />
       </View>
@@ -185,7 +185,12 @@ export function GradeCountBadge({
 const styles = StyleSheet.create({
   surface: { borderWidth: 1, overflow: "hidden" },
   surfaceS: { borderWidth: 0, padding: 1, boxShadow: S_GLOW },
-  content: { flexGrow: 1, alignItems: "center", justifyContent: "center" },
+  // Sized by what it holds. Never `flexGrow` here: inside a scroll view Yoga
+  // lets a growing child of an auto-sized chip take unlimited height (the
+  // profile's grade badge ran off the bottom of the screen).
+  content: { alignItems: "center", justifyContent: "center" },
+  /** A chip with a set size: its content fills it, so the letter sits in the middle. */
+  fixedContent: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   innerS: { ...absoluteFill, margin: 1, backgroundColor: S_FILL },
   rainbowClip: { ...absoluteFill, overflow: "hidden" },
   rainbowTrack: { position: "absolute", left: 0, top: 0, bottom: 0, width: "400%", flexDirection: "row" },

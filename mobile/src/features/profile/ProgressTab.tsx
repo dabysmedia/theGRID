@@ -487,7 +487,7 @@ const styles = StyleSheet.create({
   statDetail: { marginTop: sp(1) },
   fill: { height: "100%", borderRadius: radius.full, overflow: "hidden", transformOrigin: "left" },
   gradient: { flex: 1 },
-  todayHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: sp(3), marginBottom: sp(3) },
+  todayHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: sp(3), marginBottom: sp(3) },
   cue: { marginTop: sp(1), lineHeight: leading.snug(px(12)) },
   todayGrade: { alignItems: "flex-end", flexShrink: 0 },
   xpTrack: { height: sp(1.5), borderRadius: radius.full, backgroundColor: white(0.06), overflow: "hidden", marginBottom: sp(3) },

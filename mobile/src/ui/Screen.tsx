@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
-import { colors, mutedFg, px, sp, white } from "~/theme"
+import { colors, mutedFg, radius, sp, white } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -13,9 +13,10 @@ import { T } from "~/ui/Text"
 export const SCREEN_GUTTER = sp(5.5)
 
 /**
- * A pushed screen: the page background, a back row ("‹ Overview", like the web
- * app's HubBackToOverview) with the screen's title, then the content. The
- * native back swipe works as well as the back row.
+ * A pushed screen: the page background, a header with a back button and the
+ * screen's title in the hub's area-title type, then the content. The back
+ * button is a real button (a framed chevron, a full 44pt target) with where it
+ * goes written small over the title. The native back swipe works too.
  */
 export function Screen({
   title,
@@ -44,21 +45,23 @@ export function Screen({
           <Press
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             accessibilityLabel={`Back to ${backLabel}`}
+            accessibilityRole="button"
+            feedback="light"
+            pressedScale={0.92}
+            hitSlop={4}
             style={styles.back}
-            hitSlop={10}
-            pressedOpacity={0.6}
           >
-            <ChevronLeft size={sp(4)} color={mutedFg(0.9)} strokeWidth={2.2} />
-            <T size={px(12)} w="medium" c={mutedFg(0.9)}>
+            <ChevronLeft size={sp(5.5)} color={colors.foreground} strokeWidth={2.3} />
+          </Press>
+          <View style={styles.titles}>
+            <T v="hudMicro" c={mutedFg(0.6)} numberOfLines={1}>
               {backLabel}
             </T>
-          </Press>
-          <View style={styles.titleRow}>
-            <T v="hudTitle" accessibilityRole="header" numberOfLines={1} style={styles.title}>
+            <T v="areaTitle" accessibilityRole="header" numberOfLines={1}>
               {title}
             </T>
-            {trailing}
           </View>
+          {trailing}
         </View>
         {scroll ? (
           <ScrollView
@@ -80,15 +83,26 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   fill: { flex: 1 },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(3),
     paddingHorizontal: SCREEN_GUTTER,
-    paddingTop: sp(2),
-    paddingBottom: sp(2.5),
+    paddingTop: sp(1.5),
+    paddingBottom: sp(3),
     borderBottomWidth: 1,
     borderBottomColor: white(0.07),
-    gap: sp(2),
   },
-  back: { flexDirection: "row", alignItems: "center", gap: sp(0.5), alignSelf: "flex-start", minHeight: sp(7) },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(3), minHeight: sp(7) },
-  title: { flexShrink: 1 },
+  // 44pt, framed like the hub's buttons, so it reads as something to press.
+  back: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: white(0.12),
+    backgroundColor: white(0.05),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  titles: { flex: 1, minWidth: 0, gap: sp(0.5) },
   content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: sp(4), paddingBottom: sp(16), gap: sp(4) },
 })

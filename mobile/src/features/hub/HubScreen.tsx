@@ -13,7 +13,6 @@ import { FoodArea } from "~/features/hub/areas/food/FoodArea"
 import { CrewArea } from "~/features/hub/areas/grade/CrewArea"
 import { GradeArea } from "~/features/hub/areas/grade/GradeArea"
 import { HeartArea } from "~/features/hub/areas/heart/HeartArea"
-import { ProtocolArea } from "~/features/hub/areas/protocol/ProtocolArea"
 import { RingsArea } from "~/features/hub/areas/RingsArea"
 import { SleepArea } from "~/features/hub/areas/SleepArea"
 import { StepsArea } from "~/features/hub/areas/steps/StepsArea"
@@ -39,7 +38,6 @@ const AREAS: Record<HubArea, () => React.ReactNode> = {
   readiness: HeartArea,
   cardio: CardioArea,
   water: WaterArea,
-  protocol: ProtocolArea,
 }
 
 /** Side gutter: the web hub card's inset plus its own padding on a phone. */
@@ -89,7 +87,7 @@ export function HubScreen() {
           {/* The day as a grade and the crew come first, then the rings. Below
               them the areas the reader has kept, in their order (by default
               from most used to least: food, training, steps, sleep, weight,
-              readiness, cardio, water, protocol). */}
+              readiness, cardio, water). */}
           <GradeArea />
           <CrewArea />
           <RingsArea />

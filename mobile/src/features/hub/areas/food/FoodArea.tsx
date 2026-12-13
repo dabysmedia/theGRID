@@ -1,9 +1,10 @@
 /**
- * Food in the hub feed. The header is the whole day at a glance, in one line
- * under the area's name: calories eaten, the day's protein, fat and carbs, and
+ * Food in the hub feed. The header is the whole day at a glance, on one line
+ * beside the area's name: calories eaten, the day's protein, fat and carbs, and
  * what is left against the target. The day's timeline (Morning, Afternoon, Evening, each with its foods)
  * grows out underneath as it scrolls in, and stacks into a deck as it folds.
- * Tapping a block opens it (add when empty, edit otherwise); the + logs food.
+ * Tapping a block opens it (add when empty, edit otherwise), so logging lives
+ * in the blocks and the header needs no + of its own.
  *
  * Port of src/components/hub/HubFoodSection.tsx with CaloriesFocusPanel.tsx
  * and `FoodLogPausedNote` from CaloriesExpandShell.tsx. Phone-only: the web
@@ -15,7 +16,7 @@
  * Motion: the calories eaten count to their new total after a log, and the
  * macro line grows in with the day's first food and settles to new totals.
  */
-import { ArrowDown, ArrowUp, Check, Plus, Utensils } from "lucide-react-native"
+import { ArrowDown, ArrowUp, Check, Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
 import { Platform, StyleSheet, View } from "react-native"
 
@@ -25,7 +26,7 @@ import {
   parseCalorieGoalMode,
   type CalorieGoalMode,
 } from "@/lib/calorie-goal-mode"
-import { MEAL_SLOT_LABEL, resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
+import { resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
@@ -33,7 +34,7 @@ import { useLogSaved } from "~/data/query"
 import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditMealSheet"
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
 import { useFoodLog, type FoodLog, type SlotTotals } from "~/features/hub/areas/food/foodLog"
-import { FOOD_COLOR, MacroRow, RED, ROUND, Tx } from "~/features/hub/areas/food/parts"
+import { FOOD_COLOR, MacroRow, ROUND, Tx } from "~/features/hub/areas/food/parts"
 import { useCountTo } from "~/features/hub/areas/water/motion"
 import { useDashboard } from "~/features/hub/data"
 import { FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
@@ -42,7 +43,6 @@ import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, rem, sp, ui } from "~/theme"
 import { haptic } from "~/ui/haptics"
-import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 /** iOS cannot present one sheet while another is still sliding away. */
 const SHEET_HANDOVER_MS = Platform.OS === "ios" ? 500 : 60
@@ -107,7 +107,7 @@ export function FoodArea() {
         icon={Utensils}
         title="Food"
         color={FOOD_COLOR}
-        below={
+        inline={
           vacationBlocked ? (
             <T size={px(11)} c={mutedFg(0.75)} numberOfLines={1}>
               Vacation mode — food tracking paused
@@ -118,19 +118,6 @@ export function FoodArea() {
               status={compactCalorieStatus(consumed, target, mode)}
               totals={macros ? log.dayTotals : null}
             />
-          )
-        }
-        trailing={
-          vacationBlocked ? null : (
-            <Press
-              onPress={() => addFood(log.currentSlot)}
-              feedback="light"
-              accessibilityLabel={`Log food to ${MEAL_SLOT_LABEL[log.currentSlot].toLowerCase()}`}
-              hitSlop={4}
-              style={styles.plus}
-            >
-              <Plus size={ui(18)} color={RED[200]} strokeWidth={2} />
-            </Press>
           )
         }
       />
@@ -286,16 +273,6 @@ const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   // A shape has no baseline, so it sits on the text's: nudged down to centre on the figures.
   statusIcon: { transform: [{ translateY: ui(1.5) }] },
-  plus: {
-    width: sp(10),
-    height: sp(10),
-    borderRadius: 9999,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: alpha(RED[300], 0.25),
-    backgroundColor: alpha(RED[400], 0.1),
-  },
 
   detail: { paddingHorizontal: sp(0.5) },
   plainCaption: { letterSpacing: 0 },

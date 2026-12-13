@@ -19,8 +19,6 @@ export type SessionUser = Profile & {
   workoutGoalPerCycle?: number
   trainingStyle?: string
   trainingSplit?: string
-  /** Per-profile feature flag: hides every peptide / protocol surface when false. */
-  protocolEnabled?: boolean
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" }

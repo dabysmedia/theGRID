@@ -40,6 +40,7 @@ import {
   cssEase,
   FadeLayer,
   Rule,
+  SlideLine,
   TrainingFill,
   twEase,
   useToggleTurn,
@@ -47,6 +48,7 @@ import {
 } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { FeedSection } from "~/features/hub/feed/Feed"
+import { Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
@@ -63,14 +65,17 @@ const GRADE_LINE: Record<DailyGrade, string> = {
 
 /** The feed's gap between areas; the crew title sits closer to the calendar than that. */
 const FEED_GAP = rem(2.25)
+/** The calendar's scroll motion: its header lines, then its days (the crew card's lines and week tiles). */
+const CALENDAR_LINES = { index: 0, step: 0.08, span: 0.64 }
+const CALENDAR_DAYS = { step: 0.07, span: 0.42 }
 
 export function GradeArea() {
   const model = useGradeModel()
   // Your own month is the grade calendar's: your name in the hero opens it too.
   const [monthOpen, setMonthOpen] = useState(false)
   return (
-    // The calendar is the area's detail, so it recedes as it rises to the top
-    // of the feed, the way the crew's cards below it play out.
+    // The calendar is the area's detail, so as it rises to the top of the feed
+    // what is on it plays out, the way the crew's cards below it do.
     <FeedSection
       label="Daily grade"
       style={styles.section}
@@ -332,13 +337,16 @@ function GradeCalendar({
 
   return (
     <View style={styles.calendar}>
+      {/* As the calendar scrolls away its card stays put and what is on it plays out, the way the
+          crew's cards do: the title and the toggle slide off to their sides, the days pop away. */}
       <View style={styles.calendarHead}>
-        <View style={styles.calendarTitle}>
+        <SlideLine {...CALENDAR_LINES} style={styles.calendarTitle}>
           <CalendarDays size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
           <T v="xs" w="medium" c={colors.mutedForeground} numberOfLines={1} style={styles.calendarTitleText}>
             {monthOpen ? "Grade calendar" : format(selected, "MMMM yyyy")}
           </T>
-        </View>
+        </SlideLine>
+        <SlideLine {...CALENDAR_LINES} from="right">
         <Press
           onPress={onToggleMonth}
           accessibilityState={{ expanded: monthOpen }}
@@ -352,12 +360,13 @@ function GradeCalendar({
             <ChevronDown size={sp(3.5)} color={fg(0.85)} strokeWidth={2} />
           </Animated.View>
         </Press>
+        </SlideLine>
       </View>
 
       {/* This week. The corner grades hang over the cells: room for them inside the clip. */}
       <Collapse open={!monthOpen} duration={420} style={styles.clip}>
         <View style={styles.week} accessibilityLabel="This week">
-          {weekDays.map((date) => {
+          {weekDays.map((date, index) => {
             const day = dayKeyOf(date)
             const info = dayInfo(day)
             const { workouts, cardioMinutes } = trainingTotals([info.entry])
@@ -369,8 +378,8 @@ function GradeCalendar({
             const isSelected = day === activeDate
             const isToday = day === today
             return (
+              <Pop key={day} index={index} {...CALENDAR_DAYS} style={styles.weekSlot}>
               <Press
-                key={day}
                 onPress={() => setActiveDate(day)}
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={
@@ -408,6 +417,7 @@ function GradeCalendar({
                   )}
                 </View>
               </Press>
+              </Pop>
             )
           })}
         </View>
@@ -549,7 +559,8 @@ const styles = StyleSheet.create({
   },
   clip: { marginHorizontal: -sp(2) },
   week: { flexDirection: "row", gap: sp(1), paddingTop: sp(1.5), paddingBottom: sp(0.5), paddingHorizontal: sp(2) },
-  weekDay: { flex: 1, minWidth: 0, alignItems: "center", gap: sp(1), paddingTop: sp(0.5), paddingBottom: sp(1) },
+  weekSlot: { flex: 1, minWidth: 0 },
+  weekDay: { alignItems: "center", gap: sp(1), paddingTop: sp(0.5), paddingBottom: sp(1) },
   weekLetter: { lineHeight: px(15) },
   weekCell: { width: "100%", maxWidth: sp(11), aspectRatio: 1 },
   weekFace: {

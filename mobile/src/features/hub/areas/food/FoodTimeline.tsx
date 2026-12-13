@@ -147,6 +147,8 @@ type Fan = { shift: number; trim: number; depth: number; saved: number }
 const TRIM_EXTRA = Math.max(0, ROUND.xl + 3 - FEED_FAN_TUCK)
 /** Room around a block's trim clip for its shadow, its spine dot and the dot's ring. */
 const TRIM_BLEED = 24
+/** How far up a block's shadow reaches over the one it covers (its offset plus its blur). */
+const SHADOW_REACH = 24
 
 function TimelineBlocks({
   groups,
@@ -288,8 +290,10 @@ function SlotBlock({
   // the clip rises by the trim and the block inside it comes back down.
   const trimUp = useAnimatedStyle(() => ({ transform: [{ translateY: -stacked.value * trim }] }))
   const trimDown = useAnimatedStyle(() => ({ transform: [{ translateY: stacked.value * trim }] }))
-  // The block on top casts a shadow up onto the one it covers.
-  const shadowStyle = useAnimatedStyle(() => ({ shadowOpacity: stacked.value * 0.6 }))
+  // The block on top casts a shadow up onto the one it covers. The first block
+  // covers nothing, so it casts none (its shadow would only fall on the header).
+  const casts = index > 0
+  const shadowStyle = useAnimatedStyle(() => ({ shadowOpacity: casts ? stacked.value * 0.6 : 0 }))
 
   // The outer view glides when a food above it changes the block heights (and
   // reports where the block sits for the deck); the inner one carries the fan.
@@ -299,7 +303,10 @@ function SlotBlock({
       {/* Its bleed overlaps the block above: only the block itself takes touches. */}
       <Animated.View style={[styles.trimClip, trimUp]} pointerEvents="box-none">
       <Animated.View style={[styles.block, trimDown]}>
-        <Animated.View style={[styles.shadowPlate, shadowStyle]} pointerEvents="none" />
+        {/* The shadow is kept to the card's own width, so it falls on the block it covers and never out on the page. */}
+        <View style={styles.shadowBand} pointerEvents="none">
+          <Animated.View style={[styles.shadowPlate, shadowStyle]} />
+        </View>
         <View
           style={[styles.dot, { backgroundColor: filled || isCurrent ? accent : EMPTY_DOT }, isCurrent && styles.dotCurrent]}
         />
@@ -573,13 +580,22 @@ const styles = StyleSheet.create({
     marginHorizontal: -TRIM_BLEED,
     paddingHorizontal: TRIM_BLEED,
   },
+  // The strip the shadow may fall in: the card's width, reaching up over the block above.
+  shadowBand: {
+    position: "absolute",
+    left: sp(6),
+    right: 0,
+    top: -SHADOW_REACH,
+    bottom: 0,
+    overflow: "hidden",
+  },
   // A solid plate under the card that carries its shadow (the card itself clips):
   // `0 -12px 22px -8px rgb(0 0 0 / <stacked * 0.6>)` on the web; the opacity rides the fold.
   shadowPlate: {
     position: "absolute",
-    left: sp(6),
+    left: 0,
     right: 0,
-    top: 0,
+    top: SHADOW_REACH,
     bottom: 0,
     borderRadius: ROUND.xl,
     backgroundColor: CARD_GRADIENT[1],

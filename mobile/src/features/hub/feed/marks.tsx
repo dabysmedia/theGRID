@@ -9,7 +9,7 @@ import type { ReactNode } from "react"
 import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from "react-native"
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated"
 
-import { useFeedProgress } from "~/features/hub/feed/Feed"
+import { ExpandGlyph, useCardGlyph, useFeedProgress } from "~/features/hub/feed/Feed"
 import { colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { DashedLine } from "~/ui/DashedLine"
 import { T } from "~/ui/Text"
@@ -72,15 +72,26 @@ export function hourLabel(hour: number): string {
 
 /** A detail card's first line: a small caps title on the left, a summary on the right. */
 export function DetailHeading({ title, children }: { title: string; children?: ReactNode }) {
+  // On a card that opens its area, the first heading ends in the expand glyph.
+  const glyph = useCardGlyph()
+  const summary =
+    children != null ? (
+      <T size={px(11)} c={colors.mutedForeground} tabular>
+        {children}
+      </T>
+    ) : null
   return (
     <View style={styles.heading}>
       <T v="hudMicro" numberOfLines={1} style={styles.headingTitle}>
         {title}
       </T>
-      {children != null && (
-        <T size={px(11)} c={colors.mutedForeground} tabular>
-          {children}
-        </T>
+      {glyph ? (
+        <View style={styles.headingEnd}>
+          {summary}
+          <ExpandGlyph shown={glyph.shown} color={glyph.color} />
+        </View>
+      ) : (
+        summary
       )}
     </View>
   )
@@ -179,6 +190,7 @@ export function GoalLine({ bottom, label }: { bottom: DimensionValue; label: str
 const styles = StyleSheet.create({
   heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: sp(3) },
   headingTitle: { flexShrink: 1 },
+  headingEnd: { flexDirection: "row", alignItems: "center", gap: sp(2) },
   miniStat: {
     flex: 1,
     minWidth: 0,

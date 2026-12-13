@@ -24,6 +24,7 @@ import { GradeCountBadge, GradeLetterBadge } from "~/features/hub/areas/grade/Gr
 import type { MonthGridDay } from "~/features/hub/areas/grade/model"
 import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
 import { Arrive, FadeLayer, Rule, TrainingFill, twEase, ValueChange } from "~/features/hub/areas/grade/parts"
+import { Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
@@ -41,6 +42,7 @@ const GRADE_ORDER: DailyGrade[] = ["S", "A", "B", "C", "F"]
 const GAP = sp(1)
 /** Seven columns: each takes a seventh of the row less its share of the six gaps. */
 const COLUMN = { width: `${100 / 7}%` as const, paddingHorizontal: GAP / 2 }
+const MONTH_DAYS = { step: 0.07, span: 0.42 }
 
 /** The month selector: previous month, "December 2026", next month. */
 export function MonthNav({
@@ -106,7 +108,7 @@ export function MonthGrid({
           {Array.from({ length: blanks }, (_, i) => (
             <View key={"blank" + i} style={COLUMN} />
           ))}
-          {dates.map((date) => {
+          {dates.map((date, index) => {
             const day = dayKeyOf(date)
             const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
             const { workouts, cardioMinutes } = trainingTotals([entry])
@@ -116,8 +118,9 @@ export function MonthGrid({
               .join(" and ")
             const selected = day === activeDate
             const isToday = day === today
+            // In the feed the days pop away column by column as the calendar scrolls off (the week's motion).
             return (
-              <View key={day} style={[COLUMN, styles.cellSlot]}>
+              <Pop key={day} index={(blanks + index) % 7} {...MONTH_DAYS} style={[COLUMN, styles.cellSlot]}>
                 <Press
                   onPress={() => onSelect(day)}
                   accessibilityState={{ selected }}
@@ -163,7 +166,7 @@ export function MonthGrid({
                     </View>
                   )}
                 </Press>
-              </View>
+              </Pop>
             )
           })}
         </View>

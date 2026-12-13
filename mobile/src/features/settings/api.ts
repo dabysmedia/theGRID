@@ -44,7 +44,7 @@ export function serverError(reply: Reply<unknown>, fallback: string): string {
 }
 
 /**
- * Call after saving a setting that lives on the profile (work schedule, vacation, protocol):
+ * Call after saving a setting that lives on the profile (work schedule, vacation):
  * the session's user is read again, and every screen's data refetches, so the hub shows the change.
  */
 export function useSessionRefresh() {

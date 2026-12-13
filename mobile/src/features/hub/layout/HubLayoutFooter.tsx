@@ -6,16 +6,14 @@ import { SlidersHorizontal } from "lucide-react-native"
 import { StyleSheet, View } from "react-native"
 
 import { useHubLayout } from "~/features/hub/layout/hubLayout"
-import { useUser } from "~/session/SessionContext"
 import { mutedFg, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
 export function HubLayoutFooter() {
   const router = useRouter()
-  const user = useUser()
   const { layout } = useHubLayout()
-  const hidden = layout.hidden.filter((area) => area !== "protocol" || user.protocolEnabled === true).length
+  const hidden = layout.hidden.length
   return (
     <View style={styles.footer}>
       <Press

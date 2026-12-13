@@ -9,7 +9,7 @@
  * screen of its own.
  */
 import type { LucideIcon } from "lucide-react-native"
-import { ChevronDown, ChevronRight } from "lucide-react-native"
+import { ChevronDown, ChevronRight, Maximize2, Minimize2 } from "lucide-react-native"
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
 import { Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
@@ -278,8 +278,55 @@ export function useFeedFold(): SharedValue<number> {
  * How an area's More toggle tells its section that the full view is open, so the
  * section can hold its header and close the view once the reader has left.
  */
-type SectionHold = { hold: (open: boolean, close: () => void) => void }
+type SectionHold = {
+  hold: (open: boolean, close: () => void) => void
+  /** The toggle also hands over how to open and close the area, so its detail card can do it on a tap. */
+  expandable: (expand: CardExpand | null) => void
+}
 const SectionHoldContext = createContext<SectionHold | null>(null)
+
+/**
+ * An area that can grow its full view: tapping its detail card does what its
+ * More / Less toggle does (as tapping the HRV tile grows its chart).
+ */
+type CardExpand = { open: boolean; toggle: () => void; color: string }
+const CardExpandContext = createContext<CardExpand | null>(null)
+
+/**
+ * The expand glyph on a card that opens its area: the card's first heading
+ * shows it, beside its summary, so the card reads as something to tap.
+ */
+type CardGlyph = { first: string | null; claim: (id: string) => () => void; shown: SharedValue<number>; color: string }
+const CardGlyphContext = createContext<CardGlyph | null>(null)
+
+/** For a card's heading: the glyph to show at its end, if this heading is the card's first. */
+export function useCardGlyph(): { shown: SharedValue<number>; color: string } | null {
+  const card = useContext(CardGlyphContext)
+  const id = useId()
+  const claim = card?.claim
+  useEffect(() => claim?.(id), [claim, id])
+  return card && card.first === id ? { shown: card.shown, color: card.color } : null
+}
+
+/** Grow / shrink glyph, cross-fading as the area opens and closes (the HRV tile's). */
+export function ExpandGlyph({ shown, color }: { shown: SharedValue<number>; color: string }) {
+  const grow = useAnimatedStyle(() => ({ opacity: 1 - shown.value }))
+  const shrink = useAnimatedStyle(() => ({ opacity: shown.value }))
+  const ink = tint(color, 62)
+  return (
+    <View style={styles.glyph} pointerEvents="none">
+      <Animated.View style={[styles.glyphIcon, grow]}>
+        <Maximize2 size={sp(3.5)} color={ink} strokeWidth={2.2} />
+      </Animated.View>
+      <Animated.View style={[styles.glyphIcon, shrink]}>
+        <Minimize2 size={sp(3.5)} color={ink} strokeWidth={2.2} />
+      </Animated.View>
+    </View>
+  )
+}
+
+/** A leaveUnder detail's marks play out over this many of its own heights of scroll. */
+const LEAVE_UNDER_TRAVEL = 2
 
 /** How far past its own box a pinning section still shows: out to the screen's sides, and up into the gap above. */
 const FOLD_BLEED_X = sp(5.5)
@@ -322,10 +369,10 @@ export function FeedSection({
    */
   fold?: boolean
   /**
-   * For an area that does not fold: its detail recedes (fades and draws back)
-   * as it rises the last stretch to the top of the content, all of it in view,
-   * rather than from the fold line (which comes early for a tall area). The
-   * grade calendar uses this.
+   * For an area that does not fold: its detail's card stays whole while the
+   * marks on it play out (as the crew's do), over the stretch before it reaches
+   * the top of the content, all of it in view, rather than from the fold line
+   * (which comes early for a tall area). The grade calendar uses this.
    */
   leaveUnder?: boolean
   /** The detail is a deck of cards that stacks as it folds (the food log): it folds from the moment its header stops. */
@@ -341,6 +388,7 @@ export function FeedSection({
 
   // Held: by the prop, or by the More toggle in this section's header.
   const [toggleHeld, setToggleHeld] = useState(false)
+  const [expand, setExpand] = useState<CardExpand | null>(null)
   const closeRef = useRef<(() => void) | null>(null)
   const holdValue = useMemo<SectionHold>(
     () => ({
@@ -348,6 +396,7 @@ export function FeedSection({
         closeRef.current = close
         setToggleHeld(open)
       },
+      expandable: setExpand,
     }),
     [],
   )
@@ -378,7 +427,7 @@ export function FeedSection({
    *   from the start, so its cards can stack in view.
    * - `passed`: for an area that does not fold, how far it has been pushed
    *   past, which plays its detail out (the web's `--p` falling for the crew).
-   *   A `leaveUnder` area plays it out over the last stretch before its detail
+   *   A `leaveUnder` area plays it out over the stretch before its detail
    *   reaches the top of the content, so the whole of it happens in view.
    *
    * The section keeps its size the whole time, so nothing below it moves. A
@@ -401,12 +450,16 @@ export function FeedSection({
     if (!pins) {
       // The web's range for an area that scrolls off: its marks play out once
       // its bottom edge has come up to the fold line.
-      // A leaveUnder area starts once its detail's top is a detail's height
-      // below where the content starts (or at once, if it rests higher), so it
-      // is gone just as it reaches the top.
-      const closeStart = leaveUnder
-        ? restOnScreen - Math.max(0, headerHeight.value - detailHeight)
-        : Math.min(pinTop, foldLine - height, restOnScreen)
+      if (leaveUnder) {
+        // Played out over twice the detail's height (or from where it rests,
+        // if that is nearer), ending just as its top reaches the top of the
+        // content: slow enough to watch, and done before it goes under.
+        const end = restOnScreen - headerHeight.value
+        const start = Math.min(restOnScreen, end + detailHeight * LEAVE_UNDER_TRAVEL)
+        const span = Math.max(1, start - end)
+        return { pin: 0, lead: 0, passed: Math.max(0, Math.min(span, start - onScreen)), span }
+      }
+      const closeStart = Math.min(pinTop, foldLine - height, restOnScreen)
       return { pin: 0, lead: 0, passed: Math.max(0, Math.min(detailHeight, closeStart - onScreen)), span: detailHeight }
     }
     const pin = Math.max(0, Math.min(detailHeight, past))
@@ -415,16 +468,25 @@ export function FeedSection({
     const span = Math.max(1, detailHeight - start)
     return { pin, lead: Math.max(0, Math.min(span, past - start)), passed: 0, span }
   })
+  // `motion` is a fresh object every frame, so everything that reads it would
+  // run every frame for every area on the page. These plain numbers only change
+  // for the area actually being passed, so the rest of the feed stays idle and
+  // the frame stays short enough for the stopped header to hold perfectly still.
+  const pin = useDerivedValue(() => motion.value.pin)
   const lead = useDerivedValue(() => motion.value.lead)
+  const open = useDerivedValue(() => {
+    const { lead: folded, passed, span } = motion.value
+    return 1 - Math.min(1, (folded + passed) / span)
+  })
 
-  const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: motion.value.pin }] }))
+  const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: pin.value }] }))
   // The detail is clipped at the header's bottom edge, so what scrolls up
   // under a stopped header goes out of sight there: the clip moves down with
   // the header, and the detail inside moves back up by the same amount.
-  const clipStyle = useAnimatedStyle(() => ({ transform: [{ translateY: motion.value.pin }] }))
+  const clipStyle = useAnimatedStyle(() => ({ transform: [{ translateY: pin.value }] }))
   // A glow in the area's colour marks the edge while something is passing under it.
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, (motion.value.pin - motion.value.lead) / GLOW_RAMP)),
+    opacity: Math.max(0, Math.min(1, (pin.value - lead.value) / GLOW_RAMP)),
   }))
 
   // Scrolled all the way past (or back above) an area whose full view is open:
@@ -461,21 +523,14 @@ export function FeedSection({
     if (!measured.value) return 0
     // Leaving: the detail's marks un-grow as its edge closes over them, or as
     // an area that does not fold is pushed past.
-    const { lead: folded, passed, span } = motion.value
-    const open = 1 - Math.min(1, (folded + passed) / span)
-    return arrival.value * open
+    return arrival.value * open.value
   })
 
   const detailStyle = useAnimatedStyle(() => {
     const v = p.value
-    const counter = -motion.value.pin + motion.value.lead
-    // A leaveUnder detail recedes: it draws back a little as it fades.
-    if (!fold && leaveUnder) {
-      return {
-        opacity: Math.max(0, Math.min(1, v * 1.5 - 0.05)),
-        transform: [{ translateY: counter }, { scale: 0.94 + v * 0.06 }],
-      }
-    }
+    const counter = -pin.value + lead.value
+    // A leaveUnder detail stays whole and in place: only its own marks play out.
+    if (!fold && leaveUnder) return { opacity: 1, transform: [{ translateY: counter }] }
     // An area that scrolls off only fades its detail (the web's crew).
     if (!fold) return { opacity: Math.max(0, Math.min(1, v * 2 - 0.1)), transform: [{ translateY: counter }] }
     // A deck stays in front, whole and sharp, the whole way: it only rises in
@@ -553,7 +608,9 @@ export function FeedSection({
             </Animated.View>
             {hasDetail && (
               <Animated.View style={[pins && styles.detailClip, clipStyle]} pointerEvents="box-none">
-                <Animated.View style={[styles.detail, pins && styles.detailInClip, detailStyle]}>{detail}</Animated.View>
+                <Animated.View style={[styles.detail, pins && styles.detailInClip, detailStyle]}>
+                  <CardExpandContext.Provider value={expand}>{detail}</CardExpandContext.Provider>
+                </Animated.View>
               </Animated.View>
             )}
           </View>
@@ -595,6 +652,7 @@ export function FeedSectionHeader({
   title,
   value,
   unit,
+  inline,
   below,
   color,
   trailing,
@@ -604,7 +662,9 @@ export function FeedSectionHeader({
   /** The headline figure, beside the name. */
   value?: ReactNode
   unit?: ReactNode
-  /** One line under the name, in line with it (the food area's day). */
+  /** A whole line of its own beside the name, in place of value and unit (the food area's day). */
+  inline?: ReactNode
+  /** One line under the name, in line with it (the weight area's trend). */
   below?: ReactNode
   /** Accent colour for the icon tile and title. */
   color: string
@@ -618,7 +678,8 @@ export function FeedSectionHeader({
           <View style={styles.titleName}>
             <FeedAreaTitle color={color}>{title}</FeedAreaTitle>
           </View>
-          {value != null && (
+          {inline != null ? <View style={styles.inlineSlot}>{inline}</View> : null}
+          {inline == null && value != null && (
             <View style={styles.inlineValue}>
               <T v="lg" w="semibold" tabular style={styles.inlineNumber}>
                 {value}
@@ -650,8 +711,9 @@ export function FeedDetailCard({
 }) {
   // SVG ids are global on the web build, so each card needs its own.
   const washId = "wash" + useId().replace(/[^a-zA-Z0-9]/g, "")
-  return (
-    <View style={[styles.detailCard, style]}>
+  const expand = useContext(CardExpandContext)
+  const content = (
+    <>
       {accent && (
         <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
@@ -664,7 +726,56 @@ export function FeedDetailCard({
         </Svg>
       )}
       {children}
-    </View>
+    </>
+  )
+  if (expand) {
+    return (
+      <ExpandCard expand={expand} style={[styles.detailCard, style]}>
+        {content}
+      </ExpandCard>
+    )
+  }
+  return <View style={[styles.detailCard, style]}>{content}</View>
+}
+
+/**
+ * A detail card that opens its area's full view when tapped, and closes it
+ * again: the glyph in its first heading says so, and while the area is open
+ * its edge lights in the area's colour. The press waits a beat before it shows,
+ * so a finger that lands on the card to scroll never makes it sink. VoiceOver
+ * keeps reading the card's own contents; the header's More / Less is the
+ * control it announces.
+ */
+function ExpandCard({ expand, style, children }: { expand: CardExpand; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  const reduced = useMotionReduced()
+  const shown = useSharedValue(expand.open ? 1 : 0)
+  useEffect(() => {
+    shown.value = reduced ? (expand.open ? 1 : 0) : withTiming(expand.open ? 1 : 0, { duration: 200 })
+  }, [expand.open, reduced, shown])
+  const [claims, setClaims] = useState<string[]>([])
+  const claim = useCallback((id: string) => {
+    setClaims((list) => [...list, id])
+    return () => setClaims((list) => list.filter((entry) => entry !== id))
+  }, [])
+  const glyph = useMemo<CardGlyph>(
+    () => ({ first: claims[0] ?? null, claim, shown, color: expand.color }),
+    [claims, claim, shown, expand.color],
+  )
+  const edge = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Press
+      onPress={expand.toggle}
+      accessible={false}
+      // Not a button to assistive tech (and not a <button> on the web, which may not hold the card's own buttons).
+      accessibilityRole="none"
+      feedback="light"
+      pressedScale={0.99}
+      unstable_pressDelay={90}
+      style={style}
+    >
+      <CardGlyphContext.Provider value={glyph}>{children}</CardGlyphContext.Provider>
+      <Animated.View pointerEvents="none" style={[styles.openEdge, { borderColor: wash(expand.color, 55) }, edge]} />
+    </Press>
   )
 }
 
@@ -697,7 +808,8 @@ export function FeedMore({ open, children, accent }: Pick<FeedMoreState, "open">
           end={{ x: 1, y: 0 }}
           style={styles.moreRule}
         />
-        {children}
+        {/* Cards in the full view are there to be read: a tap on one does not close it. */}
+        <CardExpandContext.Provider value={null}>{children}</CardExpandContext.Provider>
       </View>
     </Collapse>
   )
@@ -732,6 +844,16 @@ export function FeedMoreToggle({
   useEffect(() => {
     section?.hold(open, close)
   }, [section, open, close])
+  const toggle = useCallback(() => {
+    const next = !open
+    onOpenChange(next)
+    if (next) setTimeout(() => focusSection(title), 60)
+  }, [open, onOpenChange, focusSection, title])
+  // Its area's detail card opens and closes the full view too.
+  useEffect(() => {
+    section?.expandable({ open, toggle, color })
+  }, [section, open, toggle, color])
+  useEffect(() => () => section?.expandable(null), [section])
   // A ring that leads here can open the full view too (`focusSection(title, { open: true })`).
   useEffect(() => registerOpener(title, () => onOpenChange(true)), [registerOpener, title, onOpenChange])
   const text = open ? tint(color, 35) : tint(color, 68)
@@ -739,11 +861,7 @@ export function FeedMoreToggle({
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   return (
     <Press
-      onPress={() => {
-        const next = !open
-        onOpenChange(next)
-        if (next) setTimeout(() => focusSection(title), 60)
-      }}
+      onPress={toggle}
       accessibilityLabel={open ? `Show less ${title.toLowerCase()}` : `${label === "More" ? "See more" : label} ${title.toLowerCase()}`}
       accessibilityState={{ expanded: open }}
       hitSlop={6}
@@ -819,6 +937,8 @@ const styles = StyleSheet.create({
   inlineValue: { flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   inlineNumber: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
   inlineUnit: { flexShrink: 1 },
+  // Takes the rest of the line and wraps inside it, level with the name's baseline.
+  inlineSlot: { flex: 1, minWidth: 0 },
   // Under the name: past the icon tile and the gap beside it.
   below: { marginLeft: sp(10) + sp(3), marginTop: sp(1) },
   iconTile: {
@@ -837,6 +957,10 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
     padding: sp(3.5),
   },
+  // Laid over the card's own border (the card clips it to its outline).
+  openEdge: { position: "absolute", top: -1, left: -1, right: -1, bottom: -1, borderRadius: radius["2xl"], borderWidth: 1 },
+  glyph: { width: sp(3.5), height: sp(3.5) },
+  glyphIcon: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   more: { paddingTop: sp(3), paddingBottom: sp(1) },
   moreRule: { height: 1, marginBottom: sp(3) },
   toggle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1), borderWidth: 1, paddingLeft: sp(2.5), paddingRight: sp(2) },

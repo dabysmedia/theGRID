@@ -6,17 +6,15 @@ import { ChevronRight } from "lucide-react-native"
 import { StyleSheet, View } from "react-native"
 
 import { HUB_AREA_META, useHubLayout } from "~/features/hub/layout/hubLayout"
-import { useUser } from "~/session/SessionContext"
 import { colors, mutedFg, radius, sp, white, wash } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
 export function HubLayoutSettings() {
   const router = useRouter()
-  const user = useUser()
   const { layout, visible } = useHubLayout()
-  const listed = layout.order.filter((area) => area !== "protocol" || user.protocolEnabled === true)
-  const shown = visible.filter((area) => listed.includes(area))
+  const listed = layout.order
+  const shown = visible
   return (
     <Press
       onPress={() => router.push({ pathname: "/hub-layout", params: { from: "settings" } })}

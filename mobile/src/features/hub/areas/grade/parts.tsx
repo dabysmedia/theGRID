@@ -127,10 +127,11 @@ export function Slide({ index, step, span, children, style }: MarkProps) {
   return <Animated.View style={[style, animated]}>{children}</Animated.View>
 }
 
-/** One line of a list that comes in from the side, one after the other. */
-export function SlideLine({ index, step, span, children, style }: MarkProps) {
+/** One line of a list that comes in from the side, one after the other (from the left unless `from="right"`). */
+export function SlideLine({ index, step, span, children, style, from = "left" }: MarkProps & { from?: "left" | "right" }) {
   const g = useGrow(index, { step, span })
-  const animated = useAnimatedStyle(() => ({ opacity: g.value, transform: [{ translateX: (1 - g.value) * -16 }] }))
+  const side = from === "right" ? 16 : -16
+  const animated = useAnimatedStyle(() => ({ opacity: g.value, transform: [{ translateX: (1 - g.value) * side }] }))
   return <Animated.View style={[style, animated]}>{children}</Animated.View>
 }
 

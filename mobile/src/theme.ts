@@ -65,7 +65,6 @@ export const accents = {
   weight: "#2dd4bf",
   cardio: "#facc15",
   water: "#22d3ee",
-  protocol: "#a78bfa",
   crew: "#5eead4",
   heart: "#f43f5e",
 } as const

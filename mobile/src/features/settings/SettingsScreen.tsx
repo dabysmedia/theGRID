@@ -16,7 +16,6 @@ import { GoogleHealthSettings, StravaSettings, WhoopSettings } from "~/features/
 import { GarminSettings } from "~/features/settings/GarminSettings"
 import { HubLayoutSettings } from "~/features/settings/HubLayoutSettings"
 import { Hairline, HudDivider, SectionCard, SectionHeading } from "~/features/settings/parts"
-import { ProtocolSettings } from "~/features/settings/ProtocolSettings"
 import { VacationModeSettings } from "~/features/settings/VacationModeSettings"
 import { WorkCycleSettings } from "~/features/settings/WorkCycleSettings"
 import { useUser } from "~/session/SessionContext"
@@ -71,10 +70,6 @@ export function SettingsScreen() {
             </SectionCard>
 
             <SectionCard index={4} still={still}>
-              <ProtocolSettings />
-            </SectionCard>
-
-            <SectionCard index={5} still={still}>
               <SectionHeading
                 icon={PlugZap}
                 title="Connections"
@@ -92,7 +87,7 @@ export function SettingsScreen() {
               </View>
             </SectionCard>
 
-            <SectionCard index={6} still={still}>
+            <SectionCard index={5} still={still}>
               <SectionHeading
                 icon={BellRing}
                 title="Alerts"
@@ -102,7 +97,7 @@ export function SettingsScreen() {
               <AlertsSettings />
             </SectionCard>
 
-            <SectionCard index={7} still={still}>
+            <SectionCard index={6} still={still}>
               <SectionHeading
                 icon={KeyRound}
                 title="Agent access"
