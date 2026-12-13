@@ -15,7 +15,7 @@
  * Motion: the calories eaten count to their new total after a log, and the
  * macro line grows in with the day's first food and settles to new totals.
  */
-import { Plus, Utensils } from "lucide-react-native"
+import { ArrowDown, ArrowUp, Check, Plus, Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
 import { Platform, StyleSheet, View } from "react-native"
 
@@ -115,7 +115,7 @@ export function FoodArea() {
           ) : (
             <FoodDayLine
               calories={shownCalories}
-              left={compactCalorieStatus(consumed, target, mode)}
+              status={compactCalorieStatus(consumed, target, mode)}
               totals={macros ? log.dayTotals : null}
             />
           )
@@ -159,9 +159,10 @@ export function FoodArea() {
 
 /**
  * The header's one line: calories eaten, the day's macros (once a food with
- * them is in; they settle in and to new totals), and what is left.
+ * them is in; they settle in and to new totals), and where the day stands
+ * against the target, set like the macros and coloured by whether it is good.
  */
-function FoodDayLine({ calories, left, totals }: { calories: number; left: string; totals: SlotTotals | null }) {
+function FoodDayLine({ calories, status, totals }: { calories: number; status: CalorieStatus; totals: SlotTotals | null }) {
   return (
     <View style={styles.dayLine}>
       <View style={styles.eaten} accessible accessibilityLabel={`${calories.toLocaleString()} calories eaten`}>
@@ -173,26 +174,59 @@ function FoodDayLine({ calories, left, totals }: { calories: number; left: strin
         </T>
       </View>
       {totals ? <MacroRow totals={totals} calories={false} size="large" /> : null}
-      <T v="xs" c={mutedFg(0.75)} numberOfLines={1}>
-        {left}
-      </T>
+      <CalorieStatusMark status={status} />
     </View>
   )
 }
 
+type CalorieStatus = { amount: number | null; label: string; dir: "up" | "down" | "hit"; color: string }
+
+/** An arrow (above or below the target, or a tick on it), the amount and its word, in the status's colour. */
+function CalorieStatusMark({ status }: { status: CalorieStatus }) {
+  const Icon = status.dir === "up" ? ArrowUp : status.dir === "down" ? ArrowDown : Check
+  const amount = status.amount != null ? status.amount.toLocaleString() : null
+  return (
+    <View style={styles.status} accessible accessibilityLabel={amount ? `${amount} ${status.label}` : status.label}>
+      <View style={styles.statusIcon}>
+        <Icon size={STATUS_ICON} color={status.color} strokeWidth={2.75} />
+      </View>
+      {amount ? (
+        <Tx size={rem(0.8125)} w="semibold" c={status.color} tabular>
+          {amount}
+        </Tx>
+      ) : null}
+      <Tx size={px(10)} w="bold" c={alpha(status.color, 0.85)}>
+        {status.label}
+      </Tx>
+    </View>
+  )
+}
+
+const STATUS_ICON = rem(0.6875)
+
 /**
  * The web's day status line (calorieDayStatusLine), cut down to fit the
  * header's one line: "1,620 left", "520 over", "830 to go", "on target".
+ * Green when the day is where the goal wants it, red past a cut's target,
+ * amber while a bulk still has a way to go.
  */
-function compactCalorieStatus(consumed: number, target: number, mode: CalorieGoalMode): string {
+function compactCalorieStatus(consumed: number, target: number, mode: CalorieGoalMode): CalorieStatus {
   const over = Math.max(0, Math.round(consumed - target))
   const left = Math.max(0, Math.round(target - consumed))
   if (mode === "bulk") {
-    if (consumed >= target) return over > 0 ? `${over.toLocaleString()} over` : "target hit"
-    return `${left.toLocaleString()} to go`
+    if (consumed >= target) {
+      return over > 0
+        ? { amount: over, label: "over", dir: "up", color: colors.positive }
+        : { amount: null, label: "target hit", dir: "hit", color: colors.positive }
+    }
+    return { amount: left, label: "to go", dir: "down", color: colors.amber }
   }
-  if (mode === "maintain" && isCalorieGoalHit(consumed, target, mode)) return "on target"
-  return over > 0 ? `${over.toLocaleString()} over` : `${left.toLocaleString()} left`
+  if (mode === "maintain" && isCalorieGoalHit(consumed, target, mode)) {
+    return { amount: null, label: "on target", dir: "hit", color: colors.positive }
+  }
+  return over > 0
+    ? { amount: over, label: "over", dir: "up", color: colors.negative }
+    : { amount: left, label: "left", dir: "down", color: colors.positive }
 }
 
 /* ── Detail: the day's timeline ─────────────────────────────────────── */
@@ -249,6 +283,9 @@ const styles = StyleSheet.create({
   dayLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: sp(3), rowGap: sp(1) },
   eaten: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   eatenNumber: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
+  status: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  // A shape has no baseline, so it sits on the text's: nudged down to centre on the figures.
+  statusIcon: { transform: [{ translateY: ui(1.5) }] },
   plus: {
     width: sp(10),
     height: sp(10),

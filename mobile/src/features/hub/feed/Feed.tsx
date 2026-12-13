@@ -97,6 +97,7 @@ export function FeedScroll({
   children,
   header,
   chrome,
+  backdrop,
   topInset = 0,
   contentStyle,
   refreshControl,
@@ -106,6 +107,8 @@ export function FeedScroll({
   header?: ReactNode
   /** Drawn over the top of the feed (a floating header); it can read the scroll with useFeedScroll. */
   chrome?: ReactNode
+  /** Drawn behind the feed, still and full size; it can read the scroll with useFeedScroll too. */
+  backdrop?: ReactNode
   /** Height of that chrome: the feed starts below it and scrolls up under it. */
   topInset?: number
   contentStyle?: StyleProp<ViewStyle>
@@ -201,6 +204,7 @@ export function FeedScroll({
 
   return (
     <FeedContext.Provider value={value}>
+      {backdrop}
       <Animated.ScrollView
         ref={ref}
         onScroll={onScroll}
@@ -318,9 +322,10 @@ export function FeedSection({
    */
   fold?: boolean
   /**
-   * For an area that does not fold: its detail plays out as it goes up under
-   * the header, the way the crew's cards do, rather than from the fold line
-   * (which comes early for a tall area). The grade calendar uses this.
+   * For an area that does not fold: its detail recedes (fades and draws back)
+   * as it rises the last stretch to the top of the content, all of it in view,
+   * rather than from the fold line (which comes early for a tall area). The
+   * grade calendar uses this.
    */
   leaveUnder?: boolean
   /** The detail is a deck of cards that stacks as it folds (the food log): it folds from the moment its header stops. */
@@ -373,6 +378,8 @@ export function FeedSection({
    *   from the start, so its cards can stack in view.
    * - `passed`: for an area that does not fold, how far it has been pushed
    *   past, which plays its detail out (the web's `--p` falling for the crew).
+   *   A `leaveUnder` area plays it out over the last stretch before its detail
+   *   reaches the top of the content, so the whole of it happens in view.
    *
    * The section keeps its size the whole time, so nothing below it moves. A
    * held section (its full view open) never folds: it is being read.
@@ -394,8 +401,11 @@ export function FeedSection({
     if (!pins) {
       // The web's range for an area that scrolls off: its marks play out once
       // its bottom edge has come up to the fold line.
+      // A leaveUnder area starts once its detail's top is a detail's height
+      // below where the content starts (or at once, if it rests higher), so it
+      // is gone just as it reaches the top.
       const closeStart = leaveUnder
-        ? Math.min(pinTop, restOnScreen) - headerHeight.value
+        ? restOnScreen - Math.max(0, headerHeight.value - detailHeight)
         : Math.min(pinTop, foldLine - height, restOnScreen)
       return { pin: 0, lead: 0, passed: Math.max(0, Math.min(detailHeight, closeStart - onScreen)), span: detailHeight }
     }
@@ -459,6 +469,13 @@ export function FeedSection({
   const detailStyle = useAnimatedStyle(() => {
     const v = p.value
     const counter = -motion.value.pin + motion.value.lead
+    // A leaveUnder detail recedes: it draws back a little as it fades.
+    if (!fold && leaveUnder) {
+      return {
+        opacity: Math.max(0, Math.min(1, v * 1.5 - 0.05)),
+        transform: [{ translateY: counter }, { scale: 0.94 + v * 0.06 }],
+      }
+    }
     // An area that scrolls off only fades its detail (the web's crew).
     if (!fold) return { opacity: Math.max(0, Math.min(1, v * 2 - 0.1)), transform: [{ translateY: counter }] }
     // A deck stays in front, whole and sharp, the whole way: it only rises in

@@ -25,8 +25,6 @@ export function WaterArea() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const { totalOz, goalOz, loading, failed } = water
 
-  const percent = Math.min(100, Math.round((totalOz / goalOz) * 100))
-
   return (
       <FeedSection
         label="Water"
@@ -59,7 +57,6 @@ export function WaterArea() {
           value={loading || failed ? "—" : formatOunces(totalOz)}
           unit={`/ ${formatOunces(goalOz)} oz`}
           note={water.error ? water.error : failed ? "Could not load water" : null}
-          percent={percent}
         />
         <WaterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} water={water} />
       </FeedSection>

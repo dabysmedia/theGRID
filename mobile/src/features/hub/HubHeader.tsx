@@ -31,8 +31,8 @@ const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "
 const AMBER = "#fcd34d"
 /** Scroll over which the blur comes in. Worklets can only read numbers here, not call sp(). */
 const FROST = sp(30)
-/** How strong the blur gets: a thin material, so the feed still shows through. */
-const BLUR_MAX = 70
+/** How strong the blur gets: well short of full, so the feed still shows through as glass. */
+const BLUR_MAX = 48
 /** The blur runs on past the bar by this much, fading out, and is full down to this far above the bar's bottom. */
 const FEATHER_BELOW = sp(7)
 const FEATHER_ABOVE = sp(6)
@@ -91,19 +91,20 @@ export function HubHeader({ height }: { /** Status bar plus HUB_BAR. */ height: 
 
   return (
     <View style={[styles.header, { height }]}>
-      {/* The blur, fading out at its bottom edge, with only a whisper of the page's dark behind the status bar. */}
+      {/* The blur, fading out at its bottom edge. Its tint is the plain dark one (the
+          system materials wash it grey), with the page's own near-black over it so it reads as dark glass. */}
       <View style={[styles.glass, { height: glassHeight }]} pointerEvents="none">
         {Platform.OS === "android" ? null : (
           <ProgressiveBlur
             solidUntil={(height - FEATHER_ABOVE) / glassHeight}
-            tint="systemUltraThinMaterialDark"
+            tint="dark"
             intensity={blur}
             style={absoluteFill}
           />
         )}
         <Animated.View style={[absoluteFill, veil]}>
           <Fade
-            colors={[alpha(colors.background, 0.22), alpha(colors.background, 0.08), alpha(colors.background, 0)]}
+            colors={[alpha(colors.background, 0.4), alpha(colors.background, 0.16), alpha(colors.background, 0)]}
             locations={[0, 0.5, 1]}
             style={absoluteFill}
           />

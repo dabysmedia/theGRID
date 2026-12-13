@@ -49,7 +49,7 @@ export function SleepArea() {
         <>
           <SleepDetail last7={last7} labels={labels} goal={goal} />
           <FeedMore open={more.open} accent={SLEEP_COLOR}>
-            <SleepFocus hours={value} goal={goal} last7={last7} dayLabels={labels} />
+            <SleepFocus open={more.open} hours={value} goal={goal} />
           </FeedMore>
         </>
       }

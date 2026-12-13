@@ -145,7 +145,6 @@ export function CardioDetail({
     value: day.date === date ? Math.max(day.minutes, totalMinutes) : day.minutes,
   }))
   const weekMinutes = days.reduce((sum, day) => sum + day.value, 0)
-  const goalDays = days.filter((day) => day.value >= goalMinutes).length
   const mix = week?.byActivity ?? []
   const types = week?.byIntensity ?? []
   const typedMinutes = types.reduce((sum, type) => sum + type.minutes, 0)
@@ -201,7 +200,7 @@ export function CardioDetail({
         <DetailHeading title="This week">
           {days.length > 0 ? (
             <>
-              <Strong>{minutesText(weekMinutes)}</Strong> min · <Strong>{goalDays}</Strong>/{days.length} at goal
+              <Strong>{minutesText(weekMinutes)}</Strong> min
             </>
           ) : null}
         </DetailHeading>

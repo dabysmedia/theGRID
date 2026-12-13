@@ -69,8 +69,8 @@ export function GradeArea() {
   // Your own month is the grade calendar's: your name in the hero opens it too.
   const [monthOpen, setMonthOpen] = useState(false)
   return (
-    // The calendar is the area's detail, so as it goes up under the header it
-    // plays out the way the crew's cards below it do.
+    // The calendar is the area's detail, so it recedes as it rises to the top
+    // of the feed, the way the crew's cards below it play out.
     <FeedSection
       label="Daily grade"
       style={styles.section}

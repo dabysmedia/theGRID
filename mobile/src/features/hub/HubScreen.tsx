@@ -20,13 +20,13 @@ import { StepsArea } from "~/features/hub/areas/steps/StepsArea"
 import { TrainingArea } from "~/features/hub/areas/training/TrainingArea"
 import { WaterArea } from "~/features/hub/areas/water/WaterArea"
 import { WeightArea } from "~/features/hub/areas/weight/WeightArea"
-import { FeedScroll } from "~/features/hub/feed/Feed"
+import { FeedScroll, useFeedScroll } from "~/features/hub/feed/Feed"
 import { HUB_BAR, HubHeader } from "~/features/hub/HubHeader"
 import { HubLayoutFooter } from "~/features/hub/layout/HubLayoutFooter"
 import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { colors, sp } from "~/theme"
-import { AppBackground } from "~/ui/AppBackground"
+import { AppBackground, TopGrid } from "~/ui/AppBackground"
 import { haptic } from "~/ui/haptics"
 
 /** Each movable area's component. */
@@ -44,6 +44,12 @@ const AREAS: Record<HubArea, () => React.ReactNode> = {
 
 /** Side gutter: the web hub card's inset plus its own padding on a phone. */
 export const HUB_GUTTER = sp(5.5)
+
+/** The full-width grid over the top of the page, gone as the feed scrolls. */
+function HubTopGrid() {
+  const { scrolled } = useFeedScroll()
+  return <TopGrid scrolled={scrolled} />
+}
 
 export function HubScreen() {
   const client = useQueryClient()
@@ -72,6 +78,7 @@ export function HubScreen() {
         <FeedScroll
           topInset={chrome}
           chrome={<HubHeader height={chrome} />}
+          backdrop={<HubTopGrid />}
           contentStyle={styles.content}
           refreshControl={
             prefs.pullToRefresh ? (

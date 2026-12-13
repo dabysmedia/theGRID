@@ -265,8 +265,8 @@ function WeekGoalLine({ bottom, tagSide }: { bottom: number; tagSide: "left" | "
 }
 
 const styles = StyleSheet.create({
-  // Room above the tallest bar for the goal line's tag.
-  wrap: { paddingTop: sp(3), paddingHorizontal: sp(1) },
+  // Close under the header, as the sleep week sits; a goal tag at the very top rides in the detail's own padding.
+  wrap: { paddingHorizontal: sp(1) },
   grow: { width: "100%", alignItems: "center", justifyContent: "flex-end" },
   goalLayer: { ...absoluteFill },
   bars: { flexDirection: "row", alignItems: "flex-end", gap: sp(1), paddingHorizontal: sp(0.5) },

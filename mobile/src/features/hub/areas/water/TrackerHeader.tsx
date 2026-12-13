@@ -2,22 +2,20 @@
  * The header Water and Cardio share in the hub feed: the tracker's glyph (the
  * bottle or the bolt, which fills as the day does), then one line beside it,
  * level with its middle: the area title, today's total against the goal right
- * after it, and the More toggle and "+" at the end, with a thin progress bar
- * just under that line. Port of the in-feed branch of `TrackerTile` and its
- * contents in WaterTracker.tsx / CardioTracker.tsx; phone-only, the web's
- * status line ("30m left", "Charged") is gone, since the total, the bar and
- * the glyph already say it.
+ * after it, and the More toggle and "+" at the end. Port of the in-feed branch
+ * of `TrackerTile` and its contents in WaterTracker.tsx / CardioTracker.tsx;
+ * phone-only, the web's status line ("30m left", "Charged") and its progress
+ * bar are gone, since the total and the filling glyph already say it.
  */
-import { LinearGradient } from "expo-linear-gradient"
 import { Plus } from "lucide-react-native"
 import { useId, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
-import { GlideWidth, Settle } from "~/features/hub/areas/water/motion"
+import { Settle } from "~/features/hub/areas/water/motion"
 import type { TrackerTone } from "~/features/hub/areas/water/palette"
 import { FeedAreaTitle, FeedMoreToggle, type FeedMoreState } from "~/features/hub/feed/Feed"
-import { alpha, mutedFg, px, rem, sp, white } from "~/theme"
+import { alpha, mutedFg, px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -33,7 +31,6 @@ export function TrackerHeader({
   value,
   unit,
   note,
-  percent,
 }: {
   title: string
   tone: TrackerTone
@@ -48,10 +45,8 @@ export function TrackerHeader({
   value: string
   /** "/ 96 oz" */
   unit: string
-  /** A problem to show in the bar's place ("Could not load water"). */
+  /** A problem to show just under the line ("Could not load water"). */
   note?: string | null
-  /** 0–100 of the goal. */
-  percent: number
 }) {
   const glowId = "trackerGlow" + useId().replace(/[^a-zA-Z0-9]/g, "")
 
@@ -102,29 +97,12 @@ export function TrackerHeader({
           </View>
         </View>
 
-        {/* Hung just under the line, out of the layout, so the line stays level with the glyph's middle.
-            The bar glides (`transition-[width] duration-700 ease-out`). */}
+        {/* Hung just under the line, out of the layout, so the line stays level with the glyph's middle. */}
         {note ? (
           <T size={px(10)} c={mutedFg(0.55)} numberOfLines={1} style={styles.under}>
             {note}
           </T>
-        ) : (
-          <View
-            style={[styles.under, styles.track]}
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: 100, now: Math.round(percent) }}
-          >
-            <GlideWidth percent={percent} from={0} style={styles.fill}>
-              <LinearGradient
-                colors={[tone.barFrom, tone.barTo]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={StyleSheet.absoluteFill}
-              />
-            </GlideWidth>
-          </View>
-        )}
+        ) : null}
       </View>
     </View>
   )
@@ -151,6 +129,4 @@ const styles = StyleSheet.create({
   value: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
   unit: { flexShrink: 1, textTransform: "uppercase", letterSpacing: px(10) * 0.025 },
   under: { position: "absolute", left: 0, right: 0, top: "100%", marginTop: sp(1.5) },
-  track: { height: sp(1), borderRadius: 9999, backgroundColor: white(0.07), overflow: "hidden" },
-  fill: { height: "100%", borderRadius: 9999, overflow: "hidden" },
 })

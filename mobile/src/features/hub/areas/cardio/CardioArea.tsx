@@ -25,8 +25,6 @@ export function CardioArea() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const { sessions, totalMinutes, goalMinutes, planned, summary, loading, failed } = cardio
 
-  const percent = Math.min(100, Math.round((totalMinutes / Math.max(goalMinutes, 1)) * 100))
-
   // Third size, from the More toggle in the header (only when there is more).
   const detailDate = summary?.week.days.at(-1)?.date ?? activeDate
   const hasMore = cardioHasMore(sessions, summary, detailDate)
@@ -58,7 +56,6 @@ export function CardioArea() {
         value={loading || failed ? "—" : formatMinutes(totalMinutes)}
         unit={`/ ${formatMinutes(goalMinutes)} min`}
         note={failed ? "Could not load cardio" : null}
-        percent={percent}
       />
       <CardioSheet open={sheetOpen} onClose={() => setSheetOpen(false)} cardio={cardio} />
     </FeedSection>
