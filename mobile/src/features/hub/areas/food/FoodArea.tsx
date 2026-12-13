@@ -60,7 +60,7 @@ export function FoodArea() {
   const [editing, setEditing] = useState<{ meal: EditingMeal; session: number } | null>(null)
   const [editOpen, setEditOpen] = useState(false)
 
-  const addFood = useCallback(() => openQuickLog("calories"), [openQuickLog])
+  const addFood = useCallback((slot: MealSlot) => openQuickLog("calories", { mealSlot: slot }), [openQuickLog])
 
   const { groups, entries: dayEntries } = log
   const editBlock = useCallback(
@@ -68,7 +68,7 @@ export function FoodArea() {
       // Newest first, the order the log arrives in, as the web composer lists them.
       const entries = dayEntries.filter((entry) => resolveMealSlot(entry) === slot)
       if (entries.length === 0) {
-        addFood()
+        addFood(slot)
         return
       }
       setEditing((current) => ({ meal: { mealSlot: slot, entries }, session: (current?.session ?? 0) + 1 }))
@@ -119,7 +119,7 @@ export function FoodArea() {
         </View>
         {!vacationBlocked && (
           <Press
-            onPress={addFood}
+            onPress={() => addFood(log.currentSlot)}
             feedback="light"
             accessibilityLabel={`Log food to ${MEAL_SLOT_LABEL[log.currentSlot].toLowerCase()}`}
             hitSlop={4}
@@ -160,7 +160,7 @@ export function FoodArea() {
           onAddFood={() => {
             setEditOpen(false)
             void logSaved()
-            setTimeout(addFood, SHEET_HANDOVER_MS)
+            setTimeout(() => addFood(editing.meal.mealSlot), SHEET_HANDOVER_MS)
           }}
         />
       ) : null}
