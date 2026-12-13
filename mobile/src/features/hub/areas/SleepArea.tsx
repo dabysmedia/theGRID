@@ -1,6 +1,7 @@
 /**
  * Sleep: last night's hours head the area; the last seven nights grow out
- * below. Port of the Sleep FeedSection in WeeklyHero.tsx and `SleepDetail` in
+ * below, and More grows the full view (areas/sleep/SleepFocus.tsx) in place.
+ * Port of the Sleep FeedSection in WeeklyHero.tsx and `SleepDetail` in
  * HubFeedDetails.tsx.
  */
 import { LinearGradient } from "expo-linear-gradient"
@@ -10,7 +11,15 @@ import { StyleSheet, View } from "react-native"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 
 import { lastNWeekdayLabels, useDashboard } from "~/features/hub/data"
-import { FeedDetailCard, FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
+import { SleepFocus } from "~/features/hub/areas/sleep/SleepFocus"
+import {
+  FeedDetailCard,
+  FeedMore,
+  FeedMoreToggle,
+  FeedSection,
+  FeedSectionHeader,
+  useFeedMore,
+} from "~/features/hub/feed/Feed"
 import { DetailHeading, Fade, GoalLine, GrowY, Strong } from "~/features/hub/feed/marks"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { accents, alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
@@ -24,6 +33,7 @@ const PLOT_HEIGHT = sp(24)
 export function SleepArea() {
   const { data } = useDashboard()
   const { activeDate, isToday } = useActiveDate()
+  const more = useFeedMore()
 
   const goal = data.sleep.goal ?? TRACKING_TARGET_DEFAULTS.sleep
   const last7 = data.sleep.last7
@@ -37,7 +47,14 @@ export function SleepArea() {
     <FeedSection
       label="Sleep"
       accent={SLEEP_COLOR}
-      detail={<SleepDetail last7={last7} labels={labels} goal={goal} />}
+      detail={
+        <>
+          <SleepDetail last7={last7} labels={labels} goal={goal} />
+          <FeedMore open={more.open} accent={SLEEP_COLOR}>
+            <SleepFocus hours={value} goal={goal} last7={last7} dayLabels={labels} />
+          </FeedMore>
+        </>
+      }
     >
       <FeedSectionHeader
         icon={Moon}
@@ -50,6 +67,7 @@ export function SleepArea() {
             : "No sleep logged this week"
         }
         color={SLEEP_COLOR}
+        trailing={<FeedMoreToggle {...more} color={SLEEP_COLOR} title="Sleep" />}
       />
     </FeedSection>
   )

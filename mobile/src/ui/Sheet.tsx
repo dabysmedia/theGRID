@@ -53,7 +53,7 @@ export function Sheet({
           <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
             <View style={[styles.header, accent ? { borderBottomColor: `${accent}40` } : null]}>
               <View style={styles.headerText}>
-                <T v="lg" w="semibold" numberOfLines={1} accessibilityRole="header">
+                <T v="lg" w="semibold" numberOfLines={2} accessibilityRole="header">
                   {title}
                 </T>
                 {subtitle ? (

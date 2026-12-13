@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { StyleSheet, TextInput, View, type TextInputProps } from "react-native"
 
-import { colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: sp(2),
     paddingHorizontal: sp(3.5),
-    borderRadius: rem(0.75),
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: white(0.1),
     backgroundColor: white(0.04),

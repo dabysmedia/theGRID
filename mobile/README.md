@@ -67,7 +67,7 @@ The goal is a native copy of the web app: the same content, hierarchy, colours a
 | Shared controls | `src/ui/` |
 | Theme tokens | `src/theme.ts` |
 
-**Sizes and colours.** The web app's root font size is 18px on phones, so use the helpers in `src/theme.ts` with the numbers from the web source: `rem(1)` for `1rem`, `sp(4)` for Tailwind `p-4`, `px(11)` for `text-[11px]`. For colour mixes use `tint(color, 58)` (`color-mix(... 58%, white)`), `wash(color, 10)` (`... 10%, transparent)`), `alpha(hex, 0.12)`, `white(0.08)`, `fg()`, `mutedFg()`.
+**Sizes and colours.** The web app's root font size is 18px on phones, so use the helpers in `src/theme.ts` with the numbers from the web source: `rem(1)` for `1rem`, `sp(4)` for Tailwind `p-4`, `px(11)` for `text-[11px]`. `px()` is for text sizes only: the web rescales `text-[8px]` to `text-[12px]` with the root font and leaves every other pixel value alone, so `size-[18px]` or `h-[3px]` is the plain number. `<T size>` sets the line height to 1.5× the size, as the web's body does; pass `style={{ lineHeight }}` where the web has a `leading-*` class. For colour mixes use `tint(color, 58)` (`color-mix(... 58%, white)`), `wash(color, 10)` (`... 10%, transparent)`), `alpha(hex, 0.12)`, `white(0.08)`, `fg()`, `mutedFg()`.
 
 **Text** always goes through `<T>` (`src/ui/Text.tsx`): `v` picks a named style (`hudMicro`, `hudLabel`, `areaTitle`, `sm`, `lg`, …), `w` the weight, `c` the colour, `size` an exact size, `tabular` for numbers. Geist is loaded per weight, so never set `fontWeight` directly.
 

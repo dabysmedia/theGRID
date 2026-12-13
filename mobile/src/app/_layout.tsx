@@ -1,4 +1,5 @@
 import {
+  Geist_200ExtraLight,
   Geist_400Regular,
   Geist_500Medium,
   Geist_600SemiBold,
@@ -23,6 +24,7 @@ SplashScreen.preventAutoHideAsync()
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
+    Geist_200ExtraLight,
     Geist_400Regular,
     Geist_500Medium,
     Geist_600SemiBold,

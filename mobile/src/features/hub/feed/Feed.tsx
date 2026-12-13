@@ -10,10 +10,12 @@
  */
 import type { LucideIcon } from "lucide-react-native"
 import { ChevronDown, ChevronRight } from "lucide-react-native"
-import { createContext, useCallback, useContext, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   interpolate,
+  runOnJS,
+  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -25,9 +27,10 @@ import Animated, {
   runOnUI,
   type SharedValue,
 } from "react-native-reanimated"
+import { LinearGradient } from "expo-linear-gradient"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
-import { colors, mutedFg, px, rem, sp, tint, wash, white } from "~/theme"
+import { alpha, colors, mutedFg, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -38,6 +41,8 @@ type FeedContextValue = {
   scrollY: SharedValue<number>
   viewport: SharedValue<number>
   contentHeight: SharedValue<number>
+  /** Where the stack of sections starts inside the scroll content. */
+  feedTop: SharedValue<number>
   /** Glide the section with this label to the top of the feed (the web app's `focusFeedSection`). */
   focusSection: (label: string) => void
   registerSection: (label: string, top: number) => void
@@ -74,7 +79,7 @@ export function FeedScroll({
   const viewport = useSharedValue(800)
   const contentHeight = useSharedValue(0)
   const tops = useRef(new Map<string, number>())
-  const feedTop = useRef(0)
+  const feedTop = useSharedValue(0)
 
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y
@@ -88,7 +93,7 @@ export function FeedScroll({
     (label: string) => {
       const top = tops.current.get(label)
       if (top == null) return
-      const y = Math.max(0, feedTop.current + top - sp(2))
+      const y = Math.max(0, feedTop.value + top - sp(2))
       runOnUI(() => {
         "worklet"
         scrollTo(ref, 0, y, true)
@@ -98,8 +103,8 @@ export function FeedScroll({
   )
 
   const value = useMemo(
-    () => ({ scrollY, viewport, contentHeight, focusSection, registerSection }),
-    [scrollY, viewport, contentHeight, focusSection, registerSection],
+    () => ({ scrollY, viewport, contentHeight, feedTop, focusSection, registerSection }),
+    [scrollY, viewport, contentHeight, feedTop, focusSection, registerSection],
   )
 
   return (
@@ -122,7 +127,7 @@ export function FeedScroll({
         <View
           style={styles.feed}
           onLayout={(event) => {
-            feedTop.current = event.nativeEvent.layout.y
+            feedTop.value = event.nativeEvent.layout.y
           }}
         >
           {children}
@@ -149,12 +154,24 @@ export function useFeedProgress(): SharedValue<number> {
   return value ?? fallback
 }
 
+/**
+ * How an area's More toggle tells its section that the full view is open, so the
+ * section can hold its header and close the view once the reader has left.
+ */
+type SectionHold = { hold: (open: boolean, close: () => void) => void }
+const SectionHoldContext = createContext<SectionHold | null>(null)
+
+/** Where a held header rides, measured from the top of the feed. */
+const FEED_PIN_TOP = sp(2)
+
 export function FeedSection({
   label,
   show = true,
   children,
   detail,
   accent,
+  held: heldProp,
+  onRelease,
   style,
 }: {
   /** The area's name: its accessibility label and its key for `useFocusSection`. */
@@ -165,14 +182,72 @@ export function FeedSection({
   children: ReactNode
   /** The part that comes alive on scroll (usually FeedDetailCards, then a FeedMore). */
   detail?: ReactNode
-  /** The area's colour (reserved for the held header bar). */
+  /** The area's colour, for the glow under a held header. */
   accent?: string
+  /**
+   * The area is being read with its full view open: its header rides at the top
+   * of the feed until the end of the area pushes it off. A FeedMoreToggle in the
+   * header sets this by itself; pass it only for an area with its own control.
+   */
+  held?: boolean
+  /** Called once a held area has been scrolled fully out of view, to close it. */
+  onRelease?: () => void
   style?: StyleProp<ViewStyle>
 }) {
-  const { scrollY, viewport, contentHeight, registerSection } = useFeed()
+  const { scrollY, viewport, contentHeight, feedTop, registerSection } = useFeed()
   const reduced = useReducedMotion()
   const top = useSharedValue(0)
   const measured = useSharedValue(0)
+  const sectionHeight = useSharedValue(0)
+  const headerHeight = useSharedValue(0)
+
+  // Held: by the prop, or by the More toggle in this section's header.
+  const [toggleHeld, setToggleHeld] = useState(false)
+  const closeRef = useRef<(() => void) | null>(null)
+  const holdValue = useMemo<SectionHold>(
+    () => ({
+      hold: (open, close) => {
+        closeRef.current = close
+        setToggleHeld(open)
+      },
+    }),
+    [],
+  )
+  const held = heldProp ?? toggleHeld
+  const release = useCallback(() => {
+    if (onRelease) onRelease()
+    else closeRef.current?.()
+  }, [onRelease])
+
+  /** How far the header has been carried down to stay at the pin line. */
+  const carried = useDerivedValue(() => {
+    if (!held || !measured.value) return 0
+    const room = Math.max(0, sectionHeight.value - headerHeight.value)
+    return Math.max(0, Math.min(room, scrollY.value + FEED_PIN_TOP - (feedTop.value + top.value)))
+  })
+  const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: carried.value }] }))
+  const stuck = useDerivedValue(() => withTiming(carried.value > 0.5 ? 1 : 0, { duration: 260 }))
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: stuck.value }))
+
+  // Scrolled all the way past (or back above) an area whose full view is open:
+  // put it away. Only once it has been on screen while held, so a ring that
+  // opens an area off screen still gets there.
+  const heldSeen = useSharedValue(false)
+  useAnimatedReaction(
+    () => {
+      if (!held || !measured.value) return 0
+      const start = feedTop.value + top.value - scrollY.value
+      return start < viewport.value && start + sectionHeight.value > 0 ? 1 : 2
+    },
+    (state) => {
+      if (state === 0) heldSeen.value = false
+      else if (state === 1) heldSeen.value = true
+      else if (heldSeen.value) {
+        heldSeen.value = false
+        runOnJS(release)()
+      }
+    },
+  )
 
   const p = useDerivedValue(() => {
     if (reduced) return 1
@@ -194,18 +269,43 @@ export function FeedSection({
   const onLayout = (event: LayoutChangeEvent) => {
     const y = event.nativeEvent.layout.y
     top.value = y
+    sectionHeight.value = event.nativeEvent.layout.height
     measured.value = 1
     registerSection(label, y)
   }
 
   return (
     <SectionProgress.Provider value={p}>
-      <View accessibilityLabel={label} onLayout={onLayout} style={style}>
-        <View>{children}</View>
-        {detail != null && detail !== false && (
-          <Animated.View style={[styles.detail, detailStyle]}>{detail}</Animated.View>
-        )}
-      </View>
+      <SectionHoldContext.Provider value={holdValue}>
+        <View accessibilityLabel={label} onLayout={onLayout} style={style}>
+          <Animated.View
+            style={[styles.sectionHeader, headerStyle]}
+            onLayout={(event) => {
+              headerHeight.value = event.nativeEvent.layout.height
+            }}
+          >
+            {/* What scrolls under a held header fades out into the page, and a thin
+                glow in the area's colour runs beneath it. Both sit outside the
+                header's box, so holding changes no size. */}
+            {held && (
+              <Animated.View style={[styles.heldBackdrop, backdropStyle]} pointerEvents="none">
+                <View style={styles.heldSolid} />
+                <LinearGradient colors={[colors.background, alpha(colors.background, 0)]} style={styles.heldFade} />
+                <LinearGradient
+                  colors={[wash(accent ?? "#94a3b8", 0), wash(accent ?? "#94a3b8", 80), wash(accent ?? "#94a3b8", 0)]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.heldGlow}
+                />
+              </Animated.View>
+            )}
+            {children}
+          </Animated.View>
+          {detail != null && detail !== false && (
+            <Animated.View style={[styles.detail, detailStyle]}>{detail}</Animated.View>
+          )}
+        </View>
+      </SectionHoldContext.Provider>
     </SectionProgress.Provider>
   )
 }
@@ -285,9 +385,9 @@ export function FeedDetailCard({
   return (
     <View style={[styles.detailCard, style]}>
       {accent && (
-        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
-            <RadialGradient id={washId} cx="0" cy="0" rx="1.2" ry="0.9" gradientUnits="objectBoundingBox">
+            <RadialGradient id={washId} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="scale(1.2 0.9)">
               <Stop offset="0" stopColor={accent} stopOpacity={0.11} />
               <Stop offset="0.62" stopColor={accent} stopOpacity={0} />
             </RadialGradient>
@@ -322,7 +422,13 @@ export function FeedMore({ open, children, accent }: Pick<FeedMoreState, "open">
     <Collapse open={open} lazy>
       <View style={styles.more}>
         {/* Hairline in the area's colour: the detail ends, its full view begins. */}
-        <View style={[styles.moreRule, { backgroundColor: wash(accent ?? "#94a3b8", 30) }]} />
+        <LinearGradient
+          colors={[wash(accent ?? "#94a3b8", 0), wash(accent ?? "#94a3b8", 45), wash(accent ?? "#94a3b8", 0)]}
+          locations={[0, 0.3, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.moreRule}
+        />
         {children}
       </View>
     </Collapse>
@@ -352,6 +458,12 @@ export function FeedMoreToggle({
   shape?: "tile" | "pill"
 }) {
   const { focusSection } = useFeed()
+  // Tell the section its full view is open, and how to close it.
+  const section = useContext(SectionHoldContext)
+  const close = useCallback(() => onOpenChange(false), [onOpenChange])
+  useEffect(() => {
+    section?.hold(open, close)
+  }, [section, open, close])
   const text = open ? tint(color, 35) : tint(color, 68)
   const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: 300 }), [open])
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
@@ -417,11 +529,17 @@ export function FeedOpenButton({
 const styles = StyleSheet.create({
   feed: { gap: rem(2.25), paddingBottom: sp(6) },
   detail: { paddingTop: sp(4), transformOrigin: "top" },
+  sectionHeader: { zIndex: 20 },
+  // Up past the top of the feed and out across the screen's side gutters.
+  heldBackdrop: { position: "absolute", top: -sp(8), left: -sp(5.5), right: -sp(5.5), bottom: -sp(5) },
+  heldSolid: { flex: 1, backgroundColor: colors.background },
+  heldFade: { height: sp(5) },
+  heldGlow: { position: "absolute", left: "12%", right: "12%", bottom: sp(3.5), height: 1 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3), paddingHorizontal: sp(1), paddingVertical: sp(1) },
   iconTile: {
     width: sp(10),
     height: sp(10),
-    borderRadius: rem(0.75),
+    borderRadius: radius.xl,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -430,7 +548,7 @@ const styles = StyleSheet.create({
   valueLine: { flexDirection: "row", alignItems: "baseline", gap: sp(1.5), marginTop: sp(1) },
   detailCard: {
     overflow: "hidden",
-    borderRadius: rem(1),
+    borderRadius: radius["2xl"],
     borderWidth: 1,
     borderColor: white(0.08),
     backgroundColor: white(0.03),
@@ -439,7 +557,7 @@ const styles = StyleSheet.create({
   more: { paddingTop: sp(3), paddingBottom: sp(1) },
   moreRule: { height: 1, marginBottom: sp(3) },
   toggle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1), borderWidth: 1, paddingLeft: sp(2.5), paddingRight: sp(2) },
-  toggleTile: { height: sp(9), borderRadius: rem(0.75) },
+  toggleTile: { height: sp(9), borderRadius: radius.xl },
   togglePill: { height: sp(8), borderRadius: 9999 },
   openButton: {
     minHeight: sp(10),
@@ -447,7 +565,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: sp(1.5),
-    borderRadius: rem(0.75),
+    borderRadius: radius.xl,
     borderWidth: 1,
     paddingHorizontal: sp(3),
   },

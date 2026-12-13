@@ -1,0 +1,478 @@
+/**
+ * One member's day: who, their rank and grade, what they did, and (for the
+ * crew) a small week. Your own sits bare inside the grade hero; each crew
+ * member's is a card whose name grows their month in place. Port of
+ * MemberActivityCard, MemberDayActivityList and MemberMiniWeek in
+ * CommunityPanel.tsx, as the hub feed uses them (`compact`).
+ */
+import { format } from "date-fns"
+import { Activity, ChevronRight, Dumbbell, Flame, Footprints, HeartPulse, Moon, Pencil } from "lucide-react-native"
+import { useState, type ReactNode } from "react"
+import { StyleSheet, View } from "react-native"
+import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+
+import { cardioLineDetails } from "@/lib/cardio"
+import { CARDIO_INTENSITY } from "@/lib/cardio-intensity"
+import type { CommunityActivity, CommunityMember, CommunityMonth } from "@/lib/community"
+import type { DailyGrade } from "@/lib/grid-progress"
+import type { TodayPlanEditTarget } from "@/lib/workouts/plan-day"
+
+import { DailyGradeBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
+import { weekTraining } from "~/features/hub/areas/grade/model"
+import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
+import { MemberAvatar, Slide, SlideLine, TrainingFill } from "~/features/hub/areas/grade/parts"
+import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
+import { Pop } from "~/features/hub/feed/marks"
+import { parseDayKey } from "~/state/ActiveDate"
+import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
+import { Press } from "~/ui/Press"
+import { T } from "~/features/hub/areas/grade/Text"
+
+/** Planner controls for today, shown in the viewer's own card when "Edit plan" is open. */
+export interface TodayPlanEditor {
+  target: TodayPlanEditTarget
+  date: string
+  userId: string
+  trainingSplit?: string | null
+  timeZone?: string | null
+}
+
+const LINES = { step: 0.08, span: 0.64 }
+const WEEK = { step: 0.07, span: 0.42 }
+
+export function MemberCard({
+  member,
+  entry,
+  today,
+  result,
+  week,
+  days,
+  index,
+  planEditor,
+  bare = false,
+  weekGrades,
+  headerAction,
+  inlineMonth,
+  onToggle,
+}: {
+  member: CommunityMember
+  entry?: CommunityActivity
+  /** The viewed day is today (wording, and the wearable line). */
+  today: boolean
+  result?: { rank: number; grade: DailyGrade }
+  week: string[]
+  days: CommunityMonth["days"]
+  index: number
+  /** Only for the signed-in user's own card on their today, when a plan is still editable. */
+  planEditor?: TodayPlanEditor | null
+  /** No card of its own: the content sits straight inside whatever holds it (the grade hero). */
+  bare?: boolean
+  /** The member's last seven days, each badged with that day's grade (one per day of `week`). */
+  weekGrades?: Array<DailyGrade | undefined>
+  /** What tapping the name does: its label and whether what it opens is open. */
+  headerAction: { label: string; open: boolean }
+  /** This member's month, grown inside the card while `headerAction.open`. */
+  inlineMonth?: ReactNode
+  onToggle: () => void
+}) {
+  const wearable = member.wearable
+  const [editOpen, setEditOpen] = useState(false)
+  // Nothing left to edit (cleared, started, or logged): close, so it doesn't reopen later.
+  if (editOpen && !planEditor) setEditOpen(false)
+  const editing = editOpen && planEditor != null
+  const editTargetKey = !planEditor
+    ? null
+    : planEditor.target.kind === "workout"
+      ? "workout:" + planEditor.target.index
+      : "cardio"
+  const editButton = (key: string) =>
+    editTargetKey === key ? <EditPlanButton open={editing} onToggle={() => setEditOpen((value) => !value)} /> : null
+  /** A crew card in the feed: its pieces follow the feed's scroll. */
+  const feedMotion = weekGrades != null
+  const open = headerAction.open
+
+  const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: 300 }), [open])
+  const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }))
+
+  const rankBadge = result && (
+    <View style={styles.result}>
+      <T size={rem(1)} w="semibold" c={colors.mutedForeground} tabular accessibilityLabel={`Daily rank ${result.rank}`}>
+        #{result.rank}
+      </T>
+      <DailyGradeBadge grade={result.grade} />
+    </View>
+  )
+
+  const body = (
+    <View style={bare ? null : styles.card}>
+      <View style={styles.header}>
+        <Press
+          onPress={onToggle}
+          accessibilityLabel={headerAction.label}
+          accessibilityState={{ expanded: open }}
+          pressedScale={0.985}
+          style={styles.who}
+        >
+          <MemberAvatar member={member} />
+          <View style={styles.whoText}>
+            <View style={styles.nameRow}>
+              <T v="sm" w="semibold" style={styles.name}>
+                {member.name}
+              </T>
+              <Animated.View style={chevron}>
+                <ChevronRight size={sp(3.5)} color={open ? tw.teal200 : colors.mutedForeground} strokeWidth={2} />
+              </Animated.View>
+            </View>
+            {today && (
+              <T v="xs" c={colors.mutedForeground}>
+                {wearable
+                  ? wearable.provider +
+                    (wearable.needsAttention
+                      ? " · Sync needs attention"
+                      : wearable.lastSyncAt
+                        ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                        : " · Waiting for first sync")
+                  : "No wearable connected"}
+              </T>
+            )}
+          </View>
+        </Press>
+        {rankBadge && (feedMotion ? <Pop>{rankBadge}</Pop> : rankBadge)}
+      </View>
+
+      <View style={styles.day}>
+        <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
+          {today ? "TODAY’S ACTIVITY" : "ACTIVITY FOR THIS DAY"}
+        </T>
+        <DayActivityList entry={entry} editButton={editButton} feedMotion={feedMotion} />
+        <Collapse open={editing} lazy>
+          {planEditor && (
+            <View style={styles.editorSlot}>
+              <View style={styles.editor}>
+                <T size={px(11)} c={mutedFg(0.65)} style={styles.editorNote}>
+                  Swap or clear what’s still just a plan. Workouts you’ve started or finished and cardio you’ve logged
+                  stay as they are.
+                </T>
+                <PlanDay
+                  key={planEditor.userId + planEditor.date}
+                  date={planEditor.date}
+                  userId={planEditor.userId}
+                  trainingSplit={planEditor.trainingSplit}
+                  timeZone={planEditor.timeZone}
+                />
+              </View>
+            </View>
+          )}
+        </Collapse>
+        {weekGrades && <MiniWeek member={member} week={week} days={days} grades={weekGrades} />}
+      </View>
+
+      {inlineMonth != null && (
+        // Badges on the last column hang over the edge: room for them inside the clip.
+        <Collapse open={open} lazy style={styles.monthClip}>
+          <View style={styles.monthInner}>{inlineMonth}</View>
+        </Collapse>
+      )}
+    </View>
+  )
+
+  return feedMotion ? (
+    <Slide index={Math.min(index, 9)} step={0.1} span={0.9}>
+      {body}
+    </Slide>
+  ) : (
+    body
+  )
+}
+
+/** Small, quiet "Edit plan" toggle next to the viewer's own planned item today. */
+function EditPlanButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Press
+      onPress={onToggle}
+      accessibilityState={{ expanded: open }}
+      hitSlop={12}
+      pressedOpacity={0.7}
+      style={styles.editButton}
+    >
+      <Pencil size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />
+      <T size={px(11)} w="medium" c={mutedFg(0.7)}>
+        {open ? "Done" : "Edit plan"}
+      </T>
+    </Press>
+  )
+}
+
+/** One member's activity for a day, a line per thing. */
+function DayActivityList({
+  entry,
+  editButton,
+  feedMotion,
+}: {
+  entry?: CommunityActivity
+  /** Renders the "Edit plan" toggle for a planned item key ("workout:<i>" | "cardio"). */
+  editButton: (key: string) => ReactNode
+  /** In the feed: the lines come in one at a time. */
+  feedMotion: boolean
+}) {
+  const lines: Array<{ key: string; node: ReactNode }> = []
+  entry?.training.forEach((workout, i) => {
+    lines.push({
+      key: "workout" + i,
+      node: (
+        <>
+          <Dumbbell size={sp(4)} color={tw.amber300} strokeWidth={2} style={styles.lineIcon} />
+          <T v="sm" c={fg(0.85)} style={styles.lineText}>
+            {workout.name}
+            {workout.planned ? " · Planned" : ""}
+            {workout.minutes != null ? " · " + workout.minutes + " min" : ""}
+          </T>
+          {editButton("workout:" + i)}
+        </>
+      ),
+    })
+  })
+  if (entry?.plannedCardioMinutes != null) {
+    lines.push({
+      key: "plannedCardio",
+      node: (
+        <>
+          <Activity size={sp(4)} color={alpha(tw.teal300, 0.6)} strokeWidth={2} style={styles.lineIcon} />
+          <T v="sm" c={fg(0.85)} style={styles.lineText}>
+            Cardio · Planned · {entry.plannedCardioMinutes} min
+          </T>
+          {editButton("cardio")}
+        </>
+      ),
+    })
+  }
+  entry?.cardio.forEach((session, i) => {
+    const details = cardioLineDetails(session)
+    const intensity = session.intensity ? CARDIO_INTENSITY[session.intensity] : null
+    lines.push({
+      key: "cardio" + i,
+      node: (
+        <>
+          <Activity size={sp(4)} color={tw.teal300} strokeWidth={2} style={styles.lineIcon} />
+          <View style={styles.cardioLine}>
+            <T v="sm" c={fg(0.85)}>
+              {session.name} · {details.minutes}
+              {details.heartRate != null ? " · " : ""}
+            </T>
+            {details.heartRate != null && (
+              <View style={styles.heartRate} accessible accessibilityLabel={`Average heart rate ${details.heartRate}`}>
+                <HeartPulse size={sp(3.5)} color={tw.rose300} strokeWidth={2} />
+                <T v="sm" c={fg(0.85)} tabular>
+                  {details.heartRate}
+                </T>
+              </View>
+            )}
+            {/* What kind of session it was, read from its heart rate (LISS, tempo, HIIT, …). */}
+            {intensity && (
+              <T size={rem(0.875) * 0.92} w="semibold" c={intensity.color} accessibilityHint={intensity.meaning}>
+                {" "}
+                ({intensity.label})
+              </T>
+            )}
+          </View>
+        </>
+      ),
+    })
+  })
+  lines.push({
+    key: "steps",
+    node: (
+      <>
+        <Footprints size={sp(4)} color={tw.sky300} strokeWidth={2} />
+        {entry?.steps == null ? (
+          <T v="sm" c={colors.mutedForeground}>
+            No steps received
+          </T>
+        ) : (
+          <T v="sm" c={fg(0.85)}>
+            {entry.steps.toLocaleString("en-US")} steps
+          </T>
+        )}
+      </>
+    ),
+  })
+  if (entry?.sleepHours != null) {
+    lines.push({
+      key: "sleep",
+      node: (
+        <>
+          <Moon size={sp(4)} color={tw.indigo300} strokeWidth={2} />
+          <T v="sm" c={fg(0.85)}>
+            {entry.sleepHours.toLocaleString("en-US")} hr sleep
+          </T>
+        </>
+      ),
+    })
+  }
+  if (entry?.calories != null) {
+    lines.push({
+      key: "calories",
+      node: (
+        <>
+          <Flame size={sp(4)} color={tw.orange300} strokeWidth={2} />
+          <T v="sm" c={fg(0.85)}>
+            {entry.calories.toLocaleString("en-US")} calories logged
+          </T>
+        </>
+      ),
+    })
+  }
+  return (
+    <View style={styles.lines}>
+      {lines.map((line, i) =>
+        feedMotion ? (
+          <SlideLine key={line.key} index={Math.min(i, 8)} {...LINES} style={styles.line}>
+            {line.node}
+          </SlideLine>
+        ) : (
+          <View key={line.key} style={styles.line}>
+            {line.node}
+          </View>
+        ),
+      )}
+    </View>
+  )
+}
+
+/**
+ * A crew card's small week: the last seven days coloured by training (the same
+ * colours as the calendar) with each graded day's letter badged on its corner.
+ */
+function MiniWeek({
+  member,
+  days,
+  week,
+  grades,
+}: {
+  member: CommunityMember
+  days: CommunityMonth["days"]
+  week: string[]
+  grades: Array<DailyGrade | undefined>
+}) {
+  const { training, workoutCount, cardioMinutes } = weekTraining(days, week, member.id)
+  return (
+    <View style={styles.week}>
+      <View style={styles.weekHead}>
+        <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
+          LAST 7 DAYS
+        </T>
+        <T size={px(11)} c={colors.mutedForeground} tabular>
+          {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMinutes} min cardio
+        </T>
+      </View>
+      <View style={styles.tiles} accessibilityLabel={`${member.name}’s last seven days`}>
+        {week.map((day, index) => {
+          const tone = trainingDayStyle(training[index].workouts, training[index].cardioMinutes)
+          const grade = grades[index]
+          const date = parseDayKey(day)
+          return (
+            <Pop key={day} index={index} {...WEEK} style={styles.tileSlot}>
+              <View
+                style={styles.tile}
+                accessible
+                accessibilityLabel={`${format(date, "EEEE, MMM d")}: ${tone.label}${grade ? `, grade ${grade}` : ""}`}
+              >
+                <TrainingFill tone={tone} />
+                <T size={px(10)} w={tone.bold ? "bold" : "regular"} c={tone.color ?? colors.foreground}>
+                  {format(date, "EEEEE")}
+                </T>
+              </View>
+              {grade && (
+                <View style={styles.tileGrade} pointerEvents="none">
+                  <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
+                </View>
+              )}
+            </Pop>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: round.xl,
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.025),
+    padding: sp(3),
+  },
+  header: { flexDirection: "row", alignItems: "flex-start", gap: sp(2) },
+  who: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: sp(2),
+    margin: -sp(1),
+    padding: sp(1),
+    borderRadius: round.lg,
+  },
+  whoText: { flex: 1, minWidth: 0 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: sp(1) },
+  name: { flexShrink: 1 },
+  result: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1.5),
+    borderRadius: round.lg,
+    backgroundColor: white(0.035),
+    paddingLeft: sp(1.5),
+  },
+  day: { paddingTop: sp(3) },
+  caps: { letterSpacing: px(10) * 0.025 },
+  lines: { gap: sp(1.5), marginTop: sp(3) },
+  line: { flexDirection: "row", alignItems: "center", gap: sp(2) },
+  lineIcon: { alignSelf: "flex-start", marginTop: sp(0.5) },
+  lineText: { flexShrink: 1, minWidth: 0 },
+  cardioLine: { flexShrink: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+  heartRate: { flexDirection: "row", alignItems: "center", gap: sp(0.5) },
+  editButton: {
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1),
+    borderRadius: round.md,
+    paddingHorizontal: sp(1.5),
+    paddingVertical: sp(0.5),
+  },
+  editorSlot: { paddingTop: sp(3) },
+  editor: {
+    gap: sp(2),
+    borderRadius: round.lg,
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.02),
+    padding: sp(3),
+  },
+  editorNote: { lineHeight: px(11) * 1.375 },
+  week: { marginTop: sp(3), borderTopWidth: 1, borderTopColor: white(0.1), paddingTop: sp(3) },
+  weekHead: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: sp(2),
+    rowGap: sp(0.5),
+  },
+  tiles: { flexDirection: "row", gap: sp(1.5), marginTop: sp(2) },
+  tileSlot: { flex: 1 },
+  tile: { height: sp(7), borderRadius: round.md, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  tileGrade: {
+    position: "absolute",
+    right: -sp(1),
+    top: -sp(1),
+    borderRadius: px(4),
+    backgroundColor: colors.background,
+    boxShadow: "0 1px 3px rgba(0, 0, 0, 0.55)",
+  },
+  monthClip: { marginHorizontal: -sp(2.5) },
+  monthInner: { paddingHorizontal: sp(2.5) },
+})

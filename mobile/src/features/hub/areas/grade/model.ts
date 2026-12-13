@@ -1,0 +1,133 @@
+/**
+ * What the grade hero and the crew derive from the viewed day. Port of
+ * `useGradeHeroModel` in HubGradeHero.tsx, with the data hooks it is fed by on
+ * the web (`useCommunityMonth` in useHubFeedData.ts and `useGridProgress`).
+ */
+import { trainingTotals, type CommunityActivity, type CommunityMember, type CommunityMonth } from "@/lib/community"
+import { suggestionForMemberCard, type GradeSuggestion } from "@/lib/grade-suggestion"
+import type { DailyGrade, ProgressSnapshot } from "@/lib/grid-progress"
+import { stepsDayKeysEndingAt } from "@/lib/steps-day"
+import { communityDayView, isFuturePlanDay, plannedDayLabel, todayPlanEditTarget } from "@/lib/workouts/plan-day"
+import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
+
+import { useApi } from "~/data/query"
+import { GRADE_COLOR, tw } from "~/features/hub/areas/grade/palette"
+import { useUser } from "~/session/SessionContext"
+import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
+
+export type GradeSuggestionResponse = { day: string; suggestion: GradeSuggestion | null }
+
+/** What one calendar cell shows for one member's day. */
+export interface MonthGridDay {
+  entry?: CommunityActivity
+  grade?: DailyGrade
+  planLabel?: string | null
+  plannedCardio?: number
+  /** Future day that opens the planner (the signed-in user's own calendar only). */
+  tapToPlan?: boolean
+}
+
+/** The crew refreshes once a minute while the app is open, as on the web. */
+const REFRESH_MS = 60_000
+
+/**
+ * The Community month (calendar grades, members, daily standings) and the
+ * viewer's private "what gets me the next grade" suggestion. The previous
+ * month stays on screen while the next one loads.
+ */
+function useCommunityMonth(month: string) {
+  const community = useApi<CommunityMonth>(`/api/community?month=${month}`, { refetchInterval: REFRESH_MS })
+  const suggestion = useApi<GradeSuggestionResponse>("/api/grade-suggestion", { refetchInterval: REFRESH_MS })
+  return {
+    data: community.data ?? null,
+    error: community.error != null && community.data == null,
+    suggestion: suggestion.data ?? null,
+  }
+}
+
+/** The viewed day's progress snapshot; null until that day's own response is in. */
+function useGridProgress(day: string): ProgressSnapshot | null {
+  const query = useApi<ProgressSnapshot>(`/api/progress?d=${day}`)
+  return query.data && !query.isPlaceholderData ? query.data : null
+}
+
+export function useGradeModel() {
+  const { activeDate, setActiveDate } = useActiveDate()
+  const user = useUser()
+  const userId = user.id
+  const { data: community, error, suggestion } = useCommunityMonth(activeDate.slice(0, 7))
+  const snapshot = useGridProgress(activeDate)
+
+  const now = new Date()
+  const timeZone = community?.viewerTimeZone
+  const { today, planning, planningToday } = communityDayView(activeDate, now, timeZone)
+  const selected = parseDayKey(activeDate)
+  const viewingToday = activeDate === today
+
+  const results = community?.standings?.daily[activeDate]
+  const mine = results?.[userId]
+  const grade: DailyGrade | null = planning ? null : (mine?.grade ?? snapshot?.today.grade ?? null)
+  const members: CommunityMember[] = community?.members ?? []
+  const ranked = [...members].sort(
+    (a, b) => (results?.[a.id]?.rank ?? Infinity) - (results?.[b.id]?.rank ?? Infinity),
+  )
+  const focuses = trainingSplitFocuses(normalizeTrainingSplit(user.trainingSplit))
+  const myEntry = community?.days[activeDate]?.[userId]
+
+  return {
+    activeDate,
+    setActiveDate,
+    user,
+    userId,
+    community,
+    /** The crew could not be loaded and nothing is cached. */
+    error,
+    /** The viewed day's snapshot has arrived (its XP is real, not a placeholder). */
+    snapshotReady: snapshot != null,
+    timeZone,
+    today,
+    planning,
+    selected,
+    viewingToday,
+    results,
+    mine,
+    grade,
+    xp: snapshot?.today.xp ?? 0,
+    maxXp: snapshot?.today.maxXp ?? 100,
+    members,
+    me: members.find((member) => member.id === userId),
+    /** Everyone else, best day first: the first two are always shown, the rest on "All". */
+    others: ranked.filter((member) => member.id !== userId),
+    next: suggestionForMemberCard({ memberId: userId, viewerId: userId, viewedDay: activeDate, response: suggestion }),
+    dayInfo: (day: string): MonthGridDay => {
+      const entry = community?.days[day]?.[userId]
+      return {
+        entry,
+        grade: community?.standings?.daily[day]?.[userId]?.grade,
+        planLabel: plannedDayLabel(
+          (entry?.training ?? []).filter((session) => session.planned).map((session) => session.name),
+          focuses,
+        ),
+        plannedCardio: entry?.plannedCardioMinutes,
+        tapToPlan: isFuturePlanDay(day, now, timeZone),
+      }
+    },
+    week: stepsDayKeysEndingAt(activeDate, 7),
+    myEntry,
+    planTarget: todayPlanEditTarget({ planningToday, memberId: userId, viewerId: userId, entry: myEntry }),
+    color: grade ? GRADE_COLOR[grade] : tw.slate400,
+    cue: snapshot?.today.cue ?? null,
+  }
+}
+
+export type GradeModel = ReturnType<typeof useGradeModel>
+
+/** Completed workouts and cardio minutes for one member across a run of days. */
+export function weekTraining(days: CommunityMonth["days"], week: string[], memberId: string) {
+  const training = week.map((day) => trainingTotals([days[day]?.[memberId]]))
+  return {
+    training,
+    workoutCount: training.reduce((sum, day) => sum + day.workouts, 0),
+    cardioMinutes: Math.round(training.reduce((sum, day) => sum + day.cardioMinutes, 0)),
+  }
+}

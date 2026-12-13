@@ -1,0 +1,171 @@
+/**
+ * Small pieces the food timeline and the block editor share: the macro
+ * readout (MacroPill / MacroRow in FoodTimeline.tsx), a food's picture or its
+ * stand-in (FoodFallbackIcon.tsx) and the round corner button of a block.
+ */
+import { Image } from "expo-image"
+import type { LucideIcon } from "lucide-react-native"
+import type { ComponentProps } from "react"
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
+
+import { foodEmojiForLabel, resolveFoodImage, type SlotTotals } from "~/features/hub/areas/food/foodLog"
+import { accents, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { Press } from "~/ui/Press"
+import { T } from "~/ui/Text"
+
+/** The area's colour (the web's FOOD_COLOR / CALORIE_COLOR). */
+export const FOOD_COLOR = accents.calories
+
+/** Tailwind's red tints, as the web food components use them. */
+export const RED = { 100: "#fee2e2", 200: "#fecaca", 300: "#fca5a5", 400: accents.food } as const
+
+export const MACRO_COLOR = { protein: "#38bdf8", fat: "#fbbf24", carbs: "#4ade80" } as const
+
+/** The web's corner tokens (`--radius` is 0.875rem; `rounded-xl` is 1.25× and `rounded-2xl` 1.5× that). */
+export const ROUND = { lg: rem(0.875), xl: rem(1.09375), "2xl": rem(1.3125) } as const
+
+/**
+ * Text at an exact size (`text-[11px]`) on the web's inherited 1.5 line
+ * height, so a line is as tall here as it is there; pass `style` to set
+ * another (`leading-snug`). Sizes of 8 to 12px follow the root scale on the
+ * web (`px(11)`); 13px and up are literal there, so pass the number itself.
+ */
+export function Tx({ size, style, ...rest }: Omit<ComponentProps<typeof T>, "size"> & { size: number }) {
+  return <T size={size} {...rest} style={[{ lineHeight: Math.round(size * 150) / 100 }, style]} />
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10
+}
+
+export function MacroPill({ value, letter, color }: { value: number; letter: string; color: string }) {
+  return (
+    <View style={styles.pill} accessible accessibilityLabel={`${round1(value)}${letter}`}>
+      <Tx size={px(11)} w="semibold" c={fg(0.75)} tabular>
+        {round1(value)}
+      </Tx>
+      <Tx size={px(9)} w="bold" c={color}>
+        {letter}
+      </Tx>
+    </View>
+  )
+}
+
+/** Calories, then whichever macros were recorded. */
+export function MacroRow({ totals, style }: { totals: SlotTotals; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.macroRow, style]}>
+      <View style={styles.pill} accessible accessibilityLabel={`${totals.calories.toLocaleString()} calories`}>
+        <Tx size={px(11)} w="bold" c={FOOD_COLOR} tabular>
+          {totals.calories.toLocaleString()}
+        </Tx>
+        <Tx size={px(9)} w="semibold" c={mutedFg(0.5)} style={styles.calUnit}>
+          CAL
+        </Tx>
+      </View>
+      {totals.hasMacros ? (
+        <>
+          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} />
+          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} />
+          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} />
+        </>
+      ) : null}
+    </View>
+  )
+}
+
+/** A food's picture, or an emoji tile chosen from its name when it has none. */
+export function FoodThumb({
+  imageUrl,
+  label,
+  size,
+  radius,
+  emojiSize = rem(1.25),
+}: {
+  imageUrl: string | null | undefined
+  label: string
+  size: number
+  /** Corner radius of the emoji tile; pictures always use `rounded-lg`. */
+  radius: number
+  emojiSize?: number
+}) {
+  const uri = resolveFoodImage(imageUrl)
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        contentFit="contain"
+        transition={160}
+        accessible={false}
+        style={{ width: size, height: size, borderRadius: ROUND.lg }}
+      />
+    )
+  }
+  return (
+    <View
+      style={[styles.fallback, { width: size, height: size, borderRadius: radius }]}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
+      <Tx size={emojiSize} style={{ lineHeight: emojiSize * 1.3 }}>
+        {foodEmojiForLabel(label)}
+      </Tx>
+    </View>
+  )
+}
+
+/** The quiet round button in a block's corner (add / edit) and in the editor's steppers. */
+export function RoundIconButton({
+  icon: Icon,
+  onPress,
+  label,
+  size = sp(10),
+  iconSize = sp(4),
+  disabled,
+  shape = "round",
+}: {
+  icon: LucideIcon
+  onPress: () => void
+  label: string
+  size?: number
+  iconSize?: number
+  disabled?: boolean
+  shape?: "round" | "square"
+}) {
+  return (
+    <Press
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityLabel={label}
+      hitSlop={Math.max(0, (44 - size) / 2)}
+      style={[
+        styles.roundButton,
+        { width: size, height: size, borderRadius: shape === "round" ? 9999 : ROUND.lg },
+        shape === "square" && styles.squareButton,
+      ]}
+    >
+      <Icon size={iconSize} color={colors.mutedForeground} strokeWidth={2} />
+    </Press>
+  )
+}
+
+const styles = StyleSheet.create({
+  pill: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  macroRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: sp(3), rowGap: sp(1) },
+  calUnit: { letterSpacing: px(9) * 0.05 },
+  fallback: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.025),
+  },
+  roundButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.03),
+  },
+  squareButton: { borderColor: white(0.15) },
+})

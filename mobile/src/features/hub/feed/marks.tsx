@@ -10,7 +10,8 @@ import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle }
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated"
 
 import { useFeedProgress } from "~/features/hub/feed/Feed"
-import { colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
+import { DashedLine } from "~/ui/DashedLine"
 import { T } from "~/ui/Text"
 
 /** A chart's stagger: `step` is the delay per mark, `span` = step × last index (so the last mark lands at p = 1). */
@@ -167,7 +168,7 @@ export function StatChip({
 export function GoalLine({ bottom, label }: { bottom: DimensionValue; label: string }) {
   return (
     <Fade style={[styles.goalLine, { bottom }]}>
-      <View style={styles.goalDash} />
+      <DashedLine color="rgba(252, 211, 77, 0.9)" thickness={1.5} />
       <T size={px(8)} w="semibold" c="rgba(252, 211, 77, 0.85)" style={styles.goalLabel}>
         {label.toUpperCase()}
       </T>
@@ -181,7 +182,7 @@ const styles = StyleSheet.create({
   miniStat: {
     flex: 1,
     minWidth: 0,
-    borderRadius: rem(0.75),
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: white(0.07),
     backgroundColor: "rgba(0, 0, 0, 0.15)",
@@ -202,6 +203,5 @@ const styles = StyleSheet.create({
   },
   statChipIcon: { width: sp(5), height: sp(5), borderRadius: 9999, alignItems: "center", justifyContent: "center" },
   goalLine: { position: "absolute", left: 0, right: 0, height: 1, zIndex: 10 },
-  goalDash: { borderTopWidth: 1.5, borderStyle: "dashed", borderColor: "rgba(252, 211, 77, 0.9)" },
   goalLabel: { position: "absolute", top: -sp(3.5), right: 0, letterSpacing: px(8) * 0.14 },
 })

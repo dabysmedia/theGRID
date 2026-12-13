@@ -10,8 +10,12 @@
 export const rem = (n: number) => Math.round(n * 18 * 100) / 100
 /** Tailwind spacing step → points (`p-4` = sp(4), `gap-1.5` = sp(1.5)). */
 export const sp = (n: number) => rem(n * 0.25)
-/** Tailwind arbitrary pixel size → points (`text-[11px]` = px(11)); follows the root scale like the web. */
-export const px = (n: number) => Math.round(n * 1.125 * 100) / 100
+/**
+ * Tailwind arbitrary text size → points (`text-[11px]` = px(11)). The web rescales only `text-[8px]` to
+ * `text-[12px]` with the root font; larger text sizes, and every non-text pixel size (`size-[18px]`,
+ * `h-[3px]`), are literal: write those as plain numbers.
+ */
+export const px = (n: number) => (n <= 12 ? Math.round(n * 1.125 * 100) / 100 : n)
 
 export const colors = {
   background: "#070a0e",
@@ -40,7 +44,7 @@ export const accents = {
   sleepRing: "#6366f1",
   training: "#c4d632",
   weight: "#2dd4bf",
-  cardio: "#fbbf24",
+  cardio: "#facc15",
   water: "#22d3ee",
   protocol: "#a78bfa",
   crew: "#5eead4",
@@ -51,9 +55,10 @@ export const radius = {
   sm: rem(0.4375),
   md: rem(0.65625),
   lg: rem(0.875),
-  xl: rem(0.75),
-  "2xl": rem(1),
-  "3xl": rem(1.5),
+  xl: rem(1.09375),
+  "2xl": rem(1.3125),
+  "3xl": rem(1.53125),
+  "4xl": rem(1.75),
   full: 9999,
 } as const
 

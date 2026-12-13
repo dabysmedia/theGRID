@@ -14,7 +14,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop, Text as SvgText } from "react-na
 import { Avatar } from "~/components/Avatar"
 import { useUser } from "~/session/SessionContext"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, px, rem, sp, white } from "~/theme"
+import { alpha, colors, px, radius, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, kellySlab } from "~/ui/Text"
 
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: sp(1.5),
     paddingHorizontal: sp(2.5),
-    borderRadius: rem(0.75),
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: alpha(AMBER, 0.2),
     backgroundColor: alpha(AMBER, 0.1),

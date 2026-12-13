@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react-native"
 import type { ReactNode } from "react"
 import { ActivityIndicator, StyleSheet, type StyleProp, type ViewStyle } from "react-native"
 
-import { colors, px, rem, sp, tint, wash, white } from "~/theme"
+import { colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: sp(1.5),
     paddingHorizontal: sp(4),
-    borderRadius: rem(0.75),
+    borderRadius: radius.xl,
     borderWidth: 1,
   },
 })
