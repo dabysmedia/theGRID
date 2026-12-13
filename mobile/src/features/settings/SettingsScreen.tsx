@@ -7,7 +7,6 @@
 import { useLocalSearchParams } from "expo-router"
 import { BellRing, KeyRound, PlugZap, Sparkles } from "lucide-react-native"
 import { ScrollView, StyleSheet, View } from "react-native"
-import { useReducedMotion } from "react-native-reanimated"
 
 import { AgentAccessSettings } from "~/features/settings/AgentAccessSettings"
 import { AlertsSettings } from "~/features/settings/AlertsSettings"
@@ -22,14 +21,14 @@ import { WorkCycleSettings } from "~/features/settings/WorkCycleSettings"
 import { useUser } from "~/session/SessionContext"
 import { sp } from "~/theme"
 import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
+import { useMotionReduced } from "~/ui/motion"
 
 export function SettingsScreen() {
   const user = useUser()
   // Opened from the profile's gear, the back row returns there (the web's "‹ Profile").
   const { from } = useLocalSearchParams<{ from?: string }>()
-  const { prefs, ready } = useAppPreferences()
-  const systemReduced = useReducedMotion()
-  const still = prefs.reduceMotion || systemReduced
+  const { ready } = useAppPreferences()
+  const still = useMotionReduced()
 
   return (
     <Screen title="Settings" backLabel={from === "profile" ? "Profile" : "Overview"} scroll={false}>

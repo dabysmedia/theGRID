@@ -8,7 +8,6 @@ import type { StyleProp, ViewStyle } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -18,6 +17,8 @@ import Animated, {
   type EasingFunctionFactory,
   type SharedValue,
 } from "react-native-reanimated"
+
+import { useMotionReduced } from "~/ui/motion"
 
 /** The web app's cubic-bezier(0.22, 0.7, 0.18, 1): quick out, long settle. */
 export const EASE_OUT = Easing.bezier(0.22, 0.7, 0.18, 1)
@@ -33,7 +34,7 @@ export function useEntry({
   duration: number
   easing?: EasingFunction | EasingFunctionFactory
 }): SharedValue<number> {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const t = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     t.value = reduced ? 1 : withDelay(delay, withTiming(1, { duration, easing }))
@@ -62,7 +63,7 @@ export function Reveal({
 
 /** A placeholder block that breathes while data loads (Tailwind's `animate-pulse`). */
 export function Pulse({ style }: { style?: StyleProp<ViewStyle> }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const t = useSharedValue(1)
   useEffect(() => {
     if (reduced) return

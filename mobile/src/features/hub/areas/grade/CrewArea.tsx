@@ -82,7 +82,7 @@ export function CrewArea() {
   )
 
   return (
-    <FeedSection label={SECTION} show={!model.planning} accent={CREW_COLOR} detail={detail}>
+    <FeedSection label={SECTION} show={!model.planning} accent={CREW_COLOR} detail={detail} fold={false}>
       <View style={styles.header}>
         <View style={styles.title}>
           <Users size={sp(5)} color={CREW_COLOR} strokeWidth={2} />

@@ -12,7 +12,6 @@ import { StyleSheet, View } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -30,6 +29,7 @@ import { alpha, colors, px, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T } from "~/features/hub/areas/grade/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 type Range = "month" | "all"
 
@@ -169,7 +169,7 @@ export function Leaderboard({
 
 /** A member's XP against the leader's: grows out from the left, each row a beat after the last. */
 function Bar({ index, width, color }: { index: number; width: number; color: string }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const grow = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     grow.value = withDelay(

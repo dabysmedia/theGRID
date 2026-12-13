@@ -23,7 +23,6 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -34,6 +33,7 @@ import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 /** The web's `--motion-ease`. */
 export const EASE = Easing.bezier(0.22, 0.7, 0.18, 1)
@@ -78,7 +78,7 @@ export function Enter({
   duration?: number
   style?: StyleProp<ViewStyle>
 }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const p = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     p.value = reduced ? 1 : withDelay(delay, withTiming(1, { duration, easing: EASE }))

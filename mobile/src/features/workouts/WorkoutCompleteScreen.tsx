@@ -15,7 +15,6 @@ import Animated, {
   Easing,
   useAnimatedProps,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -37,6 +36,7 @@ import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { T, fontFamily } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 const RING_RADIUS = 52
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
@@ -71,7 +71,7 @@ function releaseUpload(url: string | null) {
 
 /** Fades in while rising 14pt (the web's `.aw-rise`). */
 function Rise({ delay, children, style }: { delay: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const t = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     t.value = withDelay(delay, withTiming(1, { duration: 520, easing: EASE }))
@@ -82,7 +82,7 @@ function Rise({ delay, children, style }: { delay: number; children: ReactNode; 
 
 /** The ring that draws itself, the burst behind it and the tick. */
 function CompleteMark() {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const ring = useSharedValue(reduced ? 1 : 0)
   const tick = useSharedValue(reduced ? 1 : 0)
   const burst = useSharedValue(0)
@@ -132,7 +132,7 @@ function CompleteMark() {
 
 /** The line sweeping down the empty photo frame (the web's `.aw-scan`). */
 function ScanLine() {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const t = useSharedValue(0)
   useEffect(() => {
     if (reduced) return

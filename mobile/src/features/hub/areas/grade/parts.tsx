@@ -10,7 +10,6 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated"
@@ -22,6 +21,7 @@ import { useGrow, type Stagger } from "~/features/hub/feed/marks"
 import { alpha, colors, motion, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/features/hub/areas/grade/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 /* ── Avatar ─────────────────────────────────────────────────────────────── */
 
@@ -80,7 +80,7 @@ export function ValueChange({
   children: ReactNode
   style?: StyleProp<ViewStyle>
 }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const settle = useSharedValue(1)
   useEffect(() => {
     if (reduced) return

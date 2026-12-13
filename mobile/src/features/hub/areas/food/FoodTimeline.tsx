@@ -5,9 +5,16 @@
  */
 import { LinearGradient } from "expo-linear-gradient"
 import { Pencil, Plus, Utensils } from "lucide-react-native"
-import { useEffect, useId } from "react"
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native"
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
+import { useCallback, useEffect, useId, useMemo, useState } from "react"
+import { ActivityIndicator, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native"
+import Animated, {
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
@@ -19,6 +26,7 @@ import {
   MEAL_SLOT_RANGE_LABEL,
   type MealSlot,
 } from "@/lib/calories/meal-slots"
+import { feedFanStack } from "@/lib/hub-feed"
 
 import type { FoodLogStatus, SlotGroup, SuggestionMap } from "~/features/hub/areas/food/foodLog"
 import {
@@ -31,6 +39,7 @@ import {
   RoundIconButton,
   Tx,
 } from "~/features/hub/areas/food/parts"
+import { useFeedFold } from "~/features/hub/feed/Feed"
 import { GrowX } from "~/features/hub/feed/marks"
 import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { Press } from "~/ui/Press"
@@ -101,8 +110,69 @@ export function FoodTimeline({
     )
   }
 
+  return (
+    <TimelineBlocks
+      groups={groups}
+      currentSlot={currentSlot}
+      suggestions={suggestions}
+      quickAddPendingId={quickAddPendingId}
+      target={target}
+      onAdd={onAdd}
+      onEditBlock={onEditBlock}
+      onQuickAdd={onQuickAdd}
+    />
+  )
+}
+
+type Block = { top: number; height: number }
+/** Where each block sits in the stacked deck: how far it rises, how deep it lies, and the travel that finishes the deck. */
+type Fan = { shift: number; depth: number; saved: number }
+
+function TimelineBlocks({
+  groups,
+  currentSlot,
+  suggestions,
+  quickAddPendingId,
+  target,
+  onAdd,
+  onEditBlock,
+  onQuickAdd,
+}: {
+  groups: SlotGroup[]
+  currentSlot: MealSlot
+  suggestions: SuggestionMap
+  quickAddPendingId: string | null
+  target: number
+  onAdd: (slot: MealSlot) => void
+  onEditBlock: (slot: MealSlot) => void
+  onQuickAdd: (slot: MealSlot, food: FrequentFoodSuggestion) => void
+}) {
   const dayCalories = groups.reduce((sum, group) => sum + group.totals.calories, 0)
   const barScale = Math.max(target, dayCalories, 1)
+
+  // As the area folds away, the blocks slide up into a fanned stack instead of
+  // being cut off from below (the web's .food-fan): each rises to a title
+  // strip's distance under the one above it, exactly as fast as the closing
+  // edge, so the bottom block rides that edge and nothing is cut while the deck
+  // forms. The last block ends on top.
+  const lead = useFeedFold()
+  const [blocks, setBlocks] = useState<Record<number, Block>>({})
+  const measure = useCallback((index: number, event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout
+    setBlocks((current) => {
+      const was = current[index]
+      if (was && Math.abs(was.top - y) < 0.5 && Math.abs(was.height - height) < 0.5) return current
+      return { ...current, [index]: { top: y, height } }
+    })
+  }, [])
+  const fans = useMemo<Array<Fan | null>>(() => {
+    const laid = groups.map((_, index) => blocks[index])
+    if (laid.some((block) => !block)) return groups.map(() => null)
+    // With a detail height of 1, the stack's rate is 1 / the travel that completes it.
+    const { shifts, rate } = feedFanStack(laid as Block[], 1)
+    const saved = rate > 0 ? 1 / rate : 0
+    return shifts.map((shift, index) => ({ shift, depth: groups.length - 1 - index, saved }))
+  }, [blocks, groups])
 
   return (
     <View>
@@ -118,6 +188,9 @@ export function FoodTimeline({
             key={group.slot}
             group={group}
             index={index}
+            fan={fans[index]}
+            lead={lead}
+            onMeasure={measure}
             isCurrent={group.slot === currentSlot}
             suggestions={suggestions[group.slot] ?? []}
             quickAddPendingId={quickAddPendingId}
@@ -137,6 +210,9 @@ export function FoodTimeline({
 function SlotBlock({
   group,
   index,
+  fan,
+  lead,
+  onMeasure,
   isCurrent,
   suggestions,
   quickAddPendingId,
@@ -147,6 +223,10 @@ function SlotBlock({
 }: {
   group: SlotGroup
   index: number
+  fan: Fan | null
+  /** How far the area has folded, px (see useFeedFold). */
+  lead: SharedValue<number>
+  onMeasure: (index: number, event: LayoutChangeEvent) => void
   isCurrent: boolean
   suggestions: FrequentFoodSuggestion[]
   quickAddPendingId: string | null
@@ -165,8 +245,20 @@ function SlotBlock({
   // SVG ids are global on the web build, so each block needs its own.
   const washId = "slot" + useId().replace(/[^a-zA-Z0-9]/g, "")
 
+  const shift = fan?.shift ?? 0
+  const depth = fan?.depth ?? 0
+  const saved = fan?.saved ?? 0
+  const stacked = useDerivedValue(() => (saved > 0 ? Math.min(1, Math.max(0, lead.value / saved)) : 0))
+  // Blocks further down the deck sit on top; the ones under them shrink back a touch.
+  const fanStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -stacked.value * shift }, { scale: 1 - stacked.value * depth * 0.03 }],
+  }))
+  // The block on top casts a shadow up onto the one it covers.
+  const shadowStyle = useAnimatedStyle(() => ({ shadowOpacity: stacked.value * 0.6 }))
+
   return (
-    <View style={styles.block}>
+    <Animated.View style={[styles.block, styles.fan, fanStyle]} onLayout={(event) => onMeasure(index, event)}>
+      <Animated.View style={[styles.shadowPlate, shadowStyle]} pointerEvents="none" />
       <View
         style={[styles.dot, { backgroundColor: filled || isCurrent ? accent : EMPTY_DOT }, isCurrent && styles.dotCurrent]}
       />
@@ -269,7 +361,7 @@ function SlotBlock({
           </Press>
         ) : null}
       </View>
-    </View>
+    </Animated.View>
   )
 }
 
@@ -416,6 +508,22 @@ const styles = StyleSheet.create({
   spine: { position: "absolute", left: 6, top: sp(3), bottom: sp(3), width: 1 },
   blocks: { gap: sp(2) },
   block: { paddingLeft: sp(6) },
+  fan: { transformOrigin: "50% 0%" },
+  // A solid plate under the card that carries its shadow (the card itself clips):
+  // `0 -12px 22px -8px rgb(0 0 0 / <stacked * 0.6>)` on the web; the opacity rides the fold.
+  shadowPlate: {
+    position: "absolute",
+    left: sp(6),
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: ROUND.xl,
+    backgroundColor: CARD_GRADIENT[1],
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -12 },
+    shadowRadius: 11,
+    shadowOpacity: 0,
+  },
   dot: {
     position: "absolute",
     left: 0,

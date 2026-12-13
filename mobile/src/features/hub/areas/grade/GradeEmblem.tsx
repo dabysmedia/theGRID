@@ -10,7 +10,6 @@ import Animated, {
   cancelAnimation,
   useAnimatedProps,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -24,6 +23,7 @@ import { alpha, colors, mutedFg, rem, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
@@ -54,7 +54,7 @@ export function GradeEmblem({
   const id = useId().replace(/[^a-zA-Z0-9]/g, "")
   const filled = Math.min(1, Math.max(0, fraction))
   const rainbow = grade === "S"
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
 
   const progress = useSharedValue(0)
   useEffect(() => {

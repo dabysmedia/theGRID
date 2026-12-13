@@ -8,7 +8,6 @@ import { View } from "react-native"
 import Animated, {
   Easing,
   useAnimatedProps,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -16,6 +15,7 @@ import Animated, {
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { rem } from "~/theme"
+import { useMotionReduced } from "~/ui/motion"
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect)
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse)
@@ -53,7 +53,7 @@ export function LiquidBottle({
   animateFill?: boolean
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "")
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const share = Math.min(1, Math.max(0, ounces / Math.max(capacity, 1)))
   const level = useSharedValue(animateFill && !reduced ? 0 : share)
   const first = useRef(true)

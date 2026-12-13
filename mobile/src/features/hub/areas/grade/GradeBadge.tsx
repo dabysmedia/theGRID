@@ -11,7 +11,6 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -24,6 +23,7 @@ import { alpha, colors, px, rem, sp } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 type Tone = { border: string; fill: string; text: string }
 
@@ -82,7 +82,7 @@ function GradeSurface({
 }
 
 function Rainbow() {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const [width, setWidth] = useState(0)
   const shift = useSharedValue(0)
   useEffect(() => {

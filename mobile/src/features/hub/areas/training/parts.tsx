@@ -9,7 +9,6 @@ import { StyleSheet, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -18,6 +17,7 @@ import Animated, {
 import { API_URL } from "~/api/client"
 import { px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
+import { useMotionReduced } from "~/ui/motion"
 
 import { T } from "./Text"
 import { accentButton, capsLabel, quietButton } from "./palette"
@@ -88,7 +88,7 @@ export function Enter({
   delay?: number
   style?: StyleProp<ViewStyle>
 }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const t = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     t.value = withDelay(delay, withTiming(1, { duration: 900, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))

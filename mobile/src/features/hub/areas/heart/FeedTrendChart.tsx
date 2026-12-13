@@ -11,7 +11,6 @@ import { StyleSheet, View } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -23,6 +22,7 @@ import { colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 import { accentHairline, CornerWash, DashedLine, lh } from "./parts"
 
@@ -59,7 +59,7 @@ export function trendTicks(low: number, high: number): number[] {
 
 /** A bar that grows up from the baseline when the chart opens, one after another. */
 function TrendBar({ index, height, color, glow }: { index: number; height: number; color: string; glow?: string }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const grown = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     grown.value = withDelay(
@@ -77,7 +77,7 @@ function TrendBar({ index, height, color, glow }: { index: number; height: numbe
 
 /** Draws its children in from the left when the chart opens. */
 function OpeningWipe({ width, children }: { width: number; children: ReactNode }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const shown = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     shown.value = withDelay(140, withTiming(1, { duration: 760, easing: Easing.bezier(0.33, 1, 0.68, 1) }))

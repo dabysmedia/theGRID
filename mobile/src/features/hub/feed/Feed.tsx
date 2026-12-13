@@ -20,7 +20,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
   withTiming,
   scrollTo,
@@ -34,6 +33,7 @@ import { alpha, colors, mutedFg, px, radius, rem, sp, tint, wash, white } from "
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 /* ── Scroll context ─────────────────────────────────────────────────────── */
 
@@ -154,6 +154,19 @@ export function useFeedProgress(): SharedValue<number> {
   return value ?? fallback
 }
 
+const SectionFold = createContext<SharedValue<number> | null>(null)
+
+/**
+ * How far a passed area has folded so far, in px (0 until it is passed): the
+ * height its rising bottom edge has closed over. A detail that wants to fold
+ * its own way, like the food log stacking into a deck, rides this.
+ */
+export function useFeedFold(): SharedValue<number> {
+  const value = useContext(SectionFold)
+  const fallback = useSharedValue(0)
+  return value ?? fallback
+}
+
 /**
  * How an area's More toggle tells its section that the full view is open, so the
  * section can hold its header and close the view once the reader has left.
@@ -161,8 +174,11 @@ export function useFeedProgress(): SharedValue<number> {
 type SectionHold = { hold: (open: boolean, close: () => void) => void }
 const SectionHoldContext = createContext<SectionHold | null>(null)
 
-/** Where a held header rides, measured from the top of the feed. */
+/** Where a held header rides, measured from the top of the feed (the web's FEED_PIN_TOP). */
 const FEED_PIN_TOP = sp(2)
+/** How far past its own box a folding section still shows: out to the screen's sides, and up into the gap above. */
+const FOLD_BLEED_X = sp(5.5)
+const FOLD_BLEED_TOP = sp(8)
 
 export function FeedSection({
   label,
@@ -172,6 +188,8 @@ export function FeedSection({
   accent,
   held: heldProp,
   onRelease,
+  fold = true,
+  deck = false,
   style,
 }: {
   /** The area's name: its accessibility label and its key for `useFocusSection`. */
@@ -192,10 +210,17 @@ export function FeedSection({
   held?: boolean
   /** Called once a held area has been scrolled fully out of view, to close it. */
   onRelease?: () => void
+  /**
+   * Once scrolled past, the area folds away under its header (default). False
+   * for an area that should simply scroll off, like the crew.
+   */
+  fold?: boolean
+  /** The detail is a deck of cards that stacks as it folds (the food log): it stays visible longer. */
+  deck?: boolean
   style?: StyleProp<ViewStyle>
 }) {
   const { scrollY, viewport, contentHeight, feedTop, registerSection } = useFeed()
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const top = useSharedValue(0)
   const measured = useSharedValue(0)
   const sectionHeight = useSharedValue(0)
@@ -219,6 +244,9 @@ export function FeedSection({
     else closeRef.current?.()
   }, [onRelease])
 
+  const hasDetail = detail != null && detail !== false
+  const folds = fold && hasDetail
+
   /** How far the header has been carried down to stay at the pin line. */
   const carried = useDerivedValue(() => {
     if (!held || !measured.value) return 0
@@ -228,6 +256,32 @@ export function FeedSection({
   const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: carried.value }] }))
   const stuck = useDerivedValue(() => withTiming(carried.value > 0.5 ? 1 : 0, { duration: 260 }))
   const backdropStyle = useAnimatedStyle(() => ({ opacity: stuck.value }))
+
+  /**
+   * The fold (the web's `lead`): how far a passed section has closed, in px.
+   * Header and detail hold still as one block while the section's bottom edge
+   * rises under them at 1px per px scrolled, until only the header is left and
+   * it leaves with the section. The section keeps its size the whole time, so
+   * nothing below it moves. A held section (its full view open) never folds:
+   * it is being read.
+   */
+  const lead = useDerivedValue(() => {
+    if (!folds || held || reduced || !measured.value) return 0
+    const height = sectionHeight.value
+    const detailHeight = height - headerHeight.value
+    const screen = viewport.value
+    if (detailHeight <= 0 || screen <= 0) return 0
+    // The same line as the web's feedSectionRange: a short section folds once its
+    // header reaches the pin line; a tall one once its bottom edge has come up
+    // the screen, the taller the sooner, so it folds while most of it is in view.
+    const tallness = Math.min(1, Math.max(0, (height - screen * 0.6) / (screen * 0.6)))
+    const foldLine = screen * (0.55 + 0.3 * tallness)
+    const rest = feedTop.value + top.value
+    const closeStart = Math.min(FEED_PIN_TOP, foldLine - height, rest)
+    const onScreen = rest - scrollY.value
+    return Math.max(0, Math.min(detailHeight, closeStart - onScreen))
+  })
+  const blockStyle = useAnimatedStyle(() => ({ transform: [{ translateY: lead.value }] }))
 
   // Scrolled all the way past (or back above) an area whose full view is open:
   // put it away. Only once it has been on screen while held, so a ring that
@@ -252,60 +306,78 @@ export function FeedSection({
   const p = useDerivedValue(() => {
     if (reduced) return 1
     if (!measured.value) return 0
-    // Fully arrived once the section's top has risen from the bottom edge to
-    // a little past the middle of the screen, or the feed can scroll no further.
-    if (scrollY.value + viewport.value >= contentHeight.value - 4 && contentHeight.value > 0) return 1
-    const into = scrollY.value + viewport.value - top.value
-    return interpolate(into, [viewport.value * 0.08, viewport.value * 0.4], [0, 1], "clamp")
+    // Arriving: fully there once the section's top has risen from the bottom
+    // edge to a little past the middle of the screen, or the feed can scroll no further.
+    let arrived = 1
+    if (!(scrollY.value + viewport.value >= contentHeight.value - 4 && contentHeight.value > 0)) {
+      const into = scrollY.value + viewport.value - (feedTop.value + top.value)
+      arrived = interpolate(into, [viewport.value * 0.08, viewport.value * 0.4], [0, 1], "clamp")
+    }
+    // Folding: the detail's marks un-grow as its edge closes over them.
+    const detailHeight = sectionHeight.value - headerHeight.value
+    const open = detailHeight > 0 ? 1 - lead.value / detailHeight : 1
+    return arrived * open
   })
 
   const detailStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, p.value * 1.5 - 0.2)),
+    // A deck fades late: it should still be there to look at while it stacks.
+    opacity: Math.max(0, Math.min(1, deck ? p.value * 3.2 - 0.12 : p.value * 1.5 - 0.2)),
     transform: [{ translateY: (1 - p.value) * 12 }, { scale: 0.97 + p.value * 0.03 }],
   }))
 
   if (!show) return null
 
+  // A folding section is drawn inside a box widened out to the screen's sides
+  // and up into the gap above, so glows and full-bleed rows survive the clip
+  // and only the bottom edge cuts.
+  const bleed = folds ? FOLD_BLEED_TOP : 0
   const onLayout = (event: LayoutChangeEvent) => {
-    const y = event.nativeEvent.layout.y
+    const y = event.nativeEvent.layout.y + bleed
     top.value = y
-    sectionHeight.value = event.nativeEvent.layout.height
+    sectionHeight.value = event.nativeEvent.layout.height - bleed
     measured.value = 1
     registerSection(label, y)
   }
 
   return (
     <SectionProgress.Provider value={p}>
-      <SectionHoldContext.Provider value={holdValue}>
-        <View accessibilityLabel={label} onLayout={onLayout} style={style}>
-          <Animated.View
-            style={[styles.sectionHeader, headerStyle]}
-            onLayout={(event) => {
-              headerHeight.value = event.nativeEvent.layout.height
-            }}
+      <SectionFold.Provider value={lead}>
+        <SectionHoldContext.Provider value={holdValue}>
+          <View
+            accessibilityLabel={label}
+            onLayout={onLayout}
+            pointerEvents="box-none"
+            style={[folds && styles.foldClip, style]}
           >
-            {/* What scrolls under a held header fades out into the page, and a thin
-                glow in the area's colour runs beneath it. Both sit outside the
-                header's box, so holding changes no size. */}
-            {held && (
-              <Animated.View style={[styles.heldBackdrop, backdropStyle]} pointerEvents="none">
-                <View style={styles.heldSolid} />
-                <LinearGradient colors={[colors.background, alpha(colors.background, 0)]} style={styles.heldFade} />
-                <LinearGradient
-                  colors={[wash(accent ?? "#94a3b8", 0), wash(accent ?? "#94a3b8", 80), wash(accent ?? "#94a3b8", 0)]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.heldGlow}
-                />
+            <Animated.View style={blockStyle} pointerEvents="box-none">
+              <Animated.View
+                style={[styles.sectionHeader, headerStyle]}
+                onLayout={(event) => {
+                  headerHeight.value = event.nativeEvent.layout.height
+                }}
+              >
+                {/* What scrolls under a held header fades out into the page, and a thin
+                    glow in the area's colour runs beneath it. Both sit outside the
+                    header's box, so holding changes no size. */}
+                {held && (
+                  <Animated.View style={[styles.heldBackdrop, backdropStyle]} pointerEvents="none">
+                    <View style={styles.heldSolid} />
+                    <LinearGradient colors={[colors.background, alpha(colors.background, 0)]} style={styles.heldFade} />
+                    <LinearGradient
+                      colors={[wash(accent ?? "#94a3b8", 0), wash(accent ?? "#94a3b8", 80), wash(accent ?? "#94a3b8", 0)]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.heldGlow}
+                    />
+                  </Animated.View>
+                )}
+                {children}
               </Animated.View>
-            )}
-            {children}
-          </Animated.View>
-          {detail != null && detail !== false && (
-            <Animated.View style={[styles.detail, detailStyle]}>{detail}</Animated.View>
-          )}
-        </View>
-      </SectionHoldContext.Provider>
+              {hasDetail && <Animated.View style={[styles.detail, detailStyle]}>{detail}</Animated.View>}
+            </Animated.View>
+          </View>
+        </SectionHoldContext.Provider>
+      </SectionFold.Provider>
     </SectionProgress.Provider>
   )
 }
@@ -530,6 +602,13 @@ const styles = StyleSheet.create({
   feed: { gap: rem(2.25), paddingBottom: sp(6) },
   detail: { paddingTop: sp(4), transformOrigin: "top" },
   sectionHeader: { zIndex: 20 },
+  foldClip: {
+    overflow: "hidden",
+    marginHorizontal: -FOLD_BLEED_X,
+    paddingHorizontal: FOLD_BLEED_X,
+    marginTop: -FOLD_BLEED_TOP,
+    paddingTop: FOLD_BLEED_TOP,
+  },
   // Up past the top of the feed and out across the screen's side gutters.
   heldBackdrop: { position: "absolute", top: -sp(8), left: -sp(5.5), right: -sp(5.5), bottom: -sp(5) },
   heldSolid: { flex: 1, backgroundColor: colors.background },

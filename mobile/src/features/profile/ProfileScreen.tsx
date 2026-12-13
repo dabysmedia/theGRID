@@ -25,7 +25,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native"
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import type { ProgressSnapshot } from "@/lib/grid-progress"
@@ -62,6 +62,7 @@ import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
 import { T, kellySlab } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 type ProfileView = "progress" | "program" | "stats"
 
@@ -320,7 +321,7 @@ function HeroWash({ accent }: { accent: string }) {
 
 /** One tab's content: kept mounted while hidden, and settling in each time it is shown (`.ui-view-enter`). */
 function Pane({ visible, children }: { visible: boolean; children: ReactNode }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const p = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     if (!visible) return

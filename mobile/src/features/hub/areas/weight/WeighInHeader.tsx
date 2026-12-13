@@ -11,7 +11,6 @@ import { StyleSheet, View, useWindowDimensions } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -26,6 +25,7 @@ import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 const SPARK_W = 88
 const SPARK_H = 24
@@ -69,7 +69,7 @@ function weightWeekSpark(values: number[]): Spark | null {
 
 /** Counts up from zero to `value` over a second, as the web's `useCountUp` does. */
 function useCountUp(value: number | null, durationMs = 1000): number | null {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const [shown, setShown] = useState<number | null>(value == null ? null : 0)
 
   useEffect(() => {
@@ -115,7 +115,7 @@ function WeightReadout({ value, color }: { value: number | null; color: string }
 /** The week's sparkline, wiped in from the left once (the web's `hub-weight-spark-reveal`). */
 function WeekSparkline({ spark, color }: { spark: Spark; color: string }) {
   const gradientId = "weighSpark" + useId().replace(/[^a-zA-Z0-9]/g, "")
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const reveal = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     reveal.value = withDelay(120, withTiming(1, { duration: 880, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))

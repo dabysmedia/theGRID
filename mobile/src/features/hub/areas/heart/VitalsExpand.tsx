@@ -12,7 +12,6 @@ import { StyleSheet, View } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -33,6 +32,7 @@ import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { accents, alpha, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { T } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 import { useVitalsDay, type LoadStatus } from "./data"
 import { HeartRateDayChart } from "./HeartRateDayChart"
@@ -57,7 +57,7 @@ const ARRIVE_DELAYS = [90, 160, 230, 300, 360]
 
 /** One part of the view, fading in while rising 10pt the first time the view opens. */
 function Arrive({ order, children }: { order: number; children: ReactNode }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const shown = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     shown.value = withDelay(

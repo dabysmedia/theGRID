@@ -21,7 +21,7 @@ import {
 } from "lucide-react-native"
 import { useEffect, useState, type ReactNode } from "react"
 import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from "react-native"
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 
 import { TRACK_META, type HeatmapCell, type ProgressSnapshot, type TrackKey } from "@/lib/grid-progress"
 
@@ -31,6 +31,7 @@ import { EASE, Enter, Skeleton, leading, text } from "~/features/profile/ui"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, kellySlab } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 const TRACK_ICONS: Record<TrackKey, LucideIcon> = {
   calories: Flame,
@@ -127,7 +128,7 @@ function Card({ children, delay = 0, style }: { children: ReactNode; delay?: num
 
 /** A bar's fill, growing out from the left once (`.grid-progress-xp-bar`). */
 function Fill({ width, children, style }: { width: DimensionValue; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const p = useSharedValue(reduced ? 1 : 0)
   useEffect(() => {
     p.value = reduced ? 1 : withDelay(80, withTiming(1, { duration: 900, easing: EASE }))

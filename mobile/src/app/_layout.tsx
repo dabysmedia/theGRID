@@ -13,6 +13,7 @@ import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import { useEffect } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
+import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated"
 
 import { QueryProvider } from "~/data/query"
 import { useAppPreferences } from "~/features/settings/appPreferences"
@@ -55,7 +56,7 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const { state } = useSession()
   const signedIn = state.status === "signedIn"
   // Loads the profile's app preferences at sign-in, so haptics and the rest apply from the first screen.
-  useAppPreferences()
+  const { prefs } = useAppPreferences()
   const ready = fontsReady && state.status !== "loading"
 
   // The splash screen covers the app until the fonts are in and the stored
@@ -69,7 +70,14 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+          // Reduce motion swaps the sideways push for a quiet cross-fade.
+          animation: prefs.reduceMotion ? "fade" : "default",
+        }}
+      >
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" />
           <Stack.Screen name="habits" />
@@ -82,6 +90,8 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="unlock" />
         </Stack.Protected>
       </Stack>
+      {/* Settings → Reduce motion: every animation in the app lands at once (the phone's own setting already does this). */}
+      {prefs.reduceMotion && <ReducedMotionConfig mode={ReduceMotion.Always} />}
       {/* A started workout pulls every other screen back to it until it is finished or discarded. */}
       <ActiveWorkoutGuard />
     </>

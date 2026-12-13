@@ -9,7 +9,6 @@ import Animated, {
   Easing,
   useAnimatedProps,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -19,6 +18,7 @@ import Animated, {
 import Svg, { ClipPath, Defs, Ellipse, G, LinearGradient, Polygon, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { rem } from "~/theme"
+import { useMotionReduced } from "~/ui/motion"
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect)
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse)
@@ -60,7 +60,7 @@ export function LightningBolt({
   animateFill?: boolean
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "")
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const share = Math.min(1, Math.max(0, minutes / Math.max(goal, 1)))
   const charged = share >= 1
   const unit = (rem(1) / 20) * scale

@@ -87,6 +87,7 @@ export function FoodArea() {
     <FeedSection
       label="Food"
       accent={FOOD_COLOR}
+      deck
       detail={
         vacationBlocked ? (
           <FoodLogPausedNote />

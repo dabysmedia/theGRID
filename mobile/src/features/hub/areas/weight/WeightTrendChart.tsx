@@ -22,7 +22,6 @@ import {
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -40,6 +39,7 @@ import { DashedLine } from "~/ui/DashedLine"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 /** A weigh-in dot (`oklch(0.82 0.03 190)`). */
 const RAW_DOT_COLOR = "#afcbc8"
@@ -539,7 +539,7 @@ export function WeightTrendChart({
   const [scrub, setScrub] = useState<Scrub | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scrubbedIndex = useRef(-1)
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
 
   const lastDate = points[points.length - 1]?.date ?? ""
   const seriesEnd = endDate && points.some((point) => point.date <= endDate) ? endDate : lastDate

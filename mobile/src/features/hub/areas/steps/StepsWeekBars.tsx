@@ -10,7 +10,6 @@ import { StyleSheet, View, useWindowDimensions } from "react-native"
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -23,6 +22,7 @@ import { FeedAreaTitle } from "~/features/hub/feed/Feed"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
+import { useMotionReduced } from "~/ui/motion"
 
 import { count, formatBarSteps, lineHeightFor } from "./format"
 import {
@@ -173,7 +173,7 @@ export function StepsWeekBars({
 
 /** One day's bar. It grows to a new height in turn, left to right, when the numbers arrive or change. */
 function DayBar({ index, height, today }: { index: number; height: number; today: boolean }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const grown = useSharedValue(height)
 
   useEffect(() => {
@@ -239,7 +239,7 @@ function BarGlint({ still }: { still: boolean }) {
 
 /** The dashed amber goal line across the week; it glides when the scale changes. */
 function WeekGoalLine({ bottom, tagSide }: { bottom: number; tagSide: "left" | "right" }) {
-  const reduced = useReducedMotion()
+  const reduced = useMotionReduced()
   const at = useSharedValue(bottom)
 
   useEffect(() => {
