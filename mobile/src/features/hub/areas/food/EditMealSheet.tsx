@@ -33,7 +33,7 @@ import {
 } from "~/features/hub/areas/food/parts"
 import { rowIn, Settle } from "~/features/hub/areas/water/motion"
 import { parseDayKey } from "~/state/ActiveDate"
-import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { enter, exit, layout } from "~/ui/motion"
@@ -186,7 +186,7 @@ export function EditMealSheet({
         <LayoutAnimationConfig skipEntering>
           <View style={styles.trayHead}>
             <View style={styles.trayTitle}>
-              <Tx size={13} w="semibold" numberOfLines={1} style={styles.shrink}>
+              <Tx size={ui(13)} w="semibold" numberOfLines={1} style={styles.shrink}>
                 {slotLabel}
               </Tx>
               <Tx size={px(11)} w="medium" c={colors.mutedForeground} accessibilityLiveRegion="polite">
@@ -194,7 +194,7 @@ export function EditMealSheet({
               </Tx>
             </View>
             <Settle value={totalCalories} rise={3}>
-              <Tx size={13} w="bold" c={alpha(RED[200], 0.85)} tabular>
+              <Tx size={ui(13)} w="bold" c={alpha(RED[200], 0.85)} tabular>
                 {totalCalories.toLocaleString()}
                 <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
                   {" "}
@@ -273,7 +273,7 @@ function MealItemRow({
       <View style={styles.itemMain}>
         <FoodThumb imageUrl={item.imageUrl} label={label} size={sp(10)} radius={ROUND.lg} emojiSize={rem(1.125)} />
         <View style={styles.itemText}>
-          <Tx size={13} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.itemName}>
+          <Tx size={ui(13)} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.itemName}>
             {label}
           </Tx>
           <View style={styles.itemMeta}>
@@ -288,7 +288,7 @@ function MealItemRow({
           </View>
         </View>
         <View style={styles.itemCalories}>
-          <Tx size={13} w="semibold" c={alpha(RED[100], 0.9)} tabular>
+          <Tx size={ui(13)} w="semibold" c={alpha(RED[100], 0.9)} tabular>
             {totals.calories.toLocaleString()}
           </Tx>
           <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   },
   itemMain: { flexDirection: "row", alignItems: "center", gap: sp(2.5) },
   itemText: { flex: 1, minWidth: 0 },
-  itemName: { lineHeight: 13 * 1.375 },
+  itemName: { lineHeight: ui(13) * 1.375 },
   itemMeta: {
     flexDirection: "row",
     flexWrap: "wrap",

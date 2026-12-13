@@ -37,7 +37,7 @@ import type { WorkoutRecap } from "@/lib/workouts/workout-recap"
 import { apiFetch } from "~/api/client"
 import { useLogSaved } from "~/data/query"
 import { parseDayKey } from "~/state/ActiveDate"
-import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
@@ -431,7 +431,7 @@ export function WorkoutCompleteScreen({
                   style={[styles.movement, index < recap.movements.length - 1 && styles.movementDivider]}
                 >
                   <View style={styles.movementText}>
-                    <T size={15} w="medium" c={fg(0.92)} numberOfLines={1}>
+                    <T size={ui(15)} w="medium" c={fg(0.92)} numberOfLines={1}>
                       {movement.name}
                     </T>
                     <T size={px(12)} c={mutedFg(0.6)} tabular style={styles.movementMeta}>
@@ -694,7 +694,7 @@ export function WorkoutCompleteScreen({
                       </Animated.View>
                     ) : null}
                     <Press onPress={() => setPhotoOpen(false)} pressedOpacity={0.6} hitSlop={8} style={styles.notToday}>
-                      <T size={13} w="medium" c={mutedFg(0.6)}>
+                      <T size={ui(13)} w="medium" c={mutedFg(0.6)}>
                         Not today
                       </T>
                     </Press>
@@ -916,8 +916,8 @@ const styles = StyleSheet.create({
     borderBottomColor: white(0.1),
     color: colors.foreground,
     fontFamily: fontFamily.regular,
-    fontSize: 15,
-    lineHeight: 15 * 1.375,
+    fontSize: ui(15),
+    lineHeight: ui(15) * 1.375,
     minHeight: 15 * 1.375 * 2 + sp(2),
     textAlignVertical: "top",
     outlineWidth: 0,

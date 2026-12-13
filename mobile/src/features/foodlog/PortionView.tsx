@@ -20,7 +20,7 @@ import {
 import { MACRO_COLOR, Tx } from "~/features/hub/areas/food/parts"
 import { FOOD_PRIMARY, FoodInput, GUTTER, cleanDecimal } from "~/features/foodlog/parts"
 import { TW_EASE, TintSwap, useTween } from "~/features/profile/motion"
-import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: colors.foreground,
     fontFamily: fontFamily.semibold,
-    fontSize: 28,
+    fontSize: ui(28),
     fontVariant: ["tabular-nums"],
     outlineWidth: 0,
   },

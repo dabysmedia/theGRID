@@ -16,7 +16,7 @@ import type { UsualComparison, UsualVerdict } from "@/lib/hub-body-feed"
 
 import { Fade, GrowY, Rise } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
-import { alpha, colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { alpha, colors, mutedFg, px, rem, sp, ui, wash, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -243,7 +243,7 @@ export function VitalTile({
         <View style={[styles.iconBubble, { backgroundColor: wash(color, 20) }]}>
           <Icon size={sp(3)} color={color} strokeWidth={2} />
         </View>
-        <T v="hudMicro" size={9} numberOfLines={1} style={styles.label}>
+        <T v="hudMicro" size={ui(9)} numberOfLines={1} style={styles.label}>
           {label}
         </T>
         {zoom && hasGraph && <ZoomGlyph shown={shown} />}

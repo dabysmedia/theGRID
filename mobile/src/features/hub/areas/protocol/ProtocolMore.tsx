@@ -26,7 +26,7 @@ import { VIOLET } from "~/features/hub/areas/protocol/palette"
 import { PeptideHalfLifeMeter } from "~/features/hub/areas/protocol/PeptideHalfLifeMeter"
 import { PeptideHungerMeter } from "~/features/hub/areas/protocol/PeptideHungerMeter"
 import { AnimatedT, buttonFade, OnLayer, riseIn, twEase, useToggle } from "~/features/hub/areas/water/motion"
-import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, rem, sp, ui, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
 import { easeOut, exit } from "~/ui/motion"
@@ -110,7 +110,7 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
           <T v="hudMicro" c={alpha(VIOLET.s200, 0.55)}>
             Last shot
           </T>
-          <T size={13} w="semibold" c={fg(0.85)} tabular style={styles.lastShot}>
+          <T size={ui(13)} w="semibold" c={fg(0.85)} tabular style={styles.lastShot}>
             {lastLabel ?? "—"}
           </T>
         </View>
@@ -256,7 +256,7 @@ export function ProtocolMore({ protocol }: { protocol: ProtocolState }) {
             {latestEntry ? (
               <View style={styles.latest}>
                 <View style={styles.rowText}>
-                  <T size={15} w="semibold" c={fg(0.95)} tabular numberOfLines={1}>
+                  <T size={ui(15)} w="semibold" c={fg(0.95)} tabular numberOfLines={1}>
                     {latestEntry.doseMg} mg
                     {latestEntry.injectionSite ? ` · ${injectionSiteLabel(latestEntry.injectionSite)}` : ""}
                   </T>
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   // A touch under the web's text-lg so "Week 12" fits a third of a phone's width.
   statValue: { fontSize: rem(1) },
   statRule: { borderLeftWidth: 1, borderLeftColor: alpha(VIOLET.s300, 0.07) },
-  lastShot: { lineHeight: 13 * 1.375 },
+  lastShot: { lineHeight: ui(13) * 1.375 },
   actions: { flexDirection: "row", gap: sp(2.5), paddingVertical: sp(4) },
   action: {
     flex: 1,

@@ -9,7 +9,7 @@ import { ChevronLeft, Search } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
 import { ActivityIndicator, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native"
 
-import { accents, alpha, colors, mutedFg, radius, rem, sp, white } from "~/theme"
+import { accents, alpha, colors, mutedFg, radius, rem, sp, ui, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
     color: colors.foreground,
     fontFamily: fontFamily.regular,
-    fontSize: 16,
+    fontSize: ui(16),
     outlineWidth: 0,
   },
   // focus-visible:border-primary/50 focus-visible:bg-white/[0.05]

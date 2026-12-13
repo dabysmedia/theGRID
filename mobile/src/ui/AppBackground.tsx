@@ -1,13 +1,17 @@
 import { StyleSheet, View } from "react-native"
-import Svg, { Defs, Line, Pattern, RadialGradient, Rect, Stop } from "react-native-svg"
+import Svg, { Defs, G, Line, LinearGradient, Mask, Pattern, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { colors } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 
 /**
- * The page background every screen sits on: near-black steel, a faint 32pt
- * grid, and the ladder-yellow glow falling in from the top (the web app's
- * `.page-bg`). Static, so it costs nothing while scrolling.
+ * The page every screen sits on. On the web the hub is a glass card floating on
+ * a gridded page, so the grid only shows around its edges. A card would waste a
+ * phone's width, so here the glass is the page itself: a smooth steel-to-black
+ * wash fills the middle where the content is read, and the faint 32pt grid
+ * shows only at the far left and right, fading in toward the screen's edges.
+ * The ladder-yellow glow still falls in from the top. Static, so it costs
+ * nothing while scrolling.
  */
 export function AppBackground() {
   return (
@@ -15,23 +19,78 @@ export function AppBackground() {
       <Svg width="100%" height="100%">
         <Defs>
           <Pattern id="bgGrid" width={32} height={32} patternUnits="userSpaceOnUse">
-            <Line x1={0} y1={0.5} x2={32} y2={0.5} stroke="#ffffff" strokeOpacity={0.045} strokeWidth={1} />
-            <Line x1={0.5} y1={0} x2={0.5} y2={32} stroke="#ffffff" strokeOpacity={0.045} strokeWidth={1} />
+            <Line x1={0} y1={0.5} x2={32} y2={0.5} stroke="#ffffff" strokeOpacity={0.05} strokeWidth={1} />
+            <Line x1={0.5} y1={0} x2={0.5} y2={32} stroke="#ffffff" strokeOpacity={0.05} strokeWidth={1} />
           </Pattern>
+          {/* The grid shows at the sides only: white is grid, black is none. */}
+          <LinearGradient id="bgEdgeFade" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#ffffff" />
+            <Stop offset="0.035" stopColor="#b8b8b8" />
+            <Stop offset="0.09" stopColor="#3a3a3a" />
+            <Stop offset="0.14" stopColor="#000000" />
+            <Stop offset="0.86" stopColor="#000000" />
+            <Stop offset="0.91" stopColor="#3a3a3a" />
+            <Stop offset="0.965" stopColor="#b8b8b8" />
+            <Stop offset="1" stopColor="#ffffff" />
+          </LinearGradient>
+          <Mask id="bgEdges" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+            <Rect width="100%" height="100%" fill="url(#bgEdgeFade)" />
+          </Mask>
+          {/* And the glass the other way round: full in the middle, gone at the edges. */}
+          <LinearGradient id="bgMiddleFade" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#000000" />
+            <Stop offset="0.025" stopColor="#262626" />
+            <Stop offset="0.085" stopColor="#b0b0b0" />
+            <Stop offset="0.15" stopColor="#ffffff" />
+            <Stop offset="0.85" stopColor="#ffffff" />
+            <Stop offset="0.915" stopColor="#b0b0b0" />
+            <Stop offset="0.975" stopColor="#262626" />
+            <Stop offset="1" stopColor="#000000" />
+          </LinearGradient>
+          <Mask id="bgMiddle" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+            <Rect width="100%" height="100%" fill="url(#bgMiddleFade)" />
+          </Mask>
           {/* Ellipses are a unit circle plus a transform: standard SVG, so the browser build draws what the phone does. */}
           <RadialGradient id="bgGlow" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 -0.12) scale(1.1 0.48)">
             <Stop offset="0" stopColor={colors.primary} stopOpacity={0.13} />
             <Stop offset="0.55" stopColor={colors.primary} stopOpacity={0.03} />
             <Stop offset="1" stopColor={colors.primary} stopOpacity={0} />
           </RadialGradient>
+          {/* The web's glass panel (globals.css .glass-panel, dark): steel at the top
+              settling to near black, as the hub card reads on a phone. */}
+          <LinearGradient id="bgGlass" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#1b1f24" stopOpacity={0.9} />
+            <Stop offset="0.28" stopColor="#0e1216" stopOpacity={0.9} />
+            <Stop offset="0.6" stopColor="#080b0f" stopOpacity={0.92} />
+            <Stop offset="1" stopColor="#05080b" stopOpacity={0.94} />
+          </LinearGradient>
+          {/* Its sheen: light from the top left, gone a little past the middle. */}
+          <LinearGradient id="bgSheen" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#ffffff" stopOpacity={0.04} />
+            <Stop offset="0.55" stopColor="#ffffff" stopOpacity={0} />
+          </LinearGradient>
+          <RadialGradient id="bgHighlight" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 -0.05) scale(0.75 0.34)">
+            <Stop offset="0" stopColor="#a5acb5" stopOpacity={0.1} />
+            <Stop offset="1" stopColor="#a5acb5" stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="bgCool" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(1 1) scale(0.45 0.3)">
+            <Stop offset="0" stopColor="#46616e" stopOpacity={0.07} />
+            <Stop offset="1" stopColor="#46616e" stopOpacity={0} />
+          </RadialGradient>
           <RadialGradient id="bgSteel" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 1.12) scale(1 0.55)">
-            <Stop offset="0" stopColor="#262c34" stopOpacity={0.5} />
+            <Stop offset="0" stopColor="#262c34" stopOpacity={0.4} />
             <Stop offset="1" stopColor="#262c34" stopOpacity={0} />
           </RadialGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={colors.background} />
-        <Rect width="100%" height="100%" fill="url(#bgGrid)" />
+        <Rect width="100%" height="100%" fill="url(#bgGrid)" mask="url(#bgEdges)" />
         <Rect width="100%" height="100%" fill="url(#bgGlow)" />
+        <G mask="url(#bgMiddle)">
+          <Rect width="100%" height="100%" fill="url(#bgGlass)" />
+          <Rect width="100%" height="100%" fill="url(#bgSheen)" />
+          <Rect width="100%" height="100%" fill="url(#bgHighlight)" />
+          <Rect width="100%" height="100%" fill="url(#bgCool)" />
+        </G>
         <Rect width="100%" height="100%" fill="url(#bgSteel)" />
       </Svg>
     </View>

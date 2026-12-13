@@ -30,7 +30,7 @@ import {
 import { useApi } from "~/data/query"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
-import { accents, alpha, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { accents, alpha, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { T } from "~/ui/Text"
 import { useMotionReduced } from "~/ui/motion"
 
@@ -161,8 +161,8 @@ export function VitalsExpand({
           ) : null}
         </View>
       </View>
-      {loadStatus === "loading" ? <T v="hudCaption" size={10}>Loading load map…</T> : null}
-      {loadStatus === "error" ? <T v="hudCaption" size={10}>Couldn’t load muscle map.</T> : null}
+      {loadStatus === "loading" ? <T v="hudCaption" size={ui(10)}>Loading load map…</T> : null}
+      {loadStatus === "error" ? <T v="hudCaption" size={ui(10)}>Couldn’t load muscle map.</T> : null}
       {loadStatus === "ready" && segmentScores && topMuscles.length > 0 ? (
         <>
           <MuscleLoadMap segmentScores={segmentScores} />
@@ -203,15 +203,15 @@ export function VitalsExpand({
   const zonesBlock = (
     <View style={styles.zones}>
       <View>
-        <T v="hudSubsection" size={10} accessibilityRole="header">
+        <T v="hudSubsection" size={ui(10)} accessibilityRole="header">
           Heart-rate zones
         </T>
-        <T v="hudCaption" size={10} style={styles.caption}>
+        <T v="hudCaption" size={ui(10)} style={styles.caption}>
           Training zones from age and resting HR · rest not counted
         </T>
       </View>
       {zones.length === 0 ? (
-        <T v="hudCaption" size={10}>No zone data for this day yet.</T>
+        <T v="hudCaption" size={ui(10)}>No zone data for this day yet.</T>
       ) : (
         <View style={styles.zoneRows}>
           {zones.map((z) => {
@@ -225,8 +225,8 @@ export function VitalsExpand({
                 accessibilityLabel={`${style.label}: ${z.minutes} minutes`}
               >
                 <View style={styles.zoneHead}>
-                  <T v="hudCaption" size={10}>{style.label}</T>
-                  <T v="hudMicro" size={9} tabular>
+                  <T v="hudCaption" size={ui(10)}>{style.label}</T>
+                  <T v="hudMicro" size={ui(9)} tabular>
                     {z.minutes} min
                   </T>
                 </View>
@@ -244,18 +244,18 @@ export function VitalsExpand({
   )
 
   const syncNote = data?.lastSyncAt ? (
-    <T v="hudMicro" size={9}>Last sync {format(new Date(data.lastSyncAt), "MMM d, h:mm a")}</T>
+    <T v="hudMicro" size={ui(9)}>Last sync {format(new Date(data.lastSyncAt), "MMM d, h:mm a")}</T>
   ) : data && !data.hasConnection ? (
-    <T v="hudMicro" size={9}>Connect Google Health in Settings to import vitals</T>
+    <T v="hudMicro" size={ui(9)}>Connect Google Health in Settings to import vitals</T>
   ) : null
 
   return (
     <View style={styles.root}>
       <Arrive order={0}>
-        <T v="hudSubsection" size={10} accessibilityRole="header">
+        <T v="hudSubsection" size={ui(10)} accessibilityRole="header">
           Vitals
         </T>
-        <T v="hudCaption" size={10} style={styles.caption}>
+        <T v="hudCaption" size={ui(10)} style={styles.caption}>
           {band ? `${READINESS_BAND_LABEL[band]} · ` : ""}
           HRV {dash(hrvMs != null ? Math.round(hrvMs) : null, " ms")}
           {" · "}
@@ -293,7 +293,7 @@ export function VitalsExpand({
 
       {status === "loading" ? (
         <Arrive order={6}>
-          <T v="hudCaption" size={10}>Loading vitals…</T>
+          <T v="hudCaption" size={ui(10)}>Loading vitals…</T>
         </Arrive>
       ) : status === "error" ? (
         <Arrive order={6}>

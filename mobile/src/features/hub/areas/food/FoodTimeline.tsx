@@ -50,7 +50,7 @@ import {
 import { barGlideShort, Crossfade, GlideWidth, rowIn } from "~/features/hub/areas/water/motion"
 import { useFeedFold } from "~/features/hub/feed/Feed"
 import { GrowX } from "~/features/hub/feed/marks"
-import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, rem, sp, ui, wash, white } from "~/theme"
 import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { Swap } from "~/ui/Swap"
@@ -416,7 +416,7 @@ function EntryRow({
     >
       <FoodThumb imageUrl={entry.imageUrl} label={label} size={sp(9)} radius={ROUND["2xl"]} />
       <View style={styles.entryText}>
-        <Tx size={13} w="medium" c={fg(0.92)} numberOfLines={2} style={styles.entryName}>
+        <Tx size={ui(13)} w="medium" c={fg(0.92)} numberOfLines={2} style={styles.entryName}>
           {label}
         </Tx>
         <View style={styles.entryMeta}>
@@ -437,7 +437,7 @@ function EntryRow({
         </View>
       </View>
       <View style={styles.entryCalories}>
-        <Tx size={13} w="semibold" c={alpha(RED[100], 0.9)} tabular>
+        <Tx size={ui(13)} w="semibold" c={alpha(RED[100], 0.9)} tabular>
           {entry.calories.toLocaleString()}
         </Tx>
         <Tx size={px(8)} w="semibold" c={mutedFg(0.45)} style={styles.entryCalUnit}>
@@ -598,7 +598,7 @@ const styles = StyleSheet.create({
     paddingVertical: sp(1.5),
   },
   entryText: { flex: 1, minWidth: 0 },
-  entryName: { lineHeight: 13 * 1.375 },
+  entryName: { lineHeight: ui(13) * 1.375 },
   entryMeta: {
     flexDirection: "row",
     flexWrap: "wrap",

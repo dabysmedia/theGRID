@@ -9,7 +9,7 @@ import { ScrollView, StyleSheet, TextInput, View } from "react-native"
 import { FOOD_PRIMARY, GUTTER, LabeledInput, SurfaceCard, cleanDecimal } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
 import { Reveal, useHeld } from "~/features/profile/motion"
-import { colors, mutedFg, px, radius, sp, white } from "~/theme"
+import { colors, mutedFg, px, radius, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: colors.foreground,
     fontFamily: fontFamily.semibold,
-    fontSize: 16,
+    fontSize: ui(16),
     fontVariant: ["tabular-nums"],
     outlineWidth: 0,
   },

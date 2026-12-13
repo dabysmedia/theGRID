@@ -40,7 +40,7 @@ import { FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, mutedFg, px, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, sp, ui, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { enter, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -139,7 +139,7 @@ export function FoodArea() {
             hitSlop={4}
             style={styles.plus}
           >
-            <Plus size={18} color={RED[200]} strokeWidth={2} />
+            <Plus size={ui(18)} color={RED[200]} strokeWidth={2} />
           </Press>
         )}
       </View>

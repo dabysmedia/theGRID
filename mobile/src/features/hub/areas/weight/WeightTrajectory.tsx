@@ -12,7 +12,7 @@ import { RATE_WINDOWS, type WeightAnalytics, type WeightRate } from "@/lib/weigh
 
 import { WEIGHT_CHART_COLOR } from "~/features/hub/areas/weight/data"
 import { formatSignedLb, formatYmd } from "~/features/hub/areas/weight/format"
-import { accents, alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { accents, alpha, colors, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { T } from "~/ui/Text"
 
 const TEAL_100 = "#ccfbf1"
@@ -134,7 +134,7 @@ function RateCard({
               )
             })}
           </View>
-          <Body size={12} opacity={0.65}>
+          <Body size={ui(12)} opacity={0.65}>
             Fit through {primary.samples} weigh-ins
             {primary.spanDays > 0 ? ` over ${primary.spanDays} days` : ""}. The highlighted window is what the projection
             follows.
@@ -303,7 +303,7 @@ function EnergyCard({ analytics, unit }: { analytics: WeightAnalytics; unit: str
       </View>
 
       <View style={styles.energyNotes}>
-        <Body size={12} opacity={0.7}>
+        <Body size={ui(12)} opacity={0.7}>
           {energy.completeDays} logged days averaged {formatKcal(energy.avgIntakeKcal)} cal against{" "}
           <T size={px(12)} c={fg(0.8)} tabular>
             {formatSignedLb(energy.weightChangeLb)} {unit}
@@ -314,7 +314,7 @@ function EnergyCard({ analytics, unit }: { analytics: WeightAnalytics; unit: str
             : " Every day in the window was logged."}
         </Body>
         {energy.projectedLbPerWeek != null && (
-          <Body size={12} opacity={0.7}>
+          <Body size={ui(12)} opacity={0.7}>
             This week’s balance tracks to{" "}
             <T size={px(12)} w="semibold" c={fg(0.85)} tabular>
               {formatSignedLb(-energy.projectedLbPerWeek)} {unit}/week
@@ -326,7 +326,7 @@ function EnergyCard({ analytics, unit }: { analytics: WeightAnalytics; unit: str
           <View style={styles.activity}>
             <Activity size={sp(3)} color={accents.steps} strokeWidth={2} style={styles.activityIcon} />
             <View style={styles.activityText}>
-              <Body size={12} opacity={0.7}>
+              <Body size={ui(12)} opacity={0.7}>
                 {activity.recentAvgSteps?.toLocaleString("en-US") ?? "—"} steps/day this week,{" "}
                 {activity.avgSteps.toLocaleString("en-US")} across the window
                 {activity.deltaKcal !== 0

@@ -34,7 +34,7 @@ import Animated, {
 } from "react-native-reanimated"
 
 import type { ExerciseSet, SessionExercise } from "~/features/workouts/types"
-import { alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -217,13 +217,13 @@ export function SetTable({
                 style={styles.accessoryButton}
                 accessibilityLabel="Next: reps"
               >
-                <T size={15} w="semibold" c={colors.primary}>
+                <T size={ui(15)} w="semibold" c={colors.primary}>
                   Next
                 </T>
               </Press>
             ) : null}
             <Press onPress={() => Keyboard.dismiss()} style={styles.accessoryButton} accessibilityLabel="Done">
-              <T size={15} w="semibold" c={colors.primary}>
+              <T size={ui(15)} w="semibold" c={colors.primary}>
                 Done
               </T>
             </Press>
@@ -405,7 +405,7 @@ function EditRow({
         style={[styles.colSet, styles.setButton]}
         accessibilityLabel={`Set ${set.setNumber}, ${set.type}. Tap to change type`}
       >
-        <T size={15} w="bold" tabular c={SET_TYPE_LABELS[set.type].color}>
+        <T size={ui(15)} w="bold" tabular c={SET_TYPE_LABELS[set.type].color}>
           {setLabelOf(set)}
         </T>
       </Press>
@@ -420,7 +420,7 @@ function EditRow({
             : "No previous set"
         }
       >
-        <T size={13} tabular c={mutedFg(0.55)} numberOfLines={1}>
+        <T size={ui(13)} tabular c={mutedFg(0.55)} numberOfLines={1}>
           {prevSet ? `${prevSet.weight ?? "—"} × ${prevSet.reps ?? "—"}` : "—"}
         </T>
       </Press>
@@ -531,12 +531,12 @@ function LoggedRow({
         <Animated.View pointerEvents="none" exiting={exit.fade} style={[styles.loggedWash, wash]} />
       ) : null}
       <View style={styles.loggedSet}>
-        <T size={15} w="bold" tabular c={colors.primary}>
+        <T size={ui(15)} w="bold" tabular c={colors.primary}>
           {setLabelOf(set)}
         </T>
       </View>
       <View style={styles.loggedBody}>
-        <T size={17} w="semibold" tabular numberOfLines={1} style={styles.loggedLoad}>
+        <T size={ui(17)} w="semibold" tabular numberOfLines={1} style={styles.loggedLoad}>
           {loadLabelOf(set)}
         </T>
         {effort ? (
@@ -598,11 +598,11 @@ function EffortRow({
   return (
     <Animated.View style={[styles.effort, row]} accessibilityLabel={`Rate effort for set ${set.setNumber}`}>
       <View style={styles.effortHead}>
-        <T size={15} w="bold" tabular c={colors.primary} style={styles.effortSet}>
+        <T size={ui(15)} w="bold" tabular c={colors.primary} style={styles.effortSet}>
           {setLabelOf(set)}
         </T>
         <View style={styles.effortTitle}>
-          <T size={15} w="semibold" tabular numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <T size={ui(15)} w="semibold" tabular numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {loadLabelOf(set)}
           </T>
           <T size={px(11)} c={mutedFg(0.6)} numberOfLines={2}>
@@ -646,7 +646,7 @@ function EffortRow({
                 pressedScale={0.95}
                 style={[styles.choice, target ? ctaSurface : styles.choicePlain]}
               >
-                <T size={14} w="bold" c={target ? colors.primary : colors.foreground} style={styles.choiceLabel}>
+                <T size={ui(14)} w="bold" c={target ? colors.primary : colors.foreground} style={styles.choiceLabel}>
                   {choice.label}
                 </T>
                 <T size={px(10)} w="medium" c={target ? primary(0.75) : mutedFg(0.55)} style={styles.choiceHint}>
@@ -717,7 +717,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(1),
     paddingVertical: 0,
     textAlign: "center",
-    fontSize: 17,
+    fontSize: ui(17),
     fontFamily: fontFamily.semibold,
     fontVariant: ["tabular-nums"],
     color: colors.foreground,
@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
   loggedLoad: { flexShrink: 0 },
   loggedLast: { flexShrink: 1, minWidth: 0 },
   effortChip: { borderRadius: radius.full, paddingHorizontal: sp(2), paddingVertical: sp(0.5) },
-  choiceLabel: { lineHeight: 15 },
+  choiceLabel: { lineHeight: ui(15) },
   checkDone: {
     marginLeft: sp(1),
     width: sp(11),

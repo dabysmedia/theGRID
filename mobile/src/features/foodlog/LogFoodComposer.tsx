@@ -51,7 +51,7 @@ import type {
 } from "~/features/foodlog/types"
 import { useLogFood } from "~/features/foodlog/useLogFood"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
@@ -620,7 +620,7 @@ const styles = StyleSheet.create({
     paddingRight: sp(9),
     color: colors.foreground,
     fontFamily: fontFamily.regular,
-    fontSize: 16,
+    fontSize: ui(16),
     outlineWidth: 0,
   },
   searchInputFocused: { borderColor: alpha(FOOD_PRIMARY, 0.5), backgroundColor: white(0.05) },

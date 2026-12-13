@@ -15,7 +15,7 @@ import { API_URL } from "~/api/client"
 import { listProfiles, type Profile } from "~/api/session"
 import { Avatar } from "~/components/Avatar"
 import { useSession } from "~/session/SessionContext"
-import { colors, radius } from "~/theme"
+import { colors, radius, ui } from "~/theme"
 
 type Load =
   | { status: "loading" }
@@ -116,7 +116,7 @@ export default function UnlockScreen() {
           {load.status === "ready" && selected && (
             <View style={styles.card}>
               <View style={styles.selected}>
-                <Avatar profile={selected} size={56} />
+                <Avatar profile={selected} size={ui(56)} />
                 <Text style={styles.heading}>{selected.name}</Text>
               </View>
               <TextInput
@@ -163,13 +163,13 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: "center", padding: 24, gap: 12 },
   title: {
     color: colors.foreground,
-    fontSize: 34,
+    fontSize: ui(34),
     fontWeight: "800",
     letterSpacing: 1,
     textAlign: "center",
     marginBottom: 12,
   },
-  subtitle: { color: colors.mutedForeground, fontSize: 15, textAlign: "center", marginBottom: 4 },
+  subtitle: { color: colors.mutedForeground, fontSize: ui(15), textAlign: "center", marginBottom: 4 },
   spinner: { marginTop: 24 },
   card: {
     backgroundColor: colors.card,
@@ -179,9 +179,9 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
-  heading: { color: colors.foreground, fontSize: 18, fontWeight: "700" },
-  body: { color: colors.foreground, fontSize: 15, lineHeight: 21 },
-  detail: { color: colors.mutedForeground, fontSize: 13 },
+  heading: { color: colors.foreground, fontSize: ui(18), fontWeight: "700" },
+  body: { color: colors.foreground, fontSize: ui(15), lineHeight: ui(21) },
+  detail: { color: colors.mutedForeground, fontSize: ui(13) },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -194,18 +194,18 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   rowPressed: { backgroundColor: colors.muted },
-  rowName: { color: colors.foreground, fontSize: 17, fontWeight: "600" },
+  rowName: { color: colors.foreground, fontSize: ui(17), fontWeight: "600" },
   selected: { alignItems: "center", gap: 10 },
   input: {
     minHeight: 52,
     borderRadius: radius.lg,
     backgroundColor: colors.muted,
     color: colors.foreground,
-    fontSize: 22,
+    fontSize: ui(22),
     letterSpacing: 6,
     textAlign: "center",
   },
-  error: { color: colors.destructive, fontSize: 14, textAlign: "center" },
+  error: { color: colors.destructive, fontSize: ui(14), textAlign: "center" },
   button: {
     minHeight: 50,
     borderRadius: radius.lg,
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   buttonBusy: { opacity: 0.6 },
-  buttonText: { color: colors.primaryForeground, fontSize: 16, fontWeight: "700" },
+  buttonText: { color: colors.primaryForeground, fontSize: ui(16), fontWeight: "700" },
   link: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  linkText: { color: colors.mutedForeground, fontSize: 15 },
+  linkText: { color: colors.mutedForeground, fontSize: ui(15) },
 })

@@ -27,7 +27,7 @@ import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/typ
 import { Settle, useSwapped, useTween } from "~/features/profile/motion"
 import { foodEmojiForLabel } from "~/features/hub/areas/food/foodLog"
 import { useApi } from "~/data/query"
-import { accents, alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { accents, alpha, colors, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { Segmented } from "~/ui/Field"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
@@ -300,7 +300,7 @@ function RestaurantMenuView({
             </T>
           </View>
           <View style={styles.rowText}>
-            <T size={13} w="medium" numberOfLines={1}>
+            <T size={ui(13)} w="medium" numberOfLines={1}>
               {menuItem.name}
             </T>
             <View style={styles.itemMeta}>
@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: colors.foreground,
     fontFamily: fontFamily.semibold,
-    fontSize: 16,
+    fontSize: ui(16),
     fontVariant: ["tabular-nums"],
     outlineWidth: 0,
   },

@@ -10,8 +10,8 @@
  */
 import type { LucideIcon } from "lucide-react-native"
 import { ChevronDown, ChevronRight } from "lucide-react-native"
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
+import { Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   interpolate,
   runOnJS,
@@ -43,15 +43,29 @@ type FeedContextValue = {
   contentHeight: SharedValue<number>
   /** Where the stack of sections starts inside the scroll content. */
   feedTop: SharedValue<number>
+  /** Height of the chrome floating over the top of the feed: the feed scrolls under it. */
+  topInset: number
+  /** The lowest scroll offset: minus the inset on iOS, where the inset is a content inset. */
+  minScroll: number
   /**
    * Glide the section with this label to the top of the feed (the web app's
    * `focusFeedSection`); with `open`, open its full view first (the web's `goToArea`).
    */
   focusSection: (label: string, options?: { open?: boolean }) => void
+  /** Glide back to the top of the feed. */
+  scrollToTop: () => void
   registerSection: (label: string, top: number) => void
+  /**
+   * The browser build only reports a view's layout when its size changes, not
+   * when it moves, so there sections ask to be measured again whenever the
+   * feed's height changes. Returns the unregister. (A phone reports moves too.)
+   */
+  registerRemeasure: (remeasure: (feed: ViewRef) => void) => () => void
   /** How an area's More toggle lets a ring open its full view. Returns the unregister. */
   registerOpener: (label: string, open: () => void) => () => void
 }
+
+type ViewRef = ComponentRef<typeof View>
 
 const FeedContext = createContext<FeedContextValue | null>(null)
 
@@ -66,30 +80,71 @@ export function useFocusSection() {
   return useFeed().focusSection
 }
 
+/** For chrome over the feed: how far it has scrolled (0 at the top), and a way back to the top. */
+export function useFeedScroll() {
+  const { scrollY, minScroll, scrollToTop } = useFeed()
+  const scrolled = useDerivedValue(() => scrollY.value - minScroll)
+  return { scrolled, scrollToTop }
+}
+
+/** Where an area header stops while its area folds under it: this far below the chrome (the web's FEED_PIN_TOP). */
+const FEED_PIN_TOP = sp(2)
+
 /** The scrolling feed. Its direct children should be FeedSections (or anything else that stacks). */
 export function FeedScroll({
   children,
   header,
+  chrome,
+  topInset = 0,
   contentStyle,
   refreshControl,
 }: {
   children: ReactNode
   /** Rendered above the sections, inside the scroll content. */
   header?: ReactNode
+  /** Drawn over the top of the feed (a floating header); it can read the scroll with useFeedScroll. */
+  chrome?: ReactNode
+  /** Height of that chrome: the feed starts below it and scrolls up under it. */
+  topInset?: number
   contentStyle?: StyleProp<ViewStyle>
   refreshControl?: React.ReactElement
 }) {
   const ref = useAnimatedRef<Animated.ScrollView>()
-  const scrollY = useSharedValue(0)
+  // On iOS the room under the chrome is a content inset, so pull to refresh
+  // shows below the chrome; elsewhere it is a spacer at the top of the content.
+  const insetNative = Platform.OS === "ios"
+  const minScroll = insetNative ? -topInset : 0
+  const scrollY = useSharedValue(minScroll)
   const viewport = useSharedValue(800)
   const contentHeight = useSharedValue(0)
   const tops = useRef(new Map<string, number>())
   const openers = useRef(new Map<string, () => void>())
   const feedTop = useSharedValue(0)
+  const feedRef = useRef<ViewRef>(null)
+  const remeasures = useRef(new Set<(feed: ViewRef) => void>())
+  const registerRemeasure = useCallback((remeasure: (feed: ViewRef) => void) => {
+    remeasures.current.add(remeasure)
+    return () => {
+      remeasures.current.delete(remeasure)
+    }
+  }, [])
 
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y
   })
+
+  // The inset can settle after the first frame (safe area): keep a feed that
+  // is still at its top at the new top.
+  const lastMin = useRef(minScroll)
+  useEffect(() => {
+    const was = lastMin.current
+    lastMin.current = minScroll
+    if (was === minScroll || !insetNative) return
+    runOnUI(() => {
+      "worklet"
+      if (scrollY.value <= was + 1) scrollTo(ref, 0, minScroll, false)
+    })()
+  }, [minScroll, insetNative, ref, scrollY])
 
   const registerSection = useCallback((label: string, top: number) => {
     tops.current.set(label, top)
@@ -108,18 +163,38 @@ export function FeedScroll({
       if (options?.open) openers.current.get(label)?.()
       const top = tops.current.get(label)
       if (top == null) return
-      const y = Math.max(0, feedTop.value + top - sp(2))
+      // Its header lands on the pin line, just under the chrome.
+      const y = Math.max(minScroll, feedTop.value + top - (topInset + FEED_PIN_TOP))
       runOnUI(() => {
         "worklet"
         scrollTo(ref, 0, y, true)
       })()
     },
-    [ref],
+    [ref, feedTop, minScroll, topInset],
   )
 
+  const scrollToTop = useCallback(() => {
+    runOnUI(() => {
+      "worklet"
+      scrollTo(ref, 0, minScroll, true)
+    })()
+  }, [ref, minScroll])
+
   const value = useMemo(
-    () => ({ scrollY, viewport, contentHeight, feedTop, focusSection, registerSection, registerOpener }),
-    [scrollY, viewport, contentHeight, feedTop, focusSection, registerSection, registerOpener],
+    () => ({
+      scrollY,
+      viewport,
+      contentHeight,
+      feedTop,
+      topInset,
+      minScroll,
+      focusSection,
+      scrollToTop,
+      registerSection,
+      registerRemeasure,
+      registerOpener,
+    }),
+    [scrollY, viewport, contentHeight, feedTop, topInset, minScroll, focusSection, scrollToTop, registerSection, registerRemeasure, registerOpener],
   )
 
   return (
@@ -130,16 +205,25 @@ export function FeedScroll({
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         refreshControl={refreshControl}
+        contentInset={insetNative ? { top: topInset } : undefined}
+        contentOffset={insetNative ? { x: 0, y: -topInset } : undefined}
+        scrollIndicatorInsets={insetNative ? { top: topInset } : undefined}
+        automaticallyAdjustContentInsets={false}
+        contentInsetAdjustmentBehavior="never"
         onLayout={(event) => {
           viewport.value = event.nativeEvent.layout.height
         }}
         onContentSizeChange={(_, height) => {
           contentHeight.value = height
+          const feed = feedRef.current
+          if (Platform.OS === "web" && feed) remeasures.current.forEach((remeasure) => remeasure(feed))
         }}
         contentContainerStyle={contentStyle}
       >
+        {!insetNative && topInset > 0 && <View style={{ height: topInset }} />}
         {header}
         <View
+          ref={feedRef}
           style={styles.feed}
           onLayout={(event) => {
             feedTop.value = event.nativeEvent.layout.y
@@ -148,6 +232,7 @@ export function FeedScroll({
           {children}
         </View>
       </Animated.ScrollView>
+      {chrome}
     </FeedContext.Provider>
   )
 }
@@ -172,9 +257,10 @@ export function useFeedProgress(): SharedValue<number> {
 const SectionFold = createContext<SharedValue<number> | null>(null)
 
 /**
- * How far a passed area has folded so far, in px (0 until it is passed): the
- * height its rising bottom edge has closed over. A detail that wants to fold
- * its own way, like the food log stacking into a deck, rides this.
+ * How far a passed area has folded so far, in px (0 until it folds): the
+ * height its rising bottom edge has closed over while the detail held still.
+ * A detail that wants to fold its own way, like the food log stacking into a
+ * deck, rides this.
  */
 export function useFeedFold(): SharedValue<number> {
   const value = useContext(SectionFold)
@@ -189,9 +275,7 @@ export function useFeedFold(): SharedValue<number> {
 type SectionHold = { hold: (open: boolean, close: () => void) => void }
 const SectionHoldContext = createContext<SectionHold | null>(null)
 
-/** Where a held header rides, measured from the top of the feed (the web's FEED_PIN_TOP). */
-const FEED_PIN_TOP = sp(2)
-/** How far past its own box a folding section still shows: out to the screen's sides, and up into the gap above. */
+/** How far past its own box a pinning section still shows: out to the screen's sides, and up into the gap above. */
 const FOLD_BLEED_X = sp(5.5)
 const FOLD_BLEED_TOP = sp(8)
 
@@ -215,7 +299,7 @@ export function FeedSection({
   children: ReactNode
   /** The part that comes alive on scroll (usually FeedDetailCards, then a FeedMore). */
   detail?: ReactNode
-  /** The area's colour, for the glow under a held header. */
+  /** The area's colour, for the glow under a pinned header. */
   accent?: string
   /**
    * The area is being read with its full view open: its header rides at the top
@@ -227,14 +311,14 @@ export function FeedSection({
   onRelease?: () => void
   /**
    * Once scrolled past, the area folds away under its header (default). False
-   * for an area that should simply scroll off, like the crew.
+   * for an area that simply scrolls off while its detail plays out, like the crew.
    */
   fold?: boolean
-  /** The detail is a deck of cards that stacks as it folds (the food log): it stays visible longer. */
+  /** The detail is a deck of cards that stacks as it folds (the food log): it folds from the moment its header stops. */
   deck?: boolean
   style?: StyleProp<ViewStyle>
 }) {
-  const { scrollY, viewport, contentHeight, feedTop, registerSection } = useFeed()
+  const { scrollY, viewport, contentHeight, feedTop, topInset, minScroll, registerSection, registerRemeasure } = useFeed()
   const reduced = useMotionReduced()
   const top = useSharedValue(0)
   const measured = useSharedValue(0)
@@ -261,42 +345,66 @@ export function FeedSection({
 
   const hasDetail = detail != null && detail !== false
   const folds = fold && hasDetail
-
-  /** How far the header has been carried down to stay at the pin line. */
-  const carried = useDerivedValue(() => {
-    if (!held || !measured.value) return 0
-    const room = Math.max(0, sectionHeight.value - headerHeight.value)
-    return Math.max(0, Math.min(room, scrollY.value + FEED_PIN_TOP - (feedTop.value + top.value)))
-  })
-  const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: carried.value }] }))
-  const stuck = useDerivedValue(() => withTiming(carried.value > 0.5 ? 1 : 0, { duration: 260 }))
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: stuck.value }))
+  /** Its header stops under the chrome while the area below it is passed. */
+  const pins = hasDetail && (fold || held)
+  const pinTop = topInset + FEED_PIN_TOP
 
   /**
-   * The fold (the web's `lead`): how far a passed section has closed, in px.
-   * Header and detail hold still as one block while the section's bottom edge
-   * rises under them at 1px per px scrolled, until only the header is left and
-   * it leaves with the section. The section keeps its size the whole time, so
-   * nothing below it moves. A held section (its full view open) never folds:
-   * it is being read.
+   * The section's motion as it is passed, all measured in px of scroll past the
+   * moment its header reaches the pin line:
+   *
+   * - `pin`: how far the header has been carried down to stay on the pin line.
+   *   It stops there until the section's bottom edge comes up to meet it, then
+   *   leaves with the section. Every area's header stops at the top first.
+   * - `lead` (the web's fold): how far the detail has been held still while the
+   *   bottom edge rises over it at 1px per px scrolled. A short area folds from
+   *   the moment its header stops; a tall one first scrolls its detail up under
+   *   the header until its bottom edge has come up the screen (the taller, the
+   *   sooner), so it folds while most of what is left is in view. A deck folds
+   *   from the start, so its cards can stack in view.
+   * - `passed`: for an area that does not fold, how far it has been pushed
+   *   past, which plays its detail out (the web's `--p` falling for the crew).
+   *
+   * The section keeps its size the whole time, so nothing below it moves. A
+   * held section (its full view open) never folds: it is being read.
    */
-  const lead = useDerivedValue(() => {
-    if (!folds || held || reduced || !measured.value) return 0
+  const motion = useDerivedValue(() => {
+    const none = { pin: 0, lead: 0, passed: 0, span: 1 }
+    if (!measured.value || !hasDetail) return none
     const height = sectionHeight.value
-    const detailHeight = height - headerHeight.value
-    const screen = viewport.value
-    if (detailHeight <= 0 || screen <= 0) return 0
-    // The same line as the web's feedSectionRange: a short section folds once its
-    // header reaches the pin line; a tall one once its bottom edge has come up
-    // the screen, the taller the sooner, so it folds while most of it is in view.
-    const tallness = Math.min(1, Math.max(0, (height - screen * 0.6) / (screen * 0.6)))
-    const foldLine = screen * (0.55 + 0.3 * tallness)
+    const detailHeight = Math.max(0, height - headerHeight.value)
+    const room = viewport.value - topInset
+    if (detailHeight <= 0 || room <= 0) return none
     const rest = feedTop.value + top.value
-    const closeStart = Math.min(FEED_PIN_TOP, foldLine - height, rest)
     const onScreen = rest - scrollY.value
-    return Math.max(0, Math.min(detailHeight, closeStart - onScreen))
+    // A section that already starts above the pin line counts from where it rests.
+    const restOnScreen = rest - minScroll
+    const past = pinTop - onScreen - Math.max(0, pinTop - restOnScreen)
+    const tallness = Math.min(1, Math.max(0, (height - room * 0.6) / (room * 0.6)))
+    const foldLine = topInset + room * (0.55 + 0.3 * tallness)
+    if (!pins) {
+      // The web's range for an area that scrolls off: its marks play out once
+      // its bottom edge has come up to the fold line.
+      const closeStart = Math.min(pinTop, foldLine - height, restOnScreen)
+      return { pin: 0, lead: 0, passed: Math.max(0, Math.min(detailHeight, closeStart - onScreen)), span: detailHeight }
+    }
+    const pin = Math.max(0, Math.min(detailHeight, past))
+    if (!folds || held || reduced) return { pin, lead: 0, passed: 0, span: 1 }
+    const start = deck ? 0 : Math.min(detailHeight, Math.max(0, pinTop + height - foldLine))
+    const span = Math.max(1, detailHeight - start)
+    return { pin, lead: Math.max(0, Math.min(span, past - start)), passed: 0, span }
   })
-  const blockStyle = useAnimatedStyle(() => ({ transform: [{ translateY: lead.value }] }))
+  const lead = useDerivedValue(() => motion.value.lead)
+
+  const headerStyle = useAnimatedStyle(() => ({ transform: [{ translateY: motion.value.pin }] }))
+  // The detail is clipped at the header's bottom edge, so what scrolls up
+  // under a stopped header goes out of sight there: the clip moves down with
+  // the header, and the detail inside moves back up by the same amount.
+  const clipStyle = useAnimatedStyle(() => ({ transform: [{ translateY: motion.value.pin }] }))
+  // A glow in the area's colour marks the edge while something is passing under it.
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, Math.min(1, (motion.value.pin - motion.value.lead) / sp(3))),
+  }))
 
   // Scrolled all the way past (or back above) an area whose full view is open:
   // put it away. Only once it has been on screen while held, so a ring that
@@ -306,7 +414,7 @@ export function FeedSection({
     () => {
       if (!held || !measured.value) return 0
       const start = feedTop.value + top.value - scrollY.value
-      return start < viewport.value && start + sectionHeight.value > 0 ? 1 : 2
+      return start < viewport.value && start + sectionHeight.value > topInset ? 1 : 2
     },
     (state) => {
       if (state === 0) heldSeen.value = false
@@ -328,68 +436,86 @@ export function FeedSection({
       const into = scrollY.value + viewport.value - (feedTop.value + top.value)
       arrived = interpolate(into, [viewport.value * 0.08, viewport.value * 0.4], [0, 1], "clamp")
     }
-    // Folding: the detail's marks un-grow as its edge closes over them.
-    const detailHeight = sectionHeight.value - headerHeight.value
-    const open = detailHeight > 0 ? 1 - lead.value / detailHeight : 1
+    // Leaving: the detail's marks un-grow as its edge closes over them, or as
+    // an area that does not fold is pushed past.
+    const { lead: folded, passed, span } = motion.value
+    const open = 1 - Math.min(1, (folded + passed) / span)
     return arrived * open
   })
 
-  const detailStyle = useAnimatedStyle(() => ({
-    // A deck fades late: it should still be there to look at while it stacks.
-    opacity: Math.max(0, Math.min(1, deck ? p.value * 3.2 - 0.12 : p.value * 1.5 - 0.2)),
-    transform: [{ translateY: (1 - p.value) * 12 }, { scale: 0.97 + p.value * 0.03 }],
-  }))
+  const detailStyle = useAnimatedStyle(() => {
+    const v = p.value
+    const counter = -motion.value.pin + motion.value.lead
+    // An area that scrolls off only fades its detail (the web's crew).
+    if (!fold) return { opacity: Math.max(0, Math.min(1, v * 2 - 0.1)), transform: [{ translateY: counter }] }
+    return {
+      // A deck fades late: it should still be there to look at while it stacks.
+      opacity: Math.max(0, Math.min(1, deck ? v * 3.2 - 0.12 : v * 1.5 - 0.2)),
+      transform: [{ translateY: counter + (1 - v) * 12 }, { scale: 0.97 + v * 0.03 }],
+    }
+  })
 
-  if (!show) return null
-
-  // A folding section is drawn inside a box widened out to the screen's sides
+  // A pinning section is drawn inside a box widened out to the screen's sides
   // and up into the gap above, so glows and full-bleed rows survive the clip
   // and only the bottom edge cuts.
-  const bleed = folds ? FOLD_BLEED_TOP : 0
-  const onLayout = (event: LayoutChangeEvent) => {
-    const y = event.nativeEvent.layout.y + bleed
-    top.value = y
-    sectionHeight.value = event.nativeEvent.layout.height - bleed
+  const bleed = pins ? FOLD_BLEED_TOP : 0
+  const place = (y: number, height: number) => {
+    top.value = y + bleed
+    sectionHeight.value = height - bleed
     measured.value = 1
-    registerSection(label, y)
+    registerSection(label, y + bleed)
   }
+  const onLayout = (event: LayoutChangeEvent) => place(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
+  const sectionRef = useRef<ViewRef>(null)
+  const placeRef = useRef(place)
+  placeRef.current = place
+  useEffect(() => {
+    if (Platform.OS !== "web") return
+    return registerRemeasure((feed) => {
+      sectionRef.current?.measureLayout(feed, (_x, y, _width, height) => placeRef.current(y, height))
+    })
+  }, [registerRemeasure])
+
+  if (!show) return null
+  const glow = accent ?? "#94a3b8"
 
   return (
     <SectionProgress.Provider value={p}>
       <SectionFold.Provider value={lead}>
         <SectionHoldContext.Provider value={holdValue}>
           <View
+            ref={sectionRef}
             accessibilityLabel={label}
             onLayout={onLayout}
             pointerEvents="box-none"
-            style={[folds && styles.foldClip, style]}
+            style={[pins && styles.foldClip, style]}
           >
-            <Animated.View style={blockStyle} pointerEvents="box-none">
-              <Animated.View
-                style={[styles.sectionHeader, headerStyle]}
-                onLayout={(event) => {
-                  headerHeight.value = event.nativeEvent.layout.height
-                }}
-              >
-                {/* What scrolls under a held header fades out into the page, and a thin
-                    glow in the area's colour runs beneath it. Both sit outside the
-                    header's box, so holding changes no size. */}
-                {held && (
-                  <Animated.View style={[styles.heldBackdrop, backdropStyle]} pointerEvents="none">
-                    <View style={styles.heldSolid} />
-                    <LinearGradient colors={[colors.background, alpha(colors.background, 0)]} style={styles.heldFade} />
-                    <LinearGradient
-                      colors={[wash(accent ?? "#94a3b8", 0), wash(accent ?? "#94a3b8", 80), wash(accent ?? "#94a3b8", 0)]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.heldGlow}
-                    />
-                  </Animated.View>
-                )}
-                {children}
-              </Animated.View>
-              {hasDetail && <Animated.View style={[styles.detail, detailStyle]}>{detail}</Animated.View>}
+            <Animated.View
+              style={[styles.sectionHeader, headerStyle]}
+              onLayout={(event) => {
+                headerHeight.value = event.nativeEvent.layout.height
+              }}
+            >
+              {/* A thin glow in the area's colour runs under a stopped header while
+                  its area passes beneath. It sits outside the header's box, so it
+                  changes no size. */}
+              {pins && (
+                <Animated.View style={[styles.pinGlowWrap, glowStyle]} pointerEvents="none">
+                  <LinearGradient
+                    colors={[wash(glow, 0), wash(glow, 70), wash(glow, 0)]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.pinGlow}
+                  />
+                </Animated.View>
+              )}
+              {children}
             </Animated.View>
+            {hasDetail && (
+              <Animated.View style={[pins && styles.detailClip, clipStyle]} pointerEvents="box-none">
+                <Animated.View style={[styles.detail, pins && styles.detailInClip, detailStyle]}>{detail}</Animated.View>
+              </Animated.View>
+            )}
           </View>
         </SectionHoldContext.Provider>
       </SectionFold.Provider>
@@ -626,11 +752,11 @@ const styles = StyleSheet.create({
     marginTop: -FOLD_BLEED_TOP,
     paddingTop: FOLD_BLEED_TOP,
   },
-  // Up past the top of the feed and out across the screen's side gutters.
-  heldBackdrop: { position: "absolute", top: -sp(8), left: -sp(5.5), right: -sp(5.5), bottom: -sp(5) },
-  heldSolid: { flex: 1, backgroundColor: colors.background },
-  heldFade: { height: sp(5) },
-  heldGlow: { position: "absolute", left: "12%", right: "12%", bottom: sp(3.5), height: 1 },
+  // The detail's clip reaches out across the screen's side gutters like the section's.
+  detailClip: { overflow: "hidden", marginHorizontal: -FOLD_BLEED_X },
+  detailInClip: { paddingHorizontal: FOLD_BLEED_X },
+  pinGlowWrap: { position: "absolute", left: 0, right: 0, bottom: -1, height: 1 },
+  pinGlow: { position: "absolute", left: "8%", right: "8%", top: 0, height: 1 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3), paddingHorizontal: sp(1), paddingVertical: sp(1) },
   iconTile: {
     width: sp(10),

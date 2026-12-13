@@ -13,7 +13,7 @@ import Svg, { Defs, Ellipse, Line, LinearGradient, Path, Stop } from "react-nati
 import { nearestDefinedIndex } from "@/lib/chart-scrub"
 
 import { parseDayKey } from "~/state/ActiveDate"
-import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { T } from "~/ui/Text"
 
 import type { LoadStatus, VitalsTrendDay } from "./data"
@@ -216,17 +216,17 @@ export function HrvTrendScrubChart({ days, status }: { days: VitalsTrendDay[]; s
   return (
     <View style={styles.section}>
       <View>
-        <T v="hudSubsection" size={10} accessibilityRole="header">
+        <T v="hudSubsection" size={ui(10)} accessibilityRole="header">
           HRV
         </T>
-        <T v="hudCaption" size={10} style={styles.caption}>
+        <T v="hudCaption" size={ui(10)} style={styles.caption}>
           Nightly variability · last 14 days
         </T>
       </View>
 
       <View style={styles.readout} accessibilityLiveRegion="polite">
         <View style={styles.readoutMain}>
-          <T v="hudMicro" size={9}>
+          <T v="hudMicro" size={ui(9)}>
             {isScrubbing && activeDay?.date ? format(parseDayKey(activeDay.date), "EEE, MMM d") : "Latest"}
           </T>
           <View style={styles.value}>
@@ -239,14 +239,14 @@ export function HrvTrendScrubChart({ days, status }: { days: VitalsTrendDay[]; s
           </View>
         </View>
         <View style={styles.readoutSide}>
-          {hrvAvg != null ? <T v="hudCaption" size={10}>14d avg {Math.round(hrvAvg)} ms</T> : null}
+          {hrvAvg != null ? <T v="hudCaption" size={ui(10)}>14d avg {Math.round(hrvAvg)} ms</T> : null}
           {vsAvg != null ? (
-            <T v="hudCaption" size={10} tabular style={styles.sideLine}>
+            <T v="hudCaption" size={ui(10)} tabular style={styles.sideLine}>
               {signed(vsAvg)} vs avg
             </T>
           ) : null}
           {actualRhr != null ? (
-            <T v="hudCaption" size={10} tabular style={styles.sideLine}>
+            <T v="hudCaption" size={ui(10)} tabular style={styles.sideLine}>
               RHR {Math.round(actualRhr)} bpm
             </T>
           ) : null}
@@ -254,11 +254,11 @@ export function HrvTrendScrubChart({ days, status }: { days: VitalsTrendDay[]; s
       </View>
 
       {status === "loading" ? (
-        <T v="hudCaption" size={10}>Loading recovery trend…</T>
+        <T v="hudCaption" size={ui(10)}>Loading recovery trend…</T>
       ) : status === "error" ? (
-        <T v="hudCaption" size={10}>Couldn’t load HRV history.</T>
+        <T v="hudCaption" size={ui(10)}>Couldn’t load HRV history.</T>
       ) : !hasTrend ? (
-        <T v="hudCaption" size={10}>A few nights of Google Health data will fill in this recovery trend.</T>
+        <T v="hudCaption" size={ui(10)}>A few nights of Google Health data will fill in this recovery trend.</T>
       ) : (
         <View>
           <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
@@ -324,22 +324,22 @@ export function HrvTrendScrubChart({ days, status }: { days: VitalsTrendDay[]; s
           </GestureDetector>
 
           <View style={styles.footer}>
-            <T v="hudMicro" size={9}>{firstDay ? format(parseDayKey(firstDay.date), "MMM d") : ""}</T>
+            <T v="hudMicro" size={ui(9)}>{firstDay ? format(parseDayKey(firstDay.date), "MMM d") : ""}</T>
             <View style={styles.legend}>
               <View style={styles.legendItem}>
                 <View style={styles.legendLine} />
-                <T v="hudMicro" size={9} style={styles.legendText}>
+                <T v="hudMicro" size={ui(9)} style={styles.legendText}>
                   HRV ms
                 </T>
               </View>
               <View style={styles.legendItem}>
                 <DashedLine color={alpha(RHR_COLOR, 0.7)} style={styles.legendDash} />
-                <T v="hudMicro" size={9} style={styles.legendText}>
+                <T v="hudMicro" size={ui(9)} style={styles.legendText}>
                   RHR bpm
                 </T>
               </View>
             </View>
-            <T v="hudMicro" size={9}>{lastDay ? format(parseDayKey(lastDay.date), "MMM d") : ""}</T>
+            <T v="hudMicro" size={ui(9)}>{lastDay ? format(parseDayKey(lastDay.date), "MMM d") : ""}</T>
           </View>
         </View>
       )}

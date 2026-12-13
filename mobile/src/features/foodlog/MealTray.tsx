@@ -21,7 +21,7 @@ import { FoodThumb, MACRO_COLOR, MacroPill, RED, ROUND, RoundIconButton, Tx } fr
 import { FOOD_PRIMARY, SurfaceCard } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
 import { Grow, Reveal, Settle, TW_EASE, useHeld, useTween } from "~/features/profile/motion"
-import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
@@ -86,7 +86,7 @@ export function MealTray({
             >
               <Chevron open={showItems} />
               <View style={styles.title}>
-                <Tx size={13} w="semibold" numberOfLines={1} style={styles.shrink}>
+                <Tx size={ui(13)} w="semibold" numberOfLines={1} style={styles.shrink}>
                   {buildingRecipe ? "Recipe" : slotLabel}
                 </Tx>
                 <Tx size={px(11)} w="medium" c={colors.mutedForeground} accessibilityLiveRegion="polite">
@@ -96,7 +96,7 @@ export function MealTray({
               </View>
               {/* Glides aside as Clear comes in beside it. */}
               <Animated.View layout={layout.smooth}>
-                <Tx size={13} w="bold" c={alpha(RED[200], 0.85)} tabular>
+                <Tx size={ui(13)} w="bold" c={alpha(RED[200], 0.85)} tabular>
                   {shownTotal}
                   <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
                     {" "}
@@ -222,7 +222,7 @@ function TrayItem({
       <View style={styles.itemMain}>
         <FoodThumb imageUrl={item.imageUrl} label={label} size={sp(10)} radius={ROUND.lg} emojiSize={rem(1.125)} />
         <View style={styles.itemText}>
-          <Tx size={13} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.itemName}>
+          <Tx size={ui(13)} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.itemName}>
             {label}
           </Tx>
           <View style={styles.itemMeta}>
@@ -237,7 +237,7 @@ function TrayItem({
           </View>
         </View>
         <View style={styles.itemCalories}>
-          <Tx size={13} w="semibold" c={alpha(RED[100], 0.9)} tabular>
+          <Tx size={ui(13)} w="semibold" c={alpha(RED[100], 0.9)} tabular>
             {calories.toLocaleString()}
           </Tx>
           <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
   item: { paddingHorizontal: sp(3), paddingVertical: sp(2.5), borderTopWidth: 1, borderTopColor: white(0.05) },
   itemMain: { flexDirection: "row", alignItems: "center", gap: sp(2.5) },
   itemText: { flex: 1, minWidth: 0 },
-  itemName: { lineHeight: 13 * 1.375 },
+  itemName: { lineHeight: ui(13) * 1.375 },
   itemMeta: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: sp(2), marginTop: sp(0.5) },
   itemCalories: { alignItems: "flex-end" },
   controls: { flexDirection: "row", alignItems: "center", gap: sp(1), marginTop: sp(1.5), paddingLeft: rem(3.125) },
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: colors.foreground,
     fontFamily: fontFamily.regular,
-    fontSize: 16,
+    fontSize: ui(16),
     fontVariant: ["tabular-nums"],
     outlineWidth: 0,
   },

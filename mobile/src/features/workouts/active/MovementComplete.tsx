@@ -24,7 +24,7 @@ import { StyleSheet, View } from "react-native"
 import Svg, { Circle, G, Line, Polyline, Text as SvgText } from "react-native-svg"
 
 import type { SessionExercise, WorkoutSession } from "~/features/workouts/types"
-import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, sp, ui, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { fontFamily, T } from "~/ui/Text"
@@ -380,7 +380,7 @@ function TrendChart({ points, summary }: { points: Array<{ label: string; value:
               y={Math.max(10, point.y - 7)}
               textAnchor="middle"
               fill={colors.primary}
-              fontSize={8}
+              fontSize={ui(8)}
               fontFamily={fontFamily.bold}
             >
               {point.value}
@@ -391,7 +391,7 @@ function TrendChart({ points, summary }: { points: Array<{ label: string; value:
               textAnchor="middle"
               fill={colors.primary}
               fillOpacity={0.48}
-              fontSize={8}
+              fontSize={ui(8)}
               fontFamily={fontFamily.regular}
             >
               {point.label}

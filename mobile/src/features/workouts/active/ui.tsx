@@ -34,7 +34,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Path, Rect } from "react-native-svg"
 
-import { accents, alpha, colors, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { accents, alpha, colors, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
 import { ease, timing } from "~/ui/motion"
@@ -224,11 +224,11 @@ export function SheetRow({
   return (
     <Press onPress={onPress} pressedScale={1} pressedOpacity={0.7} style={[styles.sheetRow, last ? styles.sheetRowLast : null]}>
       {icon}
-      <T size={15} w="medium" c={color} style={styles.sheetRowLabel} numberOfLines={1}>
+      <T size={ui(15)} w="medium" c={color} style={styles.sheetRowLabel} numberOfLines={1}>
         {label}
       </T>
       {value ? (
-        <T size={13} tabular c={mutedFg(0.55)} numberOfLines={1} style={styles.sheetRowValue}>
+        <T size={ui(13)} tabular c={mutedFg(0.55)} numberOfLines={1} style={styles.sheetRowValue}>
           {value}
         </T>
       ) : null}

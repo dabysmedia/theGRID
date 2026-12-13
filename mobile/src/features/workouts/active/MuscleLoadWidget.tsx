@@ -24,7 +24,7 @@ import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 import Svg, { Path } from "react-native-svg"
 
 import type { MuscleTag, SessionExercise } from "~/features/workouts/types"
-import { colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
 import { enter, exit, layout } from "~/ui/motion"
@@ -173,7 +173,7 @@ export function MuscleLoadWidget({ exercises, currentPrimaryMuscles, currentSeco
                   <T size={px(10)} w="semibold" c={fg(0.88)} numberOfLines={1} style={styles.tileName}>
                     {row.muscle}
                   </T>
-                  <T size={15} w="bold" tabular style={styles.tileCount}>
+                  <T size={ui(15)} w="bold" tabular style={styles.tileCount}>
                     {formatSetCount(row.completedSets)}
                     <T size={px(10)} w="medium" c={mutedFg(0.55)}>
                       {" "}
@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
     paddingVertical: sp(1.5),
   },
   tileName: { lineHeight: px(10) * 1.25 },
-  tileCount: { marginTop: sp(0.5), lineHeight: 17 },
+  tileCount: { marginTop: sp(0.5), lineHeight: ui(17) },
   tileBar: { marginTop: sp(1.5), height: sp(0.5), borderRadius: radius.full, backgroundColor: white(0.08), overflow: "hidden" },
   tileBarFill: { height: "100%", borderRadius: radius.full },
   toggle: {

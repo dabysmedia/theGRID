@@ -15,7 +15,7 @@ import type { SavedFoodCategory } from "@/lib/calories/saved-food-category"
 import { foodEmojiForLabel, resolveFoodImage } from "~/features/hub/areas/food/foodLog"
 import { MACRO_COLOR, RED, Tx } from "~/features/hub/areas/food/parts"
 import { TintSwap, ToneLayer } from "~/features/profile/motion"
-import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(3),
     color: colors.foreground,
     fontFamily: fontFamily.regular,
-    fontSize: 16,
+    fontSize: ui(16),
     outlineWidth: 0,
   },
   inputTall: { height: sp(12) },

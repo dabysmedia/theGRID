@@ -1,3 +1,5 @@
+import { Dimensions } from "react-native"
+
 /**
  * The web app's dark theme (src/app/globals.css), as native values.
  *
@@ -6,16 +8,33 @@
  * the web source uses and the result matches the web app on the same phone.
  */
 
+/**
+ * How large the whole UI is drawn on this phone. Up to a 402pt-wide phone (iPhone 17 Pro) it is the web app at
+ * full size. A wider phone uses its extra width for room rather than for bigger type: on a 440pt Pro Max
+ * everything is drawn at 85%, which is how the web hub looks there, and phones in between ease from one to the other.
+ * Fixed for the life of the app (the app is portrait only).
+ */
+export const UI_SCALE = (() => {
+  const { width, height } = Dimensions.get("window")
+  const short = Math.min(width, height) || 402
+  const t = Math.min(1, Math.max(0, (short - 402) / (440 - 402)))
+  return Math.round((1 - 0.15 * t) * 1000) / 1000
+})()
+
+const round = (n: number) => Math.round(n * 100) / 100
+
+/** A literal web pixel size (`size-[18px]`, an icon's 14px) → points on this phone. */
+export const ui = (n: number) => round(n * UI_SCALE)
 /** Tailwind rem value → points (`text-base` = rem(1), `rounded-2xl` = rem(1)). */
-export const rem = (n: number) => Math.round(n * 18 * 100) / 100
+export const rem = (n: number) => round(n * 18 * UI_SCALE)
 /** Tailwind spacing step → points (`p-4` = sp(4), `gap-1.5` = sp(1.5)). */
 export const sp = (n: number) => rem(n * 0.25)
 /**
  * Tailwind arbitrary text size → points (`text-[11px]` = px(11)). The web rescales only `text-[8px]` to
  * `text-[12px]` with the root font; larger text sizes, and every non-text pixel size (`size-[18px]`,
- * `h-[3px]`), are literal: write those as plain numbers.
+ * `h-[3px]`), are literal: write those with `ui()`.
  */
-export const px = (n: number) => (n <= 12 ? Math.round(n * 1.125 * 100) / 100 : n)
+export const px = (n: number) => (n <= 12 ? round(n * 1.125 * UI_SCALE) : ui(n))
 
 export const colors = {
   background: "#070a0e",

@@ -65,7 +65,7 @@ import { apiJson } from "~/api/client"
 import type { ExerciseSet, PickedExercise, SessionExercise, WorkoutSession } from "~/features/workouts/types"
 import { useSession } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -1180,7 +1180,7 @@ function LiveWorkout({
             ) : null}
             <Press disabled={freeFormBusy} onPress={openAddExercise} style={styles.quietAction}>
               <Plus size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
-              <T size={13} w="medium" c={mutedFg(0.7)}>
+              <T size={ui(13)} w="medium" c={mutedFg(0.7)}>
                 Add exercises manually
               </T>
             </Press>
@@ -1344,7 +1344,7 @@ function LiveWorkout({
                   <Animated.View layout={layout.smooth}>
                     <Press onPress={() => addSet(ex.id)} pressedScale={0.99} style={styles.addSet}>
                       <Plus size={sp(4)} color={mutedFg(0.65)} strokeWidth={2} />
-                      <T size={13} w="semibold" c={mutedFg(0.65)}>
+                      <T size={ui(13)} w="semibold" c={mutedFg(0.65)}>
                         Add set
                       </T>
                     </Press>
@@ -1360,7 +1360,7 @@ function LiveWorkout({
                       {exComplete && summaryEditExId === ex.id ? (
                         <Press onPress={() => setSummaryEditExId(null)} pressedScale={0.99} style={styles.doneEditing}>
                           <Check size={sp(4)} color={colors.primary} strokeWidth={2} />
-                          <T size={13} w="semibold" c={colors.primary}>
+                          <T size={ui(13)} w="semibold" c={colors.primary}>
                             Done editing — view summary
                           </T>
                         </Press>
@@ -1390,7 +1390,7 @@ function LiveWorkout({
                           <T v="hudMicro" c={mutedFg(0.45)}>
                             Up next
                           </T>
-                          <T size={14} w="medium" c={fg(0.8)} numberOfLines={1} style={styles.upNextName}>
+                          <T size={ui(14)} w="medium" c={fg(0.8)} numberOfLines={1} style={styles.upNextName}>
                             {queue.next.name}
                           </T>
                         </View>
@@ -1418,13 +1418,13 @@ function LiveWorkout({
             />
             <Cta onPress={() => setConfirmEndAction("finish")} style={styles.finishCta}>
               <Flag size={sp(4)} color={colors.primary} strokeWidth={2} />
-              <T size={15} w="semibold" c={colors.primary}>
+              <T size={ui(15)} w="semibold" c={colors.primary}>
                 Finish workout
               </T>
             </Cta>
             <Press onPress={openAddExercise} style={styles.quietAction}>
               <Plus size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
-              <T size={13} w="medium" c={mutedFg(0.7)}>
+              <T size={ui(13)} w="medium" c={mutedFg(0.7)}>
                 Add another exercise
               </T>
             </Press>
@@ -1481,7 +1481,7 @@ function LiveWorkout({
             style={styles.menuFinish}
           >
             <Flag size={sp(4)} color={colors.primary} strokeWidth={2} />
-            <T size={15} w="semibold" c={colors.primary}>
+            <T size={ui(15)} w="semibold" c={colors.primary}>
               Finish workout
             </T>
           </Cta>
@@ -1493,7 +1493,7 @@ function LiveWorkout({
             style={styles.menuDiscard}
           >
             <Trash2 size={sp(4)} color={alpha(RED_400, 0.9)} strokeWidth={2} />
-            <T size={14} w="semibold" c={alpha(RED_400, 0.9)}>
+            <T size={ui(14)} w="semibold" c={alpha(RED_400, 0.9)}>
               Discard workout
             </T>
           </Press>
@@ -1532,13 +1532,13 @@ function LiveWorkout({
                 {complete ? (
                   <Check size={sp(4)} color={colors.primary} strokeWidth={3} />
                 ) : (
-                  <T size={13} w="bold" tabular c={shown ? colors.primary : mutedFg(0.7)}>
+                  <T size={ui(13)} w="bold" tabular c={shown ? colors.primary : mutedFg(0.7)}>
                     {index + 1}
                   </T>
                 )}
               </View>
               <View style={styles.overviewText}>
-                <T size={15} w="medium" numberOfLines={1}>
+                <T size={ui(15)} w="medium" numberOfLines={1}>
                   {item.name}
                 </T>
                 <T size={px(12)} tabular c={mutedFg(0.55)} style={styles.overviewMeta}>
@@ -1553,7 +1553,7 @@ function LiveWorkout({
         })}
         <Press onPress={openAddExercise} style={[styles.addSet, styles.overviewAdd]}>
           <Plus size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
-          <T size={13} w="semibold" c={mutedFg(0.7)}>
+          <T size={ui(13)} w="semibold" c={mutedFg(0.7)}>
             Add exercise
           </T>
         </Press>
@@ -1584,7 +1584,7 @@ function LiveWorkout({
           accessibilityRole="switch"
           accessibilityState={{ checked: restConfig.enabled }}
         >
-          <T size={15} w="medium">
+          <T size={ui(15)} w="medium">
             Auto-start rest
           </T>
           <SwitchTrack checked={restConfig.enabled} />
@@ -1601,7 +1601,7 @@ function LiveWorkout({
                 accessibilityState={{ selected }}
               >
                 <TintLayer on={selected} off={PRESET_PLAIN} onTint={PRESET_SELECTED} radius={radius["2xl"]} />
-                <T size={14} w="semibold" tabular c={selected ? colors.primary : fg(0.8)}>
+                <T size={ui(14)} w="semibold" tabular c={selected ? colors.primary : fg(0.8)}>
                   {label}
                 </T>
               </Press>
@@ -1898,7 +1898,7 @@ function ConfirmEnd({
       </View>
       <View style={styles.confirmButtons}>
         <DialogButton variant="outline" disabled={ending} onPress={onCancel}>
-          <T size={15} w="medium">
+          <T size={ui(15)} w="medium">
             {discard ? "Keep training" : "Not yet"}
           </T>
         </DialogButton>
@@ -1908,7 +1908,7 @@ function ConfirmEnd({
           ) : discard ? null : (
             <Flag size={sp(4)} color={colors.primary} strokeWidth={2} />
           )}
-          <T size={15} w="semibold" c={discard ? colors.destructive : colors.primary}>
+          <T size={ui(15)} w="semibold" c={discard ? colors.destructive : colors.primary}>
             {discard ? "Discard" : "Finish"}
           </T>
         </DialogButton>

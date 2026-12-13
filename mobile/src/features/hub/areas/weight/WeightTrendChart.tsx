@@ -41,7 +41,7 @@ import { sliceTrendRange, type WeightTrendInsight, type WeightTrendPoint } from 
 import { Settle } from "~/features/hub/areas/water/motion"
 import { WEIGHT_CHART_COLOR } from "~/features/hub/areas/weight/data"
 import { formatYmd, signedLb } from "~/features/hub/areas/weight/format"
-import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { DashedLine } from "~/ui/DashedLine"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
@@ -737,8 +737,8 @@ const styles = StyleSheet.create({
   chart: { height: CHART_HEIGHT },
   wipe: { position: "absolute", left: 0, top: 0, bottom: 0, overflow: "hidden" },
   wipeInner: { position: "absolute", left: 0, top: 0, bottom: 0 },
-  yTick: { position: "absolute", left: 0, width: Y_AXIS_WIDTH - 8, textAlign: "right", lineHeight: 16 },
-  xTick: { position: "absolute", width: X_TICK_WIDTH, textAlign: "center", lineHeight: 16 },
+  yTick: { position: "absolute", left: 0, width: Y_AXIS_WIDTH - 8, textAlign: "right", lineHeight: ui(16) },
+  xTick: { position: "absolute", width: X_TICK_WIDTH, textAlign: "center", lineHeight: ui(16) },
   tooltip: {
     position: "absolute",
     minWidth: TOOLTIP_MIN_WIDTH,

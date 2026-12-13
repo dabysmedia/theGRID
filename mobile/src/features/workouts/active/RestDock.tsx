@@ -18,7 +18,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated"
 
-import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { Swap } from "~/ui/Swap"
@@ -152,7 +152,7 @@ export function RestDock({
             style={styles.nudge}
             accessibilityLabel="Shorten rest by 15 seconds"
           >
-            <T size={13} w="semibold" tabular c={fg(0.75)}>
+            <T size={ui(13)} w="semibold" tabular c={fg(0.75)}>
               −15
             </T>
           </Press>
@@ -162,12 +162,12 @@ export function RestDock({
             style={styles.nudge}
             accessibilityLabel="Add 15 seconds of rest"
           >
-            <T size={13} w="semibold" tabular c={fg(0.75)}>
+            <T size={ui(13)} w="semibold" tabular c={fg(0.75)}>
               +15
             </T>
           </Press>
           <Press onPress={onSkip} pressedScale={0.95} style={[styles.skip, ctaSurface]} accessibilityLabel="Skip rest">
-            <T size={13} w="semibold" c={colors.primary}>
+            <T size={ui(13)} w="semibold" c={colors.primary}>
               Skip
             </T>
             <SkipForward size={sp(3.5)} color={colors.primary} strokeWidth={2} />

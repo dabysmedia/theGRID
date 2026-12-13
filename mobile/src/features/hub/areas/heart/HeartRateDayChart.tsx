@@ -19,7 +19,7 @@ import {
   type HeartRateZoneThreshold,
 } from "@/lib/heart-rate-zones"
 
-import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { T } from "~/ui/Text"
 
 import type { LoadStatus } from "./data"
@@ -223,17 +223,17 @@ export function HeartRateDayChart({
   return (
     <View style={styles.section}>
       <View>
-        <T v="hudSubsection" size={10} accessibilityRole="header">
+        <T v="hudSubsection" size={ui(10)} accessibilityRole="header">
           Heart rate
         </T>
-        <T v="hudCaption" size={10} style={styles.caption}>
+        <T v="hudCaption" size={ui(10)} style={styles.caption}>
           Tracking day · zones from your profile
         </T>
       </View>
 
       <View style={styles.readout} accessibilityLiveRegion="polite">
         <View style={styles.readoutMain}>
-          <T v="hudMicro" size={9}>{isScrubbing && sample ? format(new Date(sample.t), "h:mm a") : "Latest"}</T>
+          <T v="hudMicro" size={ui(9)}>{isScrubbing && sample ? format(new Date(sample.t), "h:mm a") : "Latest"}</T>
           <View style={styles.value}>
             <T v="3xl" tabular style={styles.valueNumber}>
               {sample ? Math.round(sample.v) : "—"}
@@ -245,21 +245,21 @@ export function HeartRateDayChart({
         </View>
         <View style={styles.readoutSide}>
           {zone ? (
-            <T v="hudCaption" size={10} w="semibold" c={zone.color} style={styles.zone}>
+            <T v="hudCaption" size={ui(10)} w="semibold" c={zone.color} style={styles.zone}>
               {zone.label}
             </T>
           ) : null}
           {vsRest != null ? (
-            <T v="hudCaption" size={10} tabular style={styles.sideLine}>
+            <T v="hudCaption" size={ui(10)} tabular style={styles.sideLine}>
               {signed(vsRest)} vs rest
             </T>
           ) : (
-            <T v="hudCaption" size={10} tabular style={styles.sideLine}>
+            <T v="hudCaption" size={ui(10)} tabular style={styles.sideLine}>
               {Math.round(min)}–{Math.round(max)}
             </T>
           )}
           {vsAvg != null ? (
-            <T v="hudCaption" size={10} c={mutedFg(0.5)} tabular style={styles.sideLine}>
+            <T v="hudCaption" size={ui(10)} c={mutedFg(0.5)} tabular style={styles.sideLine}>
               {signed(vsAvg)} vs avg
             </T>
           ) : null}
@@ -267,11 +267,11 @@ export function HeartRateDayChart({
       </View>
 
       {status === "loading" ? (
-        <T v="hudCaption" size={10}>Loading heart-rate samples…</T>
+        <T v="hudCaption" size={ui(10)}>Loading heart-rate samples…</T>
       ) : status === "error" ? (
-        <T v="hudCaption" size={10}>Couldn’t load today’s heart rate.</T>
+        <T v="hudCaption" size={ui(10)}>Couldn’t load today’s heart rate.</T>
       ) : points.length < 2 ? (
-        <T v="hudCaption" size={10}>Heart-rate samples will appear here after Google Health imports the day.</T>
+        <T v="hudCaption" size={ui(10)}>Heart-rate samples will appear here after Google Health imports the day.</T>
       ) : (
         <View>
           <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
@@ -339,7 +339,7 @@ export function HeartRateDayChart({
 
           <View style={styles.hours} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {ticks.map((tick) => (
-              <T key={tick.t} v="hudMicro" size={9}>
+              <T key={tick.t} v="hudMicro" size={ui(9)}>
                 {tick.label}
               </T>
             ))}
@@ -348,7 +348,7 @@ export function HeartRateDayChart({
             {legend.map((band) => (
               <View key={band.label} style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: band.color }]} />
-                <T v="hudMicro" size={9} style={styles.legendText}>
+                <T v="hudMicro" size={ui(9)} style={styles.legendText}>
                   {band.label}
                 </T>
               </View>
@@ -356,7 +356,7 @@ export function HeartRateDayChart({
             {restingHeartRate != null ? (
               <View style={styles.legendItem}>
                 <DashedLine color={white(0.4)} style={styles.legendDash} />
-                <T v="hudMicro" size={9} style={styles.legendText}>
+                <T v="hudMicro" size={ui(9)} style={styles.legendText}>
                   Rest {Math.round(restingHeartRate)}
                 </T>
               </View>
