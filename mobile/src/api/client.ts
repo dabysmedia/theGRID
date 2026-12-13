@@ -1,17 +1,28 @@
 import Constants from "expo-constants"
+import { Platform } from "react-native"
 
 /** Port the local web server listens on (see scripts/dev-api.mjs). */
 const DEV_API_PORT = 3100
 
+/** In development, the address the phone loaded the app from: this computer, as the phone sees it. */
+function devHost(): string | null {
+  if (!__DEV__) return null
+  return Constants.expoConfig?.hostUri?.split(":")[0] || null
+}
+
 function resolveApiUrl(): string | null {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim()
-  if (configured) return configured.replace(/\/+$/, "")
-  if (__DEV__) {
-    // In development the phone reaches this computer at the address it loaded
-    // the bundle from, so the local web server is on the same host.
-    const host = Constants.expoConfig?.hostUri?.split(":")[0]
-    if (host) return `http://${host}:${DEV_API_PORT}`
+  if (configured) {
+    const url = configured.replace(/\/+$/, "")
+    // "localhost" means this computer to the browser build, but the phone itself
+    // to a phone: there, swap in the computer's address the app was loaded from.
+    const host = Platform.OS === "web" ? null : devHost()
+    return host ? url.replace(/^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/, `$1${host}`) : url
   }
+  // In development the phone reaches this computer at the address it loaded
+  // the bundle from, so the local web server is on the same host.
+  const host = devHost()
+  if (host) return `http://${host}:${DEV_API_PORT}`
   // A release build never guesses: it talks to a server only when told which.
   return null
 }
