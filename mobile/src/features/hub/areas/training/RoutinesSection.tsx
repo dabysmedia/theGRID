@@ -398,14 +398,19 @@ export function RoutinesSection({
   )
 }
 
+// The chip colours, worked out here: a worklet on the UI thread cannot call mutedFg() or alpha().
+const CHIP_LABEL_OFF = mutedFg(0.7)
+const CHIP_COUNT_OFF = mutedFg(0.39)
+const CHIP_COUNT_ON = alpha(LIME_150, 0.55)
+
 /** One tag filter: its highlight and its text fade between states (`transition-colors`). */
 function TagChip({ label, count, on, onPress }: { label: string; count: number; on: boolean; onPress: () => void }) {
   const shown = useToggle(on, colorFade)
   const labelColor = useAnimatedStyle(() => ({
-    color: interpolateColor(shown.value, [0, 1], [mutedFg(0.7), LIME_150]),
+    color: interpolateColor(shown.value, [0, 1], [CHIP_LABEL_OFF, LIME_150]),
   }))
   const countColor = useAnimatedStyle(() => ({
-    color: interpolateColor(shown.value, [0, 1], [mutedFg(0.39), alpha(LIME_150, 0.55)]),
+    color: interpolateColor(shown.value, [0, 1], [CHIP_COUNT_OFF, CHIP_COUNT_ON]),
   }))
   return (
     <Press

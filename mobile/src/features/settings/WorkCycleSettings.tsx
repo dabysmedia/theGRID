@@ -226,7 +226,7 @@ function OptionCard({
   )
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: p.value }] }))
   const ring = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(ringOn.value, [0, 1], [mutedFg(0.35), colors.primary]),
+    borderColor: interpolateColor(ringOn.value, [0, 1], [RING_OFF, colors.primary]),
   }))
   return (
     <Press
@@ -257,6 +257,8 @@ function OptionCard({
 
 const EASE = Easing.bezier(0.22, 0.7, 0.18, 1)
 const BLOCK_GAP = sp(4)
+/** An unchosen ring, worked out here: a worklet cannot call mutedFg(). */
+const RING_OFF = mutedFg(0.35)
 const FIELDS_GAP = sp(3)
 const OPTION_IDLE = { borderColor: white(0.1), backgroundColor: white(0.025) }
 const OPTION_SELECTED = { borderColor: wash(colors.primary, 35), backgroundColor: wash(colors.primary, 7) }

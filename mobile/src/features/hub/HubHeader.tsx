@@ -26,6 +26,8 @@ import { T, kellySlab } from "~/ui/Text"
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 const AMBER = "#fcd34d"
+/** Scroll over which the glass frosts in. Worklets can only read numbers here, not call sp(). */
+const FROST = sp(6)
 
 /** Height of the header's row, below the status bar. */
 export const HUB_BAR = sp(14)
@@ -72,8 +74,8 @@ export function HubHeader({ height }: { /** Status bar plus HUB_BAR. */ height: 
   const { scrolled, scrollToTop } = useFeedScroll()
 
   // Clear at the top; frosted once the feed has moved a little under it.
-  const glass = useAnimatedStyle(() => ({ opacity: interpolate(scrolled.value, [0, sp(6)], [0, 1], "clamp") }))
-  const blur = useAnimatedProps(() => ({ intensity: interpolate(scrolled.value, [0, sp(6)], [0, 42], "clamp") }))
+  const glass = useAnimatedStyle(() => ({ opacity: interpolate(scrolled.value, [0, FROST], [0, 1], "clamp") }))
+  const blur = useAnimatedProps(() => ({ intensity: interpolate(scrolled.value, [0, FROST], [0, 42], "clamp") }))
 
   return (
     <View style={[styles.header, { height }]}>

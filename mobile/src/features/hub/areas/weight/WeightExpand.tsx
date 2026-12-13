@@ -26,6 +26,9 @@ import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
 const TEAL_100 = "#ccfbf1"
+// Off colours for the fades below, worked out here: a worklet cannot call mutedFg().
+const TAB_OFF = mutedFg(0.45)
+const SWITCH_OFF = mutedFg(0.55)
 const TEAL_300 = "#5eead4"
 
 const RANGE_OPTIONS: { label: string; name: string; days: number | null }[] = [
@@ -59,7 +62,7 @@ function Stat({ label, value, valueColor, note, noteColor }: { label: string; va
 function RangeTab({ label, name, active, onPress }: { label: string; name: string; active: boolean; onPress: () => void }) {
   const shown = useToggle(active, colorFade)
   const textColor = useAnimatedStyle(() => ({
-    color: interpolateColor(shown.value, [0, 1], [mutedFg(0.45), colors.foreground]),
+    color: interpolateColor(shown.value, [0, 1], [TAB_OFF, colors.foreground]),
   }))
   const mark = useAnimatedStyle(() => ({ opacity: shown.value }))
   return (
@@ -84,7 +87,7 @@ function RangeTab({ label, name, active, onPress }: { label: string; name: strin
 function ProjectionSwitch({ on, disabled, onPress }: { on: boolean; disabled: boolean; onPress: () => void }) {
   const shown = useToggle(on, colorFade)
   const textColor = useAnimatedStyle(() => ({
-    color: interpolateColor(shown.value, [0, 1], [mutedFg(0.55), TEAL_100]),
+    color: interpolateColor(shown.value, [0, 1], [SWITCH_OFF, TEAL_100]),
   }))
   const onIcon = useAnimatedStyle(() => ({ opacity: shown.value }))
   return (

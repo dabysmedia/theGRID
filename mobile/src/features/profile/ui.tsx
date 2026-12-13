@@ -306,7 +306,7 @@ export function OptionCard({
     [selected],
   )
   const ringStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(ring.value, [0, 1], [mutedFg(0.35), colors.primary]),
+    borderColor: interpolateColor(ring.value, [0, 1], [RING_OFF, colors.primary]),
   }))
   return (
     <Press
@@ -369,7 +369,7 @@ export function Switch({
   )
   const thumb = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(on.value, [0, 1], [THUMB_OFF, colors.primary]),
-    transform: [{ translateX: on.value * sp(5) }],
+    transform: [{ translateX: on.value * THUMB_TRAVEL }],
   }))
   const track = useToneStyle(checked, TRACK_OFF, TRACK_ON, 200)
   return (
@@ -391,6 +391,9 @@ export function Switch({
 }
 
 const THUMB_OFF = alpha(colors.foreground, 0.85)
+// Worked out here, not in the worklets: the UI thread cannot call sp() or mutedFg().
+const THUMB_TRAVEL = sp(5)
+const RING_OFF = mutedFg(0.35)
 const TRACK_OFF = { borderColor: white(0.15), backgroundColor: white(0.06) }
 const TRACK_ON = { borderColor: alpha(colors.primary, 0.45), backgroundColor: alpha(colors.primary, 0.25) }
 const CARD_IDLE = { borderColor: white(0.1), backgroundColor: white(0.025) }

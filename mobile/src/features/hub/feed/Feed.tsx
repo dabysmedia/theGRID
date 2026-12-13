@@ -89,6 +89,8 @@ export function useFeedScroll() {
 
 /** Where an area header stops while its area folds under it: this far below the chrome (the web's FEED_PIN_TOP). */
 const FEED_PIN_TOP = sp(2)
+/** How much of an area has to be under a stopped header before its glow is full. A number, not sp(), in a worklet. */
+const GLOW_RAMP = sp(3)
 
 /** The scrolling feed. Its direct children should be FeedSections (or anything else that stacks). */
 export function FeedScroll({
@@ -403,7 +405,7 @@ export function FeedSection({
   const clipStyle = useAnimatedStyle(() => ({ transform: [{ translateY: motion.value.pin }] }))
   // A glow in the area's colour marks the edge while something is passing under it.
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, (motion.value.pin - motion.value.lead) / sp(3))),
+    opacity: Math.max(0, Math.min(1, (motion.value.pin - motion.value.lead) / GLOW_RAMP)),
   }))
 
   // Scrolled all the way past (or back above) an area whose full view is open:
