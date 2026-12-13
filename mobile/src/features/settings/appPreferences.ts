@@ -20,6 +20,7 @@ import {
 } from "@/lib/app-preferences"
 
 import { useSession } from "~/session/SessionContext"
+import { setHapticsEnabled } from "~/ui/haptics"
 
 export { DEFAULT_APP_PREFERENCES, type AppPreferences }
 
@@ -29,6 +30,7 @@ const listeners = new Set<() => void>()
 
 function publish(userId: string, prefs: AppPreferences) {
   loaded.set(userId, prefs)
+  setHapticsEnabled(prefs.haptics)
   for (const listener of listeners) listener()
 }
 

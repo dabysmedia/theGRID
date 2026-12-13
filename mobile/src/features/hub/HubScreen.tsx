@@ -23,6 +23,7 @@ import { WaterArea } from "~/features/hub/areas/water/WaterArea"
 import { WeightArea } from "~/features/hub/areas/weight/WeightArea"
 import { FeedScroll } from "~/features/hub/feed/Feed"
 import { HubHeader } from "~/features/hub/HubHeader"
+import { useAppPreferences } from "~/features/settings/appPreferences"
 import { alpha, colors, sp } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { haptic } from "~/ui/haptics"
@@ -32,6 +33,7 @@ export const HUB_GUTTER = sp(5.5)
 
 export function HubScreen() {
   const client = useQueryClient()
+  const { prefs } = useAppPreferences()
   const [refreshing, setRefreshing] = useState(false)
   const refresh = useCallback(async () => {
     setRefreshing(true)
@@ -53,7 +55,11 @@ export function HubScreen() {
         <View style={styles.fill}>
           <FeedScroll
             contentStyle={styles.content}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+            refreshControl={
+              prefs.pullToRefresh ? (
+                <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />
+              ) : undefined
+            }
           >
             {/* The day as a grade and the crew come first. Below the rings the
                 areas run from most used to least: food, training, steps, sleep,

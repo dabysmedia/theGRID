@@ -4,7 +4,6 @@ import type { ReactNode } from "react"
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
-import { AppDock } from "~/features/dock/AppDock"
 import { colors, mutedFg, px, sp, white } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { Press } from "~/ui/Press"
@@ -24,7 +23,6 @@ export function Screen({
   trailing,
   children,
   scroll = true,
-  dock = true,
   contentStyle,
 }: {
   title: string
@@ -35,8 +33,6 @@ export function Screen({
   children: ReactNode
   /** False when the screen manages its own scrolling (a list, a chat). */
   scroll?: boolean
-  /** The app dock (Home, Stats, Journal, …) floats over the foot of the screen; false for a focused task. */
-  dock?: boolean
   contentStyle?: StyleProp<ViewStyle>
 }) {
   const router = useRouter()
@@ -76,7 +72,6 @@ export function Screen({
           <View style={[styles.fill, contentStyle]}>{children}</View>
         )}
       </SafeAreaView>
-      {dock && <AppDock />}
     </View>
   )
 }

@@ -586,7 +586,7 @@ export function WorkoutsScreen() {
 
   const opening = intent != null && intent.kind !== "start" && !startingWorkout
   return (
-    <Screen title="Workouts" dock={false} scroll={false} contentStyle={styles.center}>
+    <Screen title="Workouts" scroll={false} contentStyle={styles.center}>
       {startError ? (
         <>
           <T v="sm" c={colors.destructive} accessibilityRole="alert" style={styles.message}>

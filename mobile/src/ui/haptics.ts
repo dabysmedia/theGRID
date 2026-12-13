@@ -3,6 +3,13 @@ import { Platform } from "react-native"
 
 type Kind = "select" | "light" | "medium" | "success" | "warning" | "error"
 
+let enabled = true
+
+/** Settings → App experience → Haptics. Off silences every tap of feedback in the app. */
+export function setHapticsEnabled(value: boolean): void {
+  enabled = value
+}
+
 /**
  * One tap of feedback. Safe everywhere: a no-op where the device has no haptics.
  * - select: moving between options, toggles, opening More
@@ -10,7 +17,7 @@ type Kind = "select" | "light" | "medium" | "success" | "warning" | "error"
  * - success / warning / error: the result of saving something
  */
 export function haptic(kind: Kind = "select"): void {
-  if (Platform.OS === "web") return
+  if (Platform.OS === "web" || !enabled) return
   const run =
     kind === "select"
       ? Haptics.selectionAsync()
