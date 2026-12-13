@@ -8,9 +8,10 @@ import {
 } from "@expo-google-fonts/geist"
 import { KellySlab_400Regular } from "@expo-google-fonts/kelly-slab"
 import { useFonts } from "expo-font"
-import { Stack } from "expo-router"
+import { DarkTheme, Stack, ThemeProvider } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
+import * as SystemUI from "expo-system-ui"
 import { useEffect } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated"
@@ -24,6 +25,23 @@ import { ActiveDateProvider } from "~/state/ActiveDate"
 import { colors } from "~/theme"
 
 SplashScreen.preventAutoHideAsync()
+
+// The window under every screen is the page colour, not iOS's white: it shows at
+// the edges while a screen is swiped back and behind a sheet as it slides.
+void SystemUI.setBackgroundColorAsync(colors.background)
+
+/** The navigator's own colours (it falls back to a light theme otherwise, which shows through during a back swipe). */
+const navigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: colors.primary,
+    background: colors.background,
+    card: colors.background,
+    text: colors.foreground,
+    border: "transparent",
+  },
+}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -42,8 +60,10 @@ export default function RootLayout() {
         <SessionProvider>
           <ActiveDateProvider>
             <QuickLogProvider>
-              <StatusBar style="light" />
-              <RootStack fontsReady={fontsLoaded || fontError != null} />
+              <ThemeProvider value={navigationTheme}>
+                <StatusBar style="light" />
+                <RootStack fontsReady={fontsLoaded || fontError != null} />
+              </ThemeProvider>
             </QuickLogProvider>
           </ActiveDateProvider>
         </SessionProvider>

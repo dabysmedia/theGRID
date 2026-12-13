@@ -1,23 +1,22 @@
 /**
- * Food in the hub feed: calories eaten and three small blocks (Morning,
- * Afternoon, Evening) head the area, and the day's full timeline grows out
- * underneath as it scrolls in. Tapping a block opens it (add when empty, edit
- * otherwise); the + logs food. The timeline is already the whole day, so Food
- * has no More view, as on the web.
+ * Food in the hub feed. The header is the whole day at a glance: calories
+ * eaten, how that sits against the target, and the day's protein, fat and
+ * carbs. The day's timeline (Morning, Afternoon, Evening, each with its foods)
+ * grows out underneath as it scrolls in, and stacks into a deck as it folds.
+ * Tapping a block opens it (add when empty, edit otherwise); the + logs food.
  *
  * Port of src/components/hub/HubFoodSection.tsx with CaloriesFocusPanel.tsx
- * and `FoodLogPausedNote` from CaloriesExpandShell.tsx.
+ * and `FoodLogPausedNote` from CaloriesExpandShell.tsx. Phone-only: the web
+ * heads the area with three block tiles and repeats the day's macros over the
+ * timeline; on a phone both are the timeline's own job, so the header carries
+ * the macros and the tiles are gone.
  *
- * Motion: each block's bar glides to its new share (the web's
- * `transition-[width] duration-500 ease-out`). Phone-only, where the web swaps
- * the numbers: the calories eaten count to their new total after a log, a
- * block's total settles in, and the timeline's macro line and status line
- * fade in with the day's first food.
+ * Motion: the calories eaten count to their new total after a log, and the
+ * macro line grows in with the day's first food and settles to new totals.
  */
 import { Plus, Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native"
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
 import {
   FALLBACK_CALORIE_GOAL_MODE,
@@ -25,29 +24,26 @@ import {
   parseCalorieGoalMode,
   type CalorieGoalMode,
 } from "@/lib/calorie-goal-mode"
-import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
+import { MEAL_SLOT_LABEL, resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
 import { useLogSaved } from "~/data/query"
 import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditMealSheet"
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
-import { useFoodLog, type FoodLog, type SlotGroup } from "~/features/hub/areas/food/foodLog"
+import { useFoodLog, type FoodLog } from "~/features/hub/areas/food/foodLog"
 import { FOOD_COLOR, MacroRow, RED, ROUND, Tx } from "~/features/hub/areas/food/parts"
-import { barGlideShort, GlideWidth, Settle, useCountTo } from "~/features/hub/areas/water/motion"
+import { useCountTo } from "~/features/hub/areas/water/motion"
 import { useDashboard } from "~/features/hub/data"
 import { FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, mutedFg, px, sp, ui, white } from "~/theme"
+import { alpha, mutedFg, px, sp, ui } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { haptic } from "~/ui/haptics"
-import { enter, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
-import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
-
-const EMPTY_TILE_DOT = "#3a4350"
 /** iOS cannot present one sheet while another is still sliding away. */
 const SHEET_HANDOVER_MS = Platform.OS === "ios" ? 500 : 60
 
@@ -75,7 +71,7 @@ export function FoodArea() {
 
   const addFood = useCallback((slot: MealSlot) => openQuickLog("calories", { mealSlot: slot }), [openQuickLog])
 
-  const { groups, entries: dayEntries } = log
+  const { entries: dayEntries } = log
   const editBlock = useCallback(
     (slot: MealSlot) => {
       // Newest first, the order the log arrives in, as the web composer lists them.
@@ -93,8 +89,9 @@ export function FoodArea() {
   const ready = log.status === "ready"
   const foods = log.entries.length
   const narrow = width < 360
-  const barScale = Math.max(target, ...groups.map((group) => group.totals.calories), 1)
   const statusLine = calorieDayStatusLine(consumed, target, mode)
+  // The day's macros, once a food with them is in.
+  const macros = ready && foods > 0 && log.dayTotals.hasMacros
 
   return (
     <FeedSection
@@ -105,14 +102,7 @@ export function FoodArea() {
         vacationBlocked ? (
           <FoodLogPausedNote />
         ) : (
-          <FoodDetail
-            log={log}
-            consumed={consumed}
-            target={target}
-            mode={mode}
-            onAdd={addFood}
-            onEditBlock={editBlock}
-          />
+          <FoodDetail log={log} target={target} onAdd={addFood} onEditBlock={editBlock} />
         )
       }
     >
@@ -127,6 +117,13 @@ export function FoodArea() {
               vacationBlocked
                 ? "Vacation mode — food tracking paused"
                 : `${statusLine}${ready && foods > 0 && !narrow ? ` · ${foods} ${foods === 1 ? "food" : "foods"}` : ""}`
+            }
+            below={
+              vacationBlocked ? null : (
+                <Collapse open={macros}>
+                  <MacroRow totals={log.dayTotals} calories={false} style={styles.macros} />
+                </Collapse>
+              )
             }
             color={FOOD_COLOR}
           />
@@ -143,22 +140,6 @@ export function FoodArea() {
           </Press>
         )}
       </View>
-
-      {!vacationBlocked && (
-        <View style={[styles.tiles, narrow && styles.tilesNarrow]} accessibilityLabel="Food by time of day">
-          {groups.map((group) => (
-            <SlotTile
-              key={group.slot}
-              group={group}
-              isCurrent={group.slot === log.currentSlot}
-              ready={ready}
-              barScale={barScale}
-              narrow={narrow}
-              onPress={() => editBlock(group.slot)}
-            />
-          ))}
-        </View>
-      )}
 
       {editing ? (
         <EditMealSheet
@@ -182,139 +163,33 @@ export function FoodArea() {
   )
 }
 
-/* ── Header blocks ──────────────────────────────────────────────────────── */
-
-function SlotTile({
-  group,
-  isCurrent,
-  ready,
-  barScale,
-  narrow,
-  onPress,
-}: {
-  group: SlotGroup
-  isCurrent: boolean
-  ready: boolean
-  barScale: number
-  /** Phones under 360pt wide: the web drops the dot and tightens the type. */
-  narrow: boolean
-  onPress: () => void
-}) {
-  const { slot, entries, totals } = group
-  const accent = MEAL_SLOT_ACCENT[slot]
-  const label = MEAL_SLOT_LABEL[slot]
-  const count = entries.length
-  const countLabel = `${count} ${count === 1 ? "food" : "foods"}`
-
-  return (
-    <Press
-      onPress={onPress}
-      accessibilityLabel={
-        count > 0
-          ? `Edit ${label.toLowerCase()}: ${totals.calories.toLocaleString()} calories, ${countLabel}`
-          : `Add food to ${label.toLowerCase()}`
-      }
-      style={[styles.tile, isCurrent ? styles.tileCurrent : styles.tileIdle, narrow && styles.tileNarrow]}
-    >
-      <View style={styles.tileLabel}>
-        {!narrow && (
-          <View style={[styles.tileDot, { backgroundColor: count > 0 || isCurrent ? accent : EMPTY_TILE_DOT }]} />
-        )}
-        <Tx
-          size={narrow ? px(8) : px(9)}
-          w="semibold"
-          c={accent}
-          numberOfLines={1}
-          style={[styles.tileLabelText, { letterSpacing: narrow ? 0 : px(9) * 0.05 }]}
-        >
-          {label.toUpperCase()}
-        </Tx>
-      </View>
-      <Settle value={count > 0 ? totals.calories : -1} rise={3} style={styles.tileValue}>
-        <T v="sm" w="semibold" tabular numberOfLines={1}>
-          {count > 0 ? totals.calories.toLocaleString() : ready ? "—" : "·"}
-          {count > 0 && (
-            <Tx size={px(10)} w="medium" c={colors.mutedForeground}>
-              {" "}
-              cal
-            </Tx>
-          )}
-        </T>
-      </Settle>
-      <Tx size={narrow ? px(9) : px(10)} c={mutedFg(0.7)} numberOfLines={1}>
-        {count > 0 ? countLabel : isCurrent ? "Now · add" : "Empty"}
-      </Tx>
-      <View style={styles.tileTrack}>
-        <GlideWidth
-          percent={Math.min(100, (totals.calories / barScale) * 100)}
-          config={barGlideShort}
-          style={[styles.tileFill, { backgroundColor: accent }]}
-        />
-      </View>
-    </Press>
-  )
-}
-
-/* ── Detail: the day's macros, then the timeline ────────────────────────── */
+/* ── Detail: the day's timeline ─────────────────────────────────────── */
 
 function FoodDetail({
   log,
-  consumed,
   target,
-  mode,
   onAdd,
   onEditBlock,
 }: {
   log: FoodLog
-  consumed: number
   target: number
-  /** Calorie goal mode: decides whether going over or under reads as a miss. */
-  mode: CalorieGoalMode
   onAdd: (slot: MealSlot) => void
   onEditBlock: (slot: MealSlot) => void
 }) {
-  const hasFood = log.status === "ready" && log.entries.length > 0
   return (
     <View style={styles.detail} accessibilityLabel="Food timeline">
-      <View style={styles.detailHead}>
-        <T v="hudMicro" accessibilityRole="header">
-          Today&apos;s timeline
-        </T>
-        <Swap swapKey={hasFood}>
-          {hasFood ? (
-            <MacroRow totals={log.dayTotals} />
-          ) : (
-            <T v="hudCaption" style={styles.plainCaption}>
-              Morning · Afternoon · Evening
-            </T>
-          )}
-        </Swap>
-      </View>
-
-      <LayoutAnimationConfig skipEntering>
-        {hasFood ? (
-          <Animated.View entering={enter.fade} exiting={exit.fade}>
-            <Tx size={px(11)} c={mutedFg(0.75)} tabular style={styles.statusLine}>
-              {calorieDayStatusLine(consumed, target, mode)}
-            </Tx>
-          </Animated.View>
-        ) : null}
-      </LayoutAnimationConfig>
-
-      <View style={styles.timeline}>
-        <FoodTimeline
-          groups={log.groups}
-          target={target}
-          status={log.status}
-          currentSlot={log.currentSlot}
-          suggestions={log.suggestions}
-          quickAddPendingId={log.quickAddPendingId}
-          onAdd={onAdd}
-          onEditBlock={onEditBlock}
-          onQuickAdd={(slot, food) => void log.onQuickAdd(slot, food)}
-          onRetry={log.onRetry}
-        />
-      </View>
+      <FoodTimeline
+        groups={log.groups}
+        target={target}
+        status={log.status}
+        currentSlot={log.currentSlot}
+        suggestions={log.suggestions}
+        quickAddPendingId={log.quickAddPendingId}
+        onAdd={onAdd}
+        onEditBlock={onEditBlock}
+        onQuickAdd={(slot, food) => void log.onQuickAdd(slot, food)}
+        onRetry={log.onRetry}
+      />
     </View>
   )
 }
@@ -352,38 +227,10 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(RED[400], 0.1),
   },
 
-  tiles: { flexDirection: "row", gap: sp(2), marginTop: sp(3) },
-  tilesNarrow: { gap: sp(1.5) },
-  tile: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: ROUND.xl,
-    borderWidth: 1,
-    paddingHorizontal: sp(2.5),
-    paddingVertical: sp(2),
-  },
-  tileNarrow: { paddingHorizontal: sp(2) },
-  tileCurrent: { borderColor: white(0.12), backgroundColor: white(0.035) },
-  tileIdle: { borderColor: white(0.07), backgroundColor: "rgba(0, 0, 0, 0.15)" },
-  tileLabel: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
-  tileDot: { width: sp(1.5), height: sp(1.5), borderRadius: 9999 },
-  tileLabelText: { flexShrink: 1 },
-  tileValue: { marginTop: sp(1) },
-  tileTrack: { marginTop: sp(1.5), height: sp(1), borderRadius: 9999, overflow: "hidden", backgroundColor: white(0.06) },
-  tileFill: { height: "100%", borderRadius: 9999 },
+  macros: { marginTop: sp(1.5) },
 
   detail: { paddingHorizontal: sp(0.5) },
-  detailHead: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    columnGap: sp(3),
-    rowGap: sp(1),
-  },
   plainCaption: { letterSpacing: 0 },
-  statusLine: { paddingTop: sp(1.5) },
-  timeline: { marginTop: sp(3) },
 
   paused: { gap: sp(3), paddingHorizontal: sp(0.5) },
   pausedCaption: { marginTop: sp(1) },

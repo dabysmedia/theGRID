@@ -1,38 +1,41 @@
 /**
  * The hub's header: the THEGRID wordmark, the Habits shortcut and the profile
  * avatar (the header block of WeeklyHero.tsx). It floats over the feed, which
- * scrolls up under it: clear while the feed is at the top, frosted glass with a
- * hairline once there is something beneath it. Tapping the wordmark glides back
+ * scrolls up under it: clear while the feed is at the top; once there is
+ * something beneath it, the feed blurs as it passes under the bar, full behind
+ * the status bar and fading out just below the bar, so there is no edge and
+ * no dark band (the iOS scroll-edge look). Tapping the wordmark glides back
  * to the top. Habits and Profile push their own screens here (with the native
  * back swipe) instead of replacing the feed.
  */
-import { BlurView } from "expo-blur"
 import { LinearGradient as Fade } from "expo-linear-gradient"
 import { useRouter } from "expo-router"
 import { ListChecks, RotateCcw } from "lucide-react-native"
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native"
-import Animated, { interpolate, useAnimatedProps, useAnimatedStyle } from "react-native-reanimated"
+import Animated, { interpolate, useAnimatedStyle, useDerivedValue } from "react-native-reanimated"
 import Svg, { Defs, LinearGradient, Rect, Stop, Text as SvgText } from "react-native-svg"
 
 import { Avatar } from "~/components/Avatar"
 import { useFeedScroll } from "~/features/hub/feed/Feed"
 import { useUser } from "~/session/SessionContext"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, px, radius, rem, sp, UI_SCALE, white } from "~/theme"
+import { alpha, colors, px, radius, rem, sp, UI_SCALE } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { enter, exit, layout } from "~/ui/motion"
+import { ProgressiveBlur } from "~/ui/ProgressiveBlur"
 import { Press } from "~/ui/Press"
 import { T, kellySlab } from "~/ui/Text"
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 const AMBER = "#fcd34d"
-/** Scroll over which the glass frosts in. Worklets can only read numbers here, not call sp(). */
+/** Scroll over which the blur comes in. Worklets can only read numbers here, not call sp(). */
 const FROST = sp(6)
+/** The blur runs on past the bar by this much, fading out, and is full down to this far above the bar's bottom. */
+const FEATHER_BELOW = sp(2)
+const FEATHER_ABOVE = sp(3)
 
 /** Height of the header's row, below the status bar. */
 export const HUB_BAR = sp(14)
-
-const AnimatedBlur = Animated.createAnimatedComponent(BlurView)
 
 /** THEGRID in Kelly Slab with the glass gradient and the accent underline. */
 function Wordmark() {
@@ -73,22 +76,23 @@ export function HubHeader({ height }: { /** Status bar plus HUB_BAR. */ height: 
   const viewed = parseDayKey(activeDate)
   const { scrolled, scrollToTop } = useFeedScroll()
 
-  // Clear at the top; frosted once the feed has moved a little under it.
-  const glass = useAnimatedStyle(() => ({ opacity: interpolate(scrolled.value, [0, FROST], [0, 1], "clamp") }))
-  const blur = useAnimatedProps(() => ({ intensity: interpolate(scrolled.value, [0, FROST], [0, 42], "clamp") }))
+  // Clear at the top; blurred once the feed has moved a little under it.
+  const veil = useAnimatedStyle(() => ({ opacity: interpolate(scrolled.value, [0, FROST], [0, 1], "clamp") }))
+  const blur = useDerivedValue(() => interpolate(scrolled.value, [0, FROST], [0, 55], "clamp"))
+  const glassHeight = height + FEATHER_BELOW
 
   return (
     <View style={[styles.header, { height }]}>
-      {/* The glass: a native blur, darkened toward the page so the type on it stays crisp. */}
-      <View style={styles.glass} pointerEvents="none">
-        {Platform.OS === "android" ? null : <AnimatedBlur tint="dark" animatedProps={blur} style={absoluteFill} />}
-        <Animated.View style={[absoluteFill, glass]}>
-          <Fade colors={[alpha(colors.background, 0.78), alpha(colors.background, 0.6)]} style={absoluteFill} />
+      {/* The blur, fading out at its bottom edge, with only a whisper of the page's dark behind the status bar. */}
+      <View style={[styles.glass, { height: glassHeight }]} pointerEvents="none">
+        {Platform.OS === "android" ? null : (
+          <ProgressiveBlur solidUntil={(height - FEATHER_ABOVE) / glassHeight} intensity={blur} style={absoluteFill} />
+        )}
+        <Animated.View style={[absoluteFill, veil]}>
           <Fade
-            colors={[white(0), white(0.1), white(0)]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.hairline}
+            colors={[alpha(colors.background, 0.3), alpha(colors.background, 0.1), alpha(colors.background, 0)]}
+            locations={[0, 0.55, 1]}
+            style={absoluteFill}
           />
         </Animated.View>
       </View>
@@ -153,8 +157,7 @@ export function HubHeader({ height }: { /** Status bar plus HUB_BAR. */ height: 
 
 const styles = StyleSheet.create({
   header: { position: "absolute", top: 0, left: 0, right: 0, justifyContent: "flex-end", zIndex: 50 },
-  glass: { ...absoluteFill, overflow: "hidden" },
-  hairline: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth * 2 },
+  glass: { position: "absolute", top: 0, left: 0, right: 0 },
   row: {
     height: HUB_BAR,
     flexDirection: "row",

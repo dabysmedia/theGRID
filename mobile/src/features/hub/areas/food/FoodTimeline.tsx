@@ -257,13 +257,12 @@ function SlotBlock({
   const washId = "slot" + useId().replace(/[^a-zA-Z0-9]/g, "")
 
   const shift = fan?.shift ?? 0
-  const depth = fan?.depth ?? 0
   const saved = fan?.saved ?? 0
   const stacked = useDerivedValue(() => (saved > 0 ? Math.min(1, Math.max(0, lead.value / saved)) : 0))
-  // Blocks further down the deck sit on top; the ones under them shrink back a touch.
-  const fanStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -stacked.value * shift }, { scale: 1 - stacked.value * depth * 0.03 }],
-  }))
+  // Blocks further down the deck sit on top. The web also shrinks the ones
+  // underneath a touch; a phone keeps them full size, since a scaled card's
+  // text and art are resampled on iOS and go soft. The shadow gives the depth.
+  const fanStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -stacked.value * shift }] }))
   // The block on top casts a shadow up onto the one it covers.
   const shadowStyle = useAnimatedStyle(() => ({ shadowOpacity: stacked.value * 0.6 }))
 

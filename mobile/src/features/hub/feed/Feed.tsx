@@ -428,21 +428,23 @@ export function FeedSection({
     },
   )
 
+  // Arriving: fully there once the section's top has risen from the bottom
+  // edge to a little past the middle of the screen, or the feed can scroll no further.
+  const arrival = useDerivedValue(() => {
+    if (reduced) return 1
+    if (!measured.value) return 0
+    if (scrollY.value + viewport.value >= contentHeight.value - 4 && contentHeight.value > 0) return 1
+    const into = scrollY.value + viewport.value - (feedTop.value + top.value)
+    return interpolate(into, [viewport.value * 0.08, viewport.value * 0.4], [0, 1], "clamp")
+  })
   const p = useDerivedValue(() => {
     if (reduced) return 1
     if (!measured.value) return 0
-    // Arriving: fully there once the section's top has risen from the bottom
-    // edge to a little past the middle of the screen, or the feed can scroll no further.
-    let arrived = 1
-    if (!(scrollY.value + viewport.value >= contentHeight.value - 4 && contentHeight.value > 0)) {
-      const into = scrollY.value + viewport.value - (feedTop.value + top.value)
-      arrived = interpolate(into, [viewport.value * 0.08, viewport.value * 0.4], [0, 1], "clamp")
-    }
     // Leaving: the detail's marks un-grow as its edge closes over them, or as
     // an area that does not fold is pushed past.
     const { lead: folded, passed, span } = motion.value
     const open = 1 - Math.min(1, (folded + passed) / span)
-    return arrived * open
+    return arrival.value * open
   })
 
   const detailStyle = useAnimatedStyle(() => {
@@ -450,9 +452,19 @@ export function FeedSection({
     const counter = -motion.value.pin + motion.value.lead
     // An area that scrolls off only fades its detail (the web's crew).
     if (!fold) return { opacity: Math.max(0, Math.min(1, v * 2 - 0.1)), transform: [{ translateY: counter }] }
+    // A deck stays in front, whole and sharp, the whole way: it only rises in
+    // when it arrives, and as it folds its cards slide into the stack and the
+    // closing edge takes them. No scale and no fade, because iOS draws text and
+    // pictures into bitmaps, and a scaled one goes soft.
+    if (deck) {
+      const arriving = arrival.value
+      return {
+        opacity: Math.max(0, Math.min(1, arriving * 1.5 - 0.2)),
+        transform: [{ translateY: counter + (1 - arriving) * 12 }],
+      }
+    }
     return {
-      // A deck fades late: it should still be there to look at while it stacks.
-      opacity: Math.max(0, Math.min(1, deck ? v * 3.2 - 0.12 : v * 1.5 - 0.2)),
+      opacity: Math.max(0, Math.min(1, v * 1.5 - 0.2)),
       transform: [{ translateY: counter + (1 - v) * 12 }, { scale: 0.97 + v * 0.03 }],
     }
   })
@@ -537,12 +549,22 @@ export function FeedAreaTitle({ children, color }: { children: ReactNode; color?
 }
 
 /** Title row for an area with no instrument of its own: icon tile, name, value line, caption, trailing control. */
+/** An area's icon in its tinted tile, as it leads the area's header. */
+export function FeedIconTile({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
+  return (
+    <View style={[styles.iconTile, { borderColor: wash(color, 28), backgroundColor: wash(color, 10) }]}>
+      <Icon size={px(18)} color={color} strokeWidth={2} />
+    </View>
+  )
+}
+
 export function FeedSectionHeader({
-  icon: Icon,
+  icon,
   title,
   value,
   unit,
   caption,
+  below,
   color,
   trailing,
 }: {
@@ -551,15 +573,15 @@ export function FeedSectionHeader({
   value?: ReactNode
   unit?: ReactNode
   caption?: ReactNode
+  /** A line under the caption, in the text column (the food area's macros). */
+  below?: ReactNode
   /** Accent colour for the icon tile and title. */
   color: string
   trailing?: ReactNode
 }) {
   return (
     <View style={styles.headerRow}>
-      <View style={[styles.iconTile, { borderColor: wash(color, 28), backgroundColor: wash(color, 10) }]}>
-        <Icon size={px(18)} color={color} strokeWidth={2} />
-      </View>
+      <FeedIconTile icon={icon} color={color} />
       <View style={styles.headerText}>
         <FeedAreaTitle color={color}>{title}</FeedAreaTitle>
         <View style={styles.valueLine}>
@@ -579,6 +601,7 @@ export function FeedSectionHeader({
             {caption}
           </T>
         )}
+        {below}
       </View>
       {trailing}
     </View>

@@ -55,21 +55,31 @@ export function MacroPill({ value, letter, color }: { value: number; letter: str
   )
 }
 
-/** Calories, then whichever macros were recorded; settles in when a log changes them. */
-export function MacroRow({ totals, style }: { totals: SlotTotals; style?: StyleProp<ViewStyle> }) {
+/** Calories, then whichever macros were recorded; settles in when a log changes them. `calories={false}` shows the macros alone. */
+export function MacroRow({
+  totals,
+  calories = true,
+  style,
+}: {
+  totals: SlotTotals
+  calories?: boolean
+  style?: StyleProp<ViewStyle>
+}) {
   const key = totals.hasMacros
     ? `${totals.calories}|${round1(totals.protein)}|${round1(totals.fat)}|${round1(totals.carbs)}`
     : String(totals.calories)
   return (
     <Settle value={key} rise={3} style={[styles.macroRow, style]}>
-      <View style={styles.pill} accessible accessibilityLabel={`${totals.calories.toLocaleString()} calories`}>
-        <Tx size={px(11)} w="bold" c={FOOD_COLOR} tabular>
-          {totals.calories.toLocaleString()}
-        </Tx>
-        <Tx size={px(9)} w="semibold" c={mutedFg(0.5)} style={styles.calUnit}>
-          CAL
-        </Tx>
-      </View>
+      {calories ? (
+        <View style={styles.pill} accessible accessibilityLabel={`${totals.calories.toLocaleString()} calories`}>
+          <Tx size={px(11)} w="bold" c={FOOD_COLOR} tabular>
+            {totals.calories.toLocaleString()}
+          </Tx>
+          <Tx size={px(9)} w="semibold" c={mutedFg(0.5)} style={styles.calUnit}>
+            CAL
+          </Tx>
+        </View>
+      ) : null}
       {totals.hasMacros ? (
         <>
           <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} />

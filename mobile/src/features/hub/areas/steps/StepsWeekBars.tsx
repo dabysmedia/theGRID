@@ -18,7 +18,9 @@ import Animated, {
 } from "react-native-reanimated"
 import Svg, { Line } from "react-native-svg"
 
-import { FeedAreaTitle } from "~/features/hub/feed/Feed"
+import { Footprints } from "lucide-react-native"
+
+import { FeedAreaTitle, FeedIconTile } from "~/features/hub/feed/Feed"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/ui/Text"
@@ -88,7 +90,10 @@ export function StepsWeekBars({
   return (
     <View style={styles.wrap}>
       <View style={styles.titleRow}>
-        <FeedAreaTitle color={STEPS_COLOR}>Steps</FeedAreaTitle>
+        <View style={styles.titleLead}>
+          <FeedIconTile icon={Footprints} color={STEPS_COLOR} />
+          <FeedAreaTitle color={STEPS_COLOR}>Steps</FeedAreaTitle>
+        </View>
         <T size={LETTER} c={mutedFg(0.55)} tabular numberOfLines={1} style={styles.summary}>
           {state === "loading" ? (
             "—"
@@ -280,12 +285,13 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "space-between",
     columnGap: sp(1.5),
     rowGap: sp(0.5),
     marginBottom: sp(2),
   },
+  titleLead: { flexDirection: "row", alignItems: "center", gap: sp(3) },
   summary: { marginLeft: "auto", flexShrink: 0, lineHeight: lineHeightFor(LETTER), letterSpacing: 0 },
   summaryPart: { lineHeight: lineHeightFor(LETTER), letterSpacing: 0 },
   bars: { flexDirection: "row", alignItems: "flex-end", gap: sp(1), paddingHorizontal: sp(0.5) },

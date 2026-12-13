@@ -1,7 +1,8 @@
 import { StyleSheet, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, G, Line, LinearGradient, Mask, Pattern, RadialGradient, Rect, Stop } from "react-native-svg"
 
-import { colors } from "~/theme"
+import { colors, sp } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 
 /**
@@ -10,10 +11,17 @@ import { absoluteFill } from "~/ui/layout"
  * phone's width, so here the glass is the page itself: a smooth steel-to-black
  * wash fills the middle where the content is read, and the faint 32pt grid
  * shows only at the far left and right, fading in toward the screen's edges.
- * The ladder-yellow glow still falls in from the top. Static, so it costs
- * nothing while scrolling.
+ * The glass starts below the header: behind the status bar and the Dynamic
+ * Island the page stays plain and dark, and the glass fades in over the next
+ * stretch, so it never reads as a panel standing up into the bar. The
+ * ladder-yellow glow still falls in from the top. Static, so it costs nothing
+ * while scrolling.
  */
 export function AppBackground() {
+  const { top } = useSafeAreaInsets()
+  // Clear down to just under the status bar, full a header's height further on.
+  const glassFrom = top + sp(4)
+  const glassFull = top + sp(30)
   return (
     <View style={styles.fill} pointerEvents="none">
       <Svg width="100%" height="100%">
@@ -50,6 +58,16 @@ export function AppBackground() {
           <Mask id="bgMiddle" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
             <Rect width="100%" height="100%" fill="url(#bgMiddleFade)" />
           </Mask>
+          {/* And from the top: none behind the status bar, easing in below the header. */}
+          <LinearGradient id="bgTopFade" x1="0" y1={glassFrom} x2="0" y2={glassFull} gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#000000" />
+            <Stop offset="0.35" stopColor="#3d3d3d" />
+            <Stop offset="0.7" stopColor="#b5b5b5" />
+            <Stop offset="1" stopColor="#ffffff" />
+          </LinearGradient>
+          <Mask id="bgTop" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+            <Rect width="100%" height="100%" fill="url(#bgTopFade)" />
+          </Mask>
           {/* Ellipses are a unit circle plus a transform: standard SVG, so the browser build draws what the phone does. */}
           <RadialGradient id="bgGlow" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 -0.12) scale(1.1 0.48)">
             <Stop offset="0" stopColor={colors.primary} stopOpacity={0.13} />
@@ -69,7 +87,7 @@ export function AppBackground() {
             <Stop offset="0" stopColor="#ffffff" stopOpacity={0.04} />
             <Stop offset="0.55" stopColor="#ffffff" stopOpacity={0} />
           </LinearGradient>
-          <RadialGradient id="bgHighlight" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 -0.05) scale(0.75 0.34)">
+          <RadialGradient id="bgHighlight" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 0.06) scale(0.75 0.3)">
             <Stop offset="0" stopColor="#a5acb5" stopOpacity={0.1} />
             <Stop offset="1" stopColor="#a5acb5" stopOpacity={0} />
           </RadialGradient>
@@ -85,11 +103,13 @@ export function AppBackground() {
         <Rect width="100%" height="100%" fill={colors.background} />
         <Rect width="100%" height="100%" fill="url(#bgGrid)" mask="url(#bgEdges)" />
         <Rect width="100%" height="100%" fill="url(#bgGlow)" />
-        <G mask="url(#bgMiddle)">
-          <Rect width="100%" height="100%" fill="url(#bgGlass)" />
-          <Rect width="100%" height="100%" fill="url(#bgSheen)" />
-          <Rect width="100%" height="100%" fill="url(#bgHighlight)" />
-          <Rect width="100%" height="100%" fill="url(#bgCool)" />
+        <G mask="url(#bgTop)">
+          <G mask="url(#bgMiddle)">
+            <Rect width="100%" height="100%" fill="url(#bgGlass)" />
+            <Rect width="100%" height="100%" fill="url(#bgSheen)" />
+            <Rect width="100%" height="100%" fill="url(#bgHighlight)" />
+            <Rect width="100%" height="100%" fill="url(#bgCool)" />
+          </G>
         </G>
         <Rect width="100%" height="100%" fill="url(#bgSteel)" />
       </Svg>
