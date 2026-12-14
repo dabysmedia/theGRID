@@ -6,6 +6,9 @@
  * Not now, avatar), the hub rail (back, area dot, chapter, counter), one pill
  * per step in that step's area colour, the step, and the step's action. The
  * outgoing step stays mounted for a moment to slide out as the next slides in.
+ *
+ * A profile just made with an account also gets the app's photo step after the
+ * welcome (./StepPhoto): a pane of the wizard's own, around the shared steps.
  */
 import MaskedViewClass from "@react-native-masked-view/masked-view"
 import { LinearGradient as Fade } from "expo-linear-gradient"
@@ -54,7 +57,7 @@ import { TRAINING_SPLIT_DEFINITIONS } from "@/lib/workouts/training-split"
 
 import { Avatar } from "~/components/Avatar"
 import { apiSend } from "~/data/query"
-import { PROGRESS_STEPS, STEP_AREA } from "~/features/onboarding/areas"
+import { PROGRESS_STEPS, paneArea, type PaneKey } from "~/features/onboarding/areas"
 import {
   AreaProvider,
   Tick,
@@ -63,12 +66,14 @@ import {
   type WizardContextValue,
   type WizardMode,
 } from "~/features/onboarding/parts"
+import { PhotoStep } from "~/features/onboarding/StepPhoto"
 import { PlanStep } from "~/features/onboarding/StepPlan"
 import { CommitStep, DoneStep } from "~/features/onboarding/StepsFinish"
 import { ActivityStep, BodyStep, PhaseStep, WeightStep } from "~/features/onboarding/StepsBody"
 import { DevicesStep, WelcomeStep } from "~/features/onboarding/StepsIntro"
 import { FrequencyStep, SplitStep, TrainingGoalStep } from "~/features/onboarding/StepsTraining"
 import { clearDraft, clearResume, markResume, writeDraft } from "~/features/onboarding/store"
+import { useAuthFlags } from "~/session/AuthConfig"
 import { useSession } from "~/session/SessionContext"
 import { dayKeyOf } from "~/state/ActiveDate"
 import { UI_SCALE, alpha, colors, fg, mutedFg, radius, rem, sp, tint, wash, white } from "~/theme"
@@ -118,6 +123,10 @@ const STEP_VIEWS: Record<WizardStep, () => ReactElement | null> = {
 }
 
 const stepIndex = (step: WizardStep) => WIZARD_STEPS.indexOf(step)
+/** A pane's place in the order: the photo step sits between the welcome and the next step. */
+const paneIndex = (pane: PaneKey) => (pane === "photo" ? stepIndex("welcome") + 0.5 : stepIndex(pane))
+/** The step the photo step leads to. */
+const AFTER_PHOTO = WIZARD_STEPS[stepIndex("welcome") + 1]
 
 type OnboardingWizardProps = {
   userId: string
@@ -146,6 +155,12 @@ export function OnboardingWizard({
   const insets = useSafeAreaInsets()
   const { state } = useSession()
   const user = state.status === "signedIn" ? state.user : null
+  const { accountLogin } = useAuthFlags()
+  // A new profile (first run) made while accounts are on, still without a photo, gets the photo
+  // step. Decided once, so the step doesn't vanish the moment its photo is saved.
+  const [withPhoto] = useState(() => accountLogin && mode === "first" && !user?.avatarUrl)
+  const [onPhoto, setOnPhoto] = useState(false)
+  const onPhotoRef = useRef(false)
 
   const [draft, setDraft] = useState<WizardDraft>(() => {
     const restored = restoreDraft(initialDraft(prefill), storedDraft)
@@ -153,7 +168,7 @@ export function OnboardingWizard({
     const gap = firstIncompleteStep(restored, prefill)
     return gap && stepIndex(restored.step) > stepIndex(gap) ? { ...restored, step: gap } : restored
   })
-  const [transition, setTransition] = useState<{ prev: WizardStep | null; dir: 1 | -1 }>({ prev: null, dir: 1 })
+  const [transition, setTransition] = useState<{ prev: PaneKey | null; dir: 1 | -1 }>({ prev: null, dir: 1 })
   const [saveState, setSaveState] = useState<SaveState>("idle")
   const [saveError, setSaveError] = useState("")
 
@@ -174,6 +189,8 @@ export function OnboardingWizard({
   )
 
   const step = draft.step
+  /** What the stage shows: the step, or the photo step in front of the welcome. */
+  const onStage: PaneKey = onPhoto ? "photo" : step
   const plan = useMemo(() => derivePlan(draft, prefill), [draft, prefill])
 
   /* ── persistence: survives the app being closed, and a provider sign-in ── */
@@ -199,12 +216,28 @@ export function OnboardingWizard({
   }, [])
 
   const goTo = useCallback((target: WizardStep) => {
-    const from = draftRef.current.step
+    const from: PaneKey = onPhotoRef.current ? "photo" : draftRef.current.step
     if (from === target) return
     Keyboard.dismiss()
+    onPhotoRef.current = false
+    setOnPhoto(false)
     draftRef.current = { ...draftRef.current, step: target }
-    setTransition({ prev: from, dir: stepIndex(target) > stepIndex(from) ? 1 : -1 })
+    setTransition({ prev: from, dir: paneIndex(target) > paneIndex(from) ? 1 : -1 })
     setDraft((current) => ({ ...current, step: target }))
+  }, [])
+
+  /** The photo step, from the welcome (forward) or the step after it (back). The draft stays on the welcome meanwhile. */
+  const goToPhoto = useCallback(() => {
+    if (onPhotoRef.current) return
+    const from = draftRef.current.step
+    Keyboard.dismiss()
+    onPhotoRef.current = true
+    setOnPhoto(true)
+    setTransition({ prev: from, dir: paneIndex("photo") > paneIndex(from) ? 1 : -1 })
+    if (from !== "welcome") {
+      draftRef.current = { ...draftRef.current, step: "welcome" }
+      setDraft((current) => ({ ...current, step: "welcome" }))
+    }
   }, [])
 
   useEffect(() => {
@@ -214,18 +247,35 @@ export function OnboardingWizard({
   }, [transition])
 
   const next = useCallback(() => {
+    // The photo is optional: on from it whether or not one was chosen.
+    if (onPhotoRef.current) {
+      goTo(AFTER_PHOTO)
+      return
+    }
     const current = draftRef.current
     if (!isStepComplete(current.step, current, prefill)) return
+    if (withPhoto && current.step === "welcome") {
+      goToPhoto()
+      return
+    }
     const following = WIZARD_STEPS[stepIndex(current.step) + 1]
     if (following) goTo(following)
-  }, [goTo, prefill])
+  }, [goTo, goToPhoto, prefill, withPhoto])
 
   const back = useCallback(() => {
+    if (onPhotoRef.current) {
+      goTo("welcome")
+      return
+    }
     const current = draftRef.current.step
     if (current === "done" || saveStateRef.current === "saving" || saveStateRef.current === "saved") return
+    if (withPhoto && current === AFTER_PHOTO) {
+      goToPhoto()
+      return
+    }
     const previous = WIZARD_STEPS[stepIndex(current) - 1]
     if (previous) goTo(previous)
-  }, [goTo])
+  }, [goTo, goToPhoto, withPhoto])
 
   /* ── commit ── */
 
@@ -261,7 +311,7 @@ export function OnboardingWizard({
 
   const dismissible = mode !== "first" && saveState !== "saving" && step !== "done"
   const dismiss = useCallback(() => onClose("dismissed"), [onClose])
-  const canGoBack = step !== "welcome" && step !== "done" && saveState !== "saving" && saveState !== "saved"
+  const canGoBack = onPhoto || (step !== "welcome" && step !== "done" && saveState !== "saving" && saveState !== "saved")
 
   // Android's back: a step back, then Not now; the screens underneath never see it while setup is up.
   useEffect(() => {
@@ -273,12 +323,13 @@ export function OnboardingWizard({
     return () => subscription.remove()
   }, [back, canGoBack, dismiss, dismissible])
 
-  const complete = isStepComplete(step, draft, prefill)
+  const complete = onPhoto || isStepComplete(step, draft, prefill)
   const anyWearable =
     prefill.wearables.googleHealth.connected || prefill.wearables.garmin.connected || prefill.wearables.others.length > 0
   const weightUnchanged = prefill.weight != null && Math.abs(prefill.weight.value - draft.weight) < 0.05
 
   const action: { label: string; onPress: () => void; hidden?: boolean } | null = (() => {
+    if (onPhoto) return { label: user?.avatarUrl ? "Continue" : "Skip for now", onPress: next }
     switch (step) {
       case "welcome":
         return { label: mode === "first" ? "Get started" : mode === "returning" ? "Tune my plan" : "Start", onPress: next }
@@ -299,15 +350,17 @@ export function OnboardingWizard({
     }
   })()
 
-  const area = STEP_AREA[step]
+  const area = paneArea(onStage)
+  // The steps that count toward progress, the photo step first when there is one.
+  const progressSteps: PaneKey[] = withPhoto ? ["photo", ...PROGRESS_STEPS] : PROGRESS_STEPS
   // Position among the steps that count: 0 on the welcome, all of them on the last screen.
-  const position = step === "done" ? PROGRESS_STEPS.length : PROGRESS_STEPS.indexOf(step) + 1
+  const position = onStage === "done" ? progressSteps.length : progressSteps.indexOf(onStage) + 1
   const counter =
-    step === "welcome"
-      ? `${PROGRESS_STEPS.length} steps`
-      : step === "done"
+    onStage === "welcome"
+      ? `${progressSteps.length} steps`
+      : onStage === "done"
         ? "Set"
-        : `${String(position).padStart(2, "0")} / ${PROGRESS_STEPS.length}`
+        : `${String(position).padStart(2, "0")} / ${progressSteps.length}`
 
   const context: WizardContextValue = {
     draft,
@@ -326,7 +379,7 @@ export function OnboardingWizard({
     commit,
   }
 
-  const panes: WizardStep[] = transition.prev && transition.prev !== step ? [transition.prev, step] : [step]
+  const panes: PaneKey[] = transition.prev && transition.prev !== onStage ? [transition.prev, onStage] : [onStage]
   const actionHidden = !action || action.hidden === true
 
   /* ── the overlay's own arrival and leaving (`.ob-root`, `.ob-card`) ── */
@@ -359,7 +412,7 @@ export function OnboardingWizard({
   const fadeBottom = stageHeight > 0 ? Math.max(0.8, 1 - FADE_BOTTOM / stageHeight) : 0.98
 
   const stagePanes = panes.map((pane) => (
-    <Pane key={pane} step={pane} active={pane === step} dir={transition.dir} />
+    <Pane key={pane} step={pane} active={pane === onStage} dir={transition.dir} />
   ))
 
   return (
@@ -452,22 +505,22 @@ export function OnboardingWizard({
           accessibilityLabel="Setup progress"
           accessibilityValue={{
             min: 0,
-            max: PROGRESS_STEPS.length,
+            max: progressSteps.length,
             now: position,
             text:
-              step === "welcome"
+              onStage === "welcome"
                 ? "Not started"
-                : step === "done"
+                : onStage === "done"
                   ? "Finished"
-                  : `Step ${position} of ${PROGRESS_STEPS.length}: ${area.chapter}`,
+                  : `Step ${position} of ${progressSteps.length}: ${area.chapter}`,
           }}
         >
-          {PROGRESS_STEPS.map((item, index) => (
+          {progressSteps.map((item, index) => (
             <Segment
               key={item}
-              color={STEP_AREA[item].color}
+              color={paneArea(item).color}
               on={index < position}
-              current={index === position - 1 && step !== "done"}
+              current={index === position - 1 && onStage !== "done"}
             />
           ))}
         </View>
@@ -499,7 +552,7 @@ export function OnboardingWizard({
           hidden={actionHidden}
           complete={complete}
           color={area.color}
-          arrow={step !== "done"}
+          arrow={onStage !== "done"}
         />
       </Animated.View>
     </Animated.View>
@@ -605,8 +658,8 @@ function Segment({ color, on, current }: { color: string; on: boolean; current: 
 }
 
 /** One step's pane. The outgoing one stays a moment to slide out; the incoming one slides in. */
-function Pane({ step, active, dir }: { step: WizardStep; active: boolean; dir: 1 | -1 }) {
-  const StepView = STEP_VIEWS[step]
+function Pane({ step, active, dir }: { step: PaneKey; active: boolean; dir: 1 | -1 }) {
+  const StepView = step === "photo" ? PhotoStep : STEP_VIEWS[step]
   const opacity = useSharedValue(0)
   const shift = useSharedValue(PANE_IN_SHIFT * dir)
   useEffect(() => {

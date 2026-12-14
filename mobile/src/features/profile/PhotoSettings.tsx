@@ -3,14 +3,13 @@
  * picker crops it to a square, in place of the web's crop dialog), upload it,
  * or remove it. Port of src/components/ProfilePhotoSettings.tsx.
  */
-import * as ImagePicker from "expo-image-picker"
 import { Camera, ImageUp, Trash2 } from "lucide-react-native"
 import { useState } from "react"
-import { Platform, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
-import { apiFetch } from "~/api/client"
 import { apiSend, useLogSaved } from "~/data/query"
+import { pickAvatarImage, uploadAvatar } from "~/features/profile/avatarUpload"
 import { messageOf, useRefreshUser } from "~/features/profile/data"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
 import { Btn, HudDivider, NoteReveal, Panel, SectionDescription, SectionHeading, text } from "~/features/profile/ui"
@@ -18,9 +17,6 @@ import { useUser } from "~/session/SessionContext"
 import { rem, sp } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { enter, exit } from "~/ui/motion"
-
-const MAX_FILE_BEFORE_CROP = 12 * 1024 * 1024
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 export function PhotoSettings() {
   const user = useUser()
@@ -30,57 +26,26 @@ export function PhotoSettings() {
   const [message, setMessage] = useState("")
   const hasPhoto = Boolean(user.avatarUrl)
 
-  async function upload(asset: ImagePicker.ImagePickerAsset) {
-    const type = asset.mimeType ?? "image/jpeg"
-    const name = type === "image/png" ? "avatar.png" : type === "image/webp" ? "avatar.webp" : "avatar.jpg"
-    const form = new FormData()
-    if (Platform.OS === "web") {
-      // The browser build has a real File (or a blob URL) rather than a file on disk.
-      const file = asset.file ?? (await (await fetch(asset.uri)).blob())
-      form.append("file", file, name)
-    } else {
-      form.append("file", { uri: asset.uri, name, type } as unknown as Blob)
-    }
-    const response = await apiFetch("/api/users/avatar", { method: "POST", body: form })
-    const data: { error?: string } = await response.json().catch(() => ({}))
-    if (!response.ok) {
-      setMessage(data.error || "Upload failed")
-      haptic("error")
-      return
-    }
-    await refreshUser()
-    void logSaved()
-    haptic("success")
-  }
-
   async function pick() {
     if (busy) return
     setMessage("")
-    let result: ImagePicker.ImagePickerResult
-    try {
-      result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.85,
-      })
-    } catch {
-      setMessage("Photos are not available here.")
+    const picked = await pickAvatarImage()
+    if (picked.kind === "refused") {
+      setMessage(picked.message)
       return
     }
-    const asset = result.canceled ? null : result.assets[0]
-    if (!asset) return
-    if (asset.mimeType && !ALLOWED_TYPES.includes(asset.mimeType)) {
-      setMessage("Use a JPEG, PNG, or WebP image.")
-      return
-    }
-    if (asset.fileSize != null && asset.fileSize > MAX_FILE_BEFORE_CROP) {
-      setMessage("Image is too large. Choose one under 12 MB.")
-      return
-    }
+    if (picked.kind !== "picked") return
     setBusy(true)
     try {
-      await upload(asset)
+      const uploaded = await uploadAvatar(picked.asset)
+      if (!uploaded.ok) {
+        setMessage(uploaded.message)
+        haptic("error")
+        return
+      }
+      await refreshUser()
+      void logSaved()
+      haptic("success")
     } catch {
       setMessage("Network error")
       haptic("error")

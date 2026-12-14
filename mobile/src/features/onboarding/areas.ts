@@ -5,6 +5,7 @@
  */
 import {
   CalendarDays,
+  Camera,
   Check,
   Crosshair,
   Dumbbell,
@@ -52,6 +53,19 @@ export const STEP_AREA: Record<WizardStep, StepArea> = {
 
 /** The steps that count toward progress: everything between the welcome and the last screen. */
 export const PROGRESS_STEPS: WizardStep[] = WIZARD_STEPS.filter((step) => step !== "welcome" && step !== "done")
+
+/**
+ * The app's own step, after the welcome, for a profile that has just been made with an account:
+ * its photo. Not one of the shared wizard's steps (the web has no such step), so the wizard
+ * shows it as a pane of its own around them.
+ */
+export type PaneKey = WizardStep | "photo"
+
+export const PHOTO_AREA: StepArea = { chapter: "Profile", color: ACCENT, icon: Camera }
+
+export function paneArea(pane: PaneKey): StepArea {
+  return pane === "photo" ? PHOTO_AREA : STEP_AREA[pane]
+}
 
 export const AREA_COLOR = { accent: ACCENT, food: FOOD, body: BODY, move: MOVE } as const
 

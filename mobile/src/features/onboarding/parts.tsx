@@ -35,7 +35,7 @@ import type { WeekDayPlan } from "@/lib/onboarding/training"
 import type { OnboardingPrefill } from "@/lib/onboarding/types"
 import type { DerivedPlan, WizardDraft, WizardStep } from "@/lib/onboarding/wizard"
 
-import { INK_PCT, STEP_AREA } from "~/features/onboarding/areas"
+import { INK_PCT, STEP_AREA, paneArea, type PaneKey } from "~/features/onboarding/areas"
 import { alpha, colors, mutedFg, px, radius, rem, sp, tint, ui, wash, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { Collapse } from "~/ui/Collapse"
@@ -97,8 +97,8 @@ export function areaOf(color: string): Area {
 const AreaContext = createContext<Area>(areaOf(STEP_AREA.welcome.color))
 
 /** Each pane holds its own step's colour, so a leaving step fades out in the colour it had. */
-export function AreaProvider({ step, children }: { step: WizardStep; children: ReactNode }) {
-  return <AreaContext.Provider value={areaOf(STEP_AREA[step].color)}>{children}</AreaContext.Provider>
+export function AreaProvider({ step, children }: { step: PaneKey; children: ReactNode }) {
+  return <AreaContext.Provider value={areaOf(paneArea(step).color)}>{children}</AreaContext.Provider>
 }
 
 export function useArea(): Area {
@@ -218,12 +218,12 @@ export function IconTile({ icon: Icon, size, quiet = false }: { icon: LucideIcon
  * The head of a step, set like a hub section header: the area's icon tile, the
  * question in the area's colour, and a supporting line underneath.
  */
-export function StepHeading({ step, title, children }: { step: WizardStep; title: ReactNode; children?: ReactNode }) {
+export function StepHeading({ step, title, children }: { step: PaneKey; title: ReactNode; children?: ReactNode }) {
   const { ink } = useArea()
   return (
     <View style={styles.heading}>
       <Animated.View entering={rise(0)} style={styles.headingRow}>
-        <IconTile icon={STEP_AREA[step].icon} size={sp(11)} />
+        <IconTile icon={paneArea(step).icon} size={sp(11)} />
         <T size={rem(1.375)} w="semibold" c={ink} style={styles.title} accessibilityRole="header">
           {title}
         </T>
