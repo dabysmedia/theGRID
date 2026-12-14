@@ -7,6 +7,7 @@ import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
 import { isAgentPublicPath } from "@/lib/agent/public-routes"
 import type { OnboardingPrefill } from "@/lib/onboarding/types"
+import { shouldAutoPromptSetup } from "@/lib/onboarding/auto-prompt"
 import {
   OnboardingWizard,
   onboardingDraftKey,
@@ -97,7 +98,8 @@ export function OnboardingGate() {
   }, [session])
 
   const userId = user?.id ?? null
-  const needsSetup = user?.onboardingCompletedAt === null
+  // New profiles only: existing ones open it from Profile → Plan setup, never on their own.
+  const needsSetup = shouldAutoPromptSetup(user)
 
   const open = useCallback(async (targetUserId: string, requested: WizardMode | "auto", notice: Notice) => {
     if (pendingRef.current === targetUserId || sessionRef.current?.userId === targetUserId) return
@@ -123,7 +125,7 @@ export function OnboardingGate() {
     }
   }, [])
 
-  // First run, and the retroactive run for profiles that predate the wizard.
+  // First run for new profiles, and resuming after a health-provider sign-in.
   useEffect(() => {
     if (loading || !userId || isAgentPublicPath(pathname)) return
 
