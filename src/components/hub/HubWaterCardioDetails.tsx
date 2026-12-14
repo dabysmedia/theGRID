@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useSyncExternalStore } from "react"
+import { useId, useState, useSyncExternalStore } from "react"
 import {
   CalendarCheck,
   CalendarClock,
@@ -11,6 +11,8 @@ import {
   Route,
 } from "lucide-react"
 import { FeedDetailCard, FeedMore, type FeedMoreState } from "@/components/hub/HubFeed"
+import { HubCollapse } from "@/components/hub/HubMotion"
+import { RemoveEntryButton } from "@/components/hub/RemoveEntryButton"
 import { DetailHeading, GoalLine, MiniStat, StatChip, hourLabel, type Vars } from "@/components/hub/HubFeedDetails"
 import { cardioActivityLabel, cardioSessionAverageBpm } from "@/lib/cardio"
 import { shiftDayKey, type CardioSummary } from "@/lib/cardio-summary"
@@ -166,6 +168,7 @@ export function WaterDetail({
   busy,
   onAdd,
   more,
+  onRemoveDrink,
 }: {
   entries: Array<{ id: string; amountOz: number; createdAt: string }>
   totalOz: number
@@ -179,8 +182,13 @@ export function WaterDetail({
   onAdd: (amountOz: number) => void
   /** The full view, opened from the More toggle in the water header. */
   more: FeedMoreState
+  /** Deletes a drink logged by accident; resolves true once it is gone. */
+  onRemoveDrink?: (id: string) => Promise<boolean>
 }) {
   const gradientId = useId()
+  // Removed drinks fold away at once; the reload that follows drops them for good.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set())
+  const largestDrink = Math.max(...entries.map((entry) => entry.amountOz), 1)
   const dayStart = parseLocalDate(date).getTime()
   // Fraction of the day each drink landed at (logs entered later clamp to the day).
   const drinks = [...entries]
@@ -347,6 +355,55 @@ export function WaterDetail({
           />
         </div>
 
+        {/* The day's drinks, newest first, each one removable if it was logged by accident. */}
+        {entries.length > 0 && (
+          <div className="mt-4">
+            <DetailHeading title={isToday ? "Today's drinks" : "Drinks that day"}>
+              <span className="font-semibold text-foreground">{entries.length}</span>{" "}
+              {entries.length === 1 ? "drink" : "drinks"}
+            </DetailHeading>
+            <ul className="-mb-1 mt-2" style={{ "--feed-step": 0.05, "--feed-span": 0.3 } as Vars}>
+              {entries.map((entry, index) => (
+                <li key={entry.id} className="feed-rise" style={{ "--i": index } as Vars}>
+                  <HubCollapse open={!removed.has(entry.id)}>
+                    <div className="pb-1">
+                      <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-black/15 py-1 pl-3 pr-1">
+                        <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums text-foreground/92">
+                          {ounces(entry.amountOz)}
+                          <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">oz</span>
+                        </span>
+                        {/* Each drink's size against the day's biggest. */}
+                        <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/[0.05]" aria-hidden>
+                          <span
+                            className="feed-grow-x absolute inset-y-0 left-0 rounded-full"
+                            style={{
+                              width: `${Math.max((entry.amountOz / largestDrink) * 100, 6)}%`,
+                              background: `linear-gradient(90deg, #0284c7, ${WATER_COLOR})`,
+                            }}
+                          />
+                        </span>
+                        <span className="w-12 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+                          {clock(entry.createdAt)}
+                        </span>
+                        {onRemoveDrink ? (
+                          <RemoveEntryButton
+                            what={`${ounces(entry.amountOz)} ounce drink at ${clock(entry.createdAt)}`}
+                            onRemove={async () => {
+                              const ok = await onRemoveDrink(entry.id)
+                              if (ok) setRemoved((current) => new Set(current).add(entry.id))
+                              return ok
+                            }}
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                  </HubCollapse>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
       </FeedDetailCard>
     </FeedMore>
     </>
@@ -463,6 +520,7 @@ export function CardioDetail({
   date,
   isToday,
   more,
+  onRemoveSession,
 }: {
   /** The viewed day's sessions, newest first. */
   sessions: CardioDetailSession[]
@@ -476,8 +534,12 @@ export function CardioDetail({
   isToday: boolean
   /** The full view, opened from the More toggle in the cardio header. */
   more: FeedMoreState
+  /** Deletes a session logged by accident; resolves true once it is gone. */
+  onRemoveSession?: (id: string) => Promise<boolean>
 }) {
   const week = summary?.week
+  // Removed sessions fold away at once; the reload that follows drops them for good.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set())
   // The viewed day's bar follows the live total, so a new log moves it at once.
   const days = (week?.days ?? []).map((day) => ({
     date: day.date,
@@ -691,46 +753,64 @@ export function CardioDetail({
                 </p>
               )}
               {rows.length > 0 && (
-                <ul className="mt-2 space-y-1.5" style={{ "--feed-step": 0.08, "--feed-span": 0.4 } as Vars}>
-                  {rows.map((row, index) => (
-                    <li
-                      key={row.id}
-                      className="feed-rise rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2"
-                      style={{ "--i": index } as Vars}
-                    >
-                      {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
-                      <div className="flex flex-wrap items-center justify-between gap-x-2">
-                        <p className="flex max-w-full shrink-0 items-center gap-1.5 text-[13px] font-medium text-foreground/92">
-                          <span
-                            aria-hidden
-                            className="size-1.5 shrink-0 rounded-full"
-                            style={{ background: activityColor(row.activityType) }}
-                          />
-                          <span className="truncate">{row.name}</span>
-                          {row.intensity && <IntensityTag intensity={row.intensity} />}
-                        </p>
-                        <p className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">
-                          {dayName(row.day, isToday ? date : (summary?.week.days.at(-1)?.date ?? date))}
-                          {row.startTime ? ` · ${clock(row.startTime)}` : ""}
-                        </p>
-                      </div>
-                      <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">
-                        <SessionFacts
-                          minutes={row.minutes}
-                          distanceMeters={row.distanceMeters}
-                          bpm={row.bpm}
-                          calories={row.calories}
-                        />
-                      </p>
-                      <ZoneStrip
-                        zones={row.zones}
-                        label={`Heart-rate zones: ${row.zones
-                          .filter((zone) => zone.minutes > 0)
-                          .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
-                          .join(", ")}`}
-                      />
-                    </li>
-                  ))}
+                <ul className="-mb-1.5 mt-2" style={{ "--feed-step": 0.08, "--feed-span": 0.4 } as Vars}>
+                  {rows.map((row, index) => {
+                    const when = dayName(row.day, isToday ? date : (summary?.week.days.at(-1)?.date ?? date))
+                    return (
+                      <li key={row.id} className="feed-rise" style={{ "--i": index } as Vars}>
+                        <HubCollapse open={!removed.has(row.id)}>
+                          <div className="pb-1.5">
+                            <div className="flex items-start gap-1 rounded-xl border border-white/[0.07] bg-black/15 py-2 pl-3 pr-1.5">
+                              <div className="min-w-0 flex-1">
+                                {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
+                                <div className="flex flex-wrap items-center justify-between gap-x-2">
+                                  <p className="flex max-w-full shrink-0 items-center gap-1.5 text-[13px] font-medium text-foreground/92">
+                                    <span
+                                      aria-hidden
+                                      className="size-1.5 shrink-0 rounded-full"
+                                      style={{ background: activityColor(row.activityType) }}
+                                    />
+                                    <span className="truncate">{row.name}</span>
+                                    {row.intensity && <IntensityTag intensity={row.intensity} />}
+                                  </p>
+                                  <p className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">
+                                    {when}
+                                    {row.startTime ? ` · ${clock(row.startTime)}` : ""}
+                                  </p>
+                                </div>
+                                <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">
+                                  <SessionFacts
+                                    minutes={row.minutes}
+                                    distanceMeters={row.distanceMeters}
+                                    bpm={row.bpm}
+                                    calories={row.calories}
+                                  />
+                                </p>
+                                <ZoneStrip
+                                  zones={row.zones}
+                                  label={`Heart-rate zones: ${row.zones
+                                    .filter((zone) => zone.minutes > 0)
+                                    .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
+                                    .join(", ")}`}
+                                />
+                              </div>
+                              {onRemoveSession && (
+                                <RemoveEntryButton
+                                  className="-mt-1"
+                                  what={`${row.name}, ${minutesText(row.minutes)} minutes, ${when}`}
+                                  onRemove={async () => {
+                                    const ok = await onRemoveSession(row.id)
+                                    if (ok) setRemoved((current) => new Set(current).add(row.id))
+                                    return ok
+                                  }}
+                                />
+                              )}
+                            </div>
+                          </div>
+                        </HubCollapse>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </div>

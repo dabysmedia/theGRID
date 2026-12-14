@@ -10,7 +10,7 @@ export async function PATCH(req: NextRequest) {
     const trainingStyle = body.trainingStyle as TrainingStyle
 
     if (!TRAINING_STYLES.includes(trainingStyle)) {
-      return NextResponse.json({ error: "Choose Science-Based or Classic." }, { status: 400 })
+      return NextResponse.json({ error: "Choose one of the listed training styles." }, { status: 400 })
     }
 
     const user = await prisma.user.update({

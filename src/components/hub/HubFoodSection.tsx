@@ -7,6 +7,7 @@ import { FoodLogPausedNote, useFoodLog } from "@/components/calories/CaloriesExp
 import { groupEntriesBySlot } from "@/components/calories/FoodTimeline"
 import { FeedSection, FeedSectionHeader } from "@/components/hub/HubFeed"
 import { calorieDayStatusLine, type CalorieGoalMode } from "@/lib/calorie-goal-mode"
+import type { WeekCalorieAverage } from "@/lib/calories/week-average"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL } from "@/lib/calories/meal-slots"
 import { cn } from "@/lib/utils"
 
@@ -28,6 +29,7 @@ export function HubFoodSection({
   consumed,
   target,
   mode,
+  weekAverage,
   vacationBlocked,
   className,
 }: {
@@ -35,6 +37,8 @@ export function HubFoodSection({
   consumed: number
   target: number
   mode: CalorieGoalMode
+  /** This week's logged-day average (Mon → yesterday). Context only, never grades. */
+  weekAverage?: WeekCalorieAverage | null
   vacationBlocked?: boolean
   className?: string
 }) {
@@ -159,6 +163,17 @@ export function HubFoodSection({
                 )
               })}
             </div>
+          )}
+
+          {!vacationBlocked && weekAverage && (
+            <p className="mt-2 text-[10px] tabular-nums text-muted-foreground/70">
+              This week · avg {weekAverage.average.toLocaleString()} cal/day vs{" "}
+              {Math.round(target).toLocaleString()} target
+              <span className="max-[359px]:hidden">
+                {" "}
+                · {weekAverage.days} {weekAverage.days === 1 ? "day" : "days"} logged
+              </span>
+            </p>
           )}
         </div>
       </FeedSection>

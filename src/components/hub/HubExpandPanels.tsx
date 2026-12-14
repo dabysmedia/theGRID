@@ -16,6 +16,7 @@ import {
   TrendingDown,
 } from "lucide-react"
 import { HubCollapse } from "@/components/hub/HubMotion"
+import { RemoveEntryButton, removeLoggedEntry } from "@/components/hub/RemoveEntryButton"
 import { PeptideVialGraphic } from "@/components/PeptideVialGraphic"
 import { PeptideHalfLifeMeter } from "@/components/PeptideHalfLifeMeter"
 import { PeptideHungerMeter } from "@/components/PeptideHungerMeter"
@@ -1046,6 +1047,24 @@ export function HubPeptidesExpand({
     return entry.id ?? `${entry.injectedAt}-${i}`
   }
 
+  /** Takes back an injection logged by accident; the hub reloads the protocol after. */
+  function removeInjection(entry: HubPeptideHistoryEntry) {
+    const id = entry.id
+    if (!id) return null
+    const what = `${entry.doseMg} mg injection on ${format(new Date(entry.injectedAt), "MMM d")}`
+    return (
+      <RemoveEntryButton
+        what={what}
+        onRemove={() =>
+          removeLoggedEntry(
+            () => apiFetch(`/api/peptides?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+            { category: "peptides" },
+          )
+        }
+      />
+    )
+  }
+
   const statsGrid = (
     <div className="-mx-3 grid grid-cols-3 divide-x divide-violet-300/[0.07] border-y border-violet-300/[0.07] bg-violet-400/[0.015] sm:-mx-4 lg:-mx-5">
       <div className="flex min-h-[5.25rem] min-w-0 flex-col justify-between px-3 py-3.5 sm:px-4">
@@ -1291,7 +1310,7 @@ export function HubPeptidesExpand({
         ) : (
           <ul className="space-y-0 divide-y divide-white/[0.05]">
             {latestEntry ? (
-              <li className="py-3 first:pt-0">
+              <li key={latestEntry.id ?? "latest"} className="py-3 first:pt-0">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-[15px] font-semibold tabular-nums text-foreground/95">
@@ -1304,7 +1323,10 @@ export function HubPeptidesExpand({
                       {format(new Date(latestEntry.injectedAt), "EEE · MMM d · h:mm a")}
                     </p>
                   </div>
-                  <span className="shrink-0 type-hud-micro text-violet-200/75">Latest</span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <span className="type-hud-micro text-violet-200/75">Latest</span>
+                    {removeInjection(latestEntry)}
+                  </span>
                 </div>
               </li>
             ) : null}
@@ -1351,7 +1373,7 @@ export function HubPeptidesExpand({
                             const key = entryKey(entry, i)
                             const open = expandedOlderKey === key
                             return (
-                              <li key={key} className="py-0">
+                              <li key={key} className="flex items-start gap-1 py-0">
                                 <button
                                   type="button"
                                   aria-expanded={open}
@@ -1360,7 +1382,7 @@ export function HubPeptidesExpand({
                                       prev === key ? null : key,
                                     )
                                   }
-                                  className="flex w-full items-center justify-between gap-3 py-2 pl-1 text-left transition-colors hover:bg-white/[0.02]"
+                                  className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 pl-1 text-left transition-colors hover:bg-white/[0.02]"
                                 >
                                   <div className="min-w-0">
                                     <p className="truncate text-[12px] font-medium tabular-nums text-foreground/75">
@@ -1385,6 +1407,7 @@ export function HubPeptidesExpand({
                                     aria-hidden
                                   />
                                 </button>
+                                <span className="pt-0.5">{removeInjection(entry)}</span>
                               </li>
                             )
                           })}

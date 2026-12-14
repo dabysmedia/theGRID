@@ -1,6 +1,7 @@
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { isCalorieGoalHit } from "@/lib/calorie-goal-mode"
 import {
+  A_FLOOR_STEPS_WITH_WORKOUT,
   scoreDay,
   type DailyGrade,
   type DayValues,
@@ -12,9 +13,9 @@ import {
  * Private "Suggested" preview for the signed-in user's own day: the lowest-effort way to
  * lift the day into the next grade band, whatever band it is in now. Every combination of
  * the pieces a member can still add by logging more is tried — a workout, cardio minutes,
- * the steps left to the step goal and, for S only, food on goal — so multi-part floors
- * (workout + 15 min cardio, 60 min cardio alone, step goal + 30 min cardio) and the full
- * S combo are always found.
+ * the steps left to the step goal or to the 10k workout line and, for S only, food on
+ * goal — so multi-part floors (workout + 15 min cardio, 60 min cardio alone, step goal +
+ * 30 min cardio, workout + 10k steps) and the full S combo are always found.
  * Pure: it simulates the day through the real `scoreDay` and changes nothing.
  *
  * Food is only ever suggested as part of the S combo (S requires it); lower bands are
@@ -155,7 +156,15 @@ export function suggestGradeBoost(
   const planned = (day.plannedWorkouts ?? 0) > 0
 
   const stepsTarget = goals.steps.target || TRACKING_TARGET_DEFAULTS.steps
-  const stepsGap = Math.max(0, Math.ceil(stepsTarget - day.steps))
+  // Step lines worth walking to: the step goal (B floor, S leg, step goal + cardio A) and the
+  // absolute 10k line (workout + 10k A). Each is a separate option; none if already past.
+  const stepGaps = [
+    ...new Set(
+      [stepsTarget, A_FLOOR_STEPS_WITH_WORKOUT]
+        .map((line) => Math.ceil(line - day.steps))
+        .filter((gap) => gap > 0),
+    ),
+  ]
 
   // Food is only a piece of the S combo, and only when logging more food can still put
   // the day on goal (nothing logged yet, or under the target on a bulk/maintain goal).
@@ -166,24 +175,24 @@ export function suggestGradeBoost(
 
   const candidates: Candidate[] = []
   for (const addWorkout of [false, true])
-    for (const addSteps of stepsGap > 0 ? [false, true] : [false])
+    for (const addSteps of [0, ...stepGaps])
       for (const addFood of foodAddable ? [false, true] : [false]) {
         let base = day
         if (addWorkout) base = withWorkout(base)
-        if (addSteps) base = { ...base, steps: base.steps + stepsGap }
+        if (addSteps > 0) base = { ...base, steps: base.steps + addSteps }
         if (addFood) base = { ...base, calories: calorieTarget }
         const cardio = cheapestCardio(base, target, grade)
         if (!cardio) continue
         const candidate: Candidate = {
           workout: addWorkout,
           cardioMinutes: cardio.minutes,
-          steps: addSteps ? stepsGap : 0,
+          steps: addSteps,
           food: addFood,
           grade: cardio.grade,
           effortMinutes:
             (addWorkout ? SUGGESTION_WORKOUT_MINUTES : 0) +
             cardio.minutes +
-            (addSteps ? stepsGap / SUGGESTION_STEPS_PER_MINUTE : 0) +
+            addSteps / SUGGESTION_STEPS_PER_MINUTE +
             (addFood ? SUGGESTION_FOOD_MINUTES : 0),
         }
         if (partCount(candidate) > 0) candidates.push(candidate)

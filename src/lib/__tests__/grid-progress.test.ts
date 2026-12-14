@@ -264,6 +264,27 @@ describe("scoreDay", () => {
       expect(food(2100)).toBeGreaterThan(food(2300))
     })
 
+    it("tapers instead of cliffing: a little over keeps most points, a lot over keeps none", () => {
+      expect(food(2100)).toBeGreaterThanOrEqual(7) // 100 over keeps most of the 10
+      expect(food(2300)).toBeLessThanOrEqual(5) // 300 over is about half or less
+      expect(food(2300)).toBeGreaterThan(0)
+      expect(food(2500)).toBe(0) // 500+ over earns nothing
+      expect(food(2050)).toBeGreaterThan(food(2800))
+      // And it reaches the day score: same activity, 2,050 vs 2,800 kcal.
+      const activity = { workouts: 1, steps: 6000, sleepHrs: 7 }
+      const near = scoreDay("2026-09-17", day({ ...activity, calories: 2050 }), goals, allTracks)
+      const far = scoreDay("2026-09-17", day({ ...activity, calories: 2800 }), goals, allTracks)
+      expect(near.performance).toBeGreaterThan(far.performance)
+    })
+
+    it("tapers the bulk goal the same way below target", () => {
+      const bulk: ProgressGoals = { ...goals, calories: { target: 2000, mode: "bulk" } }
+      expect(food(2000, bulk)).toBe(10)
+      expect(food(1900, bulk)).toBeGreaterThanOrEqual(7)
+      expect(food(1700, bulk)).toBeLessThanOrEqual(5)
+      expect(food(1500, bulk)).toBe(0)
+    })
+
     it("mirrors the rule for a bulk goal mode", () => {
       const bulk: ProgressGoals = { ...goals, calories: { target: 3000, mode: "bulk" } }
       expect(food(3400, bulk)).toBe(10)
@@ -324,14 +345,14 @@ describe("scoreDay", () => {
       expect(grade({ steps: 10000, workouts: 1, cardioMinutes: 30 }).grade).toBe("A")
     })
 
-    it("10k steps + workout with no food logged grades at least B", () => {
-      expect(["A", "B"]).toContain(grade({ steps: 10000, workouts: 1 }).grade)
+    it("10k steps + workout with no food logged and no cardio grades A", () => {
+      expect(grade({ steps: 10000, workouts: 1 }).grade).toBe("A")
     })
 
     it("the food bonus lifts a borderline B day into an A", () => {
-      // Workout + 10 min cardio (under the 15-min A floor), steps goal, full sleep:
-      // a high B on activity alone.
-      const values = { steps: 10000, sleepHrs: 8, workouts: 1, cardioMinutes: 10 }
+      // Workout + 10 min cardio (under the 15-min A floor), 9,500 steps (under the 10k
+      // workout line), full sleep: a high B on activity alone.
+      const values = { steps: 9500, sleepHrs: 8, workouts: 1, cardioMinutes: 10 }
       const bare = grade(values)
       const fed = grade({ ...values, calories: 1900 })
       expect(bare.grade).toBe("B")
@@ -341,8 +362,8 @@ describe("scoreDay", () => {
     })
 
     it("going well over the calorie goal is no bonus and no penalty", () => {
-      const bare = grade({ steps: 10000, workouts: 1 })
-      const over = grade({ steps: 10000, workouts: 1, calories: 3500 })
+      const bare = grade({ steps: 9000, workouts: 1 })
+      const over = grade({ steps: 9000, workouts: 1, calories: 3500 })
       expect(over.performance).toBe(bare.performance)
       expect(over.grade).toBe("B")
     })
@@ -510,6 +531,47 @@ describe("scoreDay", () => {
       const underGoal = score({ cardioMinutes: 30, steps: 9999 })
       expect(underGoal.grade).toBe("B")
       expect(underGoal.performance).toBeLessThan(85)
+    })
+
+    it("a workout plus 10,000 steps floors at A with no cardio; 9,999 steps does not", () => {
+      const at10k = score({ workouts: 1, steps: 10000 })
+      const under = score({ workouts: 1, steps: 9999 })
+      expect(at10k.grade).toBe("A")
+      expect(at10k.performance).toBeGreaterThanOrEqual(85)
+      expect(under.grade).toBe("B")
+      expect(under.performance).toBeLessThan(85)
+    })
+
+    it("the 10k workout line is absolute steps, not the member's steps goal", () => {
+      const withGoal = (target: number): ProgressGoals => ({
+        ...defaultGoals,
+        steps: { target, direction: "up" },
+      })
+      const grade = (values: Partial<DayValues>, target: number) =>
+        scoreDay("2026-12-03", day(values), withGoal(target), allTracks).grade
+      // A low custom goal can't unlock it: 8,000 steps beats a 6k goal but stays a B.
+      expect(grade({ workouts: 1, steps: 8000 }, 6000)).toBe("B")
+      // A high goal doesn't block it: 10,000 steps under a 15k goal is still an A.
+      expect(grade({ workouts: 1, steps: 10000 }, 15000)).toBe("A")
+    })
+
+    it("10k steps needs a completed workout: steps alone or a planned workout stays under A", () => {
+      expect(score({ steps: 12000 }).grade).toBe("B")
+      expect(score({ steps: 12000, plannedWorkouts: 1 }).grade).toBe("B")
+    })
+
+    it("workout + 10k steps never makes an S without a real cardio session", () => {
+      const noCardio = { workouts: 1, steps: 12000, calories: 1900 }
+      expect(score(noCardio).grade).toBe("A")
+      expect(isFullComboDay(day(noCardio), defaultGoals)).toBe(false)
+      expect(score({ ...noCardio, cardioMinutes: 29 }).grade).toBe("A")
+      expect(score({ ...noCardio, cardioMinutes: 30 }).grade).toBe("S")
+    })
+
+    it("keeps the S food leg strict: one calorie over a cut target is an A, not an S", () => {
+      const combo = { workouts: 1, cardioMinutes: 35, steps: 10500 }
+      expect(score({ ...combo, calories: 2000 }).grade).toBe("S")
+      expect(score({ ...combo, calories: 2001 }).grade).toBe("A")
     })
 
     it("the step-goal A floor uses raw cardio minutes, not HR-weighted ones", () => {

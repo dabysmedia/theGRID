@@ -5,7 +5,9 @@ import {
   Activity,
   Camera,
   ChartNoAxesColumnIncreasing,
+  ChevronRight,
   Dumbbell,
+  ListChecks,
   Settings,
   Target,
   Trophy,
@@ -20,15 +22,17 @@ import { TrainingSplitSettings } from "@/components/TrainingSplitSettings"
 import { TrainingStyleSettings } from "@/components/TrainingStyleSettings"
 import { normalizeTrainingSplit, TRAINING_SPLIT_DEFINITIONS } from "@/lib/workouts/training-split"
 import { normalizeTrainingStyle, TRAINING_STYLE_DEFINITIONS } from "@/lib/workouts/training-style"
+import { ONBOARDING_OPEN_EVENT } from "@/components/onboarding/OnboardingGate"
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
 import { CommunitiesSettings } from "@/components/communities/CommunitiesSettings"
 import { useCommunityVersion } from "@/components/communities/useCommunities"
 import { Button } from "@/components/ui/button"
 import { SectionHeading } from "@/components/hub/SectionHeading"
 import { Disclosure } from "@/components/ui/disclosure"
+import { IconChip } from "@/components/ui/icon-chip"
 import { Segmented } from "@/components/ui/segmented"
 import { StatTile } from "@/components/ui/stat-tile"
-import { sectionPadClass } from "@/components/ui/styles"
+import { sectionDescriptionClass, sectionPadClass, sectionTitleClass } from "@/components/ui/styles"
 import { cn, glassPanelClass } from "@/lib/utils"
 import { useUser, type UserProfile } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -246,8 +250,27 @@ function ProfileContent({
       {visited.has("program") && (
         <div hidden={view !== "program"} className="ui-view-enter space-y-4">
           <ProfilePhotoSettings className="animate-fade-up stagger-1" />
+          <section className={cn(glassPanelClass, "animate-fade-up", stagger(2))}>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent(ONBOARDING_OPEN_EVENT))}
+              className={cn(
+                "ui-press flex w-full items-center gap-3 rounded-[inherit] text-left hover:bg-white/[0.02] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                sectionPadClass,
+              )}
+            >
+              <IconChip icon={ListChecks} tone="primary" />
+              <span className="min-w-0 flex-1">
+                <span className={cn("block", sectionTitleClass)}>Plan setup</span>
+                <span className={cn("mt-0.5 block", sectionDescriptionClass)}>
+                  Redo your phase, calories, macros and training in one pass
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground/70" />
+            </button>
+          </section>
           <Customize
-            index={2}
+            index={3}
             label="Training plan"
             description={`${split.label} · ${style.label}`}
             icon={Dumbbell}
@@ -257,7 +280,7 @@ function ProfileContent({
             <TrainingStyleSettings />
           </Customize>
           <Customize
-            index={3}
+            index={4}
             label="Goals & targets"
             description="Steps, nutrition, sleep, cardio and more"
             icon={Target}
@@ -265,7 +288,7 @@ function ProfileContent({
             <TrackingTargetSettings />
           </Customize>
           <Customize
-            index={4}
+            index={5}
             label="Communities"
             description="Who sees your activity: your crews, invites and organizers"
             icon={Users}
@@ -273,7 +296,7 @@ function ProfileContent({
             <CommunitiesSettings />
           </Customize>
           <Customize
-            index={5}
+            index={6}
             label="Account"
             description="Switch profiles or add someone new"
             icon={UserRound}

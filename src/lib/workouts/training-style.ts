@@ -1,6 +1,6 @@
 import type { ProfileOverrides } from "@/lib/workouts/progressive-overload"
 
-export const TRAINING_STYLES = ["science_based", "classic"] as const
+export const TRAINING_STYLES = ["science_based", "classic", "strength", "general"] as const
 
 export type TrainingStyle = (typeof TRAINING_STYLES)[number]
 
@@ -43,10 +43,46 @@ export const TRAINING_STYLE_DEFINITIONS: Record<TrainingStyle, TrainingStyleDefi
       allowExtraSets: false,
     },
   },
+  strength: {
+    id: "strength",
+    label: "Strength 5×5",
+    shortLabel: "5×5",
+    description:
+      "Five sets of five on a heavy load with a couple of reps in reserve. Weight goes up once all five sets land.",
+    activeWorkoutCue: "5 × 5 · heavy · aim 2 RIR",
+    workingSetTarget: 5,
+    progressionOverrides: {
+      repMin: 5,
+      repMax: 5,
+      targetRir: 2,
+      calibrationRir: 3,
+      maxWorkingSets: 5,
+      allowExtraSets: false,
+    },
+  },
+  general: {
+    id: "general",
+    label: "General fitness",
+    shortLabel: "General",
+    description:
+      "Three comfortable sets of 10–15 reps per exercise, stopping well short of failure.",
+    activeWorkoutCue: "3 sets · 10–15 reps · aim 3 RIR",
+    workingSetTarget: 3,
+    progressionOverrides: {
+      repMin: 10,
+      repMax: 15,
+      targetRir: 3,
+      calibrationRir: 3,
+      maxWorkingSets: 3,
+      allowExtraSets: false,
+    },
+  },
 }
 
 export function normalizeTrainingStyle(value: unknown): TrainingStyle {
-  return value === "classic" ? "classic" : DEFAULT_TRAINING_STYLE
+  return (TRAINING_STYLES as readonly unknown[]).includes(value)
+    ? (value as TrainingStyle)
+    : DEFAULT_TRAINING_STYLE
 }
 
 /**

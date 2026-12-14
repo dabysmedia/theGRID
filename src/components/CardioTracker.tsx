@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, CalendarDays, Check, ChevronRight, HeartPulse, Pencil, Plus, Trash2, X, Zap } from "lucide-react"
+import { ArrowLeft, CalendarDays, Check, ChevronRight, HeartPulse, Pencil, Plus, X, Zap } from "lucide-react"
 import { CardioHeartRateChart } from "@/components/cardio/CardioHeartRateChart"
 import {
   Dialog,
@@ -16,6 +16,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { CARDIO_COLOR, CardioDetail, cardioHasMore } from "@/components/hub/HubWaterCardioDetails"
 import { FeedAreaTitle, FeedMoreToggle, useFeedMore } from "@/components/hub/HubFeed"
+import { HUB_MOTION_MS } from "@/components/hub/HubMotion"
+import { RemoveEntryButton, removeLoggedEntry } from "@/components/hub/RemoveEntryButton"
 import { TrackerFeedSection, TrackerTile, type TrackerFeedPlacement } from "@/components/WaterTracker"
 import type { CardioSummary } from "@/lib/cardio-summary"
 import { plannedCardioText } from "@/lib/cardio-plan"
@@ -264,17 +266,16 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
     }
   }
 
-  async function removeSession(id: string) {
-    if (busy) return
-    setBusy(true)
-    try {
-      const response = await apiFetch(`/api/cardio?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      })
-      if (response.ok) await loadCardio()
-    } finally {
-      setBusy(false)
-    }
+  /**
+   * Takes back a session logged by accident. A synced one stays gone: the
+   * server keeps a tombstone so the next Google Health pull does not bring it
+   * back. The hub's refresh reloads this tracker too (see the listener above).
+   */
+  function removeSession(id: string, settleMs = 0) {
+    return removeLoggedEntry(
+      () => apiFetch(`/api/cardio?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+      { category: "cardio", settleMs },
+    )
   }
 
   function submitCustom(event: React.FormEvent) {
@@ -337,6 +338,7 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
             date={detailDate}
             isToday={isToday}
             more={more}
+            onRemoveSession={(id) => removeSession(id, HUB_MOTION_MS)}
           />
         }
       >
@@ -775,15 +777,10 @@ export function CardioTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
                     ) : null}
                     <ChevronRight className="size-3.5 shrink-0 text-amber-200/60" aria-hidden />
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void removeSession(session.id)}
-                    aria-label="Delete cardio session"
-                    className="shrink-0 rounded p-0.5 text-muted-foreground/50 transition-colors hover:text-red-300 disabled:opacity-40"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <RemoveEntryButton
+                    what={`${session.displayName || cardioActivityLabel(session.activityType)}, ${formatMinutes(session.minutes)} minutes at ${formatSessionTime(session.startTime)}`}
+                    onRemove={() => removeSession(session.id)}
+                  />
                 </li>
               ))}
             </ul>

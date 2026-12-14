@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CaloriesFocusPanel } from "@/components/calories/CaloriesFocusPanel"
 import { LogFoodDialog } from "@/components/calories/LogFoodDialog"
 import type { EditingMeal } from "@/components/calories/useLogFoodDialog"
-import { totalsForEntries } from "@/components/calories/FoodTimeline"
+import { totalsForEntries, type MacroTargets } from "@/components/calories/FoodTimeline"
 import { useActiveDate } from "@/context/DateContext"
 import { apiFetch } from "@/lib/api-fetch"
 import type { CalorieEntry, DraftMealItem } from "@/lib/calories/log-food"
@@ -93,6 +93,31 @@ export function useFoodLog({ vacationBlocked }: { vacationBlocked?: boolean }) {
   }, [loadSuggestions])
 
   const dayTotals = useMemo(() => totalsForEntries(entries), [entries])
+
+  // Protein / carb / fat targets from plan setup, re-read whenever targets change.
+  const [macroTargets, setMacroTargets] = useState<MacroTargets | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const load = () => {
+      void apiFetch("/api/onboarding/targets", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("failed"))))
+        .then((data: Partial<MacroTargets> | null) => {
+          if (cancelled || !data) return
+          setMacroTargets({
+            protein: data.protein ?? null,
+            carbs: data.carbs ?? null,
+            fat: data.fat ?? null,
+          })
+        })
+        .catch(() => {})
+    }
+    load()
+    window.addEventListener("grid:goals-updated", load)
+    return () => {
+      cancelled = true
+      window.removeEventListener("grid:goals-updated", load)
+    }
+  }, [])
 
   // Our own saves already update `entries`; the event is for everyone else.
   const selfBump = useRef(false)
@@ -237,6 +262,7 @@ export function useFoodLog({ vacationBlocked }: { vacationBlocked?: boolean }) {
     entries,
     status: entriesStatus,
     dayTotals,
+    macroTargets,
     currentSlot: nowSlot,
     suggestions,
     quickAddPendingId,
