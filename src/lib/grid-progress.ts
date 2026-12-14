@@ -237,8 +237,9 @@ export const B_LINE = 72
  * journal are small extras. These non-food components sum to exactly 100, so a day with
  * no food logged can still reach a perfect 100 and every band.
  *
- * Food is bonus-only: up to +10 on top (`FOOD_BONUS_MAX`) when logged on goal for the
- * calorie goal mode, so a day can total up to 110. Not logging food costs nothing.
+ * Food is bonus-only: up to +10 on top (`FOOD_BONUS_MAX`), full on the calorie goal for the
+ * mode and tapering linearly to 0 at 25% off it (`CALORIE_OVERSHOOT_ZERO`), so a day can
+ * total up to 110. Not logging food costs nothing.
  *
  * Steps + sleep + extras + the food bonus top out at 45, so a day with no workout and no
  * cardio stays under the B line on points; the rubric lifts a steps-goal day to B
@@ -272,7 +273,7 @@ export const GRADE_POINT_WEIGHTS = {
  * How far onto the failure side of the calorie goal (fraction of target, see
  * `calorieMissFraction`) before the food bonus reaches 0.
  */
-const CALORIE_OVERSHOOT_ZERO = 0.25
+export const CALORIE_OVERSHOOT_ZERO = 0.25
 /** Under this many steps, with no workout and no cardio, a day is dead (F). */
 export const INACTIVE_STEPS_MAX = 5000
 /** XP share for a day with only synced data (no manual check-in). */
@@ -285,6 +286,12 @@ export const A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES = 15
 export const A_FLOOR_CARDIO_ONLY_MINUTES = 60
 /** Raw cardio minutes that floor a day at A when steps are at or over the steps goal. */
 export const A_FLOOR_CARDIO_WITH_STEPS_MINUTES = 30
+/**
+ * Raw steps that floor a day at A when paired with a completed workout, no cardio needed.
+ * An absolute count, deliberately not the member's steps goal, so a low custom goal can't
+ * unlock it: 10k steps is a real second pillar (more burn than the 15-minute cardio path).
+ */
+export const A_FLOOR_STEPS_WITH_WORKOUT = 10000
 /**
  * A rubric floor lifts a day to `floor + FLOOR_SPREAD × points` (or its own points if
  * higher), so lifted days still rank against each other. 0.1 × (at most 110) stays inside
@@ -359,6 +366,7 @@ export function isInactiveDay(day: Pick<DayValues, "steps" | "cardioMinutes" | "
  * - completed workout + 15+ min of cardio → A, even with low steps;
  * - 60+ min of cardio without a workout → A, even with low steps;
  * - steps at or over the steps goal + 30+ min of cardio → A, even without a workout;
+ * - completed workout + 10,000+ raw steps (absolute, not the steps goal) → A, no cardio needed;
  * - completed workout on its own → B;
  * - real cardio session (30+ min) without a workout → B, even with low steps;
  * - steps at or over the steps goal → B.
@@ -370,6 +378,7 @@ function rubricFloor(day: DayValues, stepsTarget: number): number {
   if (day.cardioMinutes >= A_FLOOR_CARDIO_ONLY_MINUTES) return A_LINE
   if (day.steps >= stepsTarget && day.cardioMinutes >= A_FLOOR_CARDIO_WITH_STEPS_MINUTES)
     return A_LINE
+  if (trained && day.steps >= A_FLOOR_STEPS_WITH_WORKOUT) return A_LINE
   if (trained || realCardio || day.steps >= stepsTarget) return B_LINE
   return 0
 }

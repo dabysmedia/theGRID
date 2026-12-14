@@ -23,6 +23,7 @@ import {
 import { getTrackingPeriod } from "@/lib/work-cycle"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { loadCalorieGoalMode } from "@/lib/calorie-goal-mode-server"
+import { weekAverageCalories } from "@/lib/calories/week-average"
 import {
   buildWeightTrendSeries,
   resolveRecordLow,
@@ -526,6 +527,8 @@ export async function GET(req: NextRequest) {
         mode: calorieMode,
         unit: "cal",
         last7: calorieLast7,
+        /** Context only (food card): Monday → yesterday, logged days. Never feeds grades. */
+        weekAvg: weekAverageCalories(calorieLast7, refDayStr),
       },
       steps: {
         todayValue: stepsLast7[6],

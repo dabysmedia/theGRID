@@ -7,6 +7,7 @@ import { CommunityPanel } from "@/components/hub/CommunityPanel"
 import { ProfilePanel } from "@/components/hub/ProfilePanel"
 import { SettingsPanel } from "@/components/hub/SettingsPanel"
 import { HabitsPanel } from "@/components/hub/HabitsPanel"
+import { HubCardBackdrop } from "@/components/hub/HubCardBackdrop"
 import { HubFoodSection } from "@/components/hub/HubFoodSection"
 import { FeedAreaTitle, FeedMore, FeedMoreToggle, FeedSection, FeedSectionHeader, HubFeedEngine, focusFeedSection } from "@/components/hub/HubFeed"
 import { READINESS_BAND_ACCENT, readinessBand } from "@/lib/readiness-score"
@@ -43,6 +44,7 @@ import { PEPTIDE_COLOR } from "@/lib/peptides"
 import { cn, glassPanelClass, parseLocalDate } from "@/lib/utils"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { FALLBACK_CALORIE_GOAL_MODE, type CalorieGoalMode } from "@/lib/calorie-goal-mode"
+import type { WeekCalorieAverage } from "@/lib/calories/week-average"
 import { isHubSection, type HubSection } from "@/lib/hub-expand-deep-link"
 
 /** Single-letter weekday labels indexed by `Date#getDay()` (Sun–Sat). */
@@ -71,7 +73,7 @@ interface CategorySummary {
 }
 
 interface DashboardData {
-  calories: CategorySummary & { mode?: CalorieGoalMode }
+  calories: CategorySummary & { mode?: CalorieGoalMode; weekAvg?: WeekCalorieAverage | null }
   steps: CategorySummary
   running: CategorySummary
   workouts: CategorySummary
@@ -563,39 +565,7 @@ export function WeeklyHero({
         loading ? "opacity-50" : "opacity-100",
       )}
     >
-      {/* Full-card HUD wash — one continuous dark steel → near-black fade */}
-      <div
-        className="pointer-events-none absolute inset-0 rounded-[inherit]"
-        aria-hidden
-        style={{
-          background:
-            "linear-gradient(180deg, oklch(0.20 0.01 250 / 10%) 0rem, oklch(0.14 0.008 250 / 14%) 20rem, oklch(0.08 0.005 250 / 22%) 38rem, oklch(0.08 0.005 250 / 22%) 100%)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.10]"
-        aria-hidden
-        style={{
-          backgroundImage:
-            "linear-gradient(to right, oklch(0.30 0.01 250 / 18%) 1px, transparent 1px), linear-gradient(to bottom, oklch(0.30 0.01 250 / 12%) 1px, transparent 1px)",
-          backgroundSize: "22px 22px",
-          maskImage: "linear-gradient(180deg, black 0%, transparent 62%)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/14 to-transparent"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-70"
-        aria-hidden
-        style={{
-          background:
-            "radial-gradient(ellipse 75% 34% at 50% -5%, oklch(0.72 0.02 250 / 10%), transparent 68%), radial-gradient(ellipse 45% 30% at 100% 100%, oklch(0.45 0.04 220 / 7%), transparent 72%)",
-          boxShadow:
-            "inset 0 1px 0 oklch(1 0 0 / 7%), inset 0 -1px 0 oklch(0 0 0 / 45%)",
-        }}
-      />
+      <HubCardBackdrop />
 
       {/* The hub owns the app chrome on the home route. */}
       <div className="relative z-20 mb-[var(--hub-section-gap)] shrink-0 border-b border-white/[0.07] pb-2 sm:pb-2.5">
@@ -820,6 +790,7 @@ export function WeeklyHero({
           consumed={data.calories.todayValue}
           target={calGoal}
           mode={data.calories.mode ?? FALLBACK_CALORIE_GOAL_MODE}
+          weekAverage={data.calories.weekAvg}
           vacationBlocked={vacationBlocksCalories}
           className="shrink-0"
         />

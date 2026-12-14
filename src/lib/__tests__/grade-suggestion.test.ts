@@ -190,6 +190,52 @@ describe("suggestGradeBoost", () => {
     expect(suggest(values)).toMatchObject({ kind: "cardio", cardioMinutes: 15, grade: "A" })
   })
 
+  it("workout done and steps near 10k suggests the walk to the 10k A line, not cardio", () => {
+    const values = day({ workouts: 1, steps: 9200 })
+    expect(gradeOf(values)).toBe("B")
+    // 800 steps (~8 min walking) beats 15 min of cardio.
+    const suggestion = suggest(values)!
+    expect(suggestion).toMatchObject({ kind: "steps", steps: 800, grade: "A" })
+    expect(gradeSuggestionLabel(suggestion)).toBe("800 steps")
+  })
+
+  it("the 10k walk is suggested even when a low step goal is already met", () => {
+    const lowGoal: ProgressGoals = { ...goals, steps: { target: 8000, direction: "up" } }
+    const values = day({ workouts: 1, steps: 9200 })
+    expect(scoreDay(DATE, values, lowGoal, tracks).grade).toBe("B")
+    expect(suggestGradeBoost(DATE, values, lowGoal, tracks)).toMatchObject({
+      kind: "steps",
+      steps: 800,
+      grade: "A",
+    })
+  })
+
+  it("with a step goal above 10k, the walk is to 10k, not to the goal", () => {
+    const highGoal: ProgressGoals = { ...goals, steps: { target: 12000, direction: "up" } }
+    const values = day({ workouts: 1, steps: 9500 })
+    expect(scoreDay(DATE, values, highGoal, tracks).grade).toBe("B")
+    expect(suggestGradeBoost(DATE, values, highGoal, tracks)).toMatchObject({
+      kind: "steps",
+      steps: 500,
+      grade: "A",
+    })
+  })
+
+  it("workout done but steps far from 10k still suggests the shorter cardio", () => {
+    const values = day({ workouts: 1, steps: 6000 })
+    expect(gradeOf(values)).toBe("B")
+    // 4,000 steps (~40 min) loses to 15 min of cardio.
+    expect(suggest(values)).toMatchObject({ kind: "cardio", cardioMinutes: 15, grade: "A" })
+  })
+
+  it("an A from workout + 10k steps suggests the real cardio and food that complete S", () => {
+    const values = day({ workouts: 1, steps: 10500 })
+    expect(gradeOf(values)).toBe("A")
+    const suggestion = suggest(values)!
+    expect(suggestion).toMatchObject({ kind: "combo", cardioMinutes: 30, food: true, grade: "S" })
+    expect(gradeSuggestionLabel(suggestion)).toBe("Cardio · 30 min + food on goal")
+  })
+
   it("labels workout suggestions, referencing a planned session when there is one", () => {
     expect(
       gradeSuggestionLabel({ kind: "workout", planned: true, grade: "B", effortMinutes: 45 }),

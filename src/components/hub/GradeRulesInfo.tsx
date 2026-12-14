@@ -36,9 +36,11 @@ import {
   A_FLOOR_CARDIO_ONLY_MINUTES,
   A_FLOOR_CARDIO_WITH_STEPS_MINUTES,
   A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES,
+  A_FLOOR_STEPS_WITH_WORKOUT,
   A_LINE,
   B_LINE,
   BASE_MAX_POINTS,
+  CALORIE_OVERSHOOT_ZERO,
   FOOD_BONUS_MAX,
   GRADE_POINT_WEIGHTS,
   INACTIVE_STEPS_MAX,
@@ -159,6 +161,14 @@ const cardio = (minutes: number) => (
   />
 )
 const stepGoal = <Token icon={Footprints} tone="text-sky-300" value="goal" label="step goal hit" />
+const workoutSteps = (
+  <Token
+    icon={Footprints}
+    tone="text-sky-300"
+    value={`${A_FLOOR_STEPS_WITH_WORKOUT / 1000}k`}
+    label={`${A_FLOOR_STEPS_WITH_WORKOUT.toLocaleString()}+ steps`}
+  />
+)
 
 /**
  * The single member-facing explanation of day grades (grade v3) and leaderboard ranking,
@@ -264,7 +274,8 @@ export function GradeRulesInfo({ label }: { label?: string } = {}) {
               </span>
               <span className="inline-flex items-center gap-1 text-orange-200/80">
                 <Flame className="size-3.5 text-orange-300" aria-hidden />
-                no food log never lowers a grade
+                full on goal, fades to 0 by {Math.round(CALORIE_OVERSHOOT_ZERO * 100)}% off · no
+                log never lowers a grade
               </span>
             </div>
           </Section>
@@ -304,6 +315,11 @@ export function GradeRulesInfo({ label }: { label?: string } = {}) {
                 {workout}
                 <Plus />
                 {cardio(A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES)}
+              </Recipe>
+              <Recipe result={<Badge grade="A" />}>
+                {workout}
+                <Plus />
+                {workoutSteps}
               </Recipe>
               <Recipe result={<Badge grade="A" />}>{cardio(A_FLOOR_CARDIO_ONLY_MINUTES)}</Recipe>
               <Recipe result={<Badge grade="A" />}>
