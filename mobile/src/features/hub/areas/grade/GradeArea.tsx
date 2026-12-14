@@ -47,7 +47,7 @@ import {
   ValueChange,
 } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
-import { FeedSection } from "~/features/hub/feed/Feed"
+import { FeedLeaveRow, FeedSection } from "~/features/hub/feed/Feed"
 import { Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
@@ -65,7 +65,7 @@ const GRADE_LINE: Record<DailyGrade, string> = {
 
 /** The feed's gap between areas; the crew title sits closer to the calendar than that. */
 const FEED_GAP = rem(2.25)
-/** The calendar's scroll motion: its header lines, then its days (the crew card's lines and week tiles). */
+/** The calendar's scroll motion, row by row as each reaches the top: its header lines, then its days (the crew card's lines and week tiles). */
 const CALENDAR_LINES = { index: 0, step: 0.08, span: 0.64 }
 const CALENDAR_DAYS = { step: 0.07, span: 0.42 }
 
@@ -74,8 +74,9 @@ export function GradeArea() {
   // Your own month is the grade calendar's: your name in the hero opens it too.
   const [monthOpen, setMonthOpen] = useState(false)
   return (
-    // The calendar is the area's detail, so as it rises to the top of the feed
-    // what is on it plays out, the way the crew's cards below it do.
+    // The calendar is the area's detail. Its card stays put as it scrolls away,
+    // and each row on it recedes as that row reaches the top of the feed, the
+    // way the crew's cards below it do: what goes is always what is leaving.
     <FeedSection
       label="Daily grade"
       style={styles.section}
@@ -337,9 +338,9 @@ function GradeCalendar({
 
   return (
     <View style={styles.calendar}>
-      {/* As the calendar scrolls away its card stays put and what is on it plays out, the way the
-          crew's cards do: the title and the toggle slide off to their sides, the days pop away. */}
-      <View style={styles.calendarHead}>
+      {/* As each row reaches the top it plays out, the way the crew's cards do: the title and
+          the toggle slide off to their sides, the days pop away. */}
+      <FeedLeaveRow style={styles.calendarHead}>
         <SlideLine {...CALENDAR_LINES} style={styles.calendarTitle}>
           <CalendarDays size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
           <T v="xs" w="medium" c={colors.mutedForeground} numberOfLines={1} style={styles.calendarTitleText}>
@@ -361,11 +362,11 @@ function GradeCalendar({
           </Animated.View>
         </Press>
         </SlideLine>
-      </View>
+      </FeedLeaveRow>
 
       {/* This week. The corner grades hang over the cells: room for them inside the clip. */}
       <Collapse open={!monthOpen} duration={420} style={styles.clip}>
-        <View style={styles.week} accessibilityLabel="This week">
+        <FeedLeaveRow style={styles.week} accessibilityLabel="This week">
           {weekDays.map((date, index) => {
             const day = dayKeyOf(date)
             const info = dayInfo(day)
@@ -420,14 +421,14 @@ function GradeCalendar({
               </Pop>
             )
           })}
-        </View>
+        </FeedLeaveRow>
       </Collapse>
 
       {/* The month, in the same place. */}
       <Collapse open={monthOpen} lazy duration={520} style={styles.clip}>
         <View style={styles.month}>
-          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canShiftMonthForward(activeDate, today)} />
-          <MonthGrid first={first} activeDate={activeDate} today={today} onSelect={setActiveDate} dayInfo={dayInfo} />
+          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canShiftMonthForward(activeDate, today)} leaveByRow />
+          <MonthGrid first={first} activeDate={activeDate} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
         </View>
       </Collapse>
 

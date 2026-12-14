@@ -325,8 +325,28 @@ export function ExpandGlyph({ shown, color }: { shown: SharedValue<number>; colo
   )
 }
 
-/** A leaveUnder detail's marks play out over this many of its own heights of scroll. */
-const LEAVE_UNDER_TRAVEL = 2
+/**
+ * Where a section sits, for the rows of its detail that play out on their own
+ * as each reaches the top of the feed (FeedLeaveRow).
+ */
+type SectionPlace = {
+  sectionRef: React.RefObject<ViewRef | null>
+  feedTop: SharedValue<number>
+  /** The section's top in the feed, less the bleed of a pinning section's box. */
+  top: SharedValue<number>
+  bleed: number
+  scrollY: SharedValue<number>
+  minScroll: number
+  /** Where a row has played out: the pin line under the chrome. */
+  topLine: number
+  arrival: SharedValue<number>
+  /** Calls back whenever the section's layout may have moved its rows. */
+  onRelayout: (remeasure: () => void) => () => void
+}
+const SectionPlaceContext = createContext<SectionPlace | null>(null)
+
+/** How far above the top line a FeedLeaveRow starts to play out (measured at its middle). */
+const LEAVE_ROW_WINDOW = sp(26)
 
 /** How far past its own box a pinning section still shows: out to the screen's sides, and up into the gap above. */
 const FOLD_BLEED_X = sp(5.5)
@@ -369,10 +389,12 @@ export function FeedSection({
    */
   fold?: boolean
   /**
-   * For an area that does not fold: its detail's card stays whole while the
-   * marks on it play out (as the crew's do), over the stretch before it reaches
-   * the top of the content, all of it in view, rather than from the fold line
-   * (which comes early for a tall area). The grade calendar uses this.
+   * For an area that does not fold: its detail's card stays whole and in place
+   * as it scrolls away, and nothing plays out with the area as a whole. Its
+   * rows play out one by one instead, each as it reaches the top of the feed
+   * (wrap them in FeedLeaveRow), so what recedes is always what is leaving,
+   * never a card left empty in the middle of the screen. The grade calendar
+   * uses this.
    */
   leaveUnder?: boolean
   /** The detail is a deck of cards that stacks as it folds (the food log): it folds from the moment its header stops. */
@@ -427,8 +449,7 @@ export function FeedSection({
    *   from the start, so its cards can stack in view.
    * - `passed`: for an area that does not fold, how far it has been pushed
    *   past, which plays its detail out (the web's `--p` falling for the crew).
-   *   A `leaveUnder` area plays it out over the stretch before its detail
-   *   reaches the top of the content, so the whole of it happens in view.
+   *   A `leaveUnder` area has none: its rows play out by themselves.
    *
    * The section keeps its size the whole time, so nothing below it moves. A
    * held section (its full view open) never folds: it is being read.
@@ -450,15 +471,7 @@ export function FeedSection({
     if (!pins) {
       // The web's range for an area that scrolls off: its marks play out once
       // its bottom edge has come up to the fold line.
-      if (leaveUnder) {
-        // Played out over twice the detail's height (or from where it rests,
-        // if that is nearer), ending just as its top reaches the top of the
-        // content: slow enough to watch, and done before it goes under.
-        const end = restOnScreen - headerHeight.value
-        const start = Math.min(restOnScreen, end + detailHeight * LEAVE_UNDER_TRAVEL)
-        const span = Math.max(1, start - end)
-        return { pin: 0, lead: 0, passed: Math.max(0, Math.min(span, start - onScreen)), span }
-      }
+      if (leaveUnder) return none
       const closeStart = Math.min(pinTop, foldLine - height, restOnScreen)
       return { pin: 0, lead: 0, passed: Math.max(0, Math.min(detailHeight, closeStart - onScreen)), span: detailHeight }
     }
@@ -560,8 +573,42 @@ export function FeedSection({
     measured.value = 1
     registerSection(label, y + bleed)
   }
-  const onLayout = (event: LayoutChangeEvent) => place(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
   const sectionRef = useRef<ViewRef>(null)
+  // Rows that play out on their own measure where they sit in the section
+  // again whenever its layout changes (coalesced to one pass a frame).
+  const relayouts = useRef(new Set<() => void>())
+  const relayoutQueued = useRef(false)
+  const relayout = useCallback(() => {
+    if (relayoutQueued.current || relayouts.current.size === 0) return
+    relayoutQueued.current = true
+    requestAnimationFrame(() => {
+      relayoutQueued.current = false
+      relayouts.current.forEach((remeasure) => remeasure())
+    })
+  }, [])
+  const sectionPlace = useMemo<SectionPlace>(
+    () => ({
+      sectionRef,
+      feedTop,
+      top,
+      bleed,
+      scrollY,
+      minScroll,
+      topLine: pinTop,
+      arrival,
+      onRelayout: (remeasure) => {
+        relayouts.current.add(remeasure)
+        return () => {
+          relayouts.current.delete(remeasure)
+        }
+      },
+    }),
+    [feedTop, top, bleed, scrollY, minScroll, pinTop, arrival],
+  )
+  const onLayout = (event: LayoutChangeEvent) => {
+    place(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
+    relayout()
+  }
   const placeRef = useRef(place)
   placeRef.current = place
   useEffect(() => {
@@ -589,6 +636,7 @@ export function FeedSection({
               style={[styles.sectionHeader, headerStyle]}
               onLayout={(event) => {
                 headerHeight.value = event.nativeEvent.layout.height
+                relayout()
               }}
             >
               {/* A thin glow in the area's colour runs under a stopped header while
@@ -608,14 +656,73 @@ export function FeedSection({
             </Animated.View>
             {hasDetail && (
               <Animated.View style={[pins && styles.detailClip, clipStyle]} pointerEvents="box-none">
-                <Animated.View style={[styles.detail, pins && styles.detailInClip, detailStyle]}>
-                  <CardExpandContext.Provider value={expand}>{detail}</CardExpandContext.Provider>
+                <Animated.View style={[styles.detail, pins && styles.detailInClip, detailStyle]} onLayout={relayout}>
+                  <SectionPlaceContext.Provider value={sectionPlace}>
+                    <CardExpandContext.Provider value={expand}>{detail}</CardExpandContext.Provider>
+                  </SectionPlaceContext.Provider>
                 </Animated.View>
               </Animated.View>
             )}
           </View>
         </SectionHoldContext.Provider>
       </SectionFold.Provider>
+    </SectionProgress.Provider>
+  )
+}
+
+/**
+ * A row of a `leaveUnder` area's detail that plays out on its own as it nears
+ * the top of the feed, the way the crew's cards recede as they go: the marks
+ * inside it (Pop, SlideLine, Fade and the rest) read this row's progress
+ * instead of the area's. It is fully played out once its middle reaches the
+ * pin line under the chrome, and it starts a short way below that, so rows
+ * further down are untouched until they get there. Outside such an area it is
+ * a plain View and its marks read the area's progress as usual.
+ */
+export function FeedLeaveRow({ children, style, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
+  const place = useContext(SectionPlaceContext)
+  const parent = useFeedProgress()
+  const reduced = useMotionReduced()
+  const fallback = useSharedValue(0)
+  const ref = useRef<ViewRef>(null)
+  const offset = useSharedValue(-1)
+  const height = useSharedValue(0)
+  const sectionRef = place?.sectionRef
+  const remeasure = useCallback(() => {
+    const section = sectionRef?.current
+    if (!section) return
+    ref.current?.measureLayout(section, (_x, y, _width, h) => {
+      offset.value = y
+      height.value = h
+    })
+  }, [sectionRef, offset, height])
+  const onRelayout = place?.onRelayout
+  useEffect(() => onRelayout?.(remeasure), [onRelayout, remeasure])
+
+  // Plain values and shared values only: the worklet below may not capture refs or functions.
+  const active = place != null && !reduced
+  const feedTop = place?.feedTop ?? fallback
+  const top = place?.top ?? fallback
+  const scrollY = place?.scrollY ?? fallback
+  const arrival = place?.arrival ?? fallback
+  const bleed = place?.bleed ?? 0
+  const minScroll = place?.minScroll ?? 0
+  const topLine = place?.topLine ?? 0
+  const p = useDerivedValue(() => {
+    if (!active || offset.value < 0) return parent.value
+    const middle = feedTop.value + top.value - bleed + offset.value + height.value / 2
+    const onScreen = middle - scrollY.value
+    // A row that rests near the top already starts from where it rests.
+    const start = Math.min(topLine + LEAVE_ROW_WINDOW, middle - minScroll)
+    const end = Math.min(topLine, start - LEAVE_ROW_WINDOW / 2)
+    const leave = Math.max(0, Math.min(1, (onScreen - end) / Math.max(1, start - end)))
+    return arrival.value * leave
+  })
+  return (
+    <SectionProgress.Provider value={p}>
+      <View ref={ref} collapsable={false} style={style} accessibilityLabel={accessibilityLabel} onLayout={remeasure}>
+        {children}
+      </View>
     </SectionProgress.Provider>
   )
 }

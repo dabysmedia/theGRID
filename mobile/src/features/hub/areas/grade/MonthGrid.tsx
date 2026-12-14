@@ -7,7 +7,8 @@
  */
 import { eachDayOfInterval, endOfMonth, format, startOfMonth } from "date-fns"
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react-native"
-import { StyleSheet, View } from "react-native"
+import type { ReactNode } from "react"
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 
 import {
   gradeFromPoints,
@@ -23,8 +24,9 @@ import { useApi } from "~/data/query"
 import { GradeCountBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import type { MonthGridDay } from "~/features/hub/areas/grade/model"
 import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
-import { Arrive, FadeLayer, Rule, TrainingFill, twEase, ValueChange } from "~/features/hub/areas/grade/parts"
-import { Pop } from "~/features/hub/feed/marks"
+import { Arrive, FadeLayer, Rule, SlideLine, TrainingFill, twEase, ValueChange } from "~/features/hub/areas/grade/parts"
+import { FeedLeaveRow } from "~/features/hub/feed/Feed"
+import { Fade, Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
@@ -43,37 +45,55 @@ const GAP = sp(1)
 /** Seven columns: each takes a seventh of the row less its share of the six gaps. */
 const COLUMN = { width: `${100 / 7}%` as const, paddingHorizontal: GAP / 2 }
 const MONTH_DAYS = { step: 0.07, span: 0.42 }
+/** The month's other rows (selector, weekday names, legend) play out like the calendar's header lines. */
+const MONTH_LINES = { index: 0, step: 0.08, span: 0.64 }
+
+/** A row of the month: in the grade calendar it plays out on its own as it reaches the top of the feed. */
+function Row({ leave, style, children }: { leave: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  return leave ? <FeedLeaveRow style={style}>{children}</FeedLeaveRow> : <View style={style}>{children}</View>
+}
 
 /** The month selector: previous month, "December 2026", next month. */
 export function MonthNav({
   first,
   onChangeMonth,
   canGoNext,
+  leaveByRow = false,
 }: {
   first: Date
   onChangeMonth: (n: number) => void
   canGoNext: boolean
+  /** In the grade calendar: plays out as it reaches the top of the feed (the arrows slide off, the month fades). */
+  leaveByRow?: boolean
 }) {
   return (
-    <View style={styles.nav} accessibilityLabel="Month">
-      <Press onPress={() => onChangeMonth(-1)} accessibilityLabel="Previous month" style={styles.navButton}>
-        <ChevronLeft size={sp(4)} color={colors.foreground} strokeWidth={2} />
-      </Press>
-      {/* Settles in with the grid below as the month changes. */}
-      <ValueChange value={format(first, "yyyy-MM")}>
-        <T size={rem(1.125)} tabular accessibilityLiveRegion="polite" style={styles.navTitle}>
-          {format(first, "MMMM yyyy")}
-        </T>
-      </ValueChange>
-      <Press
-        onPress={() => onChangeMonth(1)}
-        disabled={!canGoNext}
-        accessibilityLabel="Next month"
-        style={styles.navButton}
-      >
-        <ChevronRight size={sp(4)} color={colors.foreground} strokeWidth={2} />
-      </Press>
-    </View>
+    <Row leave={leaveByRow} style={styles.navRow}>
+      <View style={styles.nav} accessibilityLabel="Month">
+        <SlideLine {...MONTH_LINES}>
+          <Press onPress={() => onChangeMonth(-1)} accessibilityLabel="Previous month" style={styles.navButton}>
+            <ChevronLeft size={sp(4)} color={colors.foreground} strokeWidth={2} />
+          </Press>
+        </SlideLine>
+        <Fade {...MONTH_LINES}>
+          {/* Settles in with the grid below as the month changes. */}
+          <ValueChange value={format(first, "yyyy-MM")}>
+            <T size={rem(1.125)} tabular accessibilityLiveRegion="polite" style={styles.navTitle}>
+              {format(first, "MMMM yyyy")}
+            </T>
+          </ValueChange>
+        </Fade>
+        <SlideLine {...MONTH_LINES} from="right">
+          <Press
+            onPress={() => onChangeMonth(1)}
+            disabled={!canGoNext}
+            accessibilityLabel="Next month"
+            style={styles.navButton}
+          >
+            <ChevronRight size={sp(4)} color={colors.foreground} strokeWidth={2} />
+          </Press>
+        </SlideLine>
+      </View>
+    </Row>
   )
 }
 
@@ -84,105 +104,119 @@ export function MonthGrid({
   today,
   onSelect,
   dayInfo,
+  leaveByRow = false,
 }: {
   first: Date
   activeDate: string
   today: string
   onSelect: (day: string) => void
   dayInfo: (day: string) => MonthGridDay
+  /** In the grade calendar: each week (and the weekday names, and the legend) plays out as it reaches the top of the feed. */
+  leaveByRow?: boolean
 }) {
   const dates = eachDayOfInterval({ start: first, end: endOfMonth(first) })
   const blanks = (first.getDay() + 6) % 7
+  // Laid out a week to a row, so each week can play out on its own.
+  const slots: (Date | null)[] = [...Array.from({ length: blanks }, () => null), ...dates]
+  while (slots.length % 7) slots.push(null)
+  const weeks: (Date | null)[][] = []
+  for (let i = 0; i < slots.length; i += 7) weeks.push(slots.slice(i, i + 7))
   return (
     <>
       {/* Another month cross-fades in over the last instead of the cells flipping in place. */}
       <Swap swapKey={format(first, "yyyy-MM")}>
         <View style={styles.grid}>
-          {WEEKDAYS.map((day) => (
-            <View key={day} style={COLUMN}>
-              <T size={px(10)} c={colors.mutedForeground} style={styles.weekday}>
-                {day.toUpperCase()}
+          <Row leave={leaveByRow} style={styles.gridRow}>
+            {WEEKDAYS.map((day, index) => (
+              <Fade key={day} index={index} {...MONTH_DAYS} style={COLUMN}>
+                <T size={px(10)} c={colors.mutedForeground} style={styles.weekday}>
+                  {day.toUpperCase()}
+                </T>
+              </Fade>
+            ))}
+          </Row>
+          {weeks.map((week, row) => (
+            <Row key={row} leave={leaveByRow} style={styles.gridRow}>
+              {week.map((date, column) => {
+                if (!date) return <View key={"blank" + column} style={COLUMN} />
+                const day = dayKeyOf(date)
+                const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
+                const { workouts, cardioMinutes } = trainingTotals([entry])
+                const tone = trainingDayStyle(workouts, cardioMinutes)
+                const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
+                  .filter(Boolean)
+                  .join(" and ")
+                const selected = day === activeDate
+                const isToday = day === today
+                // In the feed the days pop away column by column as their week scrolls off (the week's motion).
+                return (
+                  <Pop key={day} index={column} {...MONTH_DAYS} style={[COLUMN, styles.cellSlot]}>
+                    <Press
+                      onPress={() => onSelect(day)}
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={
+                        format(date, "MMMM d, yyyy") +
+                        ", " +
+                        tone.label +
+                        (grade ? ", grade " + grade : "") +
+                        (planText ? ", planned " + planText : "") +
+                        (tapToPlan ? ", tap to plan" : "")
+                      }
+                      style={styles.cell}
+                    >
+                      <View style={styles.cellFace}>
+                        <TrainingFill tone={tone} />
+                        <T
+                          size={rem(0.875)}
+                          w={tone.bold || isToday ? "bold" : "regular"}
+                          c={tone.color ?? colors.foreground}
+                          tabular
+                          style={isToday ? styles.todayNumber : null}
+                        >
+                          {date.getDate()}
+                        </T>
+                        {(planLabel || plannedCardio != null) && (
+                          <T size={px(7)} w="bold" c={colors.primary} numberOfLines={1} style={styles.plan}>
+                            {planLabel?.toUpperCase()}
+                            {plannedCardio != null && (
+                              // Teal = cardio, as in the legend. "+C" next to a planned
+                              // lift, the full word when cardio is the only plan.
+                              <T size={px(7)} w="bold" c={tw.teal300}>
+                                {planLabel ? "+C" : "CARDIO"}
+                              </T>
+                            )}
+                          </T>
+                        )}
+                      </View>
+                      {/* The selected ring, outside the face's clip; its border eases over 500ms as on the web. */}
+                      <FadeLayer on={selected} duration={500} easing={twEase} style={styles.cellSelected} />
+                      {grade && (
+                        <View style={styles.cornerGrade} pointerEvents="none">
+                          <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
+                        </View>
+                      )}
+                    </Press>
+                  </Pop>
+                )
+              })}
+            </Row>
+          ))}
+        </View>
+      </Swap>
+      <Row leave={leaveByRow}>
+        <SlideLine {...MONTH_LINES} style={styles.legend}>
+          {LEGEND.map((item) => (
+            <View key={item.label} style={styles.legendItem}>
+              <View style={styles.swatch}>
+                <TrainingFill tone={trainingDayStyle(item.workouts, item.cardioMinutes)} />
+              </View>
+              <T size={px(11)} c={colors.mutedForeground}>
+                {item.label}
               </T>
             </View>
           ))}
-          {Array.from({ length: blanks }, (_, i) => (
-            <View key={"blank" + i} style={COLUMN} />
-          ))}
-          {dates.map((date, index) => {
-            const day = dayKeyOf(date)
-            const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
-            const { workouts, cardioMinutes } = trainingTotals([entry])
-            const tone = trainingDayStyle(workouts, cardioMinutes)
-            const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
-              .filter(Boolean)
-              .join(" and ")
-            const selected = day === activeDate
-            const isToday = day === today
-            // In the feed the days pop away column by column as the calendar scrolls off (the week's motion).
-            return (
-              <Pop key={day} index={(blanks + index) % 7} {...MONTH_DAYS} style={[COLUMN, styles.cellSlot]}>
-                <Press
-                  onPress={() => onSelect(day)}
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={
-                    format(date, "MMMM d, yyyy") +
-                    ", " +
-                    tone.label +
-                    (grade ? ", grade " + grade : "") +
-                    (planText ? ", planned " + planText : "") +
-                    (tapToPlan ? ", tap to plan" : "")
-                  }
-                  style={styles.cell}
-                >
-                  <View style={styles.cellFace}>
-                    <TrainingFill tone={tone} />
-                    <T
-                      size={rem(0.875)}
-                      w={tone.bold || isToday ? "bold" : "regular"}
-                      c={tone.color ?? colors.foreground}
-                      tabular
-                      style={isToday ? styles.todayNumber : null}
-                    >
-                      {date.getDate()}
-                    </T>
-                    {(planLabel || plannedCardio != null) && (
-                      <T size={px(7)} w="bold" c={colors.primary} numberOfLines={1} style={styles.plan}>
-                        {planLabel?.toUpperCase()}
-                        {plannedCardio != null && (
-                          // Teal = cardio, as in the legend. "+C" next to a planned
-                          // lift, the full word when cardio is the only plan.
-                          <T size={px(7)} w="bold" c={tw.teal300}>
-                            {planLabel ? "+C" : "CARDIO"}
-                          </T>
-                        )}
-                      </T>
-                    )}
-                  </View>
-                  {/* The selected ring, outside the face's clip; its border eases over 500ms as on the web. */}
-                  <FadeLayer on={selected} duration={500} easing={twEase} style={styles.cellSelected} />
-                  {grade && (
-                    <View style={styles.cornerGrade} pointerEvents="none">
-                      <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
-                    </View>
-                  )}
-                </Press>
-              </Pop>
-            )
-          })}
-        </View>
-      </Swap>
-      <View style={styles.legend}>
-        {LEGEND.map((item) => (
-          <View key={item.label} style={styles.legendItem}>
-            <View style={styles.swatch}>
-              <TrainingFill tone={trainingDayStyle(item.workouts, item.cardioMinutes)} />
-            </View>
-            <T size={px(11)} c={colors.mutedForeground}>
-              {item.label}
-            </T>
-          </View>
-        ))}
-      </View>
+        </SlideLine>
+      </Row>
     </>
   )
 }
@@ -280,10 +314,12 @@ export function MemberMonth({
 }
 
 const styles = StyleSheet.create({
-  nav: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(0.5), marginBottom: sp(4) },
+  navRow: { marginBottom: sp(4) },
+  nav: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(0.5) },
   navButton: { width: sp(11), height: sp(11), borderRadius: round.lg, alignItems: "center", justifyContent: "center" },
   navTitle: { minWidth: rem(8.5), textAlign: "center", fontFamily: kellySlab, letterSpacing: 0, lineHeight: rem(1.75) },
-  grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -GAP / 2, rowGap: GAP },
+  grid: { rowGap: GAP },
+  gridRow: { flexDirection: "row", marginHorizontal: -GAP / 2 },
   weekday: { textAlign: "center", paddingBottom: sp(1), lineHeight: px(15) },
   cellSlot: { minHeight: sp(11) },
   cell: { flex: 1, minHeight: sp(11) },
