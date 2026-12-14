@@ -12,6 +12,7 @@ import { StyleSheet, View } from "react-native"
 
 import type { CommunityMember } from "@/lib/community"
 
+import { CommunityBar } from "~/features/communities/CommunityBar"
 import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
 import { useGradeModel } from "~/features/hub/areas/grade/model"
 import { MemberMonth } from "~/features/hub/areas/grade/MonthGrid"
@@ -84,6 +85,8 @@ export function CrewArea() {
 
   const detail = community ? (
     <View style={styles.detail}>
+      {/* Invites, and which community this shows when you're in several. Folded for one. */}
+      <CommunityBar />
       {peek.length > 0 && <View style={styles.list}>{peek.map((member, index) => card(member, index))}</View>}
       {run(above, CREW_PEEK_COUNT, youPast ? "The crew ranked above you" : "The rest of the crew")}
       {youPast && <View style={styles.rest}>{card(ranked[yourIndex], yourIndex)}</View>}
