@@ -33,7 +33,10 @@ export async function GET() {
   try {
     // The picker goes away at the switch-over; switching LEGACY_PIN_LOGIN back on restores it.
     if (!authFlags().legacyPinLogin) {
-      return NextResponse.json({ error: "Sign in with your email.", code: "legacy-off" }, { status: 410 })
+      return NextResponse.json(
+        { error: "Sign in with your email.", code: "legacy-off" },
+        { status: 410, headers: { "Cache-Control": "no-store" } },
+      )
     }
     const users = await prisma.user.findMany({
       // This endpoint powers the locked profile picker, so expose identity only.
@@ -47,6 +50,8 @@ export async function GET() {
       users
         .filter((u) => u.account?.origin !== "signup")
         .map(({ account, ...u }) => ({ ...u, claimed: !!account })),
+      // Never cached: the answer flips with LEGACY_PIN_LOGIN, and a cached 410 would outlive a rollback.
+      { headers: { "Cache-Control": "no-store" } },
     )
   } catch (e) {
     console.error("[users GET]", e)
