@@ -38,7 +38,8 @@ export function useProfileDialog(): ProfileDialogContextValue {
 }
 
 export function ProfileDialogProvider({ children }: { children: ReactNode }) {
-  const { user, loading } = useUser()
+  const { user, loading, loginMode } = useUser()
+  const signInOnly = loginMode === "signin"
   const pathname = usePathname()
   const agentPublic = isAgentPublicPath(pathname)
   const [open, setOpen] = useState(false)
@@ -66,14 +67,25 @@ export function ProfileDialogProvider({ children }: { children: ReactNode }) {
           className="max-h-[min(36rem,88dvh)] max-w-md w-[calc(100vw-2rem)] flex flex-col overflow-hidden sm:w-full"
         >
           <DialogHeader>
-            <DialogTitle className="text-lg tracking-tight">
-              {user ? "Profiles" : "Pick your profile"}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {user
-                ? "Switch who is signed in on this device, or add someone new."
-                : "Select a profile to load your data, or create one to get started."}
-            </DialogDescription>
+            {signInOnly ? (
+              <>
+                <DialogTitle className="text-lg tracking-tight">{user ? "Account" : "Welcome back"}</DialogTitle>
+                <DialogDescription className="text-xs">
+                  {user ? "Who is signed in on this device." : "Sign in to load your data."}
+                </DialogDescription>
+              </>
+            ) : (
+              <>
+                <DialogTitle className="text-lg tracking-tight">
+                  {user ? "Profiles" : "Pick your profile"}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  {user
+                    ? "Switch who is signed in on this device, or add someone new."
+                    : "Select a profile to load your data, or create one to get started."}
+                </DialogDescription>
+              </>
+            )}
           </DialogHeader>
           <ProfileSwitcher />
         </DialogContent>

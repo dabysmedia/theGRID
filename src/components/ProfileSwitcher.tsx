@@ -2,11 +2,12 @@
 
 import { useState, useCallback, type FormEvent } from "react"
 import { useUser, type UserProfile } from "@/context/UserContext"
-import { Plus, Lock, Check, LogOut, UserCircle } from "lucide-react"
+import { Plus, Lock, Check, LogOut, Mail, UserCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SectionHeading } from "@/components/hub/SectionHeading"
+import { AccountSignIn } from "@/components/auth/AccountSignIn"
 import {
   sectionDescriptionClass,
   surfaceCardClass,
@@ -132,21 +133,51 @@ function CreateProfileForm({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** After the switch-over: no picker. Signed out, the sign-in screen; signed in, sign out. */
+function SignInOnly() {
+  const { user, logout } = useUser()
+  if (!user) return <AccountSignIn />
+  return (
+    <div className="flex min-h-0 flex-col gap-4">
+      <div className={cn(surfaceCardClass, "flex items-center gap-3 px-3.5 py-3")}>
+        <UserProfileAvatar user={user} />
+        <span className="min-w-0 flex-1 break-words text-sm font-semibold text-foreground">{user.name}</span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+          <Check className="size-3" aria-hidden />
+          Signed in
+        </span>
+      </div>
+      <Button type="button" variant="outline" onClick={logout} className="w-full shrink-0 text-muted-foreground">
+        <LogOut className="size-3.5" aria-hidden />
+        Sign out of this device
+      </Button>
+    </div>
+  )
+}
+
 export function ProfileSwitcher() {
-  const { user, users, switchUser, logout, refreshUsers } = useUser()
+  const { user, users, switchUser, logout, refreshUsers, loginMode } = useUser()
   const [pinPrompt, setPinPrompt] = useState<UserProfile | null>(null)
   const [pin, setPin] = useState("")
   const [pinError, setPinError] = useState("")
   const [creating, setCreating] = useState(false)
+  // Transition only: email sign-in in place of the list, with why ("This profile now signs in with email.").
+  const [emailSignIn, setEmailSignIn] = useState<{ note?: string } | null>(null)
+  const transition = loginMode === "transition"
 
   const handleSelect = useCallback(
     async (u: UserProfile) => {
       if (u.id === user?.id) return
       setPinError("")
       setPin("")
+      if (transition && u.claimed) {
+        setPinPrompt(null)
+        setEmailSignIn({ note: "This profile now signs in with email." })
+        return
+      }
       setPinPrompt(u)
     },
-    [user]
+    [user, transition]
   )
 
   const handleUnlock = useCallback(async () => {
@@ -164,6 +195,12 @@ export function ProfileSwitcher() {
         if (!refreshed) switchUser(data.user)
         setPinPrompt(null)
         setPin("")
+      } else if (res.status === 409 && data.code === "claimed") {
+        // Claimed since the list loaded: its PIN no longer opens it.
+        setPinPrompt(null)
+        setPin("")
+        setEmailSignIn({ note: data.error || "This profile now signs in with email." })
+        void refreshUsers()
       } else {
         setPinError(data.error || "Wrong PIN")
       }
@@ -172,6 +209,10 @@ export function ProfileSwitcher() {
     }
   }, [pinPrompt, pin, refreshUsers, switchUser])
 
+  if (loginMode === "signin") return <SignInOnly />
+  if (emailSignIn) {
+    return <AccountSignIn note={emailSignIn.note} onBack={() => setEmailSignIn(null)} />
+  }
   if (creating) return <CreateProfileForm onClose={() => setCreating(false)} />
 
   return (
@@ -220,6 +261,8 @@ export function ProfileSwitcher() {
                   <Check className="size-3" aria-hidden />
                   Active
                 </span>
+              ) : transition && u.claimed ? (
+                <Mail role="img" className="size-3.5 text-muted-foreground/50" aria-label="Signs in with email" />
               ) : (
                 <Lock className="size-3.5 text-muted-foreground/50" aria-hidden />
               )}
@@ -227,6 +270,22 @@ export function ProfileSwitcher() {
           )
         })}
       </div>
+
+      {transition && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setPinPrompt(null)
+            setPin("")
+            setEmailSignIn({})
+          }}
+          className="w-full shrink-0"
+        >
+          <Mail className="size-3.5" aria-hidden />
+          Sign in with email
+        </Button>
+      )}
 
       {user ? (
         <Button type="button" variant="outline" onClick={logout} className="w-full shrink-0 text-muted-foreground">
