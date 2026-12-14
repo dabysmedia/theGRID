@@ -165,7 +165,14 @@ export function MemberActivityCard({
   weekGrades,
   headerAction,
   inlineMonth,
+  you = false,
 }: {
+  /**
+   * Hub: your own row in the ranked crew list. It is highlighted and tagged
+   * "You", and its day folds away to the header until the header opens it
+   * (`headerAction.open`); the grade hero above already shows your day.
+   */
+  you?: boolean
   /**
    * Hub: what tapping the header does (its label and open state) in place of
    * leaving for Community: a crew member's month grows inside the card
@@ -246,7 +253,12 @@ export function MemberActivityCard({
         className={cn(
           "min-w-0 motion-reduce:transition-none",
           !bare && "rounded-xl border bg-white/[0.025] p-3 sm:p-4",
-          !bare && (expanded ? "border-primary/45 bg-primary/[0.04]" : "border-white/10"),
+          !bare &&
+            (expanded
+              ? "border-primary/45 bg-primary/[0.04]"
+              : you
+                ? "border-teal-300/35 bg-teal-300/[0.045]"
+                : "border-white/10"),
           dimmed && "scale-[0.97] opacity-40 hover:opacity-70 focus-within:opacity-70",
         )}
         style={memberMotionStyle("opacity, transform, border-color, background-color")}
@@ -273,6 +285,7 @@ export function MemberActivityCard({
             <div className="min-w-0 flex-1">
               <h4 className="flex items-center gap-1 break-words text-sm font-semibold">
                 {member.name}
+                {you && <span className="ml-0.5 text-[10px] font-medium text-teal-200">You</span>}
                 <ChevronRight
                   className={cn(
                     "size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none",
@@ -313,8 +326,9 @@ export function MemberActivityCard({
             </div>
           )}
         </div>
-        {/* Folds away (kept mounted) while this member's month is open above. */}
-        <HubCollapse open={!expanded}>
+        {/* Folds away (kept mounted) while this member's month is open above, and your own
+            row's day until you open it. */}
+        <HubCollapse open={!expanded && (!you || actionOpen)}>
           <div className="space-y-3 pt-3">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               {today ? "Today’s activity" : "Activity for this day"}
