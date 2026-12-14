@@ -7,6 +7,7 @@ import {
   utcRangeWhereForCalendarDay,
 } from "@/lib/dateStorage"
 import { resolveUserId, UserError } from "@/lib/current-user"
+import { communityScope } from "@/lib/communities/scope"
 import {
   journalPhotoIdFromUrl,
   JournalValidationError,
@@ -82,7 +83,10 @@ export async function GET(req: NextRequest) {
     const cursor = searchParams.get("cursor")
     const mineOnly = searchParams.get("scope") === "mine"
 
-    const where: Record<string, unknown> = mineOnly ? { userId } : { userId: { not: null } }
+    // "Everyone" is the community the hub shows: its members' entries, yours included.
+    const where: Record<string, unknown> = mineOnly
+      ? { userId }
+      : { userId: { in: (await communityScope(userId)).memberIds } }
     if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
       where.date = utcRangeWhereForCalendarDay(dateParam)
     } else if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {

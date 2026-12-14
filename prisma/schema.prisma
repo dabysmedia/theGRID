@@ -40,6 +40,9 @@ model User {
   /// Weight privacy: when on, other community members see this profile's 30-day weight
   /// change instead of its weigh-in values (stripped server-side in /api/community).
   weightPrivate        Boolean  @default(false)
+  /// The community whose crew, leaderboards and PR boards this profile is viewing. Only
+  /// honoured while the profile is still a member; see src/lib/communities/scope.ts.
+  activeCommunityId    String?
   /// Hides peptide / performance-protocol tools for this profile without deleting history.
   protocolEnabled      Boolean  @default(false)
   /// yyyy-MM-dd — used for age-based cardio heart-rate zones.
@@ -96,6 +99,9 @@ model User {
   whoopConnection         WhoopConnection?
   vitalDailyEntries       VitalDailyEntry[]
   heartRateSamples        HeartRateSample[]
+  communityMemberships    CommunityMember[]
+  communityInvites        CommunityInvite[] @relation("CommunityInvitee")
+  communityInvitesSent    CommunityInvite[] @relation("CommunityInviter")
 }
 
 model AgentApiKey {
@@ -953,4 +959,52 @@ model FastingProfile {
   /// Minutes from local midnight when the eating window opens (clock mode only).
   eatWindowStartMinutes Int      @default(720)
   updatedAt             DateTime @updatedAt
+}
+
+/// A group whose members see each other's activity, standings and PR boards. Joining is
+/// the consent to be visible to its members; leaving takes that away both ways, because
+/// visibility is worked out from current membership on every request (never copied).
+/// The crew every profile started in has the fixed id "crew" (src/lib/communities/default.ts).
+model Community {
+  id        String            @id @default(cuid())
+  name      String
+  /// Public URL under /uploads/communities/, set by an organizer.
+  imageUrl  String?
+  /// Tile colour when there is no image.
+  color     String            @default("#14b8a6")
+  /// New profiles join automatically. On for the default crew until an organizer turns it off.
+  autoJoin  Boolean           @default(false)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  members   CommunityMember[]
+  invites   CommunityInvite[]
+}
+
+model CommunityMember {
+  id          String    @id @default(cuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "organizer" | "member". Organizers edit the community, invite and remove members.
+  role        String    @default("member")
+  joinedAt    DateTime  @default(now())
+
+  @@unique([communityId, userId])
+  @@index([userId])
+}
+
+/// A pending invite. Accepting turns it into a membership; declining or withdrawing deletes it.
+model CommunityInvite {
+  id          String    @id @default(cuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation("CommunityInvitee", fields: [userId], references: [id], onDelete: Cascade)
+  invitedById String?
+  invitedBy   User?     @relation("CommunityInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+
+  @@unique([communityId, userId])
+  @@index([userId])
 }

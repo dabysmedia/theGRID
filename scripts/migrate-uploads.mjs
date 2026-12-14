@@ -12,7 +12,7 @@ import { resolveUploadSegmentDir } from "./resolve-uploads-path.mjs"
 import { copyUploadTree, findPublicDirs } from "./copy-upload-tree.mjs"
 
 const OLD_BASE = "/app/uploads"
-const SEGMENTS = ["journal", "avatars", "routine-covers", "coach"]
+const SEGMENTS = ["journal", "avatars", "communities", "routine-covers", "coach"]
 
 function migrateSegment(segment, src, dest) {
   if (path.resolve(src) === path.resolve(dest)) return null

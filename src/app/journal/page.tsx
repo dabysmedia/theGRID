@@ -38,6 +38,7 @@ import {
 import { cn, formatDate, glassPanelClass } from "@/lib/utils"
 import { kmToMiles, DEFAULT_WEIGHT_UNIT } from "@/lib/units"
 import { apiFetch } from "@/lib/api-fetch"
+import { useCommunityVersion } from "@/components/communities/useCommunities"
 import { useUser } from "@/context/UserContext"
 import { useActiveDate } from "@/context/DateContext"
 import { UserProfileAvatar } from "@/components/ProfileSwitcher"
@@ -1006,9 +1007,11 @@ export default function JournalPage() {
     }
   }, [scope, user?.id])
 
+  // "Everyone" is the community the hub shows; switching refetches the feed.
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     void fetchEntries()
-  }, [fetchEntries])
+  }, [fetchEntries, communityVersion])
 
   const openCompose = (date: string, entry?: JournalEntry) => {
     setComposeDate(date)

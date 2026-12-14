@@ -58,6 +58,7 @@ function clientHasRecoveryModels(client: PrismaClient): boolean {
     plannedCardio?: unknown
     stravaConnection?: unknown
     whoopConnection?: unknown
+    communityMember?: unknown
   }
   return (
     c.recoveryDailyEntry != null &&
@@ -77,7 +78,8 @@ function clientHasRecoveryModels(client: PrismaClient): boolean {
     c.cardioEntry != null &&
     c.plannedCardio != null &&
     c.stravaConnection != null &&
-    c.whoopConnection != null
+    c.whoopConnection != null &&
+    c.communityMember != null
   )
 }
 

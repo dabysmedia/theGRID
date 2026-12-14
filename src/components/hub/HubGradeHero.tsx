@@ -52,6 +52,7 @@ import {
   todayPlanEditTarget,
 } from "@/lib/workouts/plan-day"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
+import { CommunityBar } from "@/components/communities/CommunityBar"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 
 /** One colour per grade, shared by the emblem ring, glow and hero wash. */
@@ -625,6 +626,8 @@ export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
   const list = "grid grid-cols-1 gap-2 sm:grid-cols-2"
   return (
     <div>
+      {/* Invites, and which community this is when you're in several. Folded otherwise. */}
+      <CommunityBar className="pb-2" />
       {peek.length > 0 && <ul className={list}>{peek.map((member, index) => card(member, index))}</ul>}
       {youBeyond && hasMore && me && (
         // Your spot past the first two, by itself while the rest are folded. When "All" opens

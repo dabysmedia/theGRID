@@ -27,19 +27,25 @@ import { isPlausibleWeighIn, PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-
  * validated with `isCommunityMonth`): every member's day activity (the member-card
  * serializer), standings, and weight privacy applied for `viewerId`.
  *
+ * `memberIds` is the community being viewed (`communityScope` in src/lib/communities/scope.ts):
+ * only those profiles are loaded, listed or ranked, and `memberId` must be one of them.
+ *
  * This is the single serializer behind both `/api/community` (all members) and
  * `/api/community/member-month` (`memberId` set: only that member's profile and activity),
  * so the member month view can never expose more than today's cards do. Standings are always
- * ranked across every member (the Leaderboard's ranks), even for a single member's month;
+ * ranked across the community's members (the Leaderboard's ranks), even for a single member's month;
  * `memberMonthFromCommunity` then picks out just that member's grades and standing.
  * Returns null when `memberId` names no profile.
  */
 export async function loadCommunityMonth(
   viewerId: string,
   month: string,
-  options: { memberId?: string } = {},
+  options: { memberIds: readonly string[]; memberId?: string },
 ): Promise<CommunityMonth | null> {
   const { memberId } = options
+  const memberIds = [...options.memberIds]
+  // Someone outside the community being viewed: never load them.
+  if (memberId && !memberIds.includes(memberId)) return null
   const firstDay = month + "-01"
   const [year, monthNumber] = month.split("-").map(Number)
   // Include the six preceding days so the seven-day check-in works at month boundaries.
@@ -47,7 +53,7 @@ export async function loadCommunityMonth(
     gte: utcRangeWhereForCalendarDay(addDaysToYmd(firstDay, -6)).gte,
     lt: new Date(Date.UTC(year, monthNumber, 1)),
   }
-  const owned = { date, userId: memberId ?? { not: null } }
+  const owned = { date, userId: memberId ?? { in: memberIds } }
   const [
     allProfiles,
     sessions,
@@ -63,7 +69,7 @@ export async function loadCommunityMonth(
   ] = await Promise.all([
       prisma.user.findMany({
         // A single member's month still loads the viewer, for their timezone ("today").
-        where: memberId ? { id: { in: [memberId, viewerId] } } : undefined,
+        where: { id: { in: memberId ? [memberId, viewerId] : memberIds } },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         select: {
           id: true,
@@ -139,7 +145,7 @@ export async function loadCommunityMonth(
         where: {
           date,
           value: PLAUSIBLE_WEIGH_IN_VALUE_WHERE,
-          goal: { category: "bodyweight", userId: memberId ?? { not: null } },
+          goal: { category: "bodyweight", userId: memberId ?? { in: memberIds } },
         },
         orderBy: [{ date: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         select: { date: true, value: true, goal: { select: { userId: true, unit: true } } },
@@ -161,10 +167,14 @@ export async function loadCommunityMonth(
         where: owned,
         select: { userId: true, date: true, minutes: true },
       }),
-      // A single member's rank is still against everyone: the Leaderboard's own ranking set.
-      // Only id / timezone / join date (what scoring needs), never another member's profile.
+      // A single member's rank is still against the whole community: the Leaderboard's own
+      // ranking set. Only id / timezone / join date (what scoring needs), never another
+      // member's profile.
       memberId
-        ? prisma.user.findMany({ select: { id: true, timeZone: true, createdAt: true } })
+        ? prisma.user.findMany({
+            where: { id: { in: memberIds } },
+            select: { id: true, timeZone: true, createdAt: true },
+          })
         : null,
     ])
 

@@ -40,7 +40,7 @@ function legacyDataRoot(): string | null {
 }
 
 /**
- * Persistent upload subdirectory: `journal` | `avatars` | `routine-covers` | `coach`
+ * Persistent upload subdirectory: `journal` | `avatars` | `communities` | `routine-covers` | `coach`
  * - UPLOADS_PATH=/app/uploads → .../app/uploads/<segment>
  * - Legacy data root → <root>/uploads/<segment>
  * - Local dev → public/uploads/<segment> under repo root
@@ -64,6 +64,11 @@ export function getJournalUploadDir(): string {
 
 export function getAvatarsUploadDir(): string {
   return getUploadSegmentDir("avatars")
+}
+
+/** Community images set by organizers (public, like avatars). */
+export function getCommunityImagesUploadDir(): string {
+  return getUploadSegmentDir("communities")
 }
 
 export function getRoutineCoversUploadDir(): string {

@@ -11,6 +11,7 @@ import { kmToMiles, runKmToStepsFromRun } from "@/lib/units"
 import { parseLocalDate } from "@/lib/utils"
 import { withoutWalkingCardio } from "@/lib/cardio"
 import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
+import { communityScope } from "@/lib/communities/scope"
 
 const headers = { "Cache-Control": "private, no-store" }
 
@@ -25,6 +26,8 @@ export async function GET(req: NextRequest) {
     const today = stepsDayKey(new Date(), viewer?.timeZone)
     const where = { userId, date: { lte: utcRangeWhereForCalendarDay(today).lte } }
     const date = parseLocalDate(today)
+    // Ranks are within the community the hub shows.
+    const { memberIds } = await communityScope(userId)
     const [
       members,
       steps,
@@ -39,7 +42,10 @@ export async function GET(req: NextRequest) {
       journal,
       weighIns,
     ] = await Promise.all([
-      prisma.user.findMany({ select: { id: true, createdAt: true, timeZone: true } }),
+      prisma.user.findMany({
+        where: { id: { in: memberIds } },
+        select: { id: true, createdAt: true, timeZone: true },
+      }),
       prisma.stepEntry.aggregate({ where, _sum: { count: true } }),
       prisma.runEntry.findMany({ where, select: { distance: true, duration: true } }),
       prisma.workoutEntry.count({ where }),
@@ -103,12 +109,16 @@ export async function GET(req: NextRequest) {
           journal,
           weighIns,
         },
-        ranks: {
-          day: board.daily[today]?.[userId]?.rank ?? null,
-          week: board.weeks[mondayOnOrBefore(today)]?.[userId]?.rank ?? null,
-          month: board.month[userId]?.rank ?? null,
-          season: board.accountRanks?.[userId] ?? null,
-        },
+        // Alone (in no community, or the only member): nobody to rank against.
+        ranks:
+          memberIds.length > 1
+            ? {
+                day: board.daily[today]?.[userId]?.rank ?? null,
+                week: board.weeks[mondayOnOrBefore(today)]?.[userId]?.rank ?? null,
+                month: board.month[userId]?.rank ?? null,
+                season: board.accountRanks?.[userId] ?? null,
+              }
+            : { day: null, week: null, month: null, season: null },
       },
       { headers },
     )

@@ -5,6 +5,7 @@ import { resolveUserId, UserError } from "@/lib/current-user"
 import { safeJournalStoragePath } from "@/lib/journal-photo"
 import { prisma } from "@/lib/prisma"
 import { getJournalUploadDir } from "@/lib/uploads-path"
+import { sharesCommunity } from "@/lib/communities/scope"
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -36,7 +37,12 @@ export async function GET(
       select: { storageKey: true, mimeType: true, userId: true, journalEntryId: true },
     })
     if (photo) {
-      if (!photo.journalEntryId && photo.userId !== userId) {
+      // Unposted photos are the owner's alone; posted ones are seen by people they share a
+      // community with (the journal feed's audience).
+      if (
+        photo.userId !== userId &&
+        (!photo.journalEntryId || (photo.userId && !(await sharesCommunity(userId, photo.userId))))
+      ) {
         return new NextResponse(null, { status: 404 })
       }
       const filePath = safeJournalStoragePath(getJournalUploadDir(), photo.storageKey)
