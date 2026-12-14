@@ -88,6 +88,13 @@ const REP_RANGE_PRESETS = [
   { repMin: 10, repMax: 15, label: "10–15" },
 ]
 
+const MODE_CONTEXT: Record<TrainingStyle, string> = {
+  science_based: "Science-Based balances load, reps, and effort across an adaptive number of sets.",
+  classic: "Classic favors heavier, near-failure work with two working sets per exercise.",
+  strength: "Strength 5×5 keeps the reps at five and moves the weight up once all five sets land.",
+  general: "General fitness keeps three easier sets per exercise, well short of failure.",
+}
+
 /** Fire-and-forget audit event; recommendations must never block logging. */
 function postRecommendationEvent(
   rec: CoachRecommendation,
@@ -331,14 +338,12 @@ export function CoachWhy({
     .map((code) => REASON_CODE_LABELS[code])
     .filter((reason): reason is string => Boolean(reason))
     .slice(0, 2)
+  const repTarget = rec.repMin === rec.repMax ? String(rec.repMin) : `${rec.repMin}–${rec.repMax}`
   const effortTarget =
     rec.targetRir === 0
-      ? `Aim for ${rec.repMin}–${rec.repMax} controlled reps. Going to failure is your call.`
-      : `Aim for ${rec.repMin}–${rec.repMax} reps a set. ${describeEffortTarget(rec.targetRir, prefs.effortScale)}.`
-  const modeContext =
-    trainingStyle === "classic"
-      ? "Classic favors heavier, near-failure work with two working sets per exercise."
-      : "Science-Based balances load, reps, and effort across an adaptive number of sets."
+      ? `Aim for ${repTarget} controlled reps. Going to failure is your call.`
+      : `Aim for ${repTarget} reps a set. ${describeEffortTarget(rec.targetRir, prefs.effortScale)}.`
+  const modeContext = MODE_CONTEXT[trainingStyle]
   const basis =
     rec.basedOn?.replace(/^Based on:\s*/i, "") ??
     rec.sourceLabel ??

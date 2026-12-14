@@ -17,6 +17,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated"
 
 import { QueryProvider } from "~/data/query"
+import { OnboardingGate } from "~/features/onboarding/OnboardingGate"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { ActiveWorkoutGuard } from "~/features/workouts/ActiveWorkoutGuard"
 import { QuickLogProvider } from "~/features/quicklog/QuickLog"
@@ -117,6 +118,8 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
       {prefs.reduceMotion && <ReducedMotionConfig mode={ReduceMotion.Always} />}
       {/* A started workout pulls every other screen back to it until it is finished or discarded. */}
       <ActiveWorkoutGuard />
+      {/* Plan setup: first run, the retroactive run for older profiles, and Profile → Plan setup. Covers every screen while open. */}
+      <OnboardingGate />
     </>
   )
 }
