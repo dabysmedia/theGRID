@@ -4,14 +4,16 @@
  * over a crew profile), and, while sign-up is open, creating an account (name first, then
  * email and password, then the emailed code).
  *
- * Shown under the picker's "Sign in with email" while both ways in are open, and as the whole
- * start screen once the picker is off. Every refusal shows the server's own sentence.
+ * This is the start screen whenever accounts are on: the first thing anyone signed out sees, and
+ * it names no one. While the PIN picker lasts, a pill at the foot ("Sign in with your PIN") opens
+ * it. Every refusal shows the server's own sentence.
  *
  * Signing in sets the session cookie; the profile is then read back through it, which takes the
  * app to the hub (and a brand-new profile from sign-up into plan setup, which opens on its own).
  */
+import { ChevronLeft, KeyRound, Ticket, UserPlus } from "lucide-react-native"
 import { useRef, useState, type ComponentRef } from "react"
-import { ActivityIndicator, Pressable, Text, View, type TextInput } from "react-native"
+import { StyleSheet, View, type TextInput } from "react-native"
 
 import {
   forgotPassword,
@@ -24,10 +26,23 @@ import {
 import { swappingSessionCookie } from "~/api/client"
 import { authCode, authMessage } from "~/features/auth/errors"
 import { StartField } from "~/features/auth/fields"
-import { startStyles as styles } from "~/features/auth/startStyles"
+import { StartSpacer } from "~/features/auth/StartFrame"
+import {
+  StartCard,
+  StartError,
+  StartFooterButton,
+  StartHeading,
+  StartHint,
+  StartLink,
+  StartLinks,
+  StartNotice,
+  StartOption,
+} from "~/features/auth/startKit"
 import { useAuthConfig } from "~/session/AuthConfig"
 import { useSession } from "~/session/SessionContext"
-import { colors } from "~/theme"
+import { sp } from "~/theme"
+import { Button } from "~/ui/Button"
+import { T } from "~/ui/Text"
 
 type Mode = "signIn" | "forgot" | "reset" | "claim" | "signupName" | "signup" | "verify"
 
@@ -47,16 +62,17 @@ type InputRef = ComponentRef<typeof TextInput>
 const PASSWORD_HINT = "At least 8 characters. Not your email or name."
 
 export function AccountStart({
-  signInOnly,
   note,
-  onBack,
+  focusFirst = false,
+  onUsePin,
 }: {
-  /** The picker is off: this is the whole start screen. */
-  signInOnly: boolean
-  /** A line above the form ("This profile now signs in with email."). */
+  /** A line above the form ("Marcel signs in with email now."). */
   note?: string | null
-  /** Back to the picker (while it is on). */
-  onBack?: () => void
+  /** Put the cursor in the email field at once (sent here from the picker). As the first screen
+   *  the keyboard waits for a tap, so the screen opens whole. */
+  focusFirst?: boolean
+  /** Opens the PIN picker, while it lasts: the pill at the foot of the sign-in form. */
+  onUsePin?: () => void
 }) {
   const { completeSignIn } = useSession()
   const { flags, reload } = useAuthConfig()
@@ -186,305 +202,313 @@ export function AccountStart({
       setInfo("A new code is on its way. Only the newest one works.")
     })
 
-  const errorLine =
-    error !== "" ? (
-      <Text style={styles.error} accessibilityRole="alert">
-        {error}
-      </Text>
-    ) : null
-  const infoLine = info !== "" ? <Text style={styles.notice}>{info}</Text> : null
+  const errorLine = <StartError message={error} />
+  const infoLine = info !== "" ? <StartNotice>{info}</StartNotice> : null
 
   function primary(label: string, busyLabel: string, onPress: () => void, disabled = false) {
     return (
-      <Pressable
-        style={[styles.button, (busy || disabled) && styles.buttonBusy]}
-        onPress={onPress}
-        disabled={busy || disabled}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy || disabled, busy }}
-      >
-        {busy ? (
-          <View style={styles.busyRow}>
-            <ActivityIndicator color={colors.primaryForeground} />
-            <Text style={styles.buttonText}>{busyLabel}</Text>
-          </View>
-        ) : (
-          <Text style={styles.buttonText}>{label}</Text>
-        )}
-      </Pressable>
+      <Button size="lg" onPress={onPress} loading={busy} disabled={disabled} style={styles.primary}>
+        {busy ? busyLabel : label}
+      </Button>
     )
   }
 
-  function link(label: string, onPress: () => void) {
-    return (
-      <Pressable style={styles.link} onPress={onPress} disabled={busy} accessibilityRole="button">
-        <Text style={styles.linkText}>{label}</Text>
-      </Pressable>
-    )
+  function link(label: string, onPress: () => void, tone: "muted" | "accent" = "muted") {
+    return <StartLink label={label} onPress={onPress} disabled={busy} tone={tone} />
   }
 
-  const subtitle =
-    mode === "signIn"
-      ? signInOnly
-        ? "Sign in to your account"
-        : "Sign in with email"
-      : mode === "signupName" || mode === "signup"
-        ? "Create your account"
-        : null
+  function back(label: string, onPress: () => void) {
+    return <StartFooterButton label={label} onPress={onPress} disabled={busy} icon={ChevronLeft} />
+  }
 
   return (
     <>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-
       {mode === "signIn" && (
-        <View style={styles.card}>
-          {lineNote !== "" ? <Text style={styles.notice}>{lineNote}</Text> : null}
-          <StartField
-            label="Email"
-            kind="email"
-            value={email}
-            onChangeText={setEmail}
-            editable={!busy}
-            // Opened from the picker: straight to typing. As the whole start screen, the keyboard waits for a tap.
-            autoFocus={!signInOnly}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => passwordRef.current?.focus()}
+        <>
+          <StartCard>
+            <StartHeading eyebrow="Welcome back" title="Sign in" />
+            {lineNote !== "" ? <StartNotice>{lineNote}</StartNotice> : null}
+            <StartField
+              label="Email"
+              kind="email"
+              placeholder="you@example.com"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+              autoFocus={focusFirst}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+            <View style={styles.passwordBlock}>
+              <StartField
+                ref={passwordRef}
+                label="Password"
+                kind="password"
+                value={password}
+                onChangeText={setPassword}
+                editable={!busy}
+                returnKeyType="go"
+                onSubmitEditing={() => void signIn()}
+              />
+              <StartLink label="Forgot password?" onPress={() => go("forgot")} disabled={busy} align="end" />
+            </View>
+            {errorLine}
+            {primary("Sign in", "Signing in…", () => void signIn(), !email.trim() || !password)}
+          </StartCard>
+          <StartOption
+            icon={Ticket}
+            title="Have a claim code?"
+            detail="Claim the profile you already have"
+            onPress={() => go("claim")}
+            disabled={busy}
           />
-          <StartField
-            ref={passwordRef}
-            label="Password"
-            kind="password"
-            value={password}
-            onChangeText={setPassword}
-            editable={!busy}
-            returnKeyType="go"
-            onSubmitEditing={() => void signIn()}
-          />
-          {errorLine}
-          {primary("Sign in", "Signing in…", () => void signIn(), !email.trim() || !password)}
-          <View style={styles.links}>
-            {link("Forgot password?", () => go("forgot"))}
-            <View style={styles.divider} />
-            {link("I have a claim code", () => go("claim"))}
-            {flags.publicSignup ? link("New here? Create an account", () => go("signupName")) : null}
-            {!signInOnly && onBack ? link("Back to profiles", onBack) : null}
-          </View>
-        </View>
+          {flags.publicSignup ? (
+            <StartOption
+              icon={UserPlus}
+              title="New here?"
+              detail="Create an account"
+              onPress={() => go("signupName")}
+              disabled={busy}
+            />
+          ) : null}
+          <StartSpacer />
+          {onUsePin ? (
+            <StartFooterButton
+              icon={KeyRound}
+              label="Sign in with your PIN"
+              chip="Legacy"
+              accessibilityLabel="Sign in with your PIN, the old way in"
+              onPress={onUsePin}
+            />
+          ) : null}
+        </>
       )}
 
       {mode === "forgot" && (
-        <View style={styles.card}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Reset your password
-          </Text>
-          <Text style={styles.bodyMuted}>
-            Enter the email you sign in with. We&apos;ll send a 6-digit code to set a new password.
-          </Text>
-          <StartField
-            label="Email"
-            kind="email"
-            value={email}
-            onChangeText={setEmail}
-            editable={!busy}
-            autoFocus
-            returnKeyType="send"
-            onSubmitEditing={() => void sendReset()}
-          />
-          {errorLine}
-          {primary("Send code", "Sending…", () => void sendReset(), !email.trim())}
-          {link("Back to sign in", () => go("signIn"))}
-        </View>
+        <>
+          <StartCard>
+            <StartHeading eyebrow="Password" title="Reset your password">
+              Enter the email you sign in with. We&apos;ll send a 6-digit code to set a new password.
+            </StartHeading>
+            <StartField
+              label="Email"
+              kind="email"
+              placeholder="you@example.com"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+              autoFocus
+              returnKeyType="send"
+              onSubmitEditing={() => void sendReset()}
+            />
+            {errorLine}
+            {primary("Send code", "Sending…", () => void sendReset(), !email.trim())}
+          </StartCard>
+          <StartSpacer />
+          {back("Back to sign in", () => go("signIn"))}
+        </>
       )}
 
       {mode === "reset" && (
-        <View style={styles.card}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Set a new password
-          </Text>
-          {infoLine}
-          <Text style={styles.bodyMuted}>
-            Enter the 6-digit code from the email to {email.trim()} and choose a new password. Every other device will be
-            signed out.
-          </Text>
-          <StartField
-            label="6-digit code"
-            kind="code"
-            value={code}
-            onChangeText={setCode}
-            editable={!busy}
-            autoFocus
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => secondRef.current?.focus()}
-          />
-          <StartField
-            ref={secondRef}
-            label="New password"
-            kind="newPassword"
-            value={newPassword}
-            onChangeText={setNewPassword}
-            editable={!busy}
-            returnKeyType="go"
-            onSubmitEditing={() => void finishReset()}
-          />
-          <Text style={styles.detail}>{PASSWORD_HINT}</Text>
-          {errorLine}
-          {primary("Set password and sign in", "Saving…", () => void finishReset(), code.length !== 6 || !newPassword)}
-          <View style={styles.links}>
-            {link("Send a new code", () => void resendReset())}
-            {link("Back to sign in", () => go("signIn"))}
-          </View>
-        </View>
+        <>
+          <StartCard>
+            <StartHeading eyebrow="Password" title="Set a new password">
+              Enter the 6-digit code from the email to {email.trim()} and choose a new password. Every other device
+              will be signed out.
+            </StartHeading>
+            {infoLine}
+            <StartField
+              label="6-digit code"
+              kind="code"
+              value={code}
+              onChangeText={setCode}
+              editable={!busy}
+              autoFocus
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => secondRef.current?.focus()}
+            />
+            <StartField
+              ref={secondRef}
+              label="New password"
+              kind="newPassword"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              editable={!busy}
+              returnKeyType="go"
+              onSubmitEditing={() => void finishReset()}
+            />
+            <StartHint>{PASSWORD_HINT}</StartHint>
+            {errorLine}
+            {primary("Set password and sign in", "Saving…", () => void finishReset(), code.length !== 6 || !newPassword)}
+            <StartLinks>{link("Send a new code", () => void resendReset(), "accent")}</StartLinks>
+          </StartCard>
+          <StartSpacer />
+          {back("Back to sign in", () => go("signIn"))}
+        </>
       )}
 
       {mode === "claim" && (
-        <View style={styles.card}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Claim your profile
-          </Text>
-          <Text style={styles.bodyMuted}>
-            Enter the personal claim code Carlos gave you, then choose the email and password you&apos;ll sign in with.
-          </Text>
-          <StartField
-            label="Claim code"
-            kind="claimCode"
-            placeholder="XXXXX-XXXXX"
-            value={claimCode}
-            onChangeText={setClaimCode}
-            editable={!busy}
-            autoFocus
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => secondRef.current?.focus()}
-          />
-          <StartField
-            ref={secondRef}
-            label="Email"
-            kind="email"
-            value={email}
-            onChangeText={setEmail}
-            editable={!busy}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => thirdRef.current?.focus()}
-          />
-          <StartField
-            ref={thirdRef}
-            label="New password"
-            kind="newPassword"
-            value={newPassword}
-            onChangeText={setNewPassword}
-            editable={!busy}
-            returnKeyType="go"
-            onSubmitEditing={() => void startClaim()}
-          />
-          <Text style={styles.detail}>{PASSWORD_HINT}</Text>
-          {errorLine}
-          {primary("Continue", "Checking…", () => void startClaim(), !claimCode.trim() || !email.trim() || !newPassword)}
-          {link("Back to sign in", () => go("signIn"))}
-        </View>
+        <>
+          <StartCard>
+            <StartHeading eyebrow="Claim code" title="Claim your profile">
+              Enter the personal claim code Carlos gave you, then choose the email and password you&apos;ll sign in
+              with.
+            </StartHeading>
+            <StartField
+              label="Claim code"
+              kind="claimCode"
+              placeholder="XXXXX-XXXXX"
+              value={claimCode}
+              onChangeText={setClaimCode}
+              editable={!busy}
+              autoFocus
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => secondRef.current?.focus()}
+            />
+            <StartField
+              ref={secondRef}
+              label="Email"
+              kind="email"
+              placeholder="you@example.com"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => thirdRef.current?.focus()}
+            />
+            <StartField
+              ref={thirdRef}
+              label="New password"
+              kind="newPassword"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              editable={!busy}
+              returnKeyType="go"
+              onSubmitEditing={() => void startClaim()}
+            />
+            <StartHint>{PASSWORD_HINT}</StartHint>
+            {errorLine}
+            {primary("Continue", "Checking…", () => void startClaim(), !claimCode.trim() || !email.trim() || !newPassword)}
+          </StartCard>
+          <StartSpacer />
+          {back("Back to sign in", () => go("signIn"))}
+        </>
       )}
 
       {mode === "signupName" && (
-        <View style={styles.card}>
-          <Text style={styles.heading} accessibilityRole="header">
-            What&apos;s your name?
-          </Text>
-          <Text style={styles.bodyMuted}>It&apos;s what your crew sees. You can change it later.</Text>
-          <StartField
-            label="Name"
-            kind="name"
-            value={name}
-            onChangeText={(value) => {
-              setName(value)
-              if (error) setError("")
-            }}
-            editable={!busy}
-            autoFocus
-            returnKeyType="next"
-            onSubmitEditing={nameNext}
-          />
-          {errorLine}
-          {primary("Continue", "Continue", nameNext, !name.trim())}
-          {link("I already have an account", () => go("signIn"))}
-        </View>
+        <>
+          <StartCard>
+            <StartHeading eyebrow="Create your account" title="What's your name?">
+              It&apos;s what your crew sees. You can change it later.
+            </StartHeading>
+            <StartField
+              label="Name"
+              kind="name"
+              value={name}
+              onChangeText={(value) => {
+                setName(value)
+                if (error) setError("")
+              }}
+              editable={!busy}
+              autoFocus
+              returnKeyType="next"
+              onSubmitEditing={nameNext}
+            />
+            {errorLine}
+            {primary("Continue", "Continue", nameNext, !name.trim())}
+          </StartCard>
+          <StartSpacer />
+          {back("I already have an account", () => go("signIn"))}
+        </>
       )}
 
       {mode === "signup" && (
-        <View style={styles.card}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Hi, {name.trim().split(/\s+/)[0]}.
-          </Text>
-          <Text style={styles.bodyMuted}>Choose the email and password you&apos;ll sign in with.</Text>
-          <StartField
-            label="Email"
-            kind="email"
-            value={email}
-            onChangeText={setEmail}
-            editable={!busy}
-            autoFocus
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => secondRef.current?.focus()}
-          />
-          <StartField
-            ref={secondRef}
-            label="Password"
-            kind="newPassword"
-            value={newPassword}
-            onChangeText={setNewPassword}
-            editable={!busy}
-            returnKeyType="go"
-            onSubmitEditing={() => void startSignUp()}
-          />
-          <Text style={styles.detail}>{PASSWORD_HINT}</Text>
-          {errorLine}
-          {primary("Create account", "Sending code…", () => void startSignUp(), !email.trim() || !newPassword)}
-          {link("Back", () => go("signupName"))}
-        </View>
+        <>
+          <StartCard>
+            <StartHeading eyebrow="Create your account" title={`Hi, ${name.trim().split(/\s+/)[0]}.`}>
+              Choose the email and password you&apos;ll sign in with.
+            </StartHeading>
+            <StartField
+              label="Email"
+              kind="email"
+              placeholder="you@example.com"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+              autoFocus
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => secondRef.current?.focus()}
+            />
+            <StartField
+              ref={secondRef}
+              label="Password"
+              kind="newPassword"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              editable={!busy}
+              returnKeyType="go"
+              onSubmitEditing={() => void startSignUp()}
+            />
+            <StartHint>{PASSWORD_HINT}</StartHint>
+            {errorLine}
+            {primary("Create account", "Sending code…", () => void startSignUp(), !email.trim() || !newPassword)}
+          </StartCard>
+          <StartSpacer />
+          {back("Back", () => go("signupName"))}
+        </>
       )}
 
       {mode === "verify" && pending && (
-        <View style={styles.card}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Check your email
-          </Text>
-          {pending.profileName ? (
-            <Text style={styles.notice}>
-              Claiming <Text style={{ fontWeight: "700" }}>{pending.profileName}</Text>. Its data stays as it is; from now
-              on it signs in with this email.
-            </Text>
-          ) : null}
-          <Text style={styles.bodyMuted}>
-            Enter the 6-digit code sent to {pending.email}. It works for 15 minutes.
-          </Text>
-          {infoLine}
-          <StartField
-            label="6-digit code"
-            kind="code"
-            value={code}
-            onChangeText={setCode}
-            editable={!busy}
-            autoFocus
-            returnKeyType="go"
-            onSubmitEditing={() => void confirmCode()}
-          />
-          {errorLine}
-          {primary(
-            pending.purpose === "signup" ? "Create account" : "Confirm and sign in",
-            "Checking…",
-            () => void confirmCode(),
-            code.length !== 6,
-          )}
-          <View style={styles.links}>
-            {errorCode === "email-taken" || errorCode === "already-claimed"
-              ? link("Sign in instead", () => go("signIn"))
-              : link("Send a new code", () => void resendCode())}
-            {link("Use a different email", () => go(pending.from))}
-          </View>
-        </View>
+        <>
+          <StartCard>
+            <StartHeading eyebrow={pending.purpose === "claim" ? "Claim code" : "Create your account"} title="Check your email">
+              Enter the 6-digit code sent to {pending.email}. It works for 15 minutes.
+            </StartHeading>
+            {pending.profileName ? (
+              <StartNotice>
+                Claiming <T v="sm" w="semibold">{pending.profileName}</T>. Its data stays as it is; from now on it signs
+                in with this email.
+              </StartNotice>
+            ) : null}
+            {infoLine}
+            <StartField
+              label="6-digit code"
+              kind="code"
+              value={code}
+              onChangeText={setCode}
+              editable={!busy}
+              autoFocus
+              returnKeyType="go"
+              onSubmitEditing={() => void confirmCode()}
+            />
+            {errorLine}
+            {primary(
+              pending.purpose === "signup" ? "Create account" : "Confirm and sign in",
+              "Checking…",
+              () => void confirmCode(),
+              code.length !== 6,
+            )}
+            <StartLinks>
+              {errorCode === "email-taken" || errorCode === "already-claimed"
+                ? link("Sign in instead", () => go("signIn"), "accent")
+                : link("Send a new code", () => void resendCode(), "accent")}
+            </StartLinks>
+          </StartCard>
+          <StartSpacer />
+          {back("Use a different email", () => go(pending.from))}
+        </>
       )}
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  primary: { marginTop: sp(1) },
+  /** "Forgot password?" tucks in under the password field. */
+  passwordBlock: { gap: sp(0.5), marginBottom: -sp(2) },
+})
