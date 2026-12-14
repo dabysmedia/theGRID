@@ -166,7 +166,16 @@ export function MemberActivityCard({
   headerAction,
   inlineMonth,
   you = false,
+  wearableLine,
+  wearableAction,
 }: {
+  /**
+   * Hub, your own card: the wearable line under your name, in place of the
+   * absolute "Synced Dec 13, 9:02 AM" other members' cards show.
+   */
+  wearableLine?: ReactNode
+  /** Hub, your own card: a control beside the header (the grade hero's sync button). */
+  wearableAction?: ReactNode
   /**
    * Hub: your own row in the ranked crew list. It is highlighted and tagged
    * "You", and its day folds away to the header until the header opens it
@@ -298,19 +307,22 @@ export function MemberActivityCard({
               {expanded ? (
                 <p className="text-xs text-primary/80">Month open above · tap to close</p>
               ) : today ? (
-                <p className="text-xs text-muted-foreground">
-                  {wearable
-                    ? wearable.provider +
-                      (wearable.needsAttention
-                        ? " · Sync needs attention"
-                        : wearable.lastSyncAt
-                          ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
-                          : " · Waiting for first sync")
-                    : "No wearable connected"}
-                </p>
+                (wearableLine ?? (
+                  <p className="text-xs text-muted-foreground">
+                    {wearable
+                      ? wearable.provider +
+                        (wearable.needsAttention
+                          ? " · Sync needs attention"
+                          : wearable.lastSyncAt
+                            ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                            : " · Waiting for first sync")
+                      : "No wearable connected"}
+                  </p>
+                ))
               ) : null}
             </div>
           </button>
+          {wearableAction}
           {result && (
             <div
               className={cn("flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5", feedMotion && "feed-pop")}

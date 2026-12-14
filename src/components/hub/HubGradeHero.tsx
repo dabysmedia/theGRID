@@ -27,6 +27,11 @@ import { GradeRulesInfo } from "@/components/hub/GradeRulesInfo"
 import { HubCollapse } from "@/components/hub/HubMotion"
 import { FeedAreaTitle, FeedMoreToggle } from "@/components/hub/HubFeed"
 import { HubLeaderboard } from "@/components/hub/HubLeaderboard"
+import {
+  OwnWearableLine,
+  OwnWearableSyncButton,
+  useOwnWearable,
+} from "@/components/hub/OwnWearableStatus"
 import type { GradeSuggestionResponse } from "@/components/hub/useHubFeedData"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -168,6 +173,7 @@ export function HubGradeHero(props: GradeHeroProps) {
   const [boardMounted, setBoardMounted] = useState(false)
   if (boardOpen && !boardMounted) setBoardMounted(true)
   const boardId = useId()
+  const ownWearable = useOwnWearable(model?.userId ?? null, model?.me?.wearable)
   if (!model) return null
   const {
     activeDate,
@@ -340,6 +346,13 @@ export function HubGradeHero(props: GradeHeroProps) {
                 onToggleExpand={() => setMonthOpen((open) => !open)}
                 compact
                 bare
+                // Your wearable: how long since it synced, and a button to sync it now.
+                wearableLine={<OwnWearableLine wearable={ownWearable.line} />}
+                wearableAction={
+                  ownWearable.line ? (
+                    <OwnWearableSyncButton userId={userId} wearable={ownWearable} />
+                  ) : null
+                }
               />
             </ul>
           ) : (
@@ -565,6 +578,7 @@ export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
   const [monthFor, setMonthFor] = useState<string | null>(null)
   /** Your own row's day is open (it starts folded: the grade hero shows it). */
   const [yourDayOpen, setYourDayOpen] = useState(false)
+  const ownWearable = useOwnWearable(model?.userId ?? null, model?.me?.wearable)
   if (!model || model.planning) return null
   const { activeDate, results, ranked, userId, me, viewingToday, week, weightDates, today } = model
   const { community } = props
@@ -598,6 +612,8 @@ export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
               }
         }
         inlineMonth={you ? undefined : <HubMemberMonth member={member} community={community} today={today} />}
+        // Your row reads your wearable as the grade hero does (its sync button lives there).
+        wearableLine={you ? <OwnWearableLine wearable={ownWearable.line} /> : undefined}
         onToggleExpand={() =>
           you ? setYourDayOpen((open) => !open) : setMonthFor((current) => (current === member.id ? null : member.id))
         }
