@@ -78,41 +78,42 @@ export function StepsDetail({
         )}
       </DetailHeading>
 
-      {showChart ? (
-        <>
-          <HourlyChart
-            values={values}
-            peak={peak}
-            peakIndex={synced > 0 ? peakIndex : -1}
-            nowIndex={nowIndex}
-            goal={goal}
-            ceiling={ceiling}
-            unbucketed={unbucketed}
-            startHour={startHour}
-          />
-          <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            {[0, 6, 12, 18, 24].map((offset) => (
-              <T key={offset} size={px(9)} c={mutedFg(0.6)} tabular style={styles.axisText}>
-                {hourLabel(startHour + offset)}
-              </T>
-            ))}
+      {/* Kept mounted through a day with no hourly sync: the next day that has one only
+          moves its bars, instead of building the chart (some four hundred views) again. */}
+      <View style={showChart ? null : styles.gone}>
+        <HourlyChart
+          values={values}
+          peak={peak}
+          peakIndex={synced > 0 ? peakIndex : -1}
+          nowIndex={nowIndex}
+          goal={goal}
+          ceiling={ceiling}
+          unbucketed={unbucketed}
+          startHour={startHour}
+        />
+        <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          {[0, 6, 12, 18, 24].map((offset) => (
+            <T key={offset} size={px(9)} c={mutedFg(0.6)} tabular style={styles.axisText}>
+              {hourLabel(startHour + offset)}
+            </T>
+          ))}
+        </View>
+        <View style={styles.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <View style={styles.legendItem}>
+            <View style={styles.legendBar} />
+            <T size={px(10)} c={mutedFg(0.75)} style={styles.legendText}>
+              Per hour
+            </T>
           </View>
-          <View style={styles.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <View style={styles.legendItem}>
-              <View style={styles.legendBar} />
-              <T size={px(10)} c={mutedFg(0.75)} style={styles.legendText}>
-                Per hour
-              </T>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={styles.legendLine} />
-              <T size={px(10)} c={mutedFg(0.75)} style={styles.legendText}>
-                Running total
-              </T>
-            </View>
+          <View style={styles.legendItem}>
+            <View style={styles.legendLine} />
+            <T size={px(10)} c={mutedFg(0.75)} style={styles.legendText}>
+              Running total
+            </T>
           </View>
-        </>
-      ) : (
+        </View>
+      </View>
+      {!showChart && (
         <View style={styles.empty}>
           <T size={px(11)} c={colors.mutedForeground} style={styles.emptyText}>
             No hour-by-hour sync for this day yet.
@@ -169,6 +170,7 @@ const styles = StyleSheet.create({
     paddingVertical: sp(4),
   },
   emptyText: { textAlign: "center", lineHeight: lineHeightFor(px(11)) },
+  gone: { display: "none" },
   stats: { flexDirection: "row", gap: sp(2), marginTop: sp(3) },
   action: { marginTop: sp(3) },
 })

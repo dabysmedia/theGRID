@@ -54,7 +54,7 @@ import { StepsArea } from "~/features/hub/areas/steps/StepsArea"
 import { TrainingArea } from "~/features/hub/areas/training/TrainingArea"
 import { WaterArea } from "~/features/hub/areas/water/WaterArea"
 import { WeightArea } from "~/features/hub/areas/weight/WeightArea"
-import { FeedScroll, useFeedScroll } from "~/features/hub/feed/Feed"
+import { FeedFollowDay, FeedScroll, useFeedScroll } from "~/features/hub/feed/Feed"
 import { Flight } from "~/features/hub/Flight"
 import { GearLook, HUB_BAR, HUB_HABITS_GLYPH, HabitsGlyph, HubHeader, hubAvatarSpot, hubHabitsSpot } from "~/features/hub/HubHeader"
 import { backFrom, hubView, useHubView, type HubView } from "~/features/hub/hubView"
@@ -69,6 +69,7 @@ import { ProfileView } from "~/features/profile/ProfileScreen"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { SettingsCog, SettingsView } from "~/features/settings/SettingsView"
 import { useUser } from "~/session/SessionContext"
+import { IdleDateProvider } from "~/state/ActiveDate"
 import { colors, sp } from "~/theme"
 import { AppBackground, TopGrid } from "~/ui/AppBackground"
 import { useArrival } from "~/ui/Defer"
@@ -181,10 +182,15 @@ const HubFeed = memo(function HubFeed({ topInset, scrolled, toTopRef }: HubFeedP
       <GradeArea />
       <CrewArea />
       <RingsArea />
+      {/* Each follows a picked day at once only near the screen (FeedFollowDay). */}
       {layoutReady &&
         visible.map((area) => {
           const Area = AREAS[area]
-          return <Area key={area} />
+          return (
+            <FeedFollowDay key={area}>
+              <Area />
+            </FeedFollowDay>
+          )
         })}
       {layoutReady && <HubLayoutFooter />}
     </FeedScroll>
@@ -472,7 +478,10 @@ export function HubScreen() {
         </Animated.View>
         {profileMounted && (
           <ViewLayer active={view === "profile"} timeline={profile} away={profileAway} swipe={profileSwipe}>
-            <ProfileView topInset={chrome} scrollY={profileScrolled} reveal={profile.t} />
+            {/* Put away, it follows a day picked on the hub only while the app is idle. */}
+            <IdleDateProvider live={view === "profile"}>
+              <ProfileView topInset={chrome} scrollY={profileScrolled} reveal={profile.t} />
+            </IdleDateProvider>
           </ViewLayer>
         )}
         {habitsMounted && (

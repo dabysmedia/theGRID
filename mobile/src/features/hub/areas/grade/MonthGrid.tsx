@@ -27,7 +27,7 @@ import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
 import { Arrive, FadeLayer, Rule, SlideLine, TrainingFill, twEase, ValueChange } from "~/features/hub/areas/grade/parts"
 import { FeedLeaveRow } from "~/features/hub/feed/Feed"
 import { Fade, Pop } from "~/features/hub/feed/marks"
-import { dayKeyOf, parseDayKey, useActiveDate } from "~/state/ActiveDate"
+import { dayKeyOf, parseDayKey, useActiveDate, usePickedDate } from "~/state/ActiveDate"
 import { alpha, colors, px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
 import { Swap } from "~/ui/Swap"
@@ -275,6 +275,8 @@ export function MemberMonth({
   today: string
 }) {
   const { activeDate, setActiveDate } = useActiveDate()
+  // The picked day is ringed on the tap; the month and its marks follow the hub.
+  const picked = usePickedDate()
   const first = startOfMonth(parseDayKey(activeDate))
   const month = format(first, "yyyy-MM")
   const shown = useShownCommunity()
@@ -316,7 +318,7 @@ export function MemberMonth({
       )}
       <View style={styles.memberGrid}>
         {/* In a crew card each week recedes as it reaches the top, like the grade calendar's. */}
-        <MonthGrid first={first} activeDate={activeDate} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
+        <MonthGrid first={first} activeDate={picked} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
       </View>
     </View>
   )

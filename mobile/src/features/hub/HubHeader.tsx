@@ -32,7 +32,7 @@ import type { Spot } from "~/features/hub/Flight"
 import type { HubView } from "~/features/hub/hubView"
 import { HANDOFF } from "~/features/profile/cascade"
 import { useUser } from "~/session/SessionContext"
-import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
+import { parseDayKey, useActiveDate, usePickedDate } from "~/state/ActiveDate"
 import { alpha, colors, px, radius, rem, sp, UI_SCALE, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { enter, exit, layout } from "~/ui/motion"
@@ -252,8 +252,11 @@ export function HubHeader({
   onHabitsWidth: (width: number) => void
 }) {
   const user = useUser()
-  const { activeDate, isToday, goToday } = useActiveDate()
-  const viewed = parseDayKey(activeDate)
+  const { today, goToday } = useActiveDate()
+  // The day just picked, so the chip answers the tap itself (see ActiveDateProvider).
+  const picked = usePickedDate()
+  const isToday = picked === today
+  const viewed = parseDayKey(picked)
 
   // Clear at the top; the blur comes in on a smooth curve over the first stretch
   // of scroll, so it starts as a whisper and is only full once the feed is well under.

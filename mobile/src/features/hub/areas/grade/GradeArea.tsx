@@ -47,9 +47,10 @@ import {
   ValueChange,
 } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
+import { useNearbyDays } from "~/data/nearbyDays"
 import { FeedCardLight, FeedLeaveRow, FeedSection } from "~/features/hub/feed/Feed"
 import { Pop } from "~/features/hub/feed/marks"
-import { dayKeyOf, parseDayKey } from "~/state/ActiveDate"
+import { dayKeyOf, parseDayKey, usePickedDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
@@ -71,6 +72,8 @@ const CALENDAR_DAYS = { step: 0.07, span: 0.42 }
 
 export function GradeArea() {
   const model = useGradeModel()
+  // The calendar is where days are picked: the days either side are fetched ahead.
+  useNearbyDays()
   // Your own month is the grade calendar's: your name in the hero opens it too.
   const [monthOpen, setMonthOpen] = useState(false)
   return (
@@ -308,11 +311,15 @@ function GradeCalendar({
   monthOpen: boolean
   onToggleMonth: () => void
 }) {
-  const { activeDate, setActiveDate, today, selected, planning, dayInfo } = model
+  const { setActiveDate, today, planning, dayInfo } = model
+  // The selection, the week and the month follow the tap at once; the days'
+  // marks and the plan follow with the rest of the hub (see ActiveDateProvider).
+  const picked = usePickedDate()
+  const selected = parseDayKey(picked)
   const first = startOfMonth(selected)
   const changeMonth = (n: number) => {
-    if (n > 0 && !canShiftMonthForward(activeDate, today)) return
-    setActiveDate(shiftViewedMonth(activeDate, n, today))
+    if (n > 0 && !canShiftMonthForward(picked, today)) return
+    setActiveDate(shiftViewedMonth(picked, n, today))
   }
   const weekDays = eachDayOfInterval({
     start: startOfWeek(selected, { weekStartsOn: 1 }),
@@ -320,7 +327,7 @@ function GradeCalendar({
   })
   const turn = useToggleTurn(monthOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
-  const planDate = useHeldPlanDate(planning, activeDate)
+  const planDate = useHeldPlanDate(planning, model.activeDate)
 
   return (
     <View style={styles.calendar}>
@@ -363,7 +370,7 @@ function GradeCalendar({
             const planText = [info.planLabel, info.plannedCardio != null ? plannedCardioText(info.plannedCardio) : null]
               .filter(Boolean)
               .join(" and ")
-            const isSelected = day === activeDate
+            const isSelected = day === picked
             const isToday = day === today
             return (
               <Pop key={day} index={index} {...CALENDAR_DAYS} style={styles.weekSlot}>
@@ -414,8 +421,8 @@ function GradeCalendar({
       {/* The month, in the same place. */}
       <Collapse open={monthOpen} lazy duration={520} style={styles.clip}>
         <View style={styles.month}>
-          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canShiftMonthForward(activeDate, today)} leaveByRow />
-          <MonthGrid first={first} activeDate={activeDate} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
+          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canShiftMonthForward(picked, today)} leaveByRow />
+          <MonthGrid first={first} activeDate={picked} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
         </View>
       </Collapse>
 

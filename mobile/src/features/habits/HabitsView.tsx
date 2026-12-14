@@ -77,8 +77,7 @@ export function HabitsView({ arrivedAt, reveal, active, topInset, scrollY }: Vie
   const user = useUser()
   // Put away, it catches up with a new day only while the app is idle, so a day picked on the hub costs
   // nothing here; and opening or closing it renders nothing below this unless the day has moved on.
-  const liveDate = useActiveDate().activeDate
-  const idleDate = useIdleValue(liveDate)
+  const activeDate = useIdleValue(useActiveDate().activeDate, active)
   return (
     <ArrivalProvider value={arrivedAt}>
       <ViewCascade reveal={reveal}>
@@ -86,7 +85,7 @@ export function HabitsView({ arrivedAt, reveal, active, topInset, scrollY }: Vie
         <HabitTracker
           key={user.id}
           userId={user.id}
-          activeDate={active ? liveDate : idleDate}
+          activeDate={activeDate}
           topInset={topInset}
           scrollY={scrollY}
           reveal={reveal}

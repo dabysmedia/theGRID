@@ -10,7 +10,19 @@
  */
 import type { LucideIcon } from "lucide-react-native"
 import { ChevronDown, ChevronRight, Maximize2, Minimize2 } from "lucide-react-native"
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
+import {
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from "react"
 import { Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
   cancelAnimation,
@@ -30,8 +42,9 @@ import Animated, {
 } from "react-native-reanimated"
 import { LinearGradient } from "expo-linear-gradient"
 
+import { IdleDateProvider } from "~/state/ActiveDate"
 import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
-import { Collapse } from "~/ui/Collapse"
+import { Collapse, FitCollapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 import { easeGlide, useMotionReduced, useTimedValue } from "~/ui/motion"
@@ -109,6 +122,44 @@ function useFeed(): FeedContextValue {
   const value = useContext(FeedContext)
   if (!value) throw new Error("Feed components must be inside FeedScroll")
   return value
+}
+
+/** An area's place in the feed, as FeedFollowDay watches it. */
+type WatchedPlace = { top: SharedValue<number>; height: SharedValue<number>; measured: SharedValue<number> }
+const SectionWatchContext = createContext<((place: WatchedPlace) => void) | null>(null)
+
+/** How far below the screen, in screens, an area still follows a picked day at once. */
+const FOLLOW_BELOW = 1
+
+/**
+ * Around an area in the feed (outside its FeedSection, which stays the feed's
+ * own child): while the area waits well below the screen it follows a day
+ * picked on the hub only once the app is idle, so picking a day builds only
+ * what is in sight, or near it. An area above the screen always follows at
+ * once, so nothing on screen moves when one catches up. Within a screen of the
+ * bottom edge it catches up as it comes, in a render that gives way to a
+ * finger, well before it shows.
+ */
+export function FeedFollowDay({ children }: { children: ReactNode }) {
+  const { scrollY, viewport, feedTop } = useFeed()
+  const [place, setPlace] = useState<WatchedPlace | null>(null)
+  const [waiting, setWaiting] = useState(false)
+  const wait = useCallback((next: boolean) => startTransition(() => setWaiting(next)), [])
+  useAnimatedReaction(
+    () => {
+      if (!place || !place.measured.value) return false
+      return feedTop.value + place.top.value - scrollY.value > viewport.value * (1 + FOLLOW_BELOW)
+    },
+    (next, previous) => {
+      if (next !== previous) runOnJS(wait)(next)
+    },
+    [place],
+  )
+  return (
+    <SectionWatchContext.Provider value={setPlace}>
+      <IdleDateProvider live={!waiting}>{children}</IdleDateProvider>
+    </SectionWatchContext.Provider>
+  )
 }
 
 /** Glide to an area by its label, e.g. from a ring: `const focus = useFocusSection(); focus("Sleep", { open: true })`. */
@@ -616,6 +667,9 @@ export function FeedSection({
   const headerHeight = useSharedValue(0)
   const boxId = useId()
   useEffect(() => registerBox(boxId, top, sectionHeight), [registerBox, boxId, top, sectionHeight])
+  // Its place, for an area that follows a picked day only once near the screen (FeedFollowDay).
+  const watch = useContext(SectionWatchContext)
+  useEffect(() => watch?.({ top, height: sectionHeight, measured }), [watch, top, sectionHeight, measured])
 
   // Held: by the prop, or by the More toggle in this section's header.
   const [toggleHeld, setToggleHeld] = useState(false)
@@ -817,10 +871,15 @@ export function FeedSection({
   // and up into the gap above, so glows and full-bleed rows survive the clip
   // and only the bottom edge cuts.
   const bleed = pins ? FOLD_BLEED_TOP : 0
+  // An area above this one growing or closing moves it every frame of that:
+  // only what changed is handed to the UI thread (each hand-over has a cost).
+  const placed = useRef({ top: Number.NaN, height: Number.NaN })
   const place = (y: number, height: number) => {
-    top.value = y + bleed
-    sectionHeight.value = height - bleed
-    measured.value = 1
+    const last = placed.current
+    if (y + bleed !== last.top) top.value = y + bleed
+    if (height - bleed !== last.height) sectionHeight.value = height - bleed
+    if (Number.isNaN(last.top)) measured.value = 1
+    placed.current = { top: y + bleed, height: height - bleed }
     registerSection(label, y + bleed)
   }
   const sectionRef = useRef<ViewRef>(null)
@@ -1248,6 +1307,22 @@ export interface FeedMoreState {
 export function useFeedMore(): FeedMoreState {
   const [open, setOpen] = useState(false)
   return { open, onOpenChange: setOpen }
+}
+
+/**
+ * One row of a list whose first rows are always there and the rest come with
+ * the area's full view (the crew's cards): `shown` for a row that is always
+ * there. Every row is one of these, so a row that moves from one kind to the
+ * other (a member changing rank) keeps its place in the tree and is not built
+ * again; only the folding rows count toward the full view's height.
+ */
+export function FeedMoreRow({ open, shown, children }: { open: boolean; shown: boolean; children: ReactNode }) {
+  const section = useContext(SectionHoldContext)
+  return (
+    <FitCollapse open={shown || open} hold={shown ? null : section?.more}>
+      {children}
+    </FitCollapse>
+  )
 }
 
 /**

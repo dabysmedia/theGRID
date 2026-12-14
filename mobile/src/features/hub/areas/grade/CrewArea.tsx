@@ -13,13 +13,20 @@
  * build (six cards, eighteen hundred components), so the people came in well
  * after the chip. A crew out of sight catches up with the viewed day and the
  * open cards only while the app is idle (`useIdleValue`).
+ *
+ * The cards are one list in rank order, each in a row of its own whose open
+ * state is all that differs between the first two, you, and the folded rest.
+ * Another day often ranks the crew differently, and a card that had to move
+ * from one list into another was built again (two of them came to a thousand
+ * components on a phone); now it only moves.
  */
 import { useQueryClient } from "@tanstack/react-query"
 import { Users } from "lucide-react-native"
 import { memo, useEffect, useState } from "react"
 import { Platform, StyleSheet, View } from "react-native"
 
-import type { CommunityMember } from "@/lib/community"
+import type { CommunityMember, CommunityMonth } from "@/lib/community"
+import { stepsDayKeysEndingAt } from "@/lib/steps-day"
 
 import Animated from "react-native-reanimated"
 
@@ -30,7 +37,7 @@ import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
 import { useCrewModel, useGradeModel } from "~/features/hub/areas/grade/model"
 import { MemberMonth } from "~/features/hub/areas/grade/MonthGrid"
 import { CREW_COLOR, round } from "~/features/hub/areas/grade/palette"
-import { FeedAreaTitle, FeedMoreCollapse, FeedMoreToggle, FeedSection } from "~/features/hub/feed/Feed"
+import { FeedAreaTitle, FeedMoreRow, FeedMoreToggle, FeedSection } from "~/features/hub/feed/Feed"
 import { useUser } from "~/session/SessionContext"
 import { colors, sp, white } from "~/theme"
 import { T } from "~/features/hub/areas/grade/Text"
@@ -186,65 +193,98 @@ const Crew = memo(function Crew({
   onMonthFor: (update: (current: string | null) => string | null) => void
   onYourDayOpen: (update: (open: boolean) => boolean) => void
 }) {
-  const { community, activeDate, results, ranked, userId, viewingToday, week, today } = useCrewModel(communityId, date)
+  const { community, ranked, userId, today } = useCrewModel(communityId, date)
   if (!community) return null
 
-  // The first two, then (past them) those ranked above you, you, and those below:
-  // the two runs either side of you fold away until "All" opens them.
-  const peek = ranked.slice(0, CREW_PEEK_COUNT)
-  const yourIndex = ranked.findIndex((member) => member.id === userId)
-  const youPast = yourIndex >= CREW_PEEK_COUNT
-  const above = youPast ? ranked.slice(CREW_PEEK_COUNT, yourIndex) : ranked.slice(CREW_PEEK_COUNT)
-  const below = youPast ? ranked.slice(yourIndex + 1) : []
-  const card = (member: CommunityMember, index: number) => {
-    const you = member.id === userId
-    return (
-      <MemberCard
-        key={member.id}
-        index={index}
-        member={member}
-        you={you}
-        entry={community.days[activeDate]?.[member.id]}
-        today={viewingToday}
-        result={results?.[member.id]}
-        week={week}
-        days={community.days}
-        headerAction={
-          you
-            ? { label: yourDayOpen ? "Fold your day" : "Show your day", open: yourDayOpen }
-            : {
-                label: monthFor === member.id ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`,
-                open: monthFor === member.id,
-              }
-        }
-        inlineMonth={
-          you ? undefined : <MemberMonth member={member} community={community} communityId={communityId} today={today} />
-        }
-        onToggle={() =>
-          you ? onYourDayOpen((open) => !open) : onMonthFor((current) => (current === member.id ? null : member.id))
-        }
-        weekGrades={week.map((day) => community.standings?.daily[day]?.[member.id]?.grade)}
-      />
-    )
-  }
-  // A run of the crew past the first two, folded until "All". Kept mounted: it grows and shrinks, it never pops in.
-  const run = (members: CommunityMember[], from: number, label: string) =>
-    members.length > 0 && (
-      <FeedMoreCollapse open={crewOpen}>
-        <View style={[styles.list, styles.rest]} accessibilityLabel={label}>
-          {members.map((member, index) => card(member, from + index))}
-        </View>
-      </FeedMoreCollapse>
-    )
+  // Everyone in rank order: the first two and you always there, the rest folded
+  // away (either side of you) until "All" opens them. A folded card is kept
+  // mounted: it grows and shrinks, it never pops in.
   return (
-    <>
-      {peek.length > 0 && <View style={styles.list}>{peek.map((member, index) => card(member, index))}</View>}
-      {run(above, CREW_PEEK_COUNT, youPast ? "The crew ranked above you" : "The rest of the crew")}
-      {youPast && <View style={styles.rest}>{card(ranked[yourIndex], yourIndex)}</View>}
-      {run(below, yourIndex + 1, "The crew ranked below you")}
-    </>
+    <View>
+      {ranked.map((member, index) => {
+        const shown = index < CREW_PEEK_COUNT || member.id === userId
+        return (
+          <FeedMoreRow key={member.id} shown={shown} open={crewOpen}>
+            <View style={index > 0 ? styles.rest : null}>
+              <CrewCard
+                community={community}
+                communityId={communityId}
+                member={member}
+                index={index}
+                you={member.id === userId}
+                date={date}
+                live={shown || crewOpen}
+                today={today}
+                open={member.id === userId ? yourDayOpen : monthFor === member.id}
+                onMonthFor={onMonthFor}
+                onYourDayOpen={onYourDayOpen}
+              />
+            </View>
+          </FeedMoreRow>
+        )
+      })}
+    </View>
   )
 })
+
+/**
+ * One member's card. Folded away until "All", it follows the viewed day only
+ * while the app is idle: picking a day builds only the cards in sight.
+ */
+function CrewCard({
+  community,
+  communityId,
+  member,
+  index,
+  you,
+  date,
+  live,
+  today,
+  open,
+  onMonthFor,
+  onYourDayOpen,
+}: {
+  community: CommunityMonth
+  communityId: string | null
+  member: CommunityMember
+  index: number
+  you: boolean
+  date: string
+  /** In sight (or "All" is open): it follows the day at once. */
+  live: boolean
+  today: string
+  /** Your day, or this member's month, is open in the card. */
+  open: boolean
+  onMonthFor: (update: (current: string | null) => string | null) => void
+  onYourDayOpen: (update: (open: boolean) => boolean) => void
+}) {
+  const day = useIdleValue(date, live)
+  const week = stepsDayKeysEndingAt(day, 7)
+  return (
+    <MemberCard
+      index={index}
+      member={member}
+      you={you}
+      entry={community.days[day]?.[member.id]}
+      today={day === today}
+      result={community.standings?.daily[day]?.[member.id]}
+      week={week}
+      days={community.days}
+      headerAction={
+        you
+          ? { label: open ? "Fold your day" : "Show your day", open }
+          : { label: open ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`, open }
+      }
+      inlineMonth={
+        you ? undefined : <MemberMonth member={member} community={community} communityId={communityId} today={today} />
+      }
+      onToggle={() =>
+        you ? onYourDayOpen((current) => !current) : onMonthFor((current) => (current === member.id ? null : member.id))
+      }
+      weekGrades={week.map((weekDay) => community.standings?.daily[weekDay]?.[member.id]?.grade)}
+    />
+  )
+}
 
 const styles = StyleSheet.create({
   // Another community's crew, built ahead: laid over the shown one, out of sight and out of reach.

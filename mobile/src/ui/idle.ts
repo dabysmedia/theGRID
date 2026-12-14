@@ -103,13 +103,16 @@ export function idleJobsWaiting(): number {
  * `value`, caught up only while the app is idle (and then as a transition,
  * which gives way to anything urgent). For what is built ahead, out of sight:
  * keeping it current never costs a frame under a finger, and by the time it is
- * shown it has long caught up, so showing it costs nothing.
+ * shown it has long caught up, so showing it costs nothing. `live` (it is
+ * being shown) follows `value` at once instead, and keeps the settled value
+ * with it, so hiding it again never steps it back.
  */
-export function useIdleValue<T>(value: T): T {
+export function useIdleValue<T>(value: T, live = false): T {
   const [settled, setSettled] = useState(value)
+  if (live && !Object.is(settled, value)) setSettled(value)
   useEffect(() => {
-    if (Object.is(settled, value)) return
+    if (live || Object.is(settled, value)) return
     return whenIdle(() => startTransition(() => setSettled(value)))
-  }, [value, settled])
-  return settled
+  }, [value, settled, live])
+  return live ? value : settled
 }
