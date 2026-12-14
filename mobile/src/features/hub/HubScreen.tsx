@@ -23,6 +23,7 @@ import { FeedScroll, useFeedScroll } from "~/features/hub/feed/Feed"
 import { HUB_BAR, HubHeader } from "~/features/hub/HubHeader"
 import { HubLayoutFooter } from "~/features/hub/layout/HubLayoutFooter"
 import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
+import { syncWearablesNow } from "~/features/hub/wearableSync"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { colors, sp } from "~/theme"
 import { AppBackground, TopGrid } from "~/ui/AppBackground"
@@ -62,7 +63,8 @@ export function HubScreen() {
     setRefreshing(true)
     haptic("light")
     try {
-      await client.invalidateQueries({ queryKey: ["api"] })
+      // Pulls the latest from the reader's wearables first, then reloads every view.
+      await syncWearablesNow(client)
     } finally {
       setRefreshing(false)
     }

@@ -216,6 +216,7 @@ function GradeHero({
               <MemberCard
                 index={0}
                 member={me}
+                ownSync
                 entry={model.myEntry}
                 today={viewingToday}
                 result={mine}

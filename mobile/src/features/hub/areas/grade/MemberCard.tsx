@@ -6,10 +6,18 @@
  * CommunityPanel.tsx, as the hub feed uses them (`compact`).
  */
 import { format } from "date-fns"
-import { Activity, ChevronRight, Dumbbell, Flame, Footprints, HeartPulse, Moon, Pencil } from "lucide-react-native"
-import { useState, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { Activity, ChevronRight, Dumbbell, Flame, Footprints, HeartPulse, Moon, Pencil, RefreshCw } from "lucide-react-native"
+import { useEffect, useState, type ReactNode } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
-import Animated, { useAnimatedStyle } from "react-native-reanimated"
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated"
 
 import { cardioLineDetails } from "@/lib/cardio"
 import { CARDIO_INTENSITY } from "@/lib/cardio-intensity"
@@ -23,10 +31,12 @@ import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
 import { Arrive, MemberAvatar, Slide, SlideLine, TrainingFill, useToggleTurn } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { FeedCardLight, FeedLeaveRow } from "~/features/hub/feed/Feed"
+import { STALE_SYNC_MS, syncedAgo, syncWearablesNow, useWearableSyncing } from "~/features/hub/wearableSync"
 import { Pop } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
+import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/features/hub/areas/grade/Text"
 
@@ -78,7 +88,13 @@ export function MemberCard({
   inlineMonth,
   onToggle,
   you = false,
+  ownSync = false,
 }: {
+  /**
+   * Your own card in the grade hero: your wearable line reads how long ago it
+   * last synced (amber once stale or failing), with a button to sync it now.
+   */
+  ownSync?: boolean
   /**
    * Your own row in the ranked crew list: highlighted and tagged "You", its
    * day folded to the header until the name opens it (`headerAction.open`).
@@ -160,7 +176,9 @@ export function MemberCard({
                   <ChevronRight size={sp(3.5)} color={open ? tw.teal200 : colors.mutedForeground} strokeWidth={2} />
                 </Animated.View>
               </View>
-              {today && (
+              {today && ownSync && wearable ? (
+                <OwnWearableLine wearable={wearable} />
+              ) : today ? (
                 <T v="xs" c={colors.mutedForeground}>
                   {wearable
                     ? wearable.provider +
@@ -171,10 +189,11 @@ export function MemberCard({
                           : " · Waiting for first sync")
                     : "No wearable connected"}
                 </T>
-              )}
+              ) : null}
             </View>
           </Press>
         </Lead>
+        {today && ownSync && wearable ? <SyncNowButton provider={wearable.provider} /> : null}
         {rankBadge && (feedMotion ? <Pop>{rankBadge}</Pop> : rankBadge)}
       </Row>
 
@@ -232,6 +251,79 @@ export function MemberCard({
       )}
     </Arrive>
   )
+}
+
+/** The time now, moved on every minute (for "synced 4 min ago"). */
+function useMinuteNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  return now
+}
+
+/**
+ * Your wearable and when it last synced, so a quiet sync shows for what it is
+ * (amber once it is over two hours old or failing). SyncNowButton beside the
+ * rank syncs it now, as pulling the hub down does.
+ */
+function OwnWearableLine({ wearable }: { wearable: NonNullable<CommunityMember["wearable"]> }) {
+  const syncing = useWearableSyncing()
+  const now = useMinuteNow()
+  const stale = wearable.lastSyncAt == null || now - Date.parse(wearable.lastSyncAt) > STALE_SYNC_MS
+  const warn = wearable.needsAttention || stale
+  const state = syncing
+    ? "syncing…"
+    : wearable.needsAttention
+      ? "sync needs attention"
+      : wearable.lastSyncAt
+        ? syncedAgo(wearable.lastSyncAt, now)
+        : "waiting for first sync"
+  return (
+    <T v="xs" c={warn && !syncing ? colors.amber : colors.mutedForeground} numberOfLines={1}>
+      {wearable.provider} · {state}
+    </T>
+  )
+}
+
+/** Syncs your wearables now; turns while a sync (this or a pull down the hub) runs. */
+function SyncNowButton({ provider }: { provider: string }) {
+  const client = useQueryClient()
+  const syncing = useWearableSyncing()
+  return (
+    <Press
+      onPress={() => {
+        haptic("light")
+        void syncWearablesNow(client)
+      }}
+      hitSlop={10}
+      pressedScale={0.9}
+      accessibilityLabel={`Sync ${provider} now`}
+      accessibilityState={{ busy: syncing }}
+      style={styles.syncButton}
+    >
+      <Spin spinning={syncing}>
+        <RefreshCw size={sp(3.5)} color={syncing ? tw.teal200 : mutedFg(0.75)} strokeWidth={2.25} />
+      </Spin>
+    </Press>
+  )
+}
+
+/** Turns its child round and round while `spinning`. */
+function Spin({ spinning, children }: { spinning: boolean; children: ReactNode }) {
+  const turn = useSharedValue(0)
+  useEffect(() => {
+    if (spinning) {
+      turn.value = 0
+      turn.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.linear }), -1)
+    } else {
+      cancelAnimation(turn)
+      turn.value = 0
+    }
+  }, [spinning, turn])
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }))
+  return <Animated.View style={style}>{children}</Animated.View>
 }
 
 /** Your own row's day, folded until opened; anyone else's, as it is. */
@@ -464,6 +556,8 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.025),
     padding: sp(3),
   },
+  // Level with the wearable line under the name.
+  syncButton: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center", borderRadius: 9999, backgroundColor: white(0.035) },
   // Your own row, in the crew's teal (the web's border-teal-300/35 bg-teal-300/[0.045]).
   cardYou: { borderColor: alpha(tw.teal300, 0.35), backgroundColor: alpha(tw.teal300, 0.045) },
   header: { flexDirection: "row", alignItems: "flex-start", gap: sp(2) },
