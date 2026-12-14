@@ -17,10 +17,11 @@ export async function POST(req: NextRequest) {
     }
     // Wrong PINs per IP, across profiles, on top of the per-profile lockout below.
     const ipKey = `pin:ip:${clientIp(req)}`
-    if (!(await rateLimitPeek(ipKey, RATE_RULES.pinUnlockIp)).allowed) {
+    const ipVerdict = await rateLimitPeek(ipKey, RATE_RULES.pinUnlockIp)
+    if (!ipVerdict.allowed) {
       return NextResponse.json(
-        { error: "Too many attempts. Try again in a few minutes." },
-        { status: 429 },
+        { error: "Too many attempts. Try again in a few minutes.", code: "rate-limited" },
+        { status: 429, headers: { "Retry-After": String(Math.ceil(ipVerdict.retryAfterMs / 1000)) } },
       )
     }
     const body = await req.json()
@@ -59,8 +60,11 @@ export async function POST(req: NextRequest) {
     const attempt = await prisma.userUnlockAttempt.findUnique({ where: { userId } })
     if (attempt?.blockedUntil && attempt.blockedUntil > new Date()) {
       return NextResponse.json(
-        { error: "Too many attempts. Try again in a few minutes." },
-        { status: 429 },
+        { error: "Too many attempts. Try again in a few minutes.", code: "rate-limited" },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.ceil((attempt.blockedUntil.getTime() - Date.now()) / 1000)) },
+        },
       )
     }
 

@@ -7,6 +7,7 @@ import {
   ChartNoAxesColumnIncreasing,
   ChevronRight,
   Dumbbell,
+  KeyRound,
   ListChecks,
   Settings,
   Target,
@@ -16,6 +17,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { UserProfileAvatar, ProfileSwitcher } from "@/components/ProfileSwitcher"
+import { AccountSettings } from "@/components/auth/AccountSettings"
+import { ClaimAccountBanner } from "@/components/auth/ClaimAccount"
 import { ProfilePhotoSettings } from "@/components/ProfilePhotoSettings"
 import { TrackingTargetSettings } from "@/components/TrackingTargetSettings"
 import { TrainingSplitSettings } from "@/components/TrainingSplitSettings"
@@ -82,6 +85,7 @@ function ProfileContent({
   loading,
   openSettings,
 }: ProfilePanelProps & { user: UserProfile }) {
+  const { authConfig, loginMode } = useUser()
   const [overview, setOverview] = useState<Overview | null>(null)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
@@ -150,6 +154,7 @@ function ProfileContent({
 
   return (
     <div className="space-y-4 pb-5">
+      <ClaimAccountBanner />
       <section
         aria-label="Athlete profile"
         className="relative isolate overflow-hidden rounded-3xl border border-white/10 bg-card p-4 sm:p-6"
@@ -295,10 +300,20 @@ function ProfileContent({
           >
             <CommunitiesSettings />
           </Customize>
+          {authConfig.accountLogin && (
+            <Customize
+              index={6}
+              label="Account sign-in"
+              description="Email, password, signing out everywhere, deleting the account"
+              icon={KeyRound}
+            >
+              <AccountSettings />
+            </Customize>
+          )}
           <Customize
-            index={6}
+            index={authConfig.accountLogin ? 7 : 6}
             label="Account"
-            description="Switch profiles or add someone new"
+            description={loginMode === "signin" ? "Who is signed in on this device" : "Switch profiles or add someone new"}
             icon={UserRound}
           >
             <ProfileSwitcher />
