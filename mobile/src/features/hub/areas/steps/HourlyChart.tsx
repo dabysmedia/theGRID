@@ -3,37 +3,48 @@
  * running total drawn over them. Port of the chart inside `StepsDetail` in
  * src/components/hub/HubFeedDetails.tsx; the marks grow as the area scrolls in.
  *
- * Dragging sideways across the plot picks an hour (a tick as it changes) and
- * hands it to the card to read out. Only a sideways drag starts it and a
- * vertical one gives up at once, so the feed still scrolls from on top of the
- * chart: the native counterpart of the web's `useAxisLockedScrub`.
+ * Drag across the plot (or rest a finger on it, then drag) to read an hour:
+ * the line follows the finger, the hour under it lights up, the running
+ * total's dot sits on it and the hour's count rides over the finger, with a
+ * tick at each new hour. It all runs on the UI thread (ui/scrub), so it keeps
+ * up with the finger and the card does not re-render while it moves. A drag
+ * that starts up or down is left to the feed, and a plain tap passes through
+ * to the card.
  */
 import { LinearGradient } from "expo-linear-gradient"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
-import { GestureDetector, usePanGesture, type PanGestureConfig } from "react-native-gesture-handler"
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
+import { GestureDetector } from "react-native-gesture-handler"
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated"
 import Svg, { Polyline } from "react-native-svg"
 
 import { GoalLine, hourLabel, useGrow } from "~/features/hub/feed/marks"
-import { sp, tint, wash, white } from "~/theme"
-import { haptic } from "~/ui/haptics"
+import { px, sp, tint, wash, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { ease, easeOut, timing, useMotionReduced } from "~/ui/motion"
+import { ScrubDot, ScrubLine, ScrubReadout, useScrub, useScrubTicks } from "~/ui/scrub"
 
 import { count } from "./format"
 import { RUNNING_LINE, STEPS_COLOR } from "./palette"
 
 const HOURS = 24
 const PLOT_HEIGHT = sp(24)
+/** The plot's top margin, where the reading rides over the finger. */
+const READOUT_ROOM = sp(5)
+const READOUT_WIDTH = sp(40)
 const STAGGER = { step: 0.028, span: 0.65 }
 const BAR_FACE = [tint(STEPS_COLOR, 70), STEPS_COLOR] as const
 const DOT = 7
-/** The cursor and the bars' dimming: in quickly under the finger, out a beat slower. */
-const CURSOR_IN = { duration: 120, easing: easeOut }
-const CURSOR_OUT = { duration: 160, easing: ease }
-/** The cursor stepping from one hour to the next. */
-const CURSOR_STEP = { duration: 70, easing: easeOut }
+/** The bars' dimming and lighting: in quickly under the finger, out a beat slower. */
+const LIGHT_IN = { duration: 120, easing: easeOut }
+const LIGHT_OUT = { duration: 160, easing: ease }
 
 export function HourlyChart({
   values,
@@ -44,8 +55,6 @@ export function HourlyChart({
   ceiling,
   unbucketed,
   startHour,
-  selected,
-  onSelect,
 }: {
   /** 24 counts from the tracking day's first hour. */
   values: number[]
@@ -61,147 +70,85 @@ export function HourlyChart({
   /** Steps with no hour, which the running total starts from. */
   unbucketed: number
   startHour: number
-  /** The hour being read, while a finger is on the plot. */
-  selected: number | null
-  onSelect: (hour: number | null) => void
 }) {
   const [width, setWidth] = useState(0)
-  const widthRef = useRef(0)
-  const picked = useRef<number | null>(null)
-  const cursorX = useSharedValue(0)
-  const cursorOn = useSharedValue(0)
-  // Read by the gesture's handlers, which are set up once and must not be rebuilt under the finger.
-  const reduced = useMotionReduced()
-  const reducedRef = useRef(reduced)
-  useEffect(() => {
-    reducedRef.current = reduced
-  }, [reduced])
-
   const onLayout = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.width
-    widthRef.current = next
     if (Math.abs(next - width) > 0.5) setWidth(next)
   }
 
-  const pick = useCallback(
-    (x: number) => {
-      const plot = widthRef.current
-      if (plot <= 0) return
-      const hour = Math.max(0, Math.min(HOURS - 1, Math.floor((x / plot) * HOURS)))
-      if (hour === picked.current) return
-      const centre = ((hour + 0.5) / HOURS) * plot
-      // The first hour lands under the finger; after that the cursor steps between hours.
-      cursorX.value = picked.current == null || reducedRef.current ? centre : withTiming(centre, CURSOR_STEP)
-      picked.current = hour
-      haptic("select")
-      onSelect(hour)
-    },
-    [cursorX, onSelect],
-  )
-
-  const release = useCallback(() => {
-    if (picked.current == null) return
-    picked.current = null
-    cursorOn.value = reducedRef.current ? 0 : withTiming(0, CURSOR_OUT)
-    onSelect(null)
-  }, [cursorOn, onSelect])
-
-  // One config for the life of the chart: the card re-renders on every hour
-  // picked, and the gesture must not be reconfigured under the finger.
-  const config = useMemo<PanGestureConfig>(
-    () => ({
-      // Sideways starts the scrub; a vertical drag fails it, and the feed scrolls.
-      activeOffsetX: [-6, 6],
-      failOffsetY: [-12, 12],
-      runOnJS: true,
-      onActivate: (event) => {
-        cursorOn.value = reducedRef.current ? 1 : withTiming(1, CURSOR_IN)
-        pick(event.x)
-      },
-      onUpdate: (event) => pick(event.x),
-      onFinalize: release,
-    }),
-    [cursorOn, pick, release],
-  )
-  const scrub = usePanGesture(config)
-
   // The running total up to now, as points across the plot.
-  const totals: number[] = []
-  values.reduce((total, value) => {
-    const next = total + value
-    totals.push(next)
-    return next
-  }, unbucketed)
+  const totals = useMemo(() => {
+    const list: number[] = []
+    let total = unbucketed
+    for (const value of values) {
+      total += value
+      list.push(total)
+    }
+    return list
+  }, [values, unbucketed])
   const y = (total: number) => PLOT_HEIGHT - (total / ceiling) * PLOT_HEIGHT
   const x = (index: number) => ((index + 0.5) / HOURS) * width
+  const drawn = Math.min(nowIndex + 1, HOURS)
   const line = totals
-    .slice(0, nowIndex + 1)
+    .slice(0, drawn)
     .map((total, index) => `${x(index).toFixed(2)},${y(total).toFixed(2)}`)
     .join(" ")
-  const drawn = Math.min(nowIndex + 1, HOURS)
+
+  // The scrub: which hour is under the finger, worked out on the UI thread.
+  const scrub = useScrub(0, width, { enabled: width > 0 })
+  const { x: fingerX, active } = scrub
+  const hour = useDerivedValue(() =>
+    width > 0 ? Math.min(HOURS - 1, Math.max(0, Math.floor((fingerX.value / width) * HOURS))) : 0,
+  )
+  /** The hour being read, or -1 when no finger is on the plot. */
+  const picked = useDerivedValue(() => (active.value ? hour.value : -1))
+  useScrubTicks(scrub, hour)
+  const readouts = useMemo(
+    () =>
+      values.map(
+        (value, index) => `${count(value)} steps · ${hourLabel(startHour + index)}–${hourLabel(startHour + index + 1)}`,
+      ),
+    [values, startHour],
+  )
+  const readout = useDerivedValue(() => readouts[hour.value] ?? "")
+  // The running total's dot, on the line at the hour being read (none for hours still to come).
+  const dotXs = useMemo(() => Array.from({ length: drawn }, (_, index) => ((index + 0.5) / HOURS) * width), [drawn, width])
+  const dotYs = useMemo(
+    () => totals.slice(0, drawn).map((total) => PLOT_HEIGHT - (total / ceiling) * PLOT_HEIGHT),
+    [totals, ceiling, drawn],
+  )
 
   // The line is wiped in from the left as the area arrives (the web's `feed-wipe-x`).
   const wipe = useGrow(0, STAGGER)
   const clipStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -(1 - wipe.value) * width }] }))
   const unclipStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - wipe.value) * width }] }))
 
-  const cursorStyle = useAnimatedStyle(() => ({
-    opacity: cursorOn.value,
-    transform: [{ translateX: cursorX.value }],
-  }))
-
-  // The running total's dot rides the line with the cursor, fading in and out rather than popping.
-  const showDot = selected != null && selected < drawn && width > 0
-  const dotLeft = showDot ? x(selected) - DOT / 2 : 0
-  const dotTop = showDot ? y(totals[selected] ?? 0) - DOT / 2 : 0
-  const dotX = useSharedValue(0)
-  const dotY = useSharedValue(0)
-  const dotOn = useSharedValue(0)
-  const dotShown = useRef(false)
-  useEffect(() => {
-    if (showDot) {
-      const glide = dotShown.current && !reduced
-      dotX.value = glide ? withTiming(dotLeft, CURSOR_STEP) : dotLeft
-      dotY.value = glide ? withTiming(dotTop, CURSOR_STEP) : dotTop
-    }
-    dotOn.value = reduced ? (showDot ? 1 : 0) : withTiming(showDot ? 1 : 0, showDot ? CURSOR_IN : CURSOR_OUT)
-    dotShown.current = showDot
-  }, [showDot, dotLeft, dotTop, reduced, dotX, dotY, dotOn])
-  const dotStyle = useAnimatedStyle(() => ({
-    opacity: dotOn.value,
-    transform: [{ translateX: dotX.value }, { translateY: dotY.value }],
-  }))
-
   return (
-    <GestureDetector gesture={scrub}>
+    <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
       <View
         style={styles.plot}
         onLayout={onLayout}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={
+        accessibilityLabel={`${
           peakIndex >= 0
             ? `Steps per hour from ${hourLabel(startHour)}. Busiest hour ${hourLabel(startHour + peakIndex)} with ${count(peak)} steps.`
             : `Steps per hour from ${hourLabel(startHour)}.`
-        }
+        } Drag across to read an hour.`}
       >
         <View style={styles.bars}>
-          {values.map((value, index) => {
-            const rest = index > nowIndex ? 0.35 : index === peakIndex ? 1 : 0.72
-            const opacity = selected == null ? rest : index === selected ? 1 : rest * 0.5
-            const lit = selected == null ? index === peakIndex : index === selected
-            return (
-              <HourBar
-                key={index}
-                index={index}
-                height={value > 0 ? Math.max(0.07, value / peak) * PLOT_HEIGHT : 2}
-                opacity={opacity}
-                lit={lit && value > 0}
-                empty={value <= 0}
-                scrubbing={selected != null}
-              />
-            )
-          })}
+          {values.map((value, index) => (
+            <HourBar
+              key={index}
+              index={index}
+              height={value > 0 ? Math.max(0.07, value / peak) * PLOT_HEIGHT : 2}
+              rest={index > nowIndex ? 0.35 : index === peakIndex ? 1 : 0.72}
+              peak={index === peakIndex}
+              empty={value <= 0}
+              picked={picked}
+            />
+          ))}
         </View>
 
         <GoalLine bottom={`${(goal / ceiling) * 100}%`} label="Goal" />
@@ -224,8 +171,11 @@ export function HourlyChart({
           </Animated.View>
         )}
 
-        <Animated.View style={[styles.cursor, cursorStyle]} pointerEvents="none" />
-        <Animated.View pointerEvents="none" style={[styles.dot, dotStyle]} />
+        <ScrubLine scrub={scrub} color={white(0.4)} />
+        <ScrubDot scrub={scrub} index={picked} xs={dotXs} ys={dotYs} size={DOT} style={styles.dot} />
+        <View pointerEvents="none" style={styles.readoutRoom}>
+          <ScrubReadout scrub={scrub} text={readout} width={READOUT_WIDTH} right={width} style={styles.readoutText} />
+        </View>
       </View>
     </GestureDetector>
   )
@@ -234,35 +184,58 @@ export function HourlyChart({
 /**
  * One hour's bar: grows with the feed's scroll, settles to a new height when
  * the day changes, and dims or lights (with its glow) as a finger picks hours.
+ * The picking is read on the UI thread, so the bars follow the finger with no
+ * React render.
  */
 function HourBar({
   index,
   height,
-  opacity,
-  lit,
+  rest,
+  peak,
   empty,
-  scrubbing,
+  picked,
 }: {
   index: number
   height: number
-  opacity: number
-  lit: boolean
+  /** Its opacity while no finger is on the plot. */
+  rest: number
+  /** The day's busiest hour: it glows while no finger is on the plot. */
+  peak: boolean
   empty: boolean
-  scrubbing: boolean
+  /** The hour under the finger, or -1. */
+  picked: SharedValue<number>
 }) {
   const reduced = useMotionReduced()
   const grow = useGrow(index, STAGGER)
   const shownHeight = useSharedValue(height)
-  const shownOpacity = useSharedValue(opacity)
-  const glow = useSharedValue(lit ? 1 : 0)
+  const shownOpacity = useSharedValue(rest)
+  const glow = useSharedValue(peak && !empty ? 1 : 0)
   useEffect(() => {
     shownHeight.value = reduced ? height : withTiming(height, timing.settle)
   }, [height, reduced, shownHeight])
-  useEffect(() => {
-    const fade = scrubbing ? CURSOR_IN : CURSOR_OUT
-    shownOpacity.value = reduced ? opacity : withTiming(opacity, fade)
-    glow.value = reduced ? (lit ? 1 : 0) : withTiming(lit ? 1 : 0, fade)
-  }, [opacity, lit, scrubbing, reduced, shownOpacity, glow])
+  // Keyed on the targets themselves, so a new day or hour (new `rest`, new peak) moves them too.
+  useAnimatedReaction(
+    () => {
+      const now = picked.value
+      return now < 0 ? rest : now === index ? 1 : rest * 0.5
+    },
+    (target, before) => {
+      if (target === before) return
+      shownOpacity.value = reduced ? target : withTiming(target, picked.value < 0 ? LIGHT_OUT : LIGHT_IN)
+    },
+    [index, rest, reduced],
+  )
+  useAnimatedReaction(
+    () => {
+      const now = picked.value
+      return !empty && (now < 0 ? peak : now === index) ? 1 : 0
+    },
+    (target, before) => {
+      if (target === before) return
+      glow.value = reduced ? target : withTiming(target, picked.value < 0 ? LIGHT_OUT : LIGHT_IN)
+    },
+    [index, peak, empty, reduced],
+  )
   const animated = useAnimatedStyle(() => ({
     height: shownHeight.value,
     opacity: shownOpacity.value,
@@ -282,7 +255,7 @@ function HourBar({
 }
 
 const styles = StyleSheet.create({
-  plot: { height: PLOT_HEIGHT, marginTop: sp(5) },
+  plot: { height: PLOT_HEIGHT, marginTop: READOUT_ROOM },
   bars: { ...absoluteFill, flexDirection: "row", alignItems: "flex-end", gap: 2 },
   bar: { flex: 1, minWidth: 0, borderTopLeftRadius: 3, borderTopRightRadius: 3, transformOrigin: "bottom" },
   barGlow: {
@@ -294,23 +267,7 @@ const styles = StyleSheet.create({
   barFace: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   barNone: { backgroundColor: white(0.12) },
   lineClip: { ...absoluteFill, overflow: "hidden" },
-  cursor: {
-    position: "absolute",
-    top: -sp(1),
-    bottom: 0,
-    left: -0.5,
-    width: 1,
-    backgroundColor: white(0.4),
-  },
-  dot: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    width: DOT,
-    height: DOT,
-    borderRadius: 9999,
-    backgroundColor: RUNNING_LINE,
-    borderWidth: 1.5,
-    borderColor: STEPS_COLOR,
-  },
+  dot: { backgroundColor: RUNNING_LINE, borderWidth: 1.5, borderColor: STEPS_COLOR },
+  readoutRoom: { position: "absolute", left: 0, right: 0, top: -READOUT_ROOM, height: READOUT_ROOM },
+  readoutText: { fontSize: px(12) },
 })

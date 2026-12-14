@@ -2,12 +2,17 @@
  * The full-size version of a mini trend graph, grown in place under the tile
  * that was tapped. Everything is labelled: what it is and over how long, a
  * value scale, every day along the bottom, the person's usual, and the day
- * under the finger. Tapping a day shows its reading in the heading. Port of
- * src/components/hub/FeedTrendChart.tsx.
+ * under the finger. Port of src/components/hub/FeedTrendChart.tsx.
+ *
+ * Drag across the plot (or rest a finger on it, then drag) and the marker
+ * follows the finger while the heading reads the day under it, with a tick at
+ * each new day; a tap picks a day too. The last day read stays picked. A drag
+ * that starts up or down is left to the feed (useChartScrub).
  */
 import { X } from "lucide-react-native"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
+import { GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   Easing,
   interpolateColor,
@@ -26,6 +31,7 @@ import { T } from "~/ui/Text"
 import { useMotionReduced } from "~/ui/motion"
 
 import { accentHairline, CornerWash, DashedLine, lh } from "./parts"
+import { useChartScrub } from "./useChartScrub"
 
 export type TrendPoint = {
   /** yyyy-MM-dd */
@@ -172,7 +178,17 @@ export function FeedTrendChart({
   /** Centre of a day's column as a share of the plot's width, 0–1. */
   const x = (index: number) => (index + 0.5) / Math.max(points.length, 1)
 
-  // The marker glides to the day that was tapped (and is simply placed the first time).
+  // A finger on the plot reads the day under it; the last one read stays picked.
+  const columns = Math.max(points.length, 1)
+  const dayXs = useMemo(
+    () => points.map((_, index) => ((index + 0.5) / columns) * width),
+    [points, columns, width],
+  )
+  const scrub = useChartScrub(dayXs, 0, width, { onPick: setPicked, onTap: setPicked })
+  const { x: fingerX, shown: fingerShown } = scrub
+
+  // The marker glides to the picked day (and is simply placed the first time);
+  // while a finger scrubs it rides under the finger instead.
   const markerTarget = x(selected) * width
   const reduced = useMotionReduced()
   const markerAt = useSharedValue(0)
@@ -182,7 +198,9 @@ export function FeedTrendChart({
     markerAt.value = markerPlaced.current && !reduced ? withTiming(markerTarget, PICK) : markerTarget
     markerPlaced.current = true
   }, [markerAt, markerTarget, width, reduced])
-  const marker = useAnimatedStyle(() => ({ transform: [{ translateX: markerAt.value }] }))
+  const marker = useAnimatedStyle(() => ({
+    transform: [{ translateX: markerAt.value + (fingerX.value - markerAt.value) * fingerShown.value }],
+  }))
 
   if (readings.length === 0) {
     return (
@@ -217,6 +235,8 @@ export function FeedTrendChart({
 
   const selectedPoint = points[selected]
   const dayLabel = (point: TrendPoint) => (point.date === todayDate ? "Today" : dayName(point.date))
+  const readingText = (point: TrendPoint) =>
+    point.value != null && point.value > 0 ? `${Math.round(point.value)} ${unit}` : "no reading"
 
   return (
     <View style={[styles.card, { borderColor: accentHairline(color, 24) }]} accessibilityLabel={`${title}, ${span}`}>
@@ -269,81 +289,81 @@ export function FeedTrendChart({
         </View>
 
         <View style={styles.plotColumn}>
-          <View style={styles.plot} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-            {ticks.map((tick) => (
-              <View key={tick} style={[styles.gridLine, { top: y(tick) }]} />
-            ))}
+          <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
+            <View
+              style={styles.plot}
+              onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+              // The chart's taps pick days: a card around it that opens on a tap must not hear them too.
+              onStartShouldSetResponder={() => true}
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel={`${title}, one reading per night. Drag across to read a day.`}
+              accessibilityValue={{ text: selectedPoint ? `${dayLabel(selectedPoint)}: ${readingText(selectedPoint)}` : "" }}
+              accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+              onAccessibilityAction={(event) => {
+                const step = event.nativeEvent.actionName === "increment" ? 1 : event.nativeEvent.actionName === "decrement" ? -1 : 0
+                if (step) setPicked(Math.max(0, Math.min(points.length - 1, selected + step)))
+              }}
+            >
+              {ticks.map((tick) => (
+                <View key={tick} style={[styles.gridLine, { top: y(tick) }]} />
+              ))}
 
-            {/* Usual: a band behind the line, a dashed level across the bars. */}
-            {usual && kind === "line" && (
-              <View
-                style={[
-                  styles.usualBand,
-                  {
-                    top: y(usual.high),
-                    height: Math.max(y(usual.low) - y(usual.high), PLOT_HEIGHT * 0.015),
-                    backgroundColor: wash(color, 16),
-                  },
-                ]}
-              />
-            )}
+              {/* Usual: a band behind the line, a dashed level across the bars. */}
+              {usual && kind === "line" && (
+                <View
+                  style={[
+                    styles.usualBand,
+                    {
+                      top: y(usual.high),
+                      height: Math.max(y(usual.low) - y(usual.high), PLOT_HEIGHT * 0.015),
+                      backgroundColor: wash(color, 16),
+                    },
+                  ]}
+                />
+              )}
 
-            {/* The day under the finger. */}
-            {width > 0 && <Animated.View style={[styles.marker, { backgroundColor: wash(color, 45) }, marker]} />}
+              {/* The day under the finger. */}
+              {width > 0 && <Animated.View style={[styles.marker, { backgroundColor: wash(color, 45) }, marker]} />}
 
-            {kind === "bars" ? (
-              <View style={styles.bars}>
-                {points.map((point, index) => (
-                  <TrendBar
-                    key={point.date}
-                    index={index}
-                    height={point.value != null && point.value > 0 ? Math.max(PLOT_HEIGHT - y(point.value), PLOT_HEIGHT * 0.02) : 0}
-                    color={color}
-                    on={index === selected}
-                  />
-                ))}
-              </View>
-            ) : (
-              width > 0 && (
-                <>
-                  <OpeningWipe width={width}>
-                    <Svg width={width + LINE_PAD * 2} height={PLOT_HEIGHT + LINE_PAD * 2}>
-                      <Path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                    </Svg>
-                  </OpeningWipe>
-                  {readings.map((reading) => (
-                    <TrendDot
-                      key={reading.index}
-                      left={x(reading.index) * width}
-                      top={y(reading.value)}
+              {kind === "bars" ? (
+                <View style={styles.bars}>
+                  {points.map((point, index) => (
+                    <TrendBar
+                      key={point.date}
+                      index={index}
+                      height={point.value != null && point.value > 0 ? Math.max(PLOT_HEIGHT - y(point.value), PLOT_HEIGHT * 0.02) : 0}
                       color={color}
-                      on={reading.index === selected}
+                      on={index === selected}
                     />
                   ))}
-                </>
-              )
-            )}
+                </View>
+              ) : (
+                width > 0 && (
+                  <>
+                    <OpeningWipe width={width}>
+                      <Svg width={width + LINE_PAD * 2} height={PLOT_HEIGHT + LINE_PAD * 2}>
+                        <Path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                      </Svg>
+                    </OpeningWipe>
+                    {readings.map((reading) => (
+                      <TrendDot
+                        key={reading.index}
+                        left={x(reading.index) * width}
+                        top={y(reading.value)}
+                        color={color}
+                        on={reading.index === selected}
+                      />
+                    ))}
+                  </>
+                )
+              )}
 
-            {usual && kind === "bars" && (
-              <DashedLine color={white(0.55)} style={[styles.usualLine, { top: y(usual.usual) }]} />
-            )}
-
-            {/* One tap target per day, the full height of the plot. */}
-            <View style={styles.targets}>
-              {points.map((point, index) => (
-                <Press
-                  key={point.date}
-                  onPress={() => setPicked(index)}
-                  pressedScale={1}
-                  accessibilityState={{ selected: index === selected }}
-                  accessibilityLabel={`${dayLabel(point)}: ${
-                    point.value != null && point.value > 0 ? `${Math.round(point.value)} ${unit}` : "no reading"
-                  }`}
-                  style={styles.target}
-                />
-              ))}
+              {usual && kind === "bars" && (
+                <DashedLine color={white(0.55)} style={[styles.usualLine, { top: y(usual.usual) }]} />
+              )}
             </View>
-          </View>
+          </GestureDetector>
 
           {/* Every day along the bottom; the month where it starts or changes. */}
           <View style={styles.days} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -469,8 +489,6 @@ const styles = StyleSheet.create({
   dot: { position: "absolute", borderRadius: 9999, borderWidth: 2 },
   // Over the dot's border too, so the glow spreads from its full size.
   dotGlow: { position: "absolute", left: -2, right: -2, top: -2, bottom: -2, borderRadius: 9999 },
-  targets: { ...absoluteFill, flexDirection: "row", zIndex: 20 },
-  target: { flex: 1 },
   days: { flexDirection: "row", marginTop: sp(1.5) },
   day: { flex: 1, minWidth: 0, alignItems: "center" },
   dayNumber: { lineHeight: px(9) * 1.25, textAlign: "center" },

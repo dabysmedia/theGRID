@@ -4,10 +4,17 @@
  * resting heart rate and HRV side by side, each against the person's own
  * usual. Tapping a tile grows its full-size chart under the pair. Port of
  * `HeartDetail` in HubFeedDetails.tsx.
+ *
+ * Native addition: drag across the day's heart rate (or rest a finger on it,
+ * then drag) to read the bpm at a moment, over the finger, with a tick each
+ * hour. It runs on the UI thread (ui/scrub).
  */
+import { format } from "date-fns"
 import { Activity, Heart } from "lucide-react-native"
 import { useId, useState } from "react"
 import { StyleSheet, View } from "react-native"
+import { GestureDetector } from "react-native-gesture-handler"
+import { useDerivedValue } from "react-native-reanimated"
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg"
 
 import { compareToUsual } from "@/lib/hub-body-feed"
@@ -17,6 +24,15 @@ import { DetailHeading, Fade, hourLabel, Strong } from "~/features/hub/feed/mark
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
+import {
+  HideWhileScrubbing,
+  ScrubDot,
+  ScrubLine,
+  ScrubReadout,
+  useScrub,
+  useScrubIndex,
+  useScrubTicks,
+} from "~/ui/scrub"
 import { T } from "~/ui/Text"
 
 import type { VitalsDay } from "./data"
@@ -26,7 +42,13 @@ import { VitalTile } from "./VitalTile"
 
 const HEART_BUCKETS = 96
 const DAY_MS = 24 * 60 * 60 * 1000
+const BUCKET_MS = DAY_MS / HEART_BUCKETS
+const BUCKETS_PER_HOUR = HEART_BUCKETS / 24
 const PLOT_HEIGHT = sp(24)
+/** The plot's top margin, where the reading rides over the finger. */
+const READOUT_ROOM = sp(5)
+const READOUT_WIDTH = sp(32)
+const SCRUB_DOT = sp(2.5)
 const DOT = sp(2)
 const MARK_LINE = lh(px(10))
 /** The peak and the low arrive after the line has been drawn. */
@@ -163,6 +185,19 @@ export function HeartDetail({
   const beside = (index: number) =>
     xShare(index) > 0.75 ? { right: width - x(index) + sp(1.5) } : { left: x(index) + sp(1.5) }
 
+  // Scrubbing the day: the 15-minute reading nearest the finger, read out over it.
+  const scrub = useScrub(0, width, { enabled: hasChart && width > 0 })
+  const scrubXs = filled.map((bucket) => x(bucket.index))
+  const scrubYs = filled.map((bucket) => y(bucket.bpm))
+  const scrubTexts = filled.map(
+    (bucket) => `${format(new Date(dayStart + bucket.index * BUCKET_MS), "h:mmaaaaa")}  ·  ${Math.round(bucket.bpm)} bpm`,
+  )
+  const scrubHours = filled.map((bucket) => Math.floor(bucket.index / BUCKETS_PER_HOUR))
+  const picked = useScrubIndex(scrub, scrubXs)
+  const pickedHour = useDerivedValue(() => (picked.value < 0 ? -1 : (scrubHours[picked.value] ?? -1)))
+  useScrubTicks(scrub, pickedHour)
+  const scrubText = useDerivedValue(() => (picked.value < 0 ? "" : (scrubTexts[picked.value] ?? "")))
+
   return (
     <FeedDetailCard accent={HEART_COLOR}>
       <DetailHeading title={isToday ? "Heart rate today" : "Heart rate that day"}>
@@ -175,94 +210,109 @@ export function HeartDetail({
 
       {hasChart ? (
         <>
-          <View
-            style={styles.plot}
-            onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={`Heart rate across the day from ${hourLabel(startHour)}: lowest ${lowest ?? "unknown"}, average ${average ?? "unknown"}, peak ${peak ?? "unknown"} beats per minute.`}
-          >
-            {width > 0 && (
-              <>
-                <WipeX width={width}>
-                  <Svg width={width} height={PLOT_HEIGHT}>
-                    <Defs>
-                      <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                        <Stop offset="0" stopColor={HEART_COLOR} stopOpacity={0.34} />
-                        <Stop offset="1" stopColor={HEART_COLOR} stopOpacity={0} />
-                      </LinearGradient>
-                    </Defs>
-                    <Path d={area} fill={`url(#${gradientId})`} />
-                    <Path
-                      d={line}
-                      fill="none"
-                      stroke={HEART_COLOR}
-                      strokeWidth={1.75}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </Svg>
-                </WipeX>
-                {resting != null && resting > floor && (
-                  <Fade style={[styles.restingLine, { top: y(resting) }]}>
-                    <DashedLine color={white(0.35)} />
-                    <View style={styles.restingTag}>
-                      <T size={px(8)} w="semibold" c={colors.mutedForeground} style={styles.restingText}>
-                        Resting {resting}
-                      </T>
-                    </View>
-                  </Fade>
-                )}
-                {/* The day's two extremes, named where they happened. */}
-                {peakBucket && (
-                  <Fade {...MARK_STAGGER} style={styles.marks}>
-                    <View
-                      style={[
-                        styles.dot,
-                        styles.peakDot,
-                        { left: x(peakBucket.index) - DOT / 2, top: y(peakBucket.max) - DOT / 2 },
-                      ]}
-                    />
-                    <T
-                      size={px(10)}
-                      w="semibold"
-                      tabular
-                      numberOfLines={1}
-                      style={[styles.markLabel, { top: y(peakBucket.max) - sp(4) }, beside(peakBucket.index)]}
-                    >
-                      {peak ?? Math.round(peakBucket.max)}{" "}
-                      <T size={px(10)} w="medium" c={colors.mutedForeground}>
-                        peak
-                      </T>
-                    </T>
-                  </Fade>
-                )}
-                {lowBucket && lowBucket.index !== peakBucket?.index && (
-                  <Fade {...MARK_STAGGER} style={styles.marks}>
-                    <View
-                      style={[
-                        styles.dot,
-                        styles.lowDot,
-                        { left: x(lowBucket.index) - DOT / 2, top: y(lowBucket.min) - DOT / 2 },
-                      ]}
-                    />
-                    <T
-                      size={px(10)}
-                      w="semibold"
-                      tabular
-                      numberOfLines={1}
-                      style={[styles.markLabel, { top: y(lowBucket.min) + sp(1) }, beside(lowBucket.index)]}
-                    >
-                      {lowest ?? Math.round(lowBucket.min)}{" "}
-                      <T size={px(10)} w="medium" c={colors.mutedForeground}>
-                        low
-                      </T>
-                    </T>
-                  </Fade>
-                )}
-              </>
-            )}
-          </View>
+          <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
+            <View
+              style={styles.plot}
+              onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={`Heart rate across the day from ${hourLabel(startHour)}: lowest ${lowest ?? "unknown"}, average ${average ?? "unknown"}, peak ${peak ?? "unknown"} beats per minute. Drag across to read a moment.`}
+            >
+              {width > 0 && (
+                <>
+                  <WipeX width={width}>
+                    <Svg width={width} height={PLOT_HEIGHT}>
+                      <Defs>
+                        <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                          <Stop offset="0" stopColor={HEART_COLOR} stopOpacity={0.34} />
+                          <Stop offset="1" stopColor={HEART_COLOR} stopOpacity={0} />
+                        </LinearGradient>
+                      </Defs>
+                      <Path d={area} fill={`url(#${gradientId})`} />
+                      <Path
+                        d={line}
+                        fill="none"
+                        stroke={HEART_COLOR}
+                        strokeWidth={1.75}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </WipeX>
+                  {resting != null && resting > floor && (
+                    <Fade style={[styles.restingLine, { top: y(resting) }]}>
+                      <DashedLine color={white(0.35)} />
+                      <View style={styles.restingTag}>
+                        <T size={px(8)} w="semibold" c={colors.mutedForeground} style={styles.restingText}>
+                          Resting {resting}
+                        </T>
+                      </View>
+                    </Fade>
+                  )}
+                  {/* The day's two extremes, named where they happened; they make way for a finger's reading. */}
+                  <HideWhileScrubbing scrub={scrub} style={styles.marks}>
+                    {peakBucket && (
+                      <Fade {...MARK_STAGGER} style={styles.marks}>
+                        <View
+                          style={[
+                            styles.dot,
+                            styles.peakDot,
+                            { left: x(peakBucket.index) - DOT / 2, top: y(peakBucket.max) - DOT / 2 },
+                          ]}
+                        />
+                        <T
+                          size={px(10)}
+                          w="semibold"
+                          tabular
+                          numberOfLines={1}
+                          style={[styles.markLabel, { top: y(peakBucket.max) - sp(4) }, beside(peakBucket.index)]}
+                        >
+                          {peak ?? Math.round(peakBucket.max)}{" "}
+                          <T size={px(10)} w="medium" c={colors.mutedForeground}>
+                            peak
+                          </T>
+                        </T>
+                      </Fade>
+                    )}
+                    {lowBucket && lowBucket.index !== peakBucket?.index && (
+                      <Fade {...MARK_STAGGER} style={styles.marks}>
+                        <View
+                          style={[
+                            styles.dot,
+                            styles.lowDot,
+                            { left: x(lowBucket.index) - DOT / 2, top: y(lowBucket.min) - DOT / 2 },
+                          ]}
+                        />
+                        <T
+                          size={px(10)}
+                          w="semibold"
+                          tabular
+                          numberOfLines={1}
+                          style={[styles.markLabel, { top: y(lowBucket.min) + sp(1) }, beside(lowBucket.index)]}
+                        >
+                          {lowest ?? Math.round(lowBucket.min)}{" "}
+                          <T size={px(10)} w="medium" c={colors.mutedForeground}>
+                            low
+                          </T>
+                        </T>
+                      </Fade>
+                    )}
+                  </HideWhileScrubbing>
+                </>
+              )}
+              <ScrubLine scrub={scrub} color={alpha(HEART_COLOR, 0.6)} />
+              <ScrubDot scrub={scrub} index={picked} xs={scrubXs} ys={scrubYs} size={SCRUB_DOT} style={styles.scrubDot} />
+              <View pointerEvents="none" style={styles.readoutRoom}>
+                <ScrubReadout
+                  scrub={scrub}
+                  text={scrubText}
+                  width={READOUT_WIDTH}
+                  right={width}
+                  style={styles.readoutText}
+                />
+              </View>
+            </View>
+          </GestureDetector>
           <View style={styles.hours} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {[0, 6, 12, 18, 24].map((offset) => (
               <T key={offset} size={px(9)} c={mutedFg(0.6)} tabular style={styles.hour}>
@@ -349,7 +399,10 @@ export function HeartDetail({
 }
 
 const styles = StyleSheet.create({
-  plot: { height: PLOT_HEIGHT, marginTop: sp(5) },
+  plot: { height: PLOT_HEIGHT, marginTop: READOUT_ROOM },
+  scrubDot: { backgroundColor: HEART_COLOR, borderWidth: 1.5, borderColor: "#14080c" },
+  readoutRoom: { position: "absolute", left: 0, right: 0, top: -READOUT_ROOM, height: READOUT_ROOM },
+  readoutText: { fontSize: px(12), color: HEART_COLOR },
   restingLine: { position: "absolute", left: 0, right: 0, height: 1 },
   restingTag: {
     position: "absolute",

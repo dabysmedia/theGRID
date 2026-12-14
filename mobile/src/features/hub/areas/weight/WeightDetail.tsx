@@ -11,13 +11,18 @@
  * trajectory). Here the road says what is left and when, the header already
  * gives today's weight, and More just grows this card. The goal weight is
  * changed from the road's goal end.
+ *
+ * Native addition: drag across the trend (or rest a finger on it, then drag)
+ * to read a day, over the finger, with a tick at each day. It runs on the UI
+ * thread (ui/scrub); a plain tap still opens and closes the card.
  */
 import { format } from "date-fns"
 import { LinearGradient } from "expo-linear-gradient"
 import { Flag, Pencil, Plus } from "lucide-react-native"
 import { useId, useState, type ReactNode } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
-import Animated, { useAnimatedStyle } from "react-native-reanimated"
+import { GestureDetector } from "react-native-gesture-handler"
+import Animated, { useAnimatedStyle, useDerivedValue } from "react-native-reanimated"
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg"
 
 import { weightFeedWindow, weightFeedX, weightGoalProgress, weightWeeklyChanges } from "@/lib/hub-body-feed"
@@ -34,9 +39,22 @@ import { Collapse } from "~/ui/Collapse"
 import { DashedLine } from "~/ui/DashedLine"
 import { Press } from "~/ui/Press"
 import { absoluteFill } from "~/ui/layout"
+import {
+  HideWhileScrubbing,
+  ScrubDot,
+  ScrubLine,
+  ScrubReadout,
+  useScrub,
+  useScrubIndex,
+  useScrubTicks,
+} from "~/ui/scrub"
 import { T } from "~/ui/Text"
 
 const PLOT_HEIGHT = sp(24)
+/** The plot's top margin, where a finger's reading rides over it. */
+const READOUT_ROOM = sp(5)
+const READOUT_WIDTH = sp(50)
+const SCRUB_DOT = sp(2.5)
 const WEEKS_HEIGHT = sp(20)
 /** Room around the plot inside the wipe, so edge dots and the line's glow are not cut. */
 const WIPE_PAD = 12
@@ -160,6 +178,18 @@ export function WeightDetail({
 
   const drawn = hasChart && width > 0
 
+  // Scrubbing the trend: the day nearest the finger, its trend weight and any weigh-in that day.
+  const scrub = useScrub(0, width, { enabled: drawn })
+  const scrubXs = view.points.map((point) => x(point.date))
+  const scrubYs = view.points.map((point) => y(point.average))
+  const scrubTexts = view.points.map(
+    (point) =>
+      `${dayLabel(point.date)}  ·  ${trim(point.average)} ${unit}${point.raw != null ? `  ·  weighed ${trim(point.raw)}` : ""}`,
+  )
+  const picked = useScrubIndex(scrub, scrubXs)
+  useScrubTicks(scrub, picked)
+  const scrubText = useDerivedValue(() => (picked.value < 0 ? "" : (scrubTexts[picked.value] ?? "")))
+
   return (
     <FeedDetailCard accent={WEIGHT_COLOR}>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
@@ -173,76 +203,88 @@ export function WeightDetail({
 
         {hasChart ? (
           <>
-            <View
-              style={styles.plot}
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={`Weight trend over the last 30 days: from ${trim(view.first ?? 0)} to ${trim(current ?? 0)} ${unit}, with ${view.weighIns} weigh-ins.`}
-            >
-              {drawn && (
-                <>
-                  <WipeX width={width}>
-                    <Svg width={width} height={PLOT_HEIGHT} style={styles.overflow}>
-                      <Defs>
-                        <SvgGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                          <Stop offset="0" stopColor={WEIGHT_COLOR} stopOpacity={0.3} />
-                          <Stop offset="1" stopColor={WEIGHT_COLOR} stopOpacity={0} />
-                        </SvgGradient>
-                      </Defs>
-                      <Path d={area} fill={`url(#${gradientId})`} />
-                      <Path
-                        d={line}
-                        fill="none"
-                        stroke={WEIGHT_COLOR}
-                        strokeWidth={2}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      {/* Each weigh-in, around the smoothed line. */}
-                      {view.points.map((point) =>
-                        point.raw == null ? null : (
-                          <Circle key={point.date} cx={x(point.date)} cy={y(point.raw)} r={sp(0.75)} fill={white(0.4)} />
-                        ),
-                      )}
-                    </Svg>
-                  </WipeX>
+            <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
+              <View
+                style={styles.plot}
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={`Weight trend over the last 30 days: from ${trim(view.first ?? 0)} to ${trim(current ?? 0)} ${unit}, with ${view.weighIns} weigh-ins. Drag across to read a day.`}
+              >
+                {drawn && (
+                  <>
+                    <WipeX width={width}>
+                      <Svg width={width} height={PLOT_HEIGHT} style={styles.overflow}>
+                        <Defs>
+                          <SvgGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                            <Stop offset="0" stopColor={WEIGHT_COLOR} stopOpacity={0.3} />
+                            <Stop offset="1" stopColor={WEIGHT_COLOR} stopOpacity={0} />
+                          </SvgGradient>
+                        </Defs>
+                        <Path d={area} fill={`url(#${gradientId})`} />
+                        <Path
+                          d={line}
+                          fill="none"
+                          stroke={WEIGHT_COLOR}
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        {/* Each weigh-in, around the smoothed line. */}
+                        {view.points.map((point) =>
+                          point.raw == null ? null : (
+                            <Circle key={point.date} cx={x(point.date)} cy={y(point.raw)} r={sp(0.75)} fill={white(0.4)} />
+                          ),
+                        )}
+                      </Svg>
+                    </WipeX>
 
-                  {lowIn?.raw != null && (
-                    <Fade {...LATE} style={anchor(x(lowIn.date), y(lowIn.raw))}>
-                      <View style={styles.lowDot} />
-                      <View style={[styles.lowLabel, xFraction(lowIn.date) > 0.7 ? styles.labelLeftOf : styles.labelRightOf]}>
-                        <T size={px(10)} w="semibold" tabular numberOfLines={1}>
-                          {trim(lowIn.raw)}{" "}
-                          <T size={px(10)} w="medium" c={colors.mutedForeground}>
-                            low
-                          </T>
+                    {/* The low and the latest make way for a finger's reading. */}
+                    {lowIn?.raw != null && (
+                      <HideWhileScrubbing scrub={scrub} style={styles.layer}>
+                        <Fade {...LATE} style={anchor(x(lowIn.date), y(lowIn.raw))}>
+                          <View style={styles.lowDot} />
+                          <View style={[styles.lowLabel, xFraction(lowIn.date) > 0.7 ? styles.labelLeftOf : styles.labelRightOf]}>
+                            <T size={px(10)} w="semibold" tabular numberOfLines={1}>
+                              {trim(lowIn.raw)}{" "}
+                              <T size={px(10)} w="medium" c={colors.mutedForeground}>
+                                low
+                              </T>
+                            </T>
+                          </View>
+                        </Fade>
+                      </HideWhileScrubbing>
+                    )}
+
+                    {goalOnChart && target != null && (
+                      <Fade style={[styles.goalLine, { top: y(target) }]}>
+                        <DashedLine color={alpha(colors.amber, 0.9)} thickness={1.5} />
+                        <T size={px(8)} w="semibold" c={alpha(colors.amber, 0.85)} style={styles.goalLabel}>
+                          GOAL {trim(target)}
                         </T>
-                      </View>
-                    </Fade>
-                  )}
+                      </Fade>
+                    )}
 
-                  {goalOnChart && target != null && (
-                    <Fade style={[styles.goalLine, { top: y(target) }]}>
-                      <DashedLine color={alpha(colors.amber, 0.9)} thickness={1.5} />
-                      <T size={px(8)} w="semibold" c={alpha(colors.amber, 0.85)} style={styles.goalLabel}>
-                        GOAL {trim(target)}
-                      </T>
-                    </Fade>
-                  )}
-
-                  <Fade {...LATE} style={anchor(x(lastPoint.date), y(lastPoint.average))}>
-                    <View style={styles.lastDot} />
-                    <View style={[styles.lastLabel, styles.labelLeftOf]}>
-                      <View style={styles.lastLabelPill}>
-                        <T size={px(10)} w="semibold" tabular numberOfLines={1}>
-                          {trim(lastPoint.average)}
-                        </T>
-                      </View>
-                    </View>
-                  </Fade>
-                </>
-              )}
-            </View>
+                    <HideWhileScrubbing scrub={scrub} style={styles.layer}>
+                      <Fade {...LATE} style={anchor(x(lastPoint.date), y(lastPoint.average))}>
+                        <View style={styles.lastDot} />
+                        <View style={[styles.lastLabel, styles.labelLeftOf]}>
+                          <View style={styles.lastLabelPill}>
+                            <T size={px(10)} w="semibold" tabular numberOfLines={1}>
+                              {trim(lastPoint.average)}
+                            </T>
+                          </View>
+                        </View>
+                      </Fade>
+                    </HideWhileScrubbing>
+                  </>
+                )}
+                <ScrubLine scrub={scrub} color={white(0.45)} />
+                <ScrubDot scrub={scrub} index={picked} xs={scrubXs} ys={scrubYs} size={SCRUB_DOT} style={styles.scrubDot} />
+                <View pointerEvents="none" style={styles.readoutRoom}>
+                  <ScrubReadout scrub={scrub} text={scrubText} width={READOUT_WIDTH} right={width} style={styles.readoutText} />
+                </View>
+              </View>
+            </GestureDetector>
             <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
               <AxisLabel>{dayLabel(view.from)}</AxisLabel>
               <AxisLabel>{dayLabel(middle)}</AxisLabel>
@@ -480,7 +522,11 @@ function AxisLabel({ children }: { children: ReactNode }) {
 const LABEL_WIDTH = 120
 
 const styles = StyleSheet.create({
-  plot: { height: PLOT_HEIGHT, marginTop: sp(5) },
+  plot: { height: PLOT_HEIGHT, marginTop: READOUT_ROOM },
+  layer: { ...absoluteFill },
+  scrubDot: { backgroundColor: WEIGHT_COLOR, borderWidth: 2, borderColor: colors.background },
+  readoutRoom: { position: "absolute", left: 0, right: 0, top: -READOUT_ROOM, height: READOUT_ROOM },
+  readoutText: { fontSize: px(12) },
   overflow: { overflow: "visible" },
   wipe: { position: "absolute", left: -WIPE_PAD, top: -WIPE_PAD, bottom: -WIPE_PAD, overflow: "hidden" },
   wipeInner: { position: "absolute", left: WIPE_PAD, top: WIPE_PAD, bottom: WIPE_PAD },

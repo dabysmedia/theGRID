@@ -3,11 +3,11 @@
  * toward the goal, three facts about the day, and the way into the steps log.
  * Port of `StepsDetail` in src/components/hub/HubFeedDetails.tsx.
  *
- * Native addition: dragging across the bars reads one hour at a time in the
- * card's heading (see HourlyChart).
+ * Native addition: dragging across the bars reads one hour at a time, over
+ * the finger (see HourlyChart).
  */
 import { Plus } from "lucide-react-native"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { FeedDetailCard, FeedOpenButton } from "~/features/hub/feed/Feed"
@@ -42,8 +42,6 @@ export function StepsDetail({
   /** Open the quick log for steps. */
   onLog: () => void
 }) {
-  const [selected, setSelected] = useState<number | null>(null)
-
   const values = useMemo(
     () =>
       Array.from({ length: 24 }, (_, index) => {
@@ -67,17 +65,11 @@ export function StepsDetail({
   const unbucketed = Math.max(0, today - synced)
 
   const showChart = synced > 0 || !ready
-  const reading = showChart && selected != null ? selected : null
 
   return (
     <FeedDetailCard accent={STEPS_COLOR}>
       <DetailHeading title={isToday ? "Today by the hour" : "That day by the hour"}>
-        {reading != null ? (
-          <>
-            <Strong>{count(values[reading] ?? 0)}</Strong> steps · {hourLabel(startHour + reading)}–
-            {hourLabel(startHour + reading + 1)}
-          </>
-        ) : ready ? (
+        {ready ? (
           <>
             <Strong>{count(today)}</Strong> / {goal.toLocaleString("en-US")}
           </>
@@ -97,8 +89,6 @@ export function StepsDetail({
             ceiling={ceiling}
             unbucketed={unbucketed}
             startHour={startHour}
-            selected={reading}
-            onSelect={setSelected}
           />
           <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {[0, 6, 12, 18, 24].map((offset) => (

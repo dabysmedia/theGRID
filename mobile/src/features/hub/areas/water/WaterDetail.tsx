@@ -6,15 +6,22 @@
  * The staircase wipes in with the area (the web's `.feed-wipe-x`). On the
  * phone a drink logged or undone no longer jumps it: the new step rises out of
  * the line's end (an undone one sinks back into it) and the dots ride along.
+ *
+ * Drag across the staircase (or rest a finger on it, then drag) to read each
+ * drink: when, how much, and the total by then, over the finger, with a tick
+ * at each drink. It runs on the UI thread (ui/scrub); a plain tap still opens
+ * and closes the card.
  */
 import { format } from "date-fns"
 import { Plus } from "lucide-react-native"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
+import { GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   LayoutAnimationConfig,
   useAnimatedProps,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated"
@@ -32,11 +39,16 @@ import { DetailHeading, GoalLine, MiniStat, Strong, hourLabel, useGrow } from "~
 import { alpha, mutedFg, px, sp, white } from "~/theme"
 import { enter, exit, timing, useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { ScrubDot, ScrubLine, ScrubReadout, useScrub, useScrubIndex, useScrubTicks } from "~/ui/scrub"
 import { T } from "~/ui/Text"
 
 const WATER_COLOR = WATER_TONE.color
 const DAY_MS = 24 * 60 * 60 * 1000
 const PLOT_HEIGHT = sp(20)
+/** The plot's top margin, where a finger's reading rides over it. */
+const READOUT_ROOM = sp(5)
+const READOUT_WIDTH = sp(50)
+const SCRUB_DOT = sp(2.5)
 /** Room around the plot so a dot on its edge is not cut by the wipe. */
 const BLEED = 12
 const DOT = sp(1.5)
@@ -138,6 +150,19 @@ export function WaterDetail({
     steps.push({ x: x(drink.at), before, after: y(running) })
   }
 
+  // Scrubbing the staircase: the drink nearest the finger and the total by then.
+  const scrub = useScrub(0, width, { enabled: width > 0 && steps.length > 0 })
+  const scrubXs = steps.map((step) => step.x)
+  const scrubYs = steps.map((step) => step.after)
+  let soFar = 0
+  const scrubTexts = drinks.map((drink) => {
+    soFar += drink.amountOz
+    return `${clock(drink.createdAt)}  ·  +${formatOunces(drink.amountOz)} oz  ·  ${formatOunces(soFar)} oz so far`
+  })
+  const picked = useScrubIndex(scrub, scrubXs)
+  useScrubTicks(scrub, picked)
+  const scrubText = useDerivedValue(() => (picked.value < 0 ? "" : (scrubTexts[picked.value] ?? "")))
+
   const remaining = Math.max(0, goalOz - totalOz)
   const days = (history ?? []).map((day) =>
     // Today's bar follows the live total, so a quick add moves it at once.
@@ -155,21 +180,28 @@ export function WaterDetail({
           <Strong>{formatOunces(totalOz)}</Strong> / {formatOunces(goalOz)} oz
         </DetailHeading>
 
-        <View
-          style={styles.plot}
-          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={`Water through the day: ${formatOunces(totalOz)} of ${formatOunces(goalOz)} ounces across ${drinks.length} ${drinks.length === 1 ? "drink" : "drinks"}.`}
-        >
-          <GoalLine bottom={`${(goalOz / ceiling) * 100}%`} label="Goal" />
-          {width > 0 && (
-            <WipeX width={width}>
-              <Staircase steps={steps} end={x(end)} width={width} gradientId={gradientId} />
-            </WipeX>
-          )}
-          <View style={styles.baseline} />
-        </View>
+        <GestureDetector gesture={scrub.gesture} touchAction="pan-y" userSelect="none">
+          <View
+            style={styles.plot}
+            onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={`Water through the day: ${formatOunces(totalOz)} of ${formatOunces(goalOz)} ounces across ${drinks.length} ${drinks.length === 1 ? "drink" : "drinks"}.${drinks.length ? " Drag across to read each drink." : ""}`}
+          >
+            <GoalLine bottom={`${(goalOz / ceiling) * 100}%`} label="Goal" />
+            {width > 0 && (
+              <WipeX width={width}>
+                <Staircase steps={steps} end={x(end)} width={width} gradientId={gradientId} />
+              </WipeX>
+            )}
+            <View style={styles.baseline} />
+            <ScrubLine scrub={scrub} color={white(0.4)} />
+            <ScrubDot scrub={scrub} index={picked} xs={scrubXs} ys={scrubYs} size={SCRUB_DOT} style={styles.scrubDot} />
+            <View pointerEvents="none" style={styles.readoutRoom}>
+              <ScrubReadout scrub={scrub} text={scrubText} width={READOUT_WIDTH} right={width} style={styles.readoutText} />
+            </View>
+          </View>
+        </GestureDetector>
         <View style={styles.hours} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {[0, 6, 12, 18, 24].map((hour) => (
             <T key={hour} size={px(9)} c={mutedFg(0.6)} tabular>
@@ -362,7 +394,10 @@ function WipeX({ width, children }: { width: number; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  plot: { height: PLOT_HEIGHT, marginTop: sp(5) },
+  plot: { height: PLOT_HEIGHT, marginTop: READOUT_ROOM },
+  scrubDot: { backgroundColor: WATER_TONE.s50, borderWidth: 2, borderColor: WATER_COLOR },
+  readoutRoom: { position: "absolute", left: 0, right: 0, top: -READOUT_ROOM, height: READOUT_ROOM },
+  readoutText: { fontSize: px(12), color: WATER_TONE.s50 },
   wipe: { position: "absolute", left: -BLEED, top: -BLEED, height: PLOT_HEIGHT + BLEED * 2, overflow: "hidden" },
   chart: { position: "absolute", left: BLEED, top: BLEED },
   dot: {
