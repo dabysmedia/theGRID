@@ -4,6 +4,10 @@
  * and a preview sheet. Port of the web app's
  * src/components/hub/HubRoutinesSection.tsx.
  *
+ * Phone-only: the list is folded behind its heading's "Edit routines" (the
+ * area's Start already asks which routine to do), and while a workout is live
+ * the tiles have no Start of their own.
+ *
  * Starting, creating and editing happen on the Workouts screen: those controls
  * report an action, which the caller hands over (see handoff.ts).
  *
@@ -15,7 +19,7 @@
  */
 import { Image } from "expo-image"
 import { LinearGradient } from "expo-linear-gradient"
-import { Dumbbell, Pencil, Play, Plus, Search, X } from "lucide-react-native"
+import { ChevronDown, Dumbbell, Pencil, Play, Plus, Search, X } from "lucide-react-native"
 import { useMemo, useState } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
 import Animated, { interpolateColor, LayoutAnimationConfig, useAnimatedStyle } from "react-native-reanimated"
@@ -33,7 +37,9 @@ import {
 } from "@/lib/workouts/routine-browse"
 
 import { colorFade, OnLayer, rowIn, useToggle } from "~/features/hub/areas/water/motion"
+import { Turn } from "~/features/workouts/motion"
 import { alpha, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
 import { enter, exit, layout } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -62,9 +68,9 @@ export function RoutinesSection({
   primaryPlanTemplateId,
   onAction,
   startingId,
-  modeLabel,
   workingSetTarget,
   isToday,
+  live = false,
 }: {
   templates: RoutineTemplate[]
   status: "loading" | "ready" | "error"
@@ -78,11 +84,13 @@ export function RoutinesSection({
   onAction: (action: WorkoutAction) => void
   /** A start in flight (`planned:<session id>`): every start control waits, its own reads "Starting…". */
   startingId: string | null
-  modeLabel: string
   /** Fixed working sets per movement for the active training style, if any. */
   workingSetTarget: number | null
   isToday: boolean
+  /** A workout is live: routines are edited here, not started. */
+  live?: boolean
 }) {
+  const [open, setOpen] = useState(false)
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [activeTag, setActiveTag] = useState<string | null>(null)
@@ -132,16 +140,33 @@ export function RoutinesSection({
                 </T>
               ) : null}
             </T>
-            <T size={px(11)} c={mutedFg(0.5)} numberOfLines={1} style={styles.mode}>
-              {modeLabel} mode
-            </T>
           </View>
-          {/* The empty state carries its own, larger create action. */}
-          {status === "ready" && templates.length === 0 ? null : (
-            <CapsButton icon={Plus} onPress={() => onAction({ kind: "new-routine" })} style={styles.newButton}>
+          {status === "ready" && templates.length === 0 ? (
+            <CapsButton
+              icon={Plus}
+              tone="quiet"
+              onPress={() => onAction({ kind: "new-routine" })}
+              style={styles.headingButton}
+            >
               New routine
             </CapsButton>
-          )}
+          ) : status === "ready" ? (
+            <Press
+              onPress={() => setOpen((value) => !value)}
+              feedback="light"
+              accessibilityState={{ expanded: open }}
+              accessibilityLabel={open ? "Hide routines" : "Edit routines"}
+              hitSlop={6}
+              style={[styles.toggle, open ? styles.toggleOpen : null]}
+            >
+              <T size={px(10)} w="semibold" c={open ? LIME_150 : mutedFg(0.85)} style={capsLabel(px(10), 0.12)}>
+                {open ? "Done" : "Edit routines"}
+              </T>
+              <Turn open={open}>
+                <ChevronDown size={sp(3.5)} color={open ? LIME_150 : mutedFg(0.7)} strokeWidth={2.2} />
+              </Turn>
+            </Press>
+          ) : null}
         </View>
 
         {status === "loading" ? (
@@ -163,228 +188,219 @@ export function RoutinesSection({
           </View>
         ) : null}
 
-        {status === "ready" && templates.length === 0 ? (
-          <View style={styles.empty}>
-            <View style={styles.emptyIcon}>
-              <Dumbbell size={sp(5)} color={alpha(LIME_300, 0.7)} strokeWidth={2} />
-            </View>
-            <View style={styles.emptyText}>
-              <T v="base" w="semibold" c={fg(0.95)} style={styles.emptyTitle}>
-                No routines yet
-              </T>
-              <T size={px(11)} c={mutedFg(0.6)} style={styles.emptyBody}>
-                Set up your exercises, sets and target reps once, then start the workout in one tap.
-              </T>
-            </View>
-            <CapsButton
-              icon={Plus}
-              height={sp(11)}
-              textSize={px(11)}
-              onPress={() => onAction({ kind: "new-routine" })}
-              style={styles.emptyButton}
-            >
-              Create your first routine
-            </CapsButton>
-          </View>
-        ) : null}
-
-        {showSearch ? (
-          <View style={styles.search}>
-            <OnLayer on={searching} style={styles.searchFocused} />
-            <Search size={sp(3.5)} color={mutedFg(0.45)} strokeWidth={2} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              onFocus={() => setSearching(true)}
-              onBlur={() => setSearching(false)}
-              placeholder="Search routines or exercises"
-              placeholderTextColor={mutedFg(0.4)}
-              accessibilityLabel="Search routines"
-              selectionColor={LIME}
-              keyboardAppearance="dark"
-              returnKeyType="search"
-              autoCorrect={false}
-              autoCapitalize="none"
-              style={styles.searchInput}
-            />
-            {query ? (
-              <Animated.View entering={enter.fade} exiting={exit.fade}>
-                <Press onPress={() => setQuery("")} accessibilityLabel="Clear search" hitSlop={10} style={styles.searchClear}>
-                  <X size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
-                </Press>
-              </Animated.View>
+        <Collapse open={open} lazy>
+          <View style={styles.folded}>
+            {showSearch ? (
+              <View style={styles.search}>
+                <OnLayer on={searching} style={styles.searchFocused} />
+                <Search size={sp(3.5)} color={mutedFg(0.45)} strokeWidth={2} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  onFocus={() => setSearching(true)}
+                  onBlur={() => setSearching(false)}
+                  placeholder="Search routines or exercises"
+                  placeholderTextColor={mutedFg(0.4)}
+                  accessibilityLabel="Search routines"
+                  selectionColor={LIME}
+                  keyboardAppearance="dark"
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  style={styles.searchInput}
+                />
+                {query ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade}>
+                    <Press
+                      onPress={() => setQuery("")}
+                      accessibilityLabel="Clear search"
+                      hitSlop={10}
+                      style={styles.searchClear}
+                    >
+                      <X size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
+                    </Press>
+                  </Animated.View>
+                ) : null}
+              </View>
             ) : null}
-          </View>
-        ) : null}
 
-        {showTagFilter ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            accessibilityLabel="Filter routines by tag"
-            style={styles.tagScroll}
-            contentContainerStyle={styles.tagRow}
-          >
-            {chips.map((chip) => (
-              <TagChip
-                key={chip.tag ?? "__all"}
-                label={chip.label}
-                count={chip.count}
-                on={chip.tag === effectiveTag}
-                onPress={() => setActiveTag(chip.tag)}
-              />
-            ))}
-          </ScrollView>
-        ) : null}
+            {showTagFilter ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                accessibilityLabel="Filter routines by tag"
+                style={styles.tagScroll}
+                contentContainerStyle={styles.tagRow}
+              >
+                {chips.map((chip) => (
+                  <TagChip
+                    key={chip.tag ?? "__all"}
+                    label={chip.label}
+                    count={chip.count}
+                    on={chip.tag === effectiveTag}
+                    onPress={() => setActiveTag(chip.tag)}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
 
-        {templates.length > 0 && visible.length === 0 ? (
-          <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.inlineNote}>
-            <T size={px(10)} c={mutedFg(0.55)}>
-              No routines match.
-            </T>
-            <Press
-              onPress={() => {
-                setQuery("")
-                setActiveTag(null)
-              }}
-              hitSlop={14}
-              pressedOpacity={0.6}
-            >
-              <T size={px(10)} c={fg(0.75)}>
-                Clear filters
-              </T>
-            </Press>
-          </Animated.View>
-        ) : null}
-
-        {visible.length > 0 ? (
-          <View style={styles.tiles}>
-            {visible.map((routine) => {
-              const exercises = parseRoutineExercises(routine.exercises)
-              const tags = parseRoutineTags(routine.tags)
-              const cover = coverImageUri(routine.coverImageUrl)
-              const muscles = routineMuscleGroups(exercises, 3)
-              const sets = setCount(exercises)
-              const isPlanned = plannedToday.some((plan) => plannedWorkoutMatchesTemplate(plan, routine, templates))
-              return (
-                <Animated.View
-                  key={routine.id}
-                  entering={rowIn}
-                  exiting={exit.row}
-                  layout={layout.smooth}
-                  style={[styles.tile, isPlanned ? styles.tilePlanned : null]}
+            {templates.length > 0 && visible.length === 0 ? (
+              <Animated.View entering={enter.fade} exiting={exit.fade} style={styles.inlineNote}>
+                <T size={px(10)} c={mutedFg(0.55)}>
+                  No routines match.
+                </T>
+                <Press
+                  onPress={() => {
+                    setQuery("")
+                    setActiveTag(null)
+                  }}
+                  hitSlop={14}
+                  pressedOpacity={0.6}
                 >
-                  <Press
-                    onPress={() => setPreviewId(routine.id)}
-                    accessibilityLabel={`Preview ${routine.name}`}
-                    pressedScale={0.97}
-                    style={styles.thumb}
-                  >
-                    {cover ? (
-                      <Image source={{ uri: cover }} style={styles.thumbFill} contentFit="cover" accessible={false} />
-                    ) : (
-                      <LinearGradient
-                        colors={[white(0.06), "rgba(255, 255, 255, 0)", alpha(LIME, 0.06)]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.thumbPlaceholder}
-                      >
-                        <Dumbbell size={sp(7)} color={mutedFg(0.2)} strokeWidth={2} />
-                      </LinearGradient>
-                    )}
-                  </Press>
-
-                  <View style={styles.tileBody}>
-                    <View style={styles.tileTop}>
-                      <Press
-                        onPress={() => setPreviewId(routine.id)}
-                        feedback={false}
-                        pressedScale={1}
-                        pressedOpacity={0.7}
-                        accessibilityLabel={`${routine.name}, ${exercises.length} movement${
-                          exercises.length === 1 ? "" : "s"
-                        }, ${sets} set${sets === 1 ? "" : "s"}`}
-                        style={styles.tileTitle}
-                      >
-                        <T size={px(15)} w="semibold" c={fg(0.95)} numberOfLines={1} style={styles.tileName}>
-                          {routine.name}
-                        </T>
-                        <T size={px(11)} c={mutedFg(0.6)} tabular numberOfLines={1} style={styles.tileMeta}>
-                          {exercises.length} movement{exercises.length === 1 ? "" : "s"} · {sets} set
-                          {sets === 1 ? "" : "s"}
-                        </T>
-                      </Press>
-                      <Press
-                        onPress={() => onAction({ kind: "edit-routine", templateId: routine.id })}
-                        accessibilityLabel={`Edit ${routine.name}`}
-                        hitSlop={8}
-                        style={styles.edit}
-                      >
-                        <Pencil size={sp(3.5)} color={mutedFg(0.55)} strokeWidth={2} />
-                      </Press>
-                    </View>
-
-                    <T size={px(10)} c={mutedFg(0.45)} numberOfLines={1} style={styles.tileMuscles}>
-                      {muscles.length > 0 ? muscles.join(" · ") : routinePreview(exercises)}
-                    </T>
-
-                    {isPlanned || tags.length > 0 ? (
-                      <View style={styles.tileTags}>
-                        {isPlanned ? (
-                          <View style={[styles.tag, styles.tagPlanned]}>
-                            <T size={px(9)} w="semibold" c={LIME_200} numberOfLines={1}>
-                              Planned {isToday ? "today" : "this day"}
-                            </T>
-                          </View>
-                        ) : null}
-                        {tags.slice(0, 2).map((tag, index) => (
-                          <View key={`${tag}-${index}`} style={styles.tag}>
-                            <T size={px(9)} w="semibold" c={alpha(LIME_300, 0.85)} numberOfLines={1}>
-                              {tag}
-                            </T>
-                          </View>
-                        ))}
-                        {tags.length > 2 ? (
-                          <T size={px(9)} w="semibold" c={mutedFg(0.45)} tabular>
-                            +{tags.length - 2}
-                          </T>
-                        ) : null}
-                      </View>
-                    ) : null}
-
-                    <View style={styles.tileStart}>
-                      <CapsButton
-                        icon={Play}
-                        iconSize={sp(3)}
-                        tone={isPlanned ? "accent" : "quiet"}
-                        height={sp(9)}
-                        tracking={0.12}
-                        radius={rem(0.5)}
-                        disabled={startingId != null}
-                        onPress={() => onAction(startAction(routine))}
-                        accessibilityLabel={`${isPlanned ? "Start planned" : "Start"} ${routine.name}`}
-                        style={styles.tileStartButton}
-                      >
-                        {isBusy(routine) ? "Starting…" : isPlanned ? "Start planned" : "Start"}
-                      </CapsButton>
-                    </View>
-                  </View>
-                </Animated.View>
-              )
-            })}
-
-            {!filtering ? (
-              <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
-                <Press onPress={() => onAction({ kind: "new-routine" })} feedback="light" style={styles.newTile}>
-                  <Plus size={sp(3.5)} color={mutedFg(0.65)} strokeWidth={2} />
-                  <T size={px(10)} w="semibold" c={mutedFg(0.65)} style={capsLabel(px(10))}>
-                    New routine
+                  <T size={px(10)} c={fg(0.75)}>
+                    Clear filters
                   </T>
                 </Press>
               </Animated.View>
             ) : null}
+
+            {visible.length > 0 ? (
+              <View style={styles.tiles}>
+                {visible.map((routine) => {
+                  const exercises = parseRoutineExercises(routine.exercises)
+                  const tags = parseRoutineTags(routine.tags)
+                  const cover = coverImageUri(routine.coverImageUrl)
+                  const muscles = routineMuscleGroups(exercises, 3)
+                  const sets = setCount(exercises)
+                  const isPlanned = plannedToday.some((plan) => plannedWorkoutMatchesTemplate(plan, routine, templates))
+                  return (
+                    <Animated.View
+                      key={routine.id}
+                      entering={rowIn}
+                      exiting={exit.row}
+                      layout={layout.smooth}
+                      style={[styles.tile, isPlanned ? styles.tilePlanned : null]}
+                    >
+                      <Press
+                        onPress={() => setPreviewId(routine.id)}
+                        accessibilityLabel={`Preview ${routine.name}`}
+                        pressedScale={0.97}
+                        style={styles.thumb}
+                      >
+                        {cover ? (
+                          <Image
+                            source={{ uri: cover }}
+                            style={styles.thumbFill}
+                            contentFit="cover"
+                            accessible={false}
+                          />
+                        ) : (
+                          <LinearGradient
+                            colors={[white(0.06), "rgba(255, 255, 255, 0)", alpha(LIME, 0.06)]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={styles.thumbPlaceholder}
+                          >
+                            <Dumbbell size={sp(7)} color={mutedFg(0.2)} strokeWidth={2} />
+                          </LinearGradient>
+                        )}
+                      </Press>
+
+                      <View style={styles.tileBody}>
+                        <View style={styles.tileTop}>
+                          <Press
+                            onPress={() => setPreviewId(routine.id)}
+                            feedback={false}
+                            pressedScale={1}
+                            pressedOpacity={0.7}
+                            accessibilityLabel={`${routine.name}, ${exercises.length} movement${
+                              exercises.length === 1 ? "" : "s"
+                            }, ${sets} set${sets === 1 ? "" : "s"}`}
+                            style={styles.tileTitle}
+                          >
+                            <T size={px(15)} w="semibold" c={fg(0.95)} numberOfLines={1} style={styles.tileName}>
+                              {routine.name}
+                            </T>
+                            <T size={px(11)} c={mutedFg(0.6)} tabular numberOfLines={1} style={styles.tileMeta}>
+                              {exercises.length} movement{exercises.length === 1 ? "" : "s"} · {sets} set
+                              {sets === 1 ? "" : "s"}
+                            </T>
+                          </Press>
+                          <Press
+                            onPress={() => onAction({ kind: "edit-routine", templateId: routine.id })}
+                            accessibilityLabel={`Edit ${routine.name}`}
+                            hitSlop={8}
+                            style={styles.edit}
+                          >
+                            <Pencil size={sp(3.5)} color={mutedFg(0.55)} strokeWidth={2} />
+                          </Press>
+                        </View>
+
+                        <T size={px(10)} c={mutedFg(0.45)} numberOfLines={1} style={styles.tileMuscles}>
+                          {muscles.length > 0 ? muscles.join(" · ") : routinePreview(exercises)}
+                        </T>
+
+                        {isPlanned || tags.length > 0 ? (
+                          <View style={styles.tileTags}>
+                            {isPlanned ? (
+                              <View style={[styles.tag, styles.tagPlanned]}>
+                                <T size={px(9)} w="semibold" c={LIME_200} numberOfLines={1}>
+                                  Planned {isToday ? "today" : "this day"}
+                                </T>
+                              </View>
+                            ) : null}
+                            {tags.slice(0, 2).map((tag, index) => (
+                              <View key={`${tag}-${index}`} style={styles.tag}>
+                                <T size={px(9)} w="semibold" c={alpha(LIME_300, 0.85)} numberOfLines={1}>
+                                  {tag}
+                                </T>
+                              </View>
+                            ))}
+                            {tags.length > 2 ? (
+                              <T size={px(9)} w="semibold" c={mutedFg(0.45)} tabular>
+                                +{tags.length - 2}
+                              </T>
+                            ) : null}
+                          </View>
+                        ) : null}
+
+                        {live ? null : (
+                          <View style={styles.tileStart}>
+                            <CapsButton
+                              icon={Play}
+                              iconSize={sp(3)}
+                              tone={isPlanned ? "accent" : "quiet"}
+                              height={sp(9)}
+                              tracking={0.12}
+                              radius={rem(0.5)}
+                              disabled={startingId != null}
+                              onPress={() => onAction(startAction(routine))}
+                              accessibilityLabel={`${isPlanned ? "Start planned" : "Start"} ${routine.name}`}
+                              style={styles.tileStartButton}
+                            >
+                              {isBusy(routine) ? "Starting…" : isPlanned ? "Start planned" : "Start"}
+                            </CapsButton>
+                          </View>
+                        )}
+                      </View>
+                    </Animated.View>
+                  )
+                })}
+
+                {!filtering ? (
+                  <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
+                    <Press onPress={() => onAction({ kind: "new-routine" })} feedback="light" style={styles.newTile}>
+                      <Plus size={sp(3.5)} color={mutedFg(0.65)} strokeWidth={2} />
+                      <T size={px(10)} w="semibold" c={mutedFg(0.65)} style={capsLabel(px(10))}>
+                        New routine
+                      </T>
+                    </Press>
+                  </Animated.View>
+                ) : null}
+              </View>
+            ) : null}
           </View>
-        ) : null}
+        </Collapse>
       </LayoutAnimationConfig>
 
       <RoutinePreviewSheet
@@ -393,6 +409,7 @@ export function RoutinesSection({
         startAction={startAction}
         onAction={onAction}
         busy={startingId != null}
+        live={live}
       />
     </View>
   )
@@ -433,37 +450,31 @@ function TagChip({ label, count, on, onPress }: { label: string; count: number; 
 
 const styles = StyleSheet.create({
   section: { gap: sp(3) },
-  heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(3) },
-  headingText: { flex: 1, minWidth: 0 },
-  mode: { marginTop: sp(1) },
-  newButton: { boxShadow: "0 8px 26px rgba(196, 214, 50, 0.045)", gap: sp(1.5) },
-  inlineNote: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
-
-  empty: {
+  heading: {
+    minHeight: sp(12),
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: sp(3),
-    borderRadius: rem(1),
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: alpha(LIME_300, 0.2),
-    backgroundColor: alpha(LIME, 0.025),
-    paddingHorizontal: sp(5),
-    paddingVertical: sp(7),
   },
-  emptyIcon: {
-    width: sp(11),
-    height: sp(11),
-    borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: alpha(LIME_300, 0.15),
-    backgroundColor: alpha(LIME, 0.06),
+  headingText: { flex: 1, minWidth: 0 },
+  headingButton: { height: sp(9), gap: sp(1.5), paddingHorizontal: sp(3) },
+  toggle: {
+    height: sp(9),
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: sp(1.5),
+    borderRadius: rem(0.75),
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.035),
+    paddingLeft: sp(3),
+    paddingRight: sp(2.5),
   },
-  emptyText: { alignItems: "center" },
-  emptyTitle: { letterSpacing: rem(1) * -0.025 },
-  emptyBody: { maxWidth: rem(17), marginTop: sp(1), lineHeight: px(11) * 1.625, textAlign: "center" },
-  emptyButton: { width: "100%", maxWidth: rem(17) },
+  toggleOpen: { borderColor: alpha(LIME_300, 0.3), backgroundColor: alpha(LIME, 0.12) },
+  // The list under the heading, spaced as the section was.
+  folded: { gap: sp(3), paddingTop: sp(1), paddingBottom: sp(2) },
+  inlineNote: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
 
   search: {
     height: sp(10),

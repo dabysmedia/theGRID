@@ -1,11 +1,14 @@
 /**
- * Training's full view, grown in place by More / Start in the area's header:
- * today's scheduled workout (or the last-session cue and a free start), then
- * the routines. Port of `HubWorkoutsExpand` (with `hideHero`) in the web app's
- * src/components/hub/HubExpandPanels.tsx.
+ * Training's full view, grown in place by More in the area's header: today's
+ * scheduled workout (or the last-session cue), one Start workout, then the
+ * routines folded behind their own row. Port of `HubWorkoutsExpand` (with
+ * `hideHero`) in the web app's src/components/hub/HubExpandPanels.tsx.
  *
  * The buttons here lead to the Workouts screen, the way the web hub's do (see
  * handoff.ts). A start that fails shows its error with a fade (phone-only).
+ * Phone-only: the one Start adapts (the scheduled session, or the routine
+ * chooser; Resume while a workout is live), and the routines are a list to
+ * manage rather than the area's main content.
  */
 import { Image } from "expo-image"
 import { LinearGradient } from "expo-linear-gradient"
@@ -26,7 +29,7 @@ import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { enter, exit } from "~/ui/motion"
 
-import { useWorkoutHandoff } from "./handoff"
+import type { useWorkoutHandoff } from "./handoff"
 import { T } from "./Text"
 import { LIME, LIME_100, LIME_200, LIME_300, capsLabel } from "./palette"
 import { CapsButton, Enter, coverImageUri } from "./parts"
@@ -39,17 +42,23 @@ export const ROUTINES_PATH = "/api/workout-templates"
 /** The page colour under a scheduled workout's cover image (`#121509`). */
 const COVER_SHADE = "#121509"
 
-export function TrainingMore({ summary }: { summary: TrainingSummary }) {
+export function TrainingMore({
+  summary,
+  handoff,
+}: {
+  summary: TrainingSummary
+  /** The area's own handoff, so a start from its header and one from here are the same start. */
+  handoff: ReturnType<typeof useWorkoutHandoff>
+}) {
   const user = useUser()
   const { isToday } = useActiveDate()
   const glowId = "trainingGlow" + useId().replace(/[^a-zA-Z0-9]/g, "")
-  const handoff = useWorkoutHandoff()
 
   const templatesQuery = useApi<RoutineTemplate[]>(ROUTINES_PATH)
   const templates = Array.isArray(templatesQuery.data) ? templatesQuery.data : []
   const templatesStatus = templatesQuery.data != null ? "ready" : templatesQuery.error ? "error" : "loading"
 
-  const { plannedToday, periodValues, periodDayIndex, periodMode, todayCount } = summary
+  const { plannedToday, periodValues, periodDayIndex, periodMode } = summary
   const primaryPlan = plannedToday[0] ?? null
   const trainingStyle = normalizeTrainingStyle(user.trainingStyle)
   const styleDefinition = TRAINING_STYLE_DEFINITIONS[trainingStyle]
@@ -91,7 +100,8 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
             starting={handoff.startingId === `planned:${primaryPlan.id}`}
             disabled={handoff.startingId != null}
             error={handoff.plannedStartError}
-            onStart={() => handoff.run({ kind: "start-planned", sessionId: primaryPlan.id })}
+            live={handoff.live}
+            onStart={() => handoff.run({ kind: "start", plannedSessionId: primaryPlan.id })}
           />
         ) : (
           <>
@@ -99,45 +109,22 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
               <View style={styles.cueIcon}>
                 <Dumbbell size={sp(5)} color={alpha(LIME, 0.65)} strokeWidth={2} />
               </View>
-              <View style={styles.cueText}>
-                <T size={px(13)} w="semibold" c={fg(0.9)} numberOfLines={1}>
-                  {lastCue}
-                </T>
-                <T size={px(11)} c={mutedFg(0.55)} style={styles.cueDetail}>
-                  {todayCount > 0
-                    ? `${todayCount} session${todayCount === 1 ? "" : "s"} logged today`
-                    : "No workout scheduled for today"}
-                </T>
-              </View>
+              <T size={px(13)} w="semibold" c={fg(0.9)} numberOfLines={1} style={styles.cueText}>
+                {handoff.live ? "A workout is live" : lastCue}
+              </T>
             </View>
-
-            <View style={styles.free}>
-              <LinearGradient
-                colors={[alpha(LIME, 0.045), alpha(LIME, 0.012), alpha(LIME, 0)]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.freeWash}
-              />
-              <View>
-                <T v="lg" w="semibold" c={fg(0.95)} style={styles.freeTitle} accessibilityRole="header">
-                  Start training
-                </T>
-                <T size={px(10)} c={mutedFg(0.6)} style={styles.freeBody}>
-                  {trainingStyle === "classic"
-                    ? "Start a focused session with clear working-set guidance."
-                    : "Get a recommendation or build the session as you go."}
-                </T>
-              </View>
-              <CapsButton
-                icon={Play}
-                disabled={handoff.startingId != null}
-                onPress={() => handoff.run({ kind: "start-free" })}
-                accessibilityLabel="Start training"
-                style={styles.freeButton}
-              >
-                Start
-              </CapsButton>
-            </View>
+            <CapsButton
+              icon={Play}
+              height={sp(12)}
+              textSize={px(11)}
+              textColor={LIME_100}
+              disabled={handoff.startingId != null}
+              onPress={() => handoff.run({ kind: "start", plannedSessionId: null })}
+              accessibilityLabel={handoff.live ? "Resume workout" : "Start workout"}
+              style={styles.startButton}
+            >
+              {handoff.live ? "Resume workout" : "Start workout"}
+            </CapsButton>
           </>
         )}
       </Enter>
@@ -152,9 +139,9 @@ export function TrainingMore({ summary }: { summary: TrainingSummary }) {
           primaryPlanTemplateId={primaryPlanTemplate?.id ?? null}
           onAction={handoff.run}
           startingId={handoff.startingId}
-          modeLabel={styleDefinition.label}
           workingSetTarget={styleDefinition.workingSetTarget ?? null}
           isToday={isToday}
+          live={handoff.live}
         />
       </Enter>
     </View>
@@ -170,6 +157,7 @@ function ScheduledWorkout({
   starting,
   disabled,
   error,
+  live,
   onStart,
 }: {
   plan: PlannedWorkout
@@ -183,6 +171,8 @@ function ScheduledWorkout({
   disabled: boolean
   /** Why the last attempt to start it failed. */
   error: string | null
+  /** A workout is live: the button resumes it. */
+  live: boolean
   onStart: () => void
 }) {
   const exercises = parseRoutineExercises(plan.exercises)
@@ -258,7 +248,7 @@ function ScheduledWorkout({
             onPress={onStart}
             style={styles.scheduledButton}
           >
-            {starting ? "Starting…" : "Start scheduled workout"}
+            {starting ? "Starting…" : live ? "Resume workout" : "Start workout"}
           </CapsButton>
           {error ? (
             <Animated.View entering={enter.fade} exiting={exit.fade}>
@@ -288,31 +278,14 @@ const styles = StyleSheet.create({
   glow: { position: "absolute", left: 0, right: 0, top: -sp(3), height: rem(25) },
   stats: { gap: sp(2.5), paddingBottom: sp(4) },
 
-  cue: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(3),
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: white(0.06),
-    paddingHorizontal: sp(1),
-    paddingVertical: sp(3.5),
-  },
-  cueIcon: { width: sp(9), height: sp(9), alignItems: "center", justifyContent: "center" },
+  cue: { flexDirection: "row", alignItems: "center", gap: sp(2), paddingHorizontal: sp(1) },
+  cueIcon: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center" },
   cueText: { flex: 1, minWidth: 0 },
-  cueDetail: { marginTop: sp(0.5), lineHeight: px(11) * 1.375 },
-
-  free: {
-    minHeight: rem(5.75),
-    gap: sp(3),
-    borderTopWidth: 1,
-    borderTopColor: alpha(LIME, 0.1),
-    paddingVertical: sp(4),
+  startButton: {
+    borderColor: alpha(LIME_200, 0.3),
+    backgroundColor: alpha(LIME, 0.14),
+    boxShadow: "0 0 24px rgba(196, 214, 50, 0.06)",
   },
-  freeWash: { ...absoluteFill },
-  freeTitle: { letterSpacing: rem(1.125) * -0.025 },
-  freeBody: { marginTop: sp(1), lineHeight: px(10) * 1.625 },
-  freeButton: { paddingHorizontal: sp(5), borderColor: alpha(LIME_300, 0.25), backgroundColor: alpha(LIME, 0.1) },
 
   scheduled: {
     minHeight: rem(11.5),
@@ -338,7 +311,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   scheduledBody: { minHeight: rem(9.5), flexGrow: 1 },
-  scheduledTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: sp(2) },
+  scheduledTop: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: sp(2),
+  },
   scheduledEyebrow: { flexDirection: "row", alignItems: "center", gap: sp(2) },
   scheduledPip: {
     width: sp(1.5),
@@ -375,5 +354,5 @@ const styles = StyleSheet.create({
     boxShadow: "0 0 24px rgba(196, 214, 50, 0.045)",
   },
 
-  routines: { borderTopWidth: 1, borderTopColor: alpha(LIME, 0.1), paddingTop: sp(4), paddingBottom: sp(5) },
+  routines: { borderTopWidth: 1, borderTopColor: alpha(LIME, 0.1), paddingTop: sp(1), paddingBottom: sp(3) },
 })

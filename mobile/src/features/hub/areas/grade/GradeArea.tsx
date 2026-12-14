@@ -49,6 +49,7 @@ import {
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { useNearbyDays } from "~/data/nearbyDays"
 import { FeedCardLight, FeedLeaveRow, FeedSection } from "~/features/hub/feed/Feed"
+import { LiveWorkoutSlot } from "~/features/hub/LiveWorkoutHero"
 import { Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey, usePickedDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
@@ -87,7 +88,10 @@ export function GradeArea() {
       leaveUnder
       detail={<GradeCalendar model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />}
     >
-      <GradeHero model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
+      {/* While a workout is live, it takes the grade's place at the top of the hub. */}
+      <LiveWorkoutSlot>
+        <GradeHero model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
+      </LiveWorkoutSlot>
     </FeedSection>
   )
 }

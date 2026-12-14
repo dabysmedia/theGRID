@@ -26,6 +26,7 @@ export function RoutinePreviewSheet({
   startAction,
   onAction,
   busy,
+  live = false,
 }: {
   /** The routine being previewed; null closes the sheet. */
   routine: RoutineTemplate | null
@@ -36,6 +37,8 @@ export function RoutinePreviewSheet({
   onAction: (action: WorkoutAction) => void
   /** Another start is in flight. */
   busy: boolean
+  /** A workout is live: this routine can be edited, not started. */
+  live?: boolean
 }) {
   // Keep the last routine on the sheet while it slides away.
   const [shown, setShown] = useState(routine)
@@ -61,9 +64,11 @@ export function RoutinePreviewSheet({
       footer={
         shown ? (
           <>
-            <CapsButton icon={Play} height={sp(11)} disabled={busy} onPress={() => leave(startAction(shown))}>
-              Start this routine
-            </CapsButton>
+            {live ? null : (
+              <CapsButton icon={Play} height={sp(11)} disabled={busy} onPress={() => leave(startAction(shown))}>
+                Start this routine
+              </CapsButton>
+            )}
             <CapsButton
               icon={Pencil}
               tone="quiet"

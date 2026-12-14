@@ -7,6 +7,10 @@
  * finished one pops a tick as it goes (`workout-complete-pop`), the progress rail fills and lifts the movement
  * on screen. Phone-only, where the web snaps: the set table and the movement overview cross-fade, content
  * under the table glides as sets come and go, and the dialogs stay on screen while they close.
+ *
+ * Phone-only: a back button at the head of the screen steps away to the hub with the workout still live,
+ * after a confirm (an empty workout, with nothing to lose, is simply dropped). A workout started with no
+ * movements opens on the routine chooser (StartChooser) instead of the web's focus picker.
  */
 import { plateCalcPrefillWeight } from "@/lib/plate-calculator"
 import { DEFAULT_WORKOUT_REST, type WorkoutRestConfig } from "@/lib/workout-rest-config"
@@ -29,16 +33,18 @@ import {
 import type { PoSession } from "@/lib/workouts/progressive-overload"
 import { normalizeWorkoutSessionExercises } from "@/lib/workouts/session-exercises"
 import { swapSessionExercise } from "@/lib/workouts/slot-substitution"
-import { TRAINING_SPLIT_DEFINITIONS, trainingSplitFocuses, type TrainingSplit } from "@/lib/workouts/training-split"
+import { trainingSplitFocuses, type TrainingSplit } from "@/lib/workouts/training-split"
 import { TRAINING_STYLE_DEFINITIONS, type TrainingStyle } from "@/lib/workouts/training-style"
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake"
 import {
   ArrowLeftRight,
   Calculator,
   Check,
+  ChevronLeft,
   ChevronRight,
   Dumbbell,
   Ellipsis,
+  House,
   Flag,
   ListOrdered,
   Plus,
@@ -47,7 +53,7 @@ import {
   Trash2,
 } from "lucide-react-native"
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
-import { Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import Animated, {
   Easing,
   interpolateColor,
@@ -62,7 +68,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { apiJson } from "~/api/client"
-import type { ExerciseSet, PickedExercise, SessionExercise, WorkoutSession } from "~/features/workouts/types"
+import { isBlankWorkout, markBlankWorkout } from "~/features/workouts/liveWorkout"
+import type { ExerciseSet, PickedExercise, SessionExercise, WorkoutSession, WorkoutTemplate } from "~/features/workouts/types"
 import { useSession } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
@@ -97,6 +104,7 @@ import { MuscleLoadWidget } from "./MuscleLoadWidget"
 import { PlateCalculator } from "./PlateCalculator"
 import { RestDock } from "./RestDock"
 import { SetTable, type EffortFlags, type NumberInput } from "./SetRows"
+import { BlankStart, StartChooser } from "./StartChooser"
 import {
   getRecentSubstitutes,
   getRememberedMachine,
@@ -134,6 +142,12 @@ export type ActiveWorkoutProps = {
   onUpdate: (exercises: SessionExercise[], name?: string, bodyWeightLb?: number | null) => void
   onFinish: () => Promise<void>
   onDiscard: () => Promise<void>
+  /** Back to the hub with the workout still live. */
+  onLeave: () => void
+  /** Saved routines, offered when the workout starts with no movements. */
+  routines: WorkoutTemplate[]
+  /** A routine chosen there: the session takes its movements, name and cover. */
+  onPickRoutine: (routine: WorkoutTemplate) => void
   actionError?: string | null
   previousSessions: WorkoutSession[]
   templateId?: string | null
@@ -183,6 +197,9 @@ function LiveWorkout({
   onUpdate,
   onFinish,
   onDiscard,
+  onLeave,
+  routines,
+  onPickRoutine,
   actionError,
   previousSessions,
   templateId,
@@ -238,6 +255,9 @@ function LiveWorkout({
   const [restFlash, setRestFlash] = useState(false)
   const restFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [freeFormSplit, setFreeFormSplit] = useState<WorkoutFocus | null>(null)
+  /** Chose "Empty workout" on the start screen: it waits for a first movement instead of asking again. */
+  const [blank, setBlank] = useState(() => isBlankWorkout(session.id))
+  const [leaveOpen, setLeaveOpen] = useState(false)
   const [freeFormBusy, setFreeFormBusy] = useState(false)
   const [freeFormError, setFreeFormError] = useState<string | null>(null)
   const [restConfig, setRestConfig] = useState<WorkoutRestConfig>(() => loadWorkoutRestConfig())
@@ -1007,6 +1027,34 @@ function LiveWorkout({
     setRemoveArmed(false)
   }
 
+  /** The back button: an empty workout has nothing to keep, so it simply goes; otherwise ask first. */
+  function requestLeave() {
+    if (ending || freeFormBusy) return
+    if (exercises.length === 0) {
+      buzz("light")
+      void onDiscard()
+      return
+    }
+    setLeaveOpen(true)
+  }
+  const requestLeaveRef = useRef(requestLeave)
+  useEffect(() => {
+    requestLeaveRef.current = requestLeave
+  })
+  // Android's back button asks the same way.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      requestLeaveRef.current()
+      return true
+    })
+    return () => subscription.remove()
+  }, [])
+
+  function startBlank() {
+    markBlankWorkout(session.id)
+    setBlank(true)
+  }
+
   const styleDefinition = TRAINING_STYLE_DEFINITIONS[trainingStyle]
   const classic = trainingStyle === "classic"
   const focuses = trainingSplitFocuses(trainingSplit)
@@ -1030,6 +1078,15 @@ function LiveWorkout({
       <View style={[styles.header, { paddingTop: Math.max(rem(0.9), topInset + rem(0.35)) }]}>
         <View style={styles.headerRow}>
           <Press
+            onPress={requestLeave}
+            pressedScale={0.95}
+            style={styles.backButton}
+            accessibilityLabel={exercises.length === 0 ? "Cancel workout" : "Back to the hub"}
+            hitSlop={6}
+          >
+            <ChevronLeft size={sp(5)} color={fg(0.8)} strokeWidth={2} />
+          </Press>
+          <Press
             onPress={() => exercises.length > 0 && setOverviewOpen(true)}
             pressedScale={1}
             pressedOpacity={0.75}
@@ -1042,7 +1099,7 @@ function LiveWorkout({
                 Live
               </T>
               <View style={[styles.styleChip, { backgroundColor: classic ? alpha(colors.amber, 0.08) : primary(0.08) }]}>
-                <T style={[styles.styleChipText, { color: classic ? alpha(AMBER_100, 0.7) : primary(0.75) }]}>
+                <T numberOfLines={1} style={[styles.styleChipText, { color: classic ? alpha(AMBER_100, 0.7) : primary(0.75) }]}>
                   {styleDefinition.shortLabel}
                 </T>
               </View>
@@ -1127,64 +1184,28 @@ function LiveWorkout({
         ) : null}
 
         {exercises.length === 0 ? (
-          <View style={styles.freeForm}>
-            <View style={styles.center}>
-              <Dumbbell size={sp(8)} color={primary(0.6)} strokeWidth={2} />
-              <T v="xl" w="semibold" style={styles.freeFormTitle}>
-                Free-form workout
-              </T>
-              <T v="sm" c={mutedFg(0.7)} style={styles.freeFormBody}>
-                {TRAINING_SPLIT_DEFINITIONS[trainingSplit].label} is active. Pick today&apos;s focus and we&apos;ll build
-                it from your familiar movements and the groups that still need volume.
-              </T>
-            </View>
-            <View style={styles.focusGrid}>
-              {focuses.map((option) => {
-                const building = freeFormBusy && freeFormSplit === option.id
-                return (
-                  <Press
-                    key={option.id}
-                    disabled={freeFormBusy}
-                    onPress={() => void generateFreeFormWorkout(option.id as WorkoutFocus)}
-                    pressedScale={0.98}
-                    style={[
-                      styles.focusCard,
-                      building ? styles.focusCardBusy : null,
-                      freeFormBusy && !building ? styles.dimmed : null,
-                    ]}
-                  >
-                    <T v="base" w="semibold">
-                      {option.label}
-                    </T>
-                    <T size={px(11)} c={mutedFg(0.6)} style={styles.focusHint}>
-                      {option.hint}
-                    </T>
-                    {building ? (
-                      <Animated.View entering={enter.fade} style={styles.building}>
-                        <Spinner size={sp(3)} color={colors.primary} />
-                        <T size={px(10)} w="semibold" c={colors.primary} style={styles.buildingText}>
-                          Building
-                        </T>
-                      </Animated.View>
-                    ) : null}
-                  </Press>
-                )
-              })}
-            </View>
-            {freeFormError ? (
-              <Animated.View entering={enter.fade}>
-                <T size={px(12)} c={colors.destructive} accessibilityRole="alert" style={styles.centerText}>
-                  {freeFormError}
-                </T>
-              </Animated.View>
-            ) : null}
-            <Press disabled={freeFormBusy} onPress={openAddExercise} style={styles.quietAction}>
-              <Plus size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
-              <T size={ui(13)} w="medium" c={mutedFg(0.7)}>
-                Add exercises manually
-              </T>
-            </Press>
-          </View>
+          blank ? (
+            <BlankStart
+              onAdd={openAddExercise}
+              onChoose={() => {
+                setBlank(false)
+              }}
+            />
+          ) : (
+            <StartChooser
+              routines={routines}
+              focuses={focuses}
+              busyFocus={freeFormBusy ? freeFormSplit : null}
+              error={freeFormError}
+              onPickRoutine={(routine) => {
+                buzz("medium")
+                setFreeFormSplit(null)
+                onPickRoutine(routine)
+              }}
+              onPickFocus={(focus) => void generateFreeFormWorkout(focus)}
+              onBlank={startBlank}
+            />
+          )
         ) : ex ? (
           <CardMotion key={ex.id} phase={cardPhase}>
             {/* Inside the card, as on the web, so the tick fades out with the movement it celebrates. */}
@@ -1672,6 +1693,37 @@ function LiveWorkout({
         ) : null}
       </AwSheet>
 
+      <AwDialog open={leaveOpen} onClose={() => setLeaveOpen(false)} maxWidth={rem(24)} label="Back to the hub?">
+        <View style={styles.confirmText}>
+          <T v="lg" w="semibold" accessibilityRole="header">
+            Back to the hub?
+          </T>
+          <T v="sm" c={colors.mutedForeground}>
+            Your workout stays live. Jump back in from the top of the hub.
+          </T>
+        </View>
+        <View style={styles.confirmButtons}>
+          <DialogButton variant="outline" onPress={() => setLeaveOpen(false)}>
+            <T size={ui(15)} w="medium">
+              Stay
+            </T>
+          </DialogButton>
+          <DialogButton
+            variant="glass"
+            onPress={() => {
+              setLeaveOpen(false)
+              buzz("light")
+              onLeave()
+            }}
+          >
+            <House size={sp(4)} color={colors.primary} strokeWidth={2} />
+            <T size={ui(15)} w="semibold" c={colors.primary}>
+              Go to hub
+            </T>
+          </DialogButton>
+        </View>
+      </AwDialog>
+
       <AwDialog
         open={confirmEndAction !== null}
         onClose={() => setConfirmEndAction(null)}
@@ -1930,7 +1982,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
   headerTitle: { flex: 1, minWidth: 0 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: sp(2) },
-  styleChip: { borderRadius: radius.full, paddingHorizontal: sp(2), paddingVertical: sp(0.5) },
+  styleChip: { flexShrink: 1, borderRadius: radius.full, paddingHorizontal: sp(2), paddingVertical: sp(0.5) },
   styleChipText: {
     fontSize: px(9),
     lineHeight: px(9) * 1.5,
@@ -1942,6 +1994,15 @@ const styles = StyleSheet.create({
   elapsed: { alignItems: "flex-end" },
   elapsedTime: { lineHeight: rem(1.75) * 1.02 },
   elapsedLabel: { marginTop: sp(1) },
+  backButton: {
+    width: sp(10),
+    height: sp(10),
+    marginLeft: -sp(1.5),
+    marginRight: -sp(1),
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   optionsButton: {
     width: sp(11),
     height: sp(11),
@@ -1962,27 +2023,6 @@ const styles = StyleSheet.create({
   scroll: { flex: 1, borderTopWidth: 1, borderTopColor: white(0.05) },
   content: { flexGrow: 1, paddingHorizontal: sp(5), paddingTop: sp(5) },
   actionError: { marginBottom: sp(4), textAlign: "center" },
-  freeForm: { flex: 1, justifyContent: "center", gap: sp(5), paddingVertical: sp(6) },
-  center: { alignItems: "center" },
-  centerText: { textAlign: "center" },
-  freeFormTitle: { marginTop: sp(3) },
-  freeFormBody: { marginTop: sp(1.5), maxWidth: rem(20), textAlign: "center", lineHeight: rem(0.875) * 1.625 },
-  focusGrid: { flexDirection: "row", flexWrap: "wrap", gap: sp(2.5) },
-  focusCard: {
-    flexBasis: "45%",
-    flexGrow: 1,
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.025),
-    paddingHorizontal: sp(4),
-    paddingVertical: sp(5),
-  },
-  focusCardBusy: { borderColor: primary(0.45), backgroundColor: primary(0.15) },
-  dimmed: { opacity: 0.45 },
-  focusHint: { marginTop: sp(1) },
-  building: { marginTop: sp(2), flexDirection: "row", alignItems: "center", gap: sp(1.5) },
-  buildingText: { textTransform: "uppercase", letterSpacing: px(10) * 0.05 },
   quietAction: {
     alignSelf: "center",
     height: sp(11),

@@ -10,8 +10,13 @@
  *
  * Phone-only motion, where the web snaps: the live workout and the routine builder fade in over the
  * "Starting workout…" / "Opening routine…" placeholder they replace.
+ *
+ * Phone-only: a live workout can be stepped away from. Its back button (and Android's) asks first, then
+ * parks the workout and goes back to the hub, which shows it at the top until it is picked back up
+ * (see liveWorkout.ts). The edge swipe is off while it is live, so it never happens by accident. A free
+ * start opens on the routine chooser (StartChooser) inside the live workout.
  */
-import { useLocalSearchParams, useRouter } from "expo-router"
+import { Stack, useLocalSearchParams, useRouter } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import { AppState, StyleSheet } from "react-native"
 import Animated from "react-native-reanimated"
@@ -43,6 +48,7 @@ import {
   templateExerciseToPersist,
   uid,
 } from "~/features/workouts/helpers"
+import { parkLiveWorkout, useSetLiveWorkout } from "~/features/workouts/liveWorkout"
 import { RoutineEditor } from "~/features/workouts/RoutineEditor"
 import type { SessionExercise, TemplateExercise, WorkoutSession, WorkoutTemplate } from "~/features/workouts/types"
 import { WorkoutCompleteScreen } from "~/features/workouts/WorkoutCompleteScreen"
@@ -75,6 +81,7 @@ export function WorkoutsScreen() {
   const router = useRouter()
   const params = useLocalSearchParams<{ start?: string; newRoutine?: string; editRoutine?: string }>()
   const logSaved = useLogSaved()
+  const setLiveWorkout = useSetLiveWorkout()
   const user = useUser()
   const { activeDate } = useActiveDate()
 
@@ -174,6 +181,36 @@ export function WorkoutsScreen() {
     goHub()
   })
 
+  /** A routine's movements as a session's: remembered swaps and machines applied, sets for the training style. */
+  function sessionExercisesFromTemplate(templateExercises: TemplateExercise[], templateId?: string | null): SessionExercise[] {
+    return templateExercises.map((te) => {
+      const m = migrateTemplateExercise(te)
+      const pref =
+        getPreferredSubstitute({ fromName: m.name, templateId, templateExerciseId: m.id }) ||
+        (m.preferredSubstituteName
+          ? { toName: m.preferredSubstituteName, recentTo: m.recentSubstitutes ?? [m.preferredSubstituteName] }
+          : null)
+      const useName = pref?.toName && pref.toName.toLowerCase() !== m.name.toLowerCase() ? pref.toName : m.name
+      /* No swap: the slot's own machine. Substituted: whatever you last used
+         for the replacement movement. */
+      const machine =
+        useName === m.name
+          ? { machineId: m.machineId ?? null, machineName: m.machineName ?? null }
+          : machineSelectionFromPick(getRememberedMachine(useName) ?? { machineId: null, machineName: null })
+      return {
+        id: uid(),
+        name: useName,
+        notes: m.notes,
+        primaryMuscles: m.primaryMuscles,
+        machineId: machine.machineId,
+        machineName: machine.machineName,
+        sets: sessionSetsFromTemplate(m, trainingStyle),
+        templateExerciseId: m.id,
+        originalName: m.name,
+      }
+    })
+  }
+
   async function startSession(
     name: string,
     templateExercises?: TemplateExercise[],
@@ -181,34 +218,7 @@ export function WorkoutsScreen() {
     templateId?: string | null,
   ) {
     setStartError(null)
-    const exercises: SessionExercise[] = templateExercises
-      ? templateExercises.map((te) => {
-          const m = migrateTemplateExercise(te)
-          const pref =
-            getPreferredSubstitute({ fromName: m.name, templateId, templateExerciseId: m.id }) ||
-            (m.preferredSubstituteName
-              ? { toName: m.preferredSubstituteName, recentTo: m.recentSubstitutes ?? [m.preferredSubstituteName] }
-              : null)
-          const useName = pref?.toName && pref.toName.toLowerCase() !== m.name.toLowerCase() ? pref.toName : m.name
-          /* No swap: the slot's own machine. Substituted: whatever you last used
-             for the replacement movement. */
-          const machine =
-            useName === m.name
-              ? { machineId: m.machineId ?? null, machineName: m.machineName ?? null }
-              : machineSelectionFromPick(getRememberedMachine(useName) ?? { machineId: null, machineName: null })
-          return {
-            id: uid(),
-            name: useName,
-            notes: m.notes,
-            primaryMuscles: m.primaryMuscles,
-            machineId: machine.machineId,
-            machineName: machine.machineName,
-            sets: sessionSetsFromTemplate(m, trainingStyle),
-            templateExerciseId: m.id,
-            originalName: m.name,
-          }
-        })
-      : []
+    const exercises: SessionExercise[] = templateExercises ? sessionExercisesFromTemplate(templateExercises, templateId) : []
 
     setStartingWorkout(true)
     try {
@@ -248,6 +258,7 @@ export function WorkoutsScreen() {
       const session = normalizeSessionStatus(raw)
       setActiveTemplateId(templateId ?? null)
       setSessions((prev) => [session, ...prev.filter((s) => s.id !== session.id)])
+      setLiveWorkout(session)
       void logSaved()
     } catch (e) {
       setStartError(e instanceof Error ? e.message : "Network error. Try again.")
@@ -342,7 +353,12 @@ export function WorkoutsScreen() {
     }
   }, [])
 
-  function updateActiveSession(exercises: SessionExercise[], name?: string, bodyWeightLb?: number | null) {
+  function updateActiveSession(
+    exercises: SessionExercise[],
+    name?: string,
+    bodyWeightLb?: number | null,
+    coverImageUrl?: string | null,
+  ) {
     if (!activeSession) return
     const id = activeSession.id
     setSessions((prev) =>
@@ -353,6 +369,7 @@ export function WorkoutsScreen() {
               exercises,
               ...(name ? { name } : {}),
               ...(bodyWeightLb !== undefined ? { bodyWeightLb } : {}),
+              ...(coverImageUrl !== undefined ? { coverImageUrl } : {}),
             }
           : s,
       ),
@@ -364,6 +381,7 @@ export function WorkoutsScreen() {
       exercises,
       ...(name ? { name } : {}),
       ...(bodyWeightLb !== undefined ? { bodyWeightLb } : {}),
+      ...(coverImageUrl !== undefined ? { coverImageUrl } : {}),
     }
     pendingSaveRef.current = { id, body: JSON.stringify(merged) }
     if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -380,6 +398,34 @@ export function WorkoutsScreen() {
         if (!pendingSaveRef.current) pendingSaveRef.current = pending
       })
     }, 800)
+  }
+
+  /** The routine chosen on the live workout's start screen fills the session: its movements, name and cover. */
+  function applyRoutine(tmpl: WorkoutTemplate) {
+    if (!activeSession) return
+    const exercises = sessionExercisesFromTemplate(parseExercises<TemplateExercise>(tmpl.exercises), tmpl.id)
+    if (exercises.length === 0) return
+    setActiveTemplateId(tmpl.id)
+    updateActiveSession(exercises, tmpl.name, undefined, tmpl.coverImageUrl?.trim() || null)
+  }
+
+  /**
+   * Back to the hub with the workout still live: the hub gets this screen's copy of it at once (the save
+   * still on its way is sent now), and the guard leaves it be until it is picked back up.
+   */
+  function leaveLiveWorkout() {
+    if (!activeSession) return
+    const pending = cancelPendingSave()
+    if (pending) {
+      void apiFetch(`/api/workout-sessions/${pending.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: pending.body,
+      }).catch(() => {})
+    }
+    setLiveWorkout(activeSession)
+    parkLiveWorkout(activeSession.id)
+    goHub()
   }
 
   async function finishActiveSession() {
@@ -431,6 +477,7 @@ export function WorkoutsScreen() {
       bodyWeightLb,
     })
     setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? updated : s)))
+    setLiveWorkout(null)
     try {
       const styleOverride = progressionOverridesForStyle(trainingStyle)
       const styleOverrides = styleOverride
@@ -472,6 +519,7 @@ export function WorkoutsScreen() {
     }
     clearActiveWorkoutUiState(activeSession.id)
     setSessions((prev) => prev.filter((s) => s.id !== activeSession.id))
+    setLiveWorkout(null)
     setActiveTemplateId(null)
     void logSaved()
     goHub()
@@ -570,12 +618,17 @@ export function WorkoutsScreen() {
   if (activeSession) {
     return (
       <Animated.View entering={enter.fade} style={styles.live}>
+        {/* No edge swipe while it is live: stepping away goes through the workout's own back button. */}
+        <Stack.Screen options={{ gestureEnabled: false }} />
         <AppBackground />
         <ActiveWorkout
           session={activeSession}
           onUpdate={updateActiveSession}
           onFinish={finishActiveSession}
           onDiscard={discardActiveSession}
+          onLeave={leaveLiveWorkout}
+          routines={templates}
+          onPickRoutine={applyRoutine}
           actionError={startError}
           previousSessions={completedSessions}
           templateId={sessionTemplateId}
