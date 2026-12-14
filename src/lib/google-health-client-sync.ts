@@ -1,5 +1,4 @@
 import { apiFetch } from "@/lib/api-fetch"
-import { PULL_REFRESH_SYNC_DAYS } from "@/lib/pull-refresh"
 
 export const GOOGLE_HEALTH_SYNCED_EVENT = "grid:google-health-synced"
 export const LOG_SAVED_EVENT = "grid:log-saved"
@@ -71,6 +70,15 @@ export async function requestGoogleHealthSync(opts: {
   }
 }
 
+/**
+ * The app-open Google Health sync still running, if any, settled either way.
+ * Pull-to-refresh waits for it before asking the server to sync every wearable
+ * (`refreshAppData` in `@/lib/wearables/client`), so the two never overlap.
+ */
+export function googleHealthSyncSettled(): Promise<unknown> {
+  return inFlight ? inFlight.catch(() => undefined) : Promise.resolve()
+}
+
 export function notifyAppDataRefreshed(detail?: Record<string, unknown>): void {
   if (typeof window === "undefined") return
   window.dispatchEvent(
@@ -81,26 +89,4 @@ export function notifyAppDataRefreshed(detail?: Record<string, unknown>): void {
       detail: { silent: true, ...detail },
     }),
   )
-}
-
-/** Pull-to-refresh: quick Health sync when connected, then reload mounted views. */
-export async function refreshAppData(opts?: {
-  days?: number
-  signal?: AbortSignal
-  source?: string
-}): Promise<GoogleHealthSyncResult> {
-  let result: GoogleHealthSyncResult = { synced: false, reason: "error" }
-  try {
-    result = await requestGoogleHealthSync({
-      days: opts?.days ?? PULL_REFRESH_SYNC_DAYS,
-      signal: opts?.signal,
-    })
-  } catch {
-    result = { synced: false, reason: "error" }
-  }
-  notifyAppDataRefreshed({
-    source: opts?.source ?? "pull-refresh",
-    synced: result.synced,
-  })
-  return result
 }

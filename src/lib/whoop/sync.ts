@@ -34,6 +34,7 @@ import {
 } from "@/lib/whoop/records"
 import { getValidWhoopAccessToken, WhoopAuthError } from "@/lib/whoop/tokens"
 import { isPlausibleWeighIn } from "@/lib/entry-limits"
+import { syncGuardKey, tryBeginSync, wearableSyncGuard } from "@/lib/wearables/sync-guard"
 
 /** Default window for background / manual syncs. */
 export const WHOOP_DEFAULT_SYNC_DAYS = 30
@@ -443,13 +444,23 @@ export async function recordWhoopSyncError(userId: string, error: unknown): Prom
   return message
 }
 
-/** Background sync for every connected profile (scheduler + cron). */
+/**
+ * Background sync for every connected profile (scheduler + cron). A profile
+ * whose Whoop sync is already running (a manual sync) is skipped.
+ */
 export async function syncWhoopForAllUsers(opts?: { days?: number }) {
   const connections = await prisma.whoopConnection.findMany({ select: { userId: true } })
+  const guard = wearableSyncGuard()
   let ok = 0
   let failed = 0
+  let skipped = 0
   const results: Array<{ userId: string; ok: boolean; error?: string }> = []
   for (const { userId } of connections) {
+    const release = tryBeginSync(guard, syncGuardKey("whoop", userId))
+    if (!release) {
+      skipped++
+      continue
+    }
     try {
       await syncWhoopForUser(userId, opts)
       results.push({ userId, ok: true })
@@ -457,7 +468,9 @@ export async function syncWhoopForAllUsers(opts?: { days?: number }) {
     } catch (e) {
       results.push({ userId, ok: false, error: await recordWhoopSyncError(userId, e) })
       failed++
+    } finally {
+      release()
     }
   }
-  return { users: connections.length, ok, failed, results }
+  return { users: connections.length, ok, failed, skipped, results }
 }

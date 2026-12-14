@@ -2,10 +2,11 @@ import "server-only"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { accessToken, decryptKey, garminGet, GarminError } from "./client"
-import { addDaysToYmd, localCalendarDayKey } from "@/lib/steps-day"
+import { garminSyncWindow } from "./window"
 import { parseYyyyMmDdToStoredDate } from "@/lib/dateStorage"
 import { isPlainWalkingActivity } from "@/lib/cardio"
 import { isPlausibleWeighIn } from "@/lib/entry-limits"
+import { syncGuardKey, tryBeginSync, wearableSyncGuard } from "@/lib/wearables/sync-guard"
 
 type Row = Record<string, unknown>
 function obj(v: unknown): Row {
@@ -38,14 +39,25 @@ export async function syncGarmin(userId: string) {
     include: { user: { select: { timeZone: true } } },
   })
   const guard = { userId, encryptedKey: link.encryptedKey }
+  async function fail(message: string): Promise<never> {
+    await prisma.garminConnection.updateMany({ where: guard, data: { lastError: message } })
+    throw new GarminError(message)
+  }
+  let apiKey: string
   try {
-    const token = await accessToken(await decryptKey(link.encryptedKey, userId))
-    const end = localCalendarDayKey(new Date(), link.user.timeZone)
-    const start = addDaysToYmd(end, -6)
+    apiKey = await decryptKey(link.encryptedKey, userId)
+  } catch (err) {
+    // The stored key no longer opens: the server's key file changed, or the row is damaged.
+    console.error(`[garmin sync] user=${userId} stored key could not be decrypted:`, err)
+    return fail("Garmin key could not be read. Reconnect Garmin in Settings.")
+  }
+  const errors: string[] = []
+  let succeeded = 0
+  try {
+    const token = await accessToken(apiKey)
+    const { start, end } = garminSyncWindow(new Date(), link.user.timeZone)
     const query = "?startDate=" + start + "&endDate=" + end
     const range = "/" + start + "/" + end
-    const errors: string[] = []
-    let succeeded = 0
     async function importRows(
       label: string,
       get: () => Promise<Row[]>,
@@ -66,7 +78,9 @@ export async function syncGarmin(userId: string) {
           { timeout: 30000 },
         )
         succeeded++
-      } catch {
+      } catch (err) {
+        // The cause stays in the server log; the member is told which data types failed.
+        console.error(`[garmin sync] user=${userId} ${label} failed:`, err)
         errors.push(label)
       }
     }
@@ -246,18 +260,55 @@ export async function syncGarmin(userId: string) {
         }
       },
     )
-    const lastError = errors.length
-      ? "Could not sync " + errors.join(", ") + ". Try again later."
-      : null
-    await prisma.garminConnection.updateMany({
-      where: guard,
-      data: { lastError, ...(succeeded ? { lastSyncAt: new Date() } : {}) },
-    })
-    if (lastError) throw new GarminError(lastError)
   } catch (err) {
-    const message =
-      err instanceof GarminError ? err.message : "Could not reach Garmin. Try again later."
-    await prisma.garminConnection.updateMany({ where: guard, data: { lastError: message } })
-    throw new GarminError(message)
+    if (!(err instanceof GarminError))
+      console.error(`[garmin sync] user=${userId} could not reach Garmin:`, err)
+    return fail(err instanceof GarminError ? err.message : "Could not reach Garmin. Try again later.")
   }
+  // Some types synced and some didn't: the sync still counts (lastSyncAt moves on), and
+  // lastError names what failed, so the hub flags it and Settings says what.
+  const lastError = !errors.length
+    ? null
+    : succeeded
+      ? "Some Garmin data did not sync: " + errors.join(", ") + ". Try again later."
+      : "Could not sync Garmin " + errors.join(", ") + ". Try again later."
+  await prisma.garminConnection.updateMany({
+    where: guard,
+    data: { lastError, ...(succeeded ? { lastSyncAt: new Date() } : {}) },
+  })
+  if (lastError) throw new GarminError(lastError)
+}
+
+/**
+ * Background sync for every connected profile (the in-process scheduler and
+ * /api/garmin/cron). A profile whose Garmin sync is already running (a manual
+ * sync, or the other trigger) is skipped. Logs each failure with its cause.
+ */
+export async function syncGarminForAllUsers() {
+  const connections = await prisma.garminConnection.findMany({ select: { userId: true } })
+  const guard = wearableSyncGuard()
+  let ok = 0
+  let failed = 0
+  let skipped = 0
+  for (const { userId } of connections) {
+    const release = tryBeginSync(guard, syncGuardKey("garmin", userId))
+    if (!release) {
+      skipped++
+      continue
+    }
+    try {
+      await syncGarmin(userId)
+      ok++
+    } catch (err) {
+      failed++
+      // GarminError text is already the cause (the unexpected ones were logged in full above).
+      console.error(
+        `[garmin sync] user=${userId} failed:`,
+        err instanceof GarminError ? err.message : err,
+      )
+    } finally {
+      release()
+    }
+  }
+  return { users: connections.length, ok, failed, skipped }
 }

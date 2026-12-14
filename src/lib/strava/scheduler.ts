@@ -17,7 +17,7 @@ async function tick() {
   try {
     const result = await syncStravaForAllUsers({ days: 3 })
     if (result.users > 0) {
-      console.log(`[strava scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed}`)
+      console.log(`[strava scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed} skipped=${result.skipped}`)
     }
   } catch (e) {
     console.error("[strava scheduler]", e)

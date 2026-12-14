@@ -21,7 +21,9 @@ import {
   shouldArmPullRefresh,
   shouldTriggerPullRefresh,
 } from "@/lib/pull-refresh"
-import { refreshAppData } from "@/lib/google-health-client-sync"
+import { useUser } from "@/context/UserContext"
+import { refreshAppData, useWearables } from "@/lib/wearables/client"
+import { syncingLabel } from "@/lib/wearables/display"
 
 const ARC_LENGTH = pullRefreshArcLength()
 
@@ -72,6 +74,14 @@ export function PullToRefresh({
     raw: 0,
   })
   const [refreshing, setRefreshing] = useState(false)
+  const { user } = useUser()
+  const userId = disabled ? null : (user?.id ?? null)
+  // What a pull will sync, for the spinner's label ("Syncing Garmin").
+  const { providers } = useWearables(userId)
+  const userIdRef = useRef(userId)
+  useEffect(() => {
+    userIdRef.current = userId
+  }, [userId])
 
   const applyPull = useCallback((dampenedPx: number, withTransition: boolean) => {
     const content = contentRef.current
@@ -203,7 +213,8 @@ export function PullToRefresh({
       const startedAt = Date.now()
       void (async () => {
         try {
-          await refreshAppData({ source: "pull-refresh" })
+          // Every connected wearable (Garmin, Whoop, Google Health, Strava), then the views reload.
+          await refreshAppData({ userId: userIdRef.current, source: "pull-refresh" })
           const leftover = remainingSpinnerMs(startedAt)
           if (leftover > 0) {
             await new Promise((resolve) => window.setTimeout(resolve, leftover))
@@ -284,7 +295,7 @@ export function PullToRefresh({
             </svg>
           </div>
           <span className="sr-only">
-            {refreshing ? "Syncing Google Health" : "Pull to refresh"}
+            {refreshing ? syncingLabel(providers?.map((p) => p.label) ?? []) : "Pull to refresh"}
           </span>
         </div>
       </div>

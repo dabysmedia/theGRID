@@ -1,6 +1,8 @@
-name: Google Health sync
+name: Wearable sync
 
-# Pulls Fitbit/Google Health steps + sleep into theGRID every 15 minutes.
+# Backup to the app's in-process schedulers: pulls Google Health (Fitbit),
+# Garmin, Strava and Whoop into theGRID every 15 minutes. One job, so a run
+# bills as one; each step runs even if an earlier one failed.
 # Requires repo secrets:
 #   APP_URL      e.g. https://itslos.com
 #   CRON_SECRET  same value as Railway CRON_SECRET
@@ -35,5 +37,78 @@ jobs:
             exit 1
           fi
           if grep -q '"error"' /tmp/gh-sync.json && ! grep -Eq '"success"[[:space:]]*:[[:space:]]*true|"ok"[[:space:]]*:[[:space:]]*[1-9]' /tmp/gh-sync.json; then
+            exit 1
+          fi
+
+      - name: Sync Garmin
+        if: ${{ !cancelled() }}
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing APP_URL or CRON_SECRET secrets — skipping."
+            exit 0
+          fi
+          BASE="${APP_URL%/}"
+          # Garmin always pulls its own seven-day window: no days parameter.
+          HTTP_CODE=$(curl -sS -o /tmp/garmin-sync.json -w "%{http_code}" -X POST \
+            "${BASE}/api/garmin/cron?secret=${CRON_SECRET}")
+          echo "HTTP ${HTTP_CODE}"
+          cat /tmp/garmin-sync.json
+          echo
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Cron endpoint returned HTTP ${HTTP_CODE}"
+            exit 1
+          fi
+          if grep -q '"error"' /tmp/garmin-sync.json && ! grep -Eq '"success"[[:space:]]*:[[:space:]]*true|"ok"[[:space:]]*:[[:space:]]*[1-9]' /tmp/garmin-sync.json; then
+            exit 1
+          fi
+
+      - name: Sync Strava
+        if: ${{ !cancelled() }}
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing APP_URL or CRON_SECRET secrets — skipping."
+            exit 0
+          fi
+          BASE="${APP_URL%/}"
+          HTTP_CODE=$(curl -sS -o /tmp/strava-sync.json -w "%{http_code}" -X POST \
+            "${BASE}/api/strava/cron?days=3&secret=${CRON_SECRET}")
+          echo "HTTP ${HTTP_CODE}"
+          cat /tmp/strava-sync.json
+          echo
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Cron endpoint returned HTTP ${HTTP_CODE}"
+            exit 1
+          fi
+          if grep -q '"error"' /tmp/strava-sync.json && ! grep -Eq '"success"[[:space:]]*:[[:space:]]*true|"ok"[[:space:]]*:[[:space:]]*[1-9]' /tmp/strava-sync.json; then
+            exit 1
+          fi
+
+      - name: Sync Whoop
+        if: ${{ !cancelled() }}
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing APP_URL or CRON_SECRET secrets — skipping."
+            exit 0
+          fi
+          BASE="${APP_URL%/}"
+          HTTP_CODE=$(curl -sS -o /tmp/whoop-sync.json -w "%{http_code}" -X POST \
+            "${BASE}/api/whoop/cron?days=3&secret=${CRON_SECRET}")
+          echo "HTTP ${HTTP_CODE}"
+          cat /tmp/whoop-sync.json
+          echo
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Cron endpoint returned HTTP ${HTTP_CODE}"
+            exit 1
+          fi
+          if grep -q '"error"' /tmp/whoop-sync.json && ! grep -Eq '"success"[[:space:]]*:[[:space:]]*true|"ok"[[:space:]]*:[[:space:]]*[1-9]' /tmp/whoop-sync.json; then
             exit 1
           fi
