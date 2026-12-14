@@ -28,7 +28,6 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated"
 import { LinearGradient } from "expo-linear-gradient"
-import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
@@ -826,13 +825,16 @@ function useSectionOffset(place: SectionPlace | null) {
 const LIGHT_LOW = 0.3
 
 /**
- * The light on a card in the feed, the way the web's glass cards catch it:
- * the card's rim brightens along its top left edge (and, fainter, its bottom
- * right), and its colour glows in from those two corners. It is full while the
- * card is in the upper middle of the screen, where it is read, and dims as the
- * card sits lower, so cards light up as they come into focus. It is part of
- * the card and moves with it, never a patch left on the screen. Put it first
- * inside the card; it lies over the card's own 1pt border.
+ * The light on a card in the feed, the web's own recipe (.hub-grade-hero):
+ * the card's colour glows in from its top left corner and, fainter, its bottom
+ * right, and a hairline of light runs along its top edge. A card with no
+ * colour catches a faint white light at its top left instead.
+ *
+ * The gradients are drawn by the card's own view (CSS gradients, sized in
+ * percent), so they sit exactly on the card at every size, even while it
+ * grows. The light is full while the card is in the upper middle of the
+ * screen, where it is read, and dims as the card sits lower, so cards light up
+ * as they come into focus. Put it first inside a card with a 1pt border.
  */
 export function FeedCardLight({
   radius: cornerRadius,
@@ -856,8 +858,6 @@ export function FeedCardLight({
   const reduced = useMotionReduced()
   const fallback = useSharedValue(0)
   const { ref, offset, height, remeasure } = useSectionOffset(place)
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
-  const id = "light" + useId().replace(/[^a-zA-Z0-9]/g, "")
 
   // Plain values and shared values only: the worklet below may not capture refs or functions.
   const active = place != null && feed != null && !reduced
@@ -881,52 +881,27 @@ export function FeedCardLight({
   })
   const style = useAnimatedStyle(() => ({ opacity: LIGHT_LOW + (1 - LIGHT_LOW) * lit.value }))
 
-  const w = size?.width ?? 0
-  const h = size?.height ?? 0
-  const r = Math.max(0, cornerRadius)
+  const percent = (part: number) => `${Math.round(part * 100)}%`
+  const glows =
+    color && (glow > 0 || under > 0)
+      ? [
+          glow > 0 &&
+            `radial-gradient(${percent(reach[0])} ${percent(reach[1])} at 0% 0%, ${alpha(color, glow)} 0%, ${alpha(color, 0)} 58%)`,
+          under > 0 && `radial-gradient(90% 120% at 100% 100%, ${alpha(color, under)} 0%, ${alpha(color, 0)} 62%)`,
+        ]
+          .filter(Boolean)
+          .join(", ")
+      : `radial-gradient(120% 110% at 0% 0%, ${white(0.045)} 0%, ${white(0)} 60%)`
   return (
-    <View
-      ref={ref}
-      collapsable={false}
-      pointerEvents="none"
-      style={styles.cardLight}
-      onLayout={(event) => {
-        const { width, height: tall } = event.nativeEvent.layout
-        if (!size || Math.abs(size.width - width) > 0.5 || Math.abs(size.height - tall) > 0.5) setSize({ width, height: tall })
-        remeasure()
-      }}
-    >
-      <Animated.View style={[styles.cardLightFill, style]}>
-        {w > 0 && h > 0 && (
-          <Svg width={w} height={h}>
-            <Defs>
-              {color && glow > 0 && (
-                <RadialGradient id={id + "a"} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform={`scale(${reach[0]} ${reach[1]})`}>
-                  <Stop offset="0" stopColor={color} stopOpacity={glow} />
-                  <Stop offset="0.6" stopColor={color} stopOpacity={0} />
-                </RadialGradient>
-              )}
-              {color && under > 0 && (
-                <RadialGradient id={id + "b"} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(1 1) scale(0.9 1.2)">
-                  <Stop offset="0" stopColor={color} stopOpacity={under} />
-                  <Stop offset="0.62" stopColor={color} stopOpacity={0} />
-                </RadialGradient>
-              )}
-              {/* The rim: caught bright at the top left, gone along the middle, a glint at the bottom right. */}
-              <SvgLinearGradient id={id + "rim"} x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor="#ffffff" stopOpacity={0.2} />
-                <Stop offset="0.28" stopColor="#ffffff" stopOpacity={0.05} />
-                <Stop offset="0.5" stopColor="#ffffff" stopOpacity={0} />
-                <Stop offset="0.78" stopColor="#ffffff" stopOpacity={0} />
-                <Stop offset="1" stopColor="#ffffff" stopOpacity={0.09} />
-              </SvgLinearGradient>
-            </Defs>
-            {color && under > 0 && <Rect x={0} y={0} width={w} height={h} rx={r} fill={`url(#${id}b)`} />}
-            {color && glow > 0 && <Rect x={0} y={0} width={w} height={h} rx={r} fill={`url(#${id}a)`} />}
-            <Rect x={0.5} y={0.5} width={w - 1} height={h - 1} rx={Math.max(0, r - 0.5)} fill="none" stroke={`url(#${id}rim)`} strokeWidth={1} />
-          </Svg>
-        )}
-      </Animated.View>
+    <View ref={ref} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={remeasure}>
+      <Animated.View
+        style={[
+          styles.cardLight,
+          // Inside the card's 1pt border, so its corners are the border's inner curve.
+          { borderRadius: Math.max(0, cornerRadius - 1), backgroundImage: glows },
+          style,
+        ]}
+      />
     </View>
   )
 }
@@ -1270,9 +1245,8 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
     padding: sp(3.5),
   },
-  // Laid over the card's own border, like the open edge below.
-  cardLight: { position: "absolute", top: -1, left: -1, right: -1, bottom: -1 },
-  cardLightFill: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  // The light along the card's top edge: the web's `inset 0 1px 0` highlight.
+  cardLight: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, boxShadow: `inset 0 1px 0 ${white(0.08)}` },
   // Laid over the card's own border (the card clips it to its outline).
   openEdge: { position: "absolute", top: -1, left: -1, right: -1, bottom: -1, borderRadius: radius["2xl"], borderWidth: 1 },
   glyph: { width: sp(3.5), height: sp(3.5) },

@@ -463,7 +463,6 @@ const styles = StyleSheet.create({
     borderColor: white(0.09),
     backgroundColor: white(0.03),
     padding: sp(4),
-    boxShadow: `inset 0 1px 0 ${white(0.08)}`,
   },
   heroRow: { flexDirection: "row", alignItems: "center", gap: sp(4) },
   heroText: { flex: 1, minWidth: 0 },
