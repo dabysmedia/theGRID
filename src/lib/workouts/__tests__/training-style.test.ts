@@ -27,6 +27,32 @@ const currentExercise: PoExercise = {
   ],
 }
 
+/** A finished session of working sets at 225 lb, two reps in reserve. */
+function fiveByFive(reps: number[]): PoSession {
+  return {
+    id: "previous-session",
+    date: "2026-07-20",
+    startedAt: "2026-07-20T12:00:00.000Z",
+    finishedAt: "2026-07-20T13:00:00.000Z",
+    status: "completed",
+    exercises: JSON.stringify([
+      {
+        ...currentExercise,
+        id: "previous-exercise",
+        sets: reps.map((count, index) => ({
+          id: `previous-${index + 1}`,
+          setNumber: index + 1,
+          weight: 225,
+          reps: count,
+          type: "working",
+          completed: true,
+          rir: 2,
+        })),
+      },
+    ]),
+  }
+}
+
 describe("training style", () => {
   it("defaults missing and unknown profile values to Science-Based", () => {
     expect(normalizeTrainingStyle(undefined)).toBe("science_based")
@@ -121,6 +147,63 @@ describe("training style", () => {
     expect(rec.targetRir).toBe(1)
     expect(rec.repMin).toBe(6)
     expect(rec.repMax).toBe(10)
+  })
+
+  it("accepts the strength and general styles", () => {
+    expect(normalizeTrainingStyle("strength")).toBe("strength")
+    expect(normalizeTrainingStyle("general")).toBe("general")
+  })
+
+  it("prescribes five sets of five in Strength", () => {
+    const profile = buildExerciseProfile(
+      currentExercise.name,
+      currentExercise.category,
+      progressionOverridesForStyle("strength"),
+    )
+    expect(TRAINING_STYLE_DEFINITIONS.strength.workingSetTarget).toBe(5)
+    expect(profile).toMatchObject({
+      repMin: 5,
+      repMax: 5,
+      targetRir: 2,
+      maxWorkingSets: 5,
+      allowExtraSets: false,
+    })
+  })
+
+  it("prescribes three easier sets in General fitness", () => {
+    const profile = buildExerciseProfile(
+      currentExercise.name,
+      currentExercise.category,
+      progressionOverridesForStyle("general"),
+    )
+    expect(TRAINING_STYLE_DEFINITIONS.general.workingSetTarget).toBe(3)
+    expect(profile).toMatchObject({
+      repMin: 10,
+      repMax: 15,
+      targetRir: 3,
+      maxWorkingSets: 3,
+      allowExtraSets: false,
+    })
+  })
+
+  it("adds weight in Strength once all five sets of five land", () => {
+    const rec = calculateNextSetRecommendation({
+      exercise: currentExercise,
+      sessions: [fiveByFive([5, 5, 5, 5, 5])],
+      overrides: progressionOverridesForStyle("strength"),
+    })
+    expect(rec).toMatchObject({ repMin: 5, repMax: 5 })
+    expect(rec.loadLb).toBeGreaterThan(225)
+  })
+
+  it("holds the weight in Strength while sets of five are still being missed", () => {
+    const rec = calculateNextSetRecommendation({
+      exercise: currentExercise,
+      sessions: [fiveByFive([5, 5, 4, 4, 3])],
+      overrides: progressionOverridesForStyle("strength"),
+    })
+    expect(rec).toMatchObject({ repMin: 5, repMax: 5 })
+    expect(rec.loadLb).toBe(225)
   })
 
   it("lets explicit per-movement choices override the global style", () => {

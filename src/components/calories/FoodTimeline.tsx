@@ -90,17 +90,28 @@ export function MacroPill({
   value,
   letter,
   color,
+  target,
 }: {
   value: number
   letter: string
   color: string
+  /** Daily target in grams; shown as "value / target" when set. */
+  target?: number | null
 }) {
+  const hasTarget = target != null && target > 0
   return (
     <span
       className="inline-flex items-baseline gap-1 tabular-nums"
-      aria-label={`${round1(value)}${letter}`}
+      aria-label={
+        hasTarget ? `${round1(value)} of ${Math.round(target)}${letter}` : `${round1(value)}${letter}`
+      }
     >
       <span className="font-semibold text-foreground/75" aria-hidden>{round1(value)}</span>
+      {hasTarget ? (
+        <span className="-ml-0.5 text-muted-foreground/55" aria-hidden>
+          /{Math.round(target)}
+        </span>
+      ) : null}
       <span className="text-[9px] font-bold" style={{ color }} aria-hidden>
         {letter}
       </span>
@@ -108,11 +119,17 @@ export function MacroPill({
   )
 }
 
+/** Daily macro targets in grams, as saved by plan setup. */
+export type MacroTargets = { protein: number | null; carbs: number | null; fat: number | null }
+
 export function MacroRow({
   totals,
+  targets,
   className,
 }: {
   totals: SlotTotals
+  /** When given, each macro reads as eaten / target. */
+  targets?: MacroTargets | null
   className?: string
 }) {
   return (
@@ -132,9 +149,9 @@ export function MacroRow({
       </span>
       {totals.hasMacros ? (
         <>
-          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} />
-          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} />
-          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} />
+          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} target={targets?.protein} />
+          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} target={targets?.fat} />
+          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} target={targets?.carbs} />
         </>
       ) : null}
     </div>

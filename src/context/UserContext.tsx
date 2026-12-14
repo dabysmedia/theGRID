@@ -30,6 +30,12 @@ export interface UserProfile {
   trainingStyle?: TrainingStyle
   trainingSplit?: TrainingSplit
   protocolEnabled?: boolean
+  /**
+   * ISO time the setup wizard was finished. `null` means it still has to run;
+   * `undefined` means this copy of the profile never loaded the field (the locked
+   * profile list, an unlock response), which must not open the wizard.
+   */
+  onboardingCompletedAt?: string | null
 }
 
 interface UserContextValue {

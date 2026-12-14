@@ -9,6 +9,7 @@ import { UserProvider } from "@/context/UserContext"
 import { WorkoutPlannerProvider } from "@/context/WorkoutPlannerContext"
 import { ActiveWorkoutGuard } from "@/components/ActiveWorkoutGuard"
 import { GoogleHealthAutoSync } from "@/components/GoogleHealthAutoSync"
+import { OnboardingGate } from "@/components/onboarding/OnboardingGate"
 import { ViewportHeightSync } from "@/components/ViewportHeightSync"
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -18,6 +19,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <UserProvider>
         <GoogleHealthAutoSync />
         <ActiveWorkoutGuard />
+        <OnboardingGate />
         <ProfileDialogProvider>
           <DateProvider>
             <WorkoutPlannerProvider>

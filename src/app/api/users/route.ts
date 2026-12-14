@@ -71,6 +71,8 @@ export async function POST(req: NextRequest) {
         avatarColor: true,
         avatarUrl: true,
         vacationResumeDate: true,
+        // Null on a new profile, which is what opens the setup wizard.
+        onboardingCompletedAt: true,
         ...workCycleSelect,
       },
     })

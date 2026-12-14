@@ -20,6 +20,7 @@ const sessionUserSelect = {
   trainingStyle: true,
   trainingSplit: true,
   protocolEnabled: true,
+  onboardingCompletedAt: true,
 } as const
 
 export async function GET(req: NextRequest) {

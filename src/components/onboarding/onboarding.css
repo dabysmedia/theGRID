@@ -1,0 +1,1013 @@
+/*
+ * Plan setup. The wizard is drawn as the hub being set up: the same card on the
+ * same grid, the hub's wordmark and rail, and each step in the colour of the
+ * hub area it configures. Surfaces, type and controls come from the app's own
+ * kit (glass-panel, type-hud-*, ui-press); this file adds what is specific to
+ * the wizard: the area colour, the step transition, the ruler, the dials and the
+ * hold-to-commit emblem.
+ *
+ * Entrances use `animation-fill-mode: backwards`, never `both`: if an animation
+ * does not run (reduced motion, a backgrounded tab) the content is simply visible.
+ */
+
+@property --ob-hold {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* Registered as a colour so it can fade from one area's colour to the next. */
+@property --ob-area {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c4d632;
+}
+
+.ob-root {
+  --ob-ease: var(--motion-ease, cubic-bezier(0.22, 0.7, 0.18, 1));
+  --ob-area: #c4d632;
+  /* Text in the area colour, lightened the way FeedAreaTitle tints a title. */
+  --ob-ink: color-mix(in srgb, var(--ob-area) 62%, white);
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  transition: --ob-area 520ms ease;
+  animation: ob-root-in 380ms ease backwards;
+}
+
+.ob-root[data-closing] {
+  animation: ob-root-out 420ms ease forwards;
+  pointer-events: none;
+}
+
+@keyframes ob-root-in {
+  from { opacity: 0; }
+}
+
+@keyframes ob-root-out {
+  to { opacity: 0; }
+}
+
+/* The app's own page background, held inside the overlay. */
+.ob-root > .page-bg {
+  position: absolute;
+  z-index: 0;
+}
+
+.ob-card {
+  animation: ob-card-in 560ms var(--ob-ease) 60ms backwards;
+}
+
+.ob-root[data-closing] .ob-card {
+  transition: transform 420ms var(--ob-ease);
+  transform: scale(0.985);
+}
+
+@keyframes ob-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+}
+
+/* ── Rail: status dot, chapter, progress ── */
+
+.ob-dot {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ob-area);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--ob-area) 55%, transparent),
+    0 0 24px color-mix(in srgb, var(--ob-area) 28%, transparent);
+  animation: ob-dot-pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes ob-dot-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* One pill per step, filled in the colour of that step's area. */
+.ob-progress {
+  display: flex;
+  gap: 3px;
+}
+
+.ob-progress > span {
+  min-width: 0;
+  height: 0.3125rem;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: oklch(1 0 0 / 8%);
+  transition: box-shadow 420ms ease;
+}
+
+.ob-progress > span > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--seg);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 520ms var(--ob-ease);
+}
+
+.ob-progress > span[data-on] > i {
+  transform: scaleX(1);
+}
+
+.ob-progress > span[data-current] {
+  box-shadow: 0 0 10px -1px color-mix(in srgb, var(--seg) 60%, transparent);
+}
+
+/* ── Step transition: the old pane leaves as the new one arrives ── */
+
+.ob-pane {
+  /* Derived again here: the pane sets its own --ob-area. */
+  --ob-ink: color-mix(in srgb, var(--ob-area) 62%, white);
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Scrolled content dissolves under the rail and above the action. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 0.75rem, #000 calc(100% - 1rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 0.75rem, #000 calc(100% - 1rem), transparent 100%);
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ob-pane::-webkit-scrollbar {
+  display: none;
+}
+
+.ob-pane[data-phase="in"] {
+  animation: ob-pane-in 460ms var(--ob-ease) backwards;
+}
+
+.ob-pane[data-phase="out"] {
+  pointer-events: none;
+  animation: ob-pane-out 220ms ease-in forwards;
+}
+
+.ob-pane[data-phase="out"] * {
+  animation: none !important;
+}
+
+@keyframes ob-pane-in {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--ob-dir, 1) * 28px), 0, 0);
+  }
+}
+
+@keyframes ob-pane-out {
+  to {
+    opacity: 0;
+    transform: translate3d(calc(var(--ob-dir, 1) * -18px), 0, 0);
+  }
+}
+
+/* Children of a pane settle in one after another, on the app's fade-up. Set --i. */
+.ob-rise {
+  animation: ob-rise var(--motion-enter, 520ms) var(--ob-ease) backwards;
+  animation-delay: calc(90ms + var(--i, 0) * var(--motion-stagger, 45ms));
+}
+
+@keyframes ob-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+.ob-pop {
+  animation: ob-pop 550ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(90ms + var(--i, 0) * var(--motion-stagger, 45ms));
+}
+
+@keyframes ob-pop {
+  0% { opacity: 0; transform: scale(0.82); }
+  65% { opacity: 1; transform: scale(1.05); }
+}
+
+/* A number that just changed. Re-keyed by the component so it replays. */
+.ob-tick {
+  display: inline-block;
+  animation: ob-tick 260ms var(--ob-ease) backwards;
+}
+
+@keyframes ob-tick {
+  from {
+    opacity: 0.25;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+/* ── Type ── */
+
+.ob-title {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  color: var(--ob-ink);
+  outline: none;
+}
+
+.ob-ink {
+  color: var(--ob-ink);
+}
+
+/* ── Surfaces ── */
+
+/* Icon tile, as in a hub section header. */
+.ob-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: calc(var(--radius) * 1.25);
+  border: 1px solid color-mix(in srgb, var(--ob-area) 28%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 10%, transparent);
+  color: var(--ob-area);
+  transition:
+    border-color 240ms ease,
+    background-color 240ms ease,
+    color 240ms ease;
+}
+
+.ob-tile[data-quiet] {
+  border-color: oklch(1 0 0 / 10%);
+  background: oklch(1 0 0 / 5%);
+  color: var(--muted-foreground);
+}
+
+/* A card that holds one instrument, with the area's colour in its corner. */
+.ob-area-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius) * 1.5);
+  border: 1px solid oklch(1 0 0 / 8%);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--ob-area) 11%, transparent), transparent 62%),
+    oklch(1 0 0 / 3%);
+}
+
+/* The lead instrument of a step: a stronger wash, like the grade hero. */
+.ob-hero-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius) * 1.75);
+  border: 1px solid oklch(1 0 0 / 9%);
+  background:
+    radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--ob-area) 17%, transparent), transparent 58%),
+    radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--ob-area) 7%, transparent), transparent 62%),
+    oklch(1 0 0 / 3%);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 8%);
+}
+
+/* Small caps chip (Now, Recommended, Live). */
+.ob-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ob-area) 26%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 11%, transparent);
+  padding: 0.125rem 0.45rem;
+  color: var(--ob-ink);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ob-chip[data-tone="quiet"] {
+  border-color: oklch(1 0 0 / 9%);
+  background: oklch(1 0 0 / 5%);
+  color: var(--muted-foreground);
+}
+
+.ob-chip[data-tone="warn"] {
+  border-color: rgb(252 211 77 / 22%);
+  background: rgb(252 211 77 / 9%);
+  color: rgb(253 230 138);
+}
+
+.ob-chip > i {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+
+/* ── Controls ── */
+
+/* Primary action: the app's tinted glass CTA, in the step's colour. */
+.ob-cta {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius) * 1.25);
+  border: 1px solid color-mix(in srgb, var(--ob-area) 34%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 13%, transparent);
+  color: color-mix(in srgb, var(--ob-area) 72%, white);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 7%),
+    0 0 26px -10px color-mix(in srgb, var(--ob-area) 70%, transparent);
+  transition:
+    transform var(--motion-press, 140ms) var(--ob-ease),
+    opacity 220ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 220ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ob-cta:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ob-area) 50%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 19%, transparent);
+}
+
+.ob-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.ob-cta:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: 2px;
+}
+
+.ob-cta:disabled {
+  opacity: 0.38;
+  box-shadow: none;
+}
+
+/* One pass of light across the action when a step becomes ready. */
+.ob-cta[data-ready]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, oklch(1 0 0 / 16%) 50%, transparent 62%);
+  transform: translateX(-120%);
+  animation: ob-sheen 900ms ease-out 200ms 1 forwards;
+  pointer-events: none;
+}
+
+@keyframes ob-sheen {
+  to { transform: translateX(120%); }
+}
+
+/* Small tinted pill button (Connect), the recipe of an area's More toggle. */
+.ob-pill {
+  display: inline-flex;
+  min-height: 2.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border-radius: calc(var(--radius) * 1.25);
+  border: 1px solid color-mix(in srgb, var(--ob-area) 26%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 9%, transparent);
+  padding-inline: 0.75rem 0.5rem;
+  color: color-mix(in srgb, var(--ob-area) 68%, white);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition:
+    transform var(--motion-press, 140ms) var(--ob-ease),
+    background-color 200ms ease,
+    border-color 200ms ease;
+  touch-action: manipulation;
+}
+
+.ob-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ob-area) 15%, transparent);
+}
+
+.ob-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.ob-pill:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: 2px;
+}
+
+.ob-pill:disabled {
+  opacity: 0.55;
+}
+
+/* Round − / + beside a number, like the round add button on a hub area. */
+.ob-round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ob-area) 26%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 9%, transparent);
+  color: color-mix(in srgb, var(--ob-area) 68%, white);
+  transition:
+    transform var(--motion-press, 140ms) var(--ob-ease),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    opacity 200ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ob-round[data-quiet] {
+  border-color: oklch(1 0 0 / 10%);
+  background: oklch(1 0 0 / 3%);
+  color: var(--foreground);
+}
+
+.ob-round:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ob-area) 16%, transparent);
+}
+
+.ob-round[data-quiet]:hover:not(:disabled) {
+  border-color: oklch(1 0 0 / 20%);
+  background: oklch(1 0 0 / 7%);
+}
+
+.ob-round:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.ob-round:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: 2px;
+}
+
+.ob-round:disabled {
+  opacity: 0.3;
+}
+
+/* ── Choice cards: the kit's surface card, selected in the area colour ── */
+
+.ob-choice {
+  position: relative;
+  display: flex;
+  width: 100%;
+  text-align: left;
+  border-radius: calc(var(--radius) * 1.5);
+  border: 1px solid oklch(1 0 0 / 10%);
+  background: oklch(1 0 0 / 2.5%);
+  transition:
+    transform var(--motion-press, 140ms) var(--ob-ease),
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 320ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A row that is a list item, not a button: its parts stack. */
+.ob-choice[data-static] {
+  display: block;
+}
+
+.ob-choice:hover:not(:disabled):not([data-static]) {
+  border-color: oklch(1 0 0 / 15%);
+  background: oklch(1 0 0 / 4.5%);
+}
+
+.ob-choice:active:not(:disabled):not([data-static]) {
+  transform: scale(0.985);
+}
+
+.ob-choice:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: 2px;
+}
+
+.ob-choice[aria-checked="true"],
+.ob-choice[aria-pressed="true"],
+.ob-choice[data-selected] {
+  border-color: color-mix(in srgb, var(--ob-area) 40%, transparent);
+  background:
+    radial-gradient(120% 110% at 0% 0%, color-mix(in srgb, var(--ob-area) 13%, transparent), transparent 64%),
+    color-mix(in srgb, var(--ob-area) 4%, transparent);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 6%);
+}
+
+.ob-choice:disabled {
+  opacity: 0.5;
+}
+
+/* A slot that is not available yet: dashed, like an empty slot on the hub. */
+.ob-choice[data-dashed] {
+  border-style: dashed;
+  background: transparent;
+}
+
+/* Radio dot, as on the kit's option card. */
+.ob-radio {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--muted-foreground) 40%, transparent);
+  padding: 3px;
+  transition: border-color 200ms ease;
+}
+
+.ob-radio > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ob-area);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ob-area) 60%, transparent);
+  transform: scale(0);
+  transition: transform var(--motion-base, 280ms) var(--ob-ease);
+}
+
+[aria-checked="true"] > .ob-radio,
+[aria-pressed="true"] > .ob-radio {
+  border-color: var(--ob-area);
+}
+
+[aria-checked="true"] > .ob-radio > i,
+[aria-pressed="true"] > .ob-radio > i {
+  transform: scale(1);
+}
+
+/* Extra detail inside a card that opens when the card is picked. */
+.ob-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 380ms var(--ob-ease),
+    opacity 260ms ease;
+}
+
+.ob-reveal > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ob-reveal[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* A round number to pick, set like a day on the hub calendar: a ring marks the choice. */
+.ob-pick {
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: oklch(1 0 0 / 5%);
+  color: var(--muted-foreground);
+  transition:
+    transform var(--motion-press, 140ms) var(--ob-ease),
+    border-color 220ms ease,
+    color 220ms ease,
+    box-shadow 320ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ob-pick:hover {
+  background: oklch(1 0 0 / 8%);
+}
+
+.ob-pick:active {
+  transform: scale(0.92);
+}
+
+.ob-pick:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: 3px;
+}
+
+.ob-pick[aria-checked="true"] {
+  border-color: var(--ob-area);
+  color: var(--foreground);
+  box-shadow: 0 0 16px -3px color-mix(in srgb, var(--ob-area) 60%, transparent);
+}
+
+/* ── Segmented choice: the kit's boxed tray, thumb in the area colour ── */
+
+.ob-seg {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 2px;
+  border-radius: calc(var(--radius) * 1.25);
+  border: 1px solid oklch(1 0 0 / 15%);
+  background: oklch(1 0 0 / 3%);
+  padding: 2px;
+}
+
+.ob-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  z-index: -1;
+  width: calc((100% - 4px - (var(--n) - 1) * 2px) / var(--n));
+  border-radius: calc(var(--radius) * 1.25 - 3px);
+  border: 1px solid color-mix(in srgb, var(--ob-area) 30%, transparent);
+  background: color-mix(in srgb, var(--ob-area) 12%, transparent);
+  transform: translateX(calc(var(--at) * (100% + 2px)));
+  transition: transform var(--motion-base, 280ms) var(--ob-ease);
+  pointer-events: none;
+}
+
+.ob-seg > button {
+  min-width: 0;
+  border-radius: calc(var(--radius) * 1.25 - 3px);
+  padding: 0.5rem 0.25rem;
+  color: var(--muted-foreground);
+  text-align: center;
+  transition:
+    color 200ms ease,
+    transform var(--motion-press, 140ms) var(--ob-ease);
+  touch-action: manipulation;
+}
+
+.ob-seg > button:active {
+  transform: scale(0.97);
+}
+
+.ob-seg > button:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: -2px;
+}
+
+.ob-seg > button[aria-checked="true"] {
+  color: var(--ob-ink);
+}
+
+/* ── Ring instrument: the hub ring, drawn once on arrival ── */
+
+.ob-ring-arc {
+  stroke-dasharray: var(--circ);
+  stroke-dashoffset: var(--off);
+  transition: stroke-dashoffset 900ms var(--ob-ease);
+  animation: ob-ring-draw 920ms var(--ob-ease) calc(160ms + var(--i, 0) * 110ms) backwards;
+}
+
+@keyframes ob-ring-draw {
+  from { stroke-dashoffset: var(--circ); }
+}
+
+.ob-ring-pop {
+  animation: ob-pop 550ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 90ms);
+}
+
+/* ── Ruler ── */
+
+.ob-ruler {
+  position: relative;
+  height: 4.25rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ob-ruler-track {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  cursor: grab;
+  outline: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 22%, #000 78%, transparent 100%);
+}
+
+.ob-ruler-track::-webkit-scrollbar {
+  display: none;
+}
+
+.ob-ruler-track[data-dragging] {
+  cursor: grabbing;
+}
+
+/* Half a viewport of padding each side, so both ends can reach the needle. */
+.ob-ruler-inner {
+  box-sizing: content-box;
+  width: max-content;
+  height: 100%;
+  padding-inline: 50%;
+}
+
+.ob-ruler-ticks {
+  position: relative;
+  height: 100%;
+  background-image:
+    linear-gradient(90deg, oklch(0.75 0.015 250 / 70%) 0 1.5px, transparent 1.5px),
+    linear-gradient(90deg, oklch(0.6 0.02 250 / 55%) 0 1px, transparent 1px),
+    linear-gradient(90deg, oklch(0.6 0.02 250 / 30%) 0 1px, transparent 1px);
+  background-repeat: repeat-x;
+  background-position:
+    -0.75px 100%,
+    -0.5px 100%,
+    -0.5px 100%;
+  background-size:
+    var(--ob-major) 1.4rem,
+    var(--ob-mid) 0.95rem,
+    var(--ob-tick) 0.55rem;
+}
+
+.ob-ruler-label {
+  position: absolute;
+  top: 0.35rem;
+  transform: translateX(-50%);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+  white-space: nowrap;
+}
+
+.ob-ruler-needle {
+  position: absolute;
+  left: 50%;
+  top: 0.15rem;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ob-area);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ob-area) 70%, transparent);
+  pointer-events: none;
+}
+
+/* A small cap on the needle, so it reads as a pointer and not a tick. */
+.ob-ruler-needle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  width: 8px;
+  height: 5px;
+  margin-left: -4px;
+  background: var(--ob-area);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.ob-ruler-track:focus-visible + .ob-ruler-needle {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ob-area) 28%, transparent),
+    0 0 10px color-mix(in srgb, var(--ob-area) 70%, transparent);
+}
+
+/* ── Plan: the macro split ── */
+
+.ob-calc-arc {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: ob-calc-draw var(--ob-calc-ms, 2200ms) cubic-bezier(0.45, 0.05, 0.25, 1) forwards;
+}
+
+@keyframes ob-calc-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.ob-calc-line {
+  animation: ob-rise 420ms var(--ob-ease) backwards;
+}
+
+.ob-macro-bar {
+  display: flex;
+  height: 0.375rem;
+  gap: 3px;
+}
+
+.ob-macro-bar > span {
+  min-width: 0;
+  flex-grow: var(--share, 0);
+  flex-basis: 0;
+  border-radius: 999px;
+  transform-origin: left center;
+  transition: flex-grow 520ms var(--ob-ease);
+  animation: ob-bar-grow 720ms var(--ob-ease) calc(240ms + var(--i, 0) * 90ms) backwards;
+}
+
+@keyframes ob-bar-grow {
+  from { transform: scaleX(0); }
+}
+
+/* ── Session marks (training week / rotation) ── */
+
+.ob-mark {
+  transition:
+    background 320ms ease,
+    border-color 320ms ease,
+    color 320ms ease,
+    box-shadow 320ms ease,
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition-delay: calc(var(--i, 0) * 28ms);
+}
+
+.ob-mark[data-on] {
+  transform: scale(1.04);
+}
+
+/* ── Hold to commit: the grade emblem, filled by a held finger ── */
+
+.ob-hold {
+  --ob-hold: 0;
+  position: relative;
+  display: grid;
+  width: 9.25rem;
+  height: 9.25rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--ob-area);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: --ob-hold 420ms ease-out;
+}
+
+.ob-hold[data-holding] {
+  transition: none;
+}
+
+.ob-hold:focus-visible {
+  outline: 2px solid var(--ob-area);
+  outline-offset: 6px;
+}
+
+/* The emblem's glow, which swells with the hold. */
+.ob-hold-glow {
+  position: absolute;
+  inset: 14%;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ob-area) calc(14% + var(--ob-hold) * 26%), transparent) 0%,
+    transparent 70%
+  );
+  transform: scale(calc(1 + var(--ob-hold) * 0.35));
+}
+
+.ob-hold:not([data-holding]):not([data-done]) .ob-hold-glow {
+  animation: ob-hold-breathe 2600ms ease-in-out infinite;
+}
+
+@keyframes ob-hold-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.ob-hold-dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.ob-hold-arc {
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--ob-hold) * 100);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ob-area) 60%, transparent));
+}
+
+/* The tick marks light up round the dial as the arc passes them. */
+.ob-hold-ticks-lit {
+  -webkit-mask-image: conic-gradient(from 90deg, #000 calc(var(--ob-hold) * 360deg), transparent 0);
+  mask-image: conic-gradient(from 90deg, #000 calc(var(--ob-hold) * 360deg), transparent 0);
+}
+
+.ob-hold-print {
+  position: relative;
+  width: 3.75rem;
+  height: 3.75rem;
+  transform: scale(calc(1 - var(--ob-hold) * 0.06));
+  /* On the wrapper, not the clipped print, so the glow is not clipped with it. */
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--ob-area) calc(var(--ob-hold) * 75%), transparent));
+}
+
+.ob-hold-print > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ob-hold-print > .ob-hold-print-base {
+  color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+
+/* The lit print is revealed bottom to top as the hold fills. */
+.ob-hold-print > .ob-hold-print-lit {
+  clip-path: inset(calc(100% - var(--ob-hold) * 100%) 0 0 0);
+}
+
+.ob-hold-scan {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: calc(var(--ob-hold) * 100%);
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 12px currentColor;
+  opacity: 0;
+}
+
+.ob-hold[data-holding] .ob-hold-scan {
+  opacity: 0.9;
+}
+
+.ob-hold[data-done] {
+  --ob-hold: 1;
+}
+
+.ob-hold[data-done] .ob-hold-print {
+  animation: ob-hold-lock 620ms var(--ob-ease) both;
+}
+
+@keyframes ob-hold-lock {
+  0% { transform: scale(0.94); }
+  45% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.ob-hold-burst {
+  position: absolute;
+  inset: 6%;
+  border-radius: inherit;
+  border: 2px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ob-hold[data-done] .ob-hold-burst {
+  animation: ob-hold-burst 900ms ease-out both;
+}
+
+.ob-hold[data-done] .ob-hold-burst + .ob-hold-burst {
+  animation-delay: 140ms;
+}
+
+@keyframes ob-hold-burst {
+  0% { opacity: 0.7; transform: scale(0.92); }
+  100% { opacity: 0; transform: scale(1.7); }
+}
+
+.ob-spin {
+  animation: ob-spin 900ms linear infinite;
+}
+
+@keyframes ob-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-root,
+  .ob-root *,
+  .ob-root *::before,
+  .ob-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* Settings → App experience → Reduce motion. */
+.grid-reduce-motion .ob-root,
+.grid-reduce-motion .ob-root *,
+.grid-reduce-motion .ob-root *::before,
+.grid-reduce-motion .ob-root *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}

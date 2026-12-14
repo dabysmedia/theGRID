@@ -44,6 +44,16 @@ model User {
   protocolEnabled      Boolean  @default(false)
   /// yyyy-MM-dd — used for age-based cardio heart-rate zones.
   birthDate            String?
+  /// "male" | "female" — which resting-metabolism equation the calorie estimate uses.
+  sex                  String?
+  heightCm             Float?
+  /// Key from ACTIVITY_LEVELS in src/lib/onboarding/nutrition.ts.
+  activityLevel        String?
+  /// "hypertrophy" | "strength" | "health" — picked in the setup wizard; sets trainingStyle.
+  trainingGoal         String?
+  /// When the setup wizard was finished. Null = the wizard still has to run for this
+  /// profile, which is also how profiles created before the wizard existed get it.
+  onboardingCompletedAt DateTime?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

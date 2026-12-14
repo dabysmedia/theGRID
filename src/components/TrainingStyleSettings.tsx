@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Activity, Dumbbell, Save } from "lucide-react"
+import { Activity, Dumbbell, HeartPulse, Save, Weight } from "lucide-react"
 import { OptionCard } from "@/components/ui/option-card"
 import { Button } from "@/components/ui/button"
 import { useUser } from "@/context/UserContext"
@@ -26,6 +26,21 @@ const STYLE_DETAILS: Record<
     Icon: Dumbbell,
     points: ["2 hard sets per exercise", "Heavier 6–10 rep target", "Aim 1 RIR · failure optional"],
   },
+  strength: {
+    Icon: Weight,
+    points: ["5 sets of 5 per exercise", "Heavy load · aim 2 RIR", "Add weight once all five sets land"],
+  },
+  general: {
+    Icon: HeartPulse,
+    points: ["3 sets per exercise", "Lighter 10–15 rep target", "Aim 3 RIR · well short of failure"],
+  },
+}
+
+const SAVED_MESSAGES: Record<TrainingStyle, string> = {
+  science_based: "Science-Based saved. Existing adaptive progression behavior is active.",
+  classic: "Classic saved. New workouts use two hard sets per exercise and near-failure guidance.",
+  strength: "Strength 5×5 saved. New workouts use five sets of five on a heavy load.",
+  general: "General fitness saved. New workouts use three easier sets of 10–15 reps.",
 }
 
 export function TrainingStyleSettings() {
@@ -62,11 +77,7 @@ export function TrainingStyleSettings() {
         throw new Error(typeof data.error === "string" ? data.error : "Could not save training style.")
       }
       await refreshUsers()
-      setMessage(
-        selected === "classic"
-          ? "Classic saved. New workouts use two hard sets per exercise and near-failure guidance."
-          : "Science-Based saved. Existing adaptive progression behavior is active.",
-      )
+      setMessage(SAVED_MESSAGES[selected])
       window.dispatchEvent(new CustomEvent("grid:training-style-updated"))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save training style.")
