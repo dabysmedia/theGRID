@@ -3,8 +3,9 @@
  *
  * The crew surfaces ask for their community by id (`&community=…`), so each
  * community's data has its own cache entry. The other communities' months are
- * fetched ahead while the hub is idle, a switch shows them straight from the
- * cache, and the server is told which one is active in the background. While
+ * fetched ahead while the hub is idle and their crews built ahead, out of
+ * sight (CrewArea), so a switch only shows one crew and hides another; the
+ * server is told which one is active in the background. While
  * the crew trades one community's people for another's it fades and slides
  * (`useCommunitySwapStyle`), so the change never pops or stutters.
  */
@@ -165,6 +166,8 @@ export function useSwitchCommunity(month: string) {
       if (!reduced) swap.value = withTiming(0, { duration: OUT_MS, easing: easeIn })
       await Promise.all([ready, reduced ? null : new Promise((resolve) => setTimeout(resolve, OUT_MS))])
       setShown({ userId: user.id, communityId })
+      // Built ahead from a month fetched up to a minute ago: brought up to date in the background.
+      void client.invalidateQueries({ queryKey: ["api", user.id, path], exact: true })
       // One frame for the new people to lay out (unseen), then they come in.
       requestAnimationFrame(() => {
         swap.value = reduced ? 1 : withTiming(1, { duration: IN_MS, easing: easeOut })

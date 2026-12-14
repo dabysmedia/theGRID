@@ -264,20 +264,24 @@ function MemberMonthSummary({ summary, first }: { summary: CommunityMemberMonth[
 export function MemberMonth({
   member,
   community,
+  communityId,
   today,
 }: {
   member: CommunityMember
   /** The hub's Community month, shown until the member's own month loads. */
   community: CommunityMonth | null
+  /** Whose crew this card is in (each community's crew is its own); the shown community when left out. */
+  communityId?: string | null
   today: string
 }) {
   const { activeDate, setActiveDate } = useActiveDate()
   const first = startOfMonth(parseDayKey(activeDate))
   const month = format(first, "yyyy-MM")
   const shown = useShownCommunity()
+  const crewId = communityId === undefined ? shown.id : communityId
   const query = useApi<CommunityMemberMonth>(
-    shown.ready
-      ? `/api/community/member-month?userId=${encodeURIComponent(member.id)}&month=${month}${communityQuery(shown.id)}`
+    communityId !== undefined || shown.ready
+      ? `/api/community/member-month?userId=${encodeURIComponent(member.id)}&month=${month}${communityQuery(crewId)}`
       : null,
   )
   // Another month's payload is never shown as this one's.

@@ -50,6 +50,36 @@ function useCommunityMonth(month: string) {
   }
 }
 
+/**
+ * One community's crew on one day: what its cards need. The hub keeps one
+ * crew per community the viewer is in (the others built ahead, out of sight),
+ * so each asks for its own community and day rather than the shown ones.
+ */
+export function useCrewModel(communityId: string | null, activeDate: string) {
+  const user = useUser()
+  const userId = user.id
+  const query = useApi<CommunityMonth>(communityMonthPath(activeDate.slice(0, 7), communityId), {
+    refetchInterval: REFRESH_MS,
+  })
+  const community = query.data ?? null
+  const { today } = communityDayView(activeDate, new Date(), community?.viewerTimeZone)
+  const results = community?.standings?.daily[activeDate]
+  const members: CommunityMember[] = community?.members ?? []
+  const ranked = [...members].sort(
+    (a, b) => (results?.[a.id]?.rank ?? Infinity) - (results?.[b.id]?.rank ?? Infinity),
+  )
+  return {
+    community,
+    activeDate,
+    today,
+    viewingToday: activeDate === today,
+    results,
+    ranked,
+    userId,
+    week: stepsDayKeysEndingAt(activeDate, 7),
+  }
+}
+
 /** The viewed day's progress snapshot; null until that day's own response is in. */
 function useGridProgress(day: string): ProgressSnapshot | null {
   const query = useApi<ProgressSnapshot>(`/api/progress?d=${day}`)

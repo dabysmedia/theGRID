@@ -11,6 +11,7 @@
  * touch events: they bubble from wherever the finger is, without taking part
  * in who handles it).
  */
+import { startTransition, useEffect, useState } from "react"
 import { AppState, type GestureResponderEvent } from "react-native"
 
 /** How long the screen has to be left alone before anything is built. A flung scroll has mostly settled by then. */
@@ -98,3 +99,17 @@ export function idleJobsWaiting(): number {
   return jobs.length
 }
 
+/**
+ * `value`, caught up only while the app is idle (and then as a transition,
+ * which gives way to anything urgent). For what is built ahead, out of sight:
+ * keeping it current never costs a frame under a finger, and by the time it is
+ * shown it has long caught up, so showing it costs nothing.
+ */
+export function useIdleValue<T>(value: T): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    if (Object.is(settled, value)) return
+    return whenIdle(() => startTransition(() => setSettled(value)))
+  }, [value, settled])
+  return settled
+}
