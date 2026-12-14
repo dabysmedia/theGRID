@@ -99,7 +99,7 @@ export function OwnWearableSyncButton({
       onClick={() => {
         if (!syncing) void refreshAppData({ userId, source: "hub-sync-button" })
       }}
-      className="ui-press inline-flex size-8 shrink-0 items-center justify-center self-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary aria-disabled:cursor-default aria-disabled:text-primary"
+      className="ui-press inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary aria-disabled:cursor-default aria-disabled:text-primary"
     >
       <RefreshCw
         className={cn(

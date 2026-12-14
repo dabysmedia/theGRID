@@ -88,7 +88,18 @@ describe("wearableSyncLine", () => {
     // The crew payload has no error text: the reason stays generic.
     expect(
       wearableSyncLine({ label: "Whoop", lastSyncAt: null, needsAttention: true }, NOW),
-    ).toEqual({ text: "Whoop · waiting for first sync · needs attention", warn: true, detail: null })
+    ).toEqual({ text: "Whoop · needs attention", warn: true, detail: null })
+    expect(
+      wearableSyncLine(
+        {
+          label: "Garmin",
+          lastSyncAt: null,
+          needsAttention: true,
+          lastError: "Garmin key could not be read. Reconnect Garmin in Settings.",
+        },
+        NOW,
+      ).text,
+    ).toBe("Garmin · reconnect in Settings")
   })
 })
 

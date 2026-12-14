@@ -251,6 +251,20 @@ export function MemberActivityCard({
   // The inline month mounts on first open (it loads the member's month) and then stays.
   const [monthMounted, setMonthMounted] = useState(actionOpen)
   if (actionOpen && !monthMounted) setMonthMounted(true)
+  const rankChip = result && (
+    <div
+      className={cn("flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5", feedMotion && "feed-pop")}
+      style={feedMotion ? ({ "--i": 0, "--feed-step": 0, "--feed-span": 0 } as React.CSSProperties) : undefined}
+    >
+      <span
+        className="font-semibold tabular-nums text-muted-foreground"
+        aria-label={`Daily rank ${result.rank}`}
+      >
+        #{result.rank}
+      </span>
+      <DailyGradeBadge grade={result.grade} />
+    </div>
+  )
   return (
     // The entrance (`animate-fade-up`) stays on the <li>; the select/dim motion lives on the
     // inner wrapper so the two transforms never fight.
@@ -322,20 +336,14 @@ export function MemberActivityCard({
               ) : null}
             </div>
           </button>
-          {wearableAction}
-          {result && (
-            <div
-              className={cn("flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5", feedMotion && "feed-pop")}
-              style={feedMotion ? ({ "--i": 0, "--feed-step": 0, "--feed-span": 0 } as React.CSSProperties) : undefined}
-            >
-              <span
-                className="font-semibold tabular-nums text-muted-foreground"
-                aria-label={`Daily rank ${result.rank}`}
-              >
-                #{result.rank}
-              </span>
-              <DailyGradeBadge grade={result.grade} />
+          {wearableAction ? (
+            // The action stacks under the rank chip, so the wearable line keeps the width.
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              {rankChip}
+              {wearableAction}
             </div>
+          ) : (
+            rankChip
           )}
         </div>
         {/* Folds away (kept mounted) while this member's month is open above, and your own

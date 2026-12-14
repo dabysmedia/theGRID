@@ -44,21 +44,23 @@ export type WearableLine = {
 
 /**
  * "Garmin · synced 4 min ago"; "Garmin · synced 3 h ago · overdue";
- * "Garmin · synced 5 min ago · needs attention"; "Garmin · waiting for first sync".
+ * "Garmin · synced 5 min ago · needs attention"; "Garmin · reconnect in Settings"
+ * (never synced, and the last try failed); "Garmin · waiting for first sync".
  */
 export function wearableSyncLine(input: WearableLineInput, now: number): WearableLine {
   const ago = syncedAgo(input.lastSyncAt, now)
-  const stale = ago != null && now - new Date(input.lastSyncAt!).getTime() > WEARABLE_STALE_MS
-  const base = input.label + (ago ? " · synced " + ago : " · waiting for first sync")
+  const synced = ago ? input.label + " · synced " + ago : input.label
   if (input.needsAttention) {
     return {
-      text: base + " · " + attentionReason(input.lastError),
+      text: synced + " · " + attentionReason(input.lastError),
       warn: true,
       detail: input.lastError?.trim() || null,
     }
   }
-  if (stale) return { text: base + " · overdue", warn: true, detail: null }
-  return { text: base, warn: false, detail: null }
+  if (!ago) return { text: input.label + " · waiting for first sync", warn: false, detail: null }
+  if (now - new Date(input.lastSyncAt!).getTime() > WEARABLE_STALE_MS)
+    return { text: synced + " · overdue", warn: true, detail: null }
+  return { text: synced, warn: false, detail: null }
 }
 
 /** "Garmin", "Whoop and Google Health", "A, B and C". */
