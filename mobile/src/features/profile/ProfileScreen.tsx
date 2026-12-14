@@ -69,6 +69,7 @@ import {
 } from "~/features/profile/ui"
 import { CASCADE, CASCADE_SPAN, Cascade, HANDOFF, ViewCascade } from "~/features/profile/cascade"
 import { Reveal, useHeld } from "~/features/profile/motion"
+import { useAuthFlags } from "~/session/AuthConfig"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
@@ -133,6 +134,8 @@ function ProfileContent({
 }) {
   const { snapshot, loading } = useProgressSnapshot()
   const { overview, error, retry } = useOverview()
+  // Once the picker is off there is no switching on a device: the Account block is just Sign out.
+  const { legacyPinLogin } = useAuthFlags()
   // Kept built while the feed (or Settings, over it) shows (HubScreen): nothing in it may take a touch then.
   const shown = useHubView() === "profile"
   const [view, setViewState] = useState<ProfileTab>("progress")
@@ -367,7 +370,12 @@ function ProfileContent({
                 </Disclosure>
               </Enter>
               <Enter delay={STAGGER * 5}>
-                <Disclosure lazy title="Account" description="Switch profiles or add someone new" icon={UserRound}>
+                <Disclosure
+                  lazy
+                  title="Account"
+                  description={legacyPinLogin ? "Switch profiles or add someone new" : `Signed in as ${user.name}`}
+                  icon={UserRound}
+                >
                   <ProfileSwitcher />
                 </Disclosure>
               </Enter>

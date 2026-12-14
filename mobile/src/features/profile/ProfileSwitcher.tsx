@@ -3,11 +3,16 @@
  * another profile with its PIN, adding a new one, and locking the current
  * profile. Port of `ProfileSwitcher` and `CreateProfileForm` in
  * src/components/ProfileSwitcher.tsx.
+ *
+ * While accounts roll out, a profile that has one signs in with email, not its PIN: switching to
+ * it signs this one out and opens email sign-in. Once the picker is off there is no switching
+ * on a device at all (one login per profile), so the block is just who is signed in and Sign out.
  */
-import { Check, Lock, LogOut, Plus, UserCircle } from "lucide-react-native"
-import { useState } from "react"
+import { Check, Lock, LogOut, Mail, Plus, UserCircle } from "lucide-react-native"
+import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
+import { ApiError } from "~/api/client"
 import type { Profile } from "~/api/session"
 import { apiSend, useApi } from "~/data/query"
 import { messageOf } from "~/features/profile/data"
@@ -24,6 +29,8 @@ import {
   leading,
   text,
 } from "~/features/profile/ui"
+import { setStartHint } from "~/features/auth/startHint"
+import { useAuthConfig } from "~/session/AuthConfig"
 import { useSession, useUser } from "~/session/SessionContext"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -101,10 +108,45 @@ function CreateProfileForm({ onClose }: { onClose: () => void }) {
 }
 
 export function ProfileSwitcher() {
+  const { flags } = useAuthConfig()
+  return flags.legacyPinLogin ? <ProfilePicker /> : <SignedIn />
+}
+
+/** Once the picker is off: who is signed in on this device, and the way out. */
+function SignedIn() {
+  const user = useUser()
+  const { signOut } = useSession()
+  return (
+    <View style={styles.switcher}>
+      <SectionHeading icon={UserCircle} title="Signed in" description="One profile per sign-in. To use another, sign out first." />
+      <View style={[styles.card, styles.row]}>
+        <ProfileAvatar user={user} />
+        <T size={text.sm} w="semibold" style={styles.name}>
+          {user.name}
+        </T>
+      </View>
+      <Btn variant="outline" icon={LogOut} color={colors.mutedForeground} onPress={() => void signOut()}>
+        Sign out
+      </Btn>
+    </View>
+  )
+}
+
+function ProfilePicker() {
   const user = useUser()
   const { unlock, signOut } = useSession()
+  const { flags, learn } = useAuthConfig()
   const profiles = useApi<Profile[]>("/api/users")
   const users = profiles.data ?? [user]
+  // The picker went off on the server since launch: this block turns into who is signed in.
+  const listError = profiles.error
+  useEffect(() => {
+    if (listError?.code === "legacy-off") learn({ legacyPinLogin: false })
+  }, [listError, learn])
+  // Profiles found to sign in with email since the list loaded (an unlock answered "claimed").
+  const [claimedNow, setClaimedNow] = useState<ReadonlySet<string>>(() => new Set())
+  const byEmail = (profile: Profile) => flags.accountLogin && (profile.claimed === true || claimedNow.has(profile.id))
+  const [switching, setSwitching] = useState(false)
   const [pinPrompt, setPinPrompt] = useState<Profile | null>(null)
   const [pin, setPin] = useState("")
   const [pinError, setPinError] = useState("")
@@ -132,9 +174,26 @@ export function ProfileSwitcher() {
       haptic("success")
     } catch (caught) {
       haptic("error")
-      setPinError(messageOf(caught, "Wrong PIN", "Network error"))
+      if (caught instanceof ApiError && caught.code === "claimed") {
+        // It got an account since the list loaded: the prompt turns into the email switch.
+        learn({ accountLogin: true })
+        const id = pinPrompt.id
+        setClaimedNow((ids) => new Set(ids).add(id))
+      } else if (caught instanceof ApiError && caught.code === "legacy-off") {
+        learn({ legacyPinLogin: false })
+      } else {
+        setPinError(messageOf(caught, "Wrong PIN", "Network error"))
+      }
       setUnlocking(false)
     }
+  }
+
+  /** To a profile that signs in with email: this one signs out, and the start screen opens on email sign-in. */
+  async function switchByEmail(profile: Profile) {
+    if (switching) return
+    setSwitching(true)
+    setStartHint({ view: "account", note: `${profile.name} signs in with email now.` })
+    await signOut()
   }
 
   // Adding a profile swaps the list for the form in place.
@@ -193,6 +252,8 @@ export function ProfileSwitcher() {
                         Active
                       </T>
                     </View>
+                  ) : byEmail(profile) ? (
+                    <Mail size={sp(3.5)} color={mutedFg(0.5)} strokeWidth={2} />
                   ) : (
                     <Lock size={sp(3.5)} color={mutedFg(0.5)} strokeWidth={2} />
                   )}
@@ -209,51 +270,81 @@ export function ProfileSwitcher() {
           <Reveal open={pinPrompt != null} gap={SWITCHER_GAP}>
             {prompt ? (
               <Enter key={`${prompt.id}-${promptOpens}`} distance={6} duration={280} style={[styles.card, styles.prompt]}>
-                <View style={styles.promptHead}>
-                  <Lock size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
-                  <SectionDescription style={styles.grow}>
-                    Enter PIN for{" "}
-                    <T size={text.xs} w="semibold" c={fg(1)} style={{ lineHeight: leading.relaxed(text.xs) }}>
-                      {prompt.name}
-                    </T>
-                  </SectionDescription>
-                </View>
-                <View style={styles.promptRow}>
-                  <Input
-                    value={pin}
-                    onChangeText={(value) => {
-                      setPin(value.replace(/\D/g, ""))
-                      setPinError("")
-                    }}
-                    onSubmitEditing={() => void handleUnlock()}
-                    keyboardType="number-pad"
-                    secureTextEntry
-                    maxLength={8}
-                    placeholder="PIN"
-                    autoFocus
-                    editable={!unlocking}
-                    invalid={Boolean(pinError)}
-                    accessibilityLabel={`PIN for ${prompt.name}`}
-                    style={styles.grow}
-                  />
-                  <Btn onPress={() => void handleUnlock()} busy={unlocking} style={styles.promptButton}>
-                    Unlock
-                  </Btn>
-                  <Btn
-                    variant="ghost"
-                    color={colors.mutedForeground}
-                    disabled={unlocking}
-                    onPress={() => {
-                      setPinPrompt(null)
-                      setPin("")
-                      setPinError("")
-                    }}
-                    style={styles.promptCancel}
-                  >
-                    Cancel
-                  </Btn>
-                </View>
-                <NoteReveal kind="error" text={pinError} size={text.xs} gap={PROMPT_GAP} />
+                {byEmail(prompt) ? (
+                  <>
+                    <View style={styles.promptHead}>
+                      <Mail size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+                      <SectionDescription style={styles.grow}>
+                        <T size={text.xs} w="semibold" c={fg(1)} style={{ lineHeight: leading.relaxed(text.xs) }}>
+                          {prompt.name}
+                        </T>{" "}
+                        signs in with email now. Switching signs {user.name} out on this phone first.
+                      </SectionDescription>
+                    </View>
+                    <View style={styles.promptRow}>
+                      <Btn onPress={() => void switchByEmail(prompt)} busy={switching} style={styles.grow}>
+                        Sign out and switch
+                      </Btn>
+                      <Btn
+                        variant="ghost"
+                        color={colors.mutedForeground}
+                        disabled={switching}
+                        onPress={() => setPinPrompt(null)}
+                        style={styles.promptCancel}
+                      >
+                        Cancel
+                      </Btn>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.promptHead}>
+                      <Lock size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+                      <SectionDescription style={styles.grow}>
+                        Enter PIN for{" "}
+                        <T size={text.xs} w="semibold" c={fg(1)} style={{ lineHeight: leading.relaxed(text.xs) }}>
+                          {prompt.name}
+                        </T>
+                      </SectionDescription>
+                    </View>
+                    <View style={styles.promptRow}>
+                      <Input
+                        value={pin}
+                        onChangeText={(value) => {
+                          setPin(value.replace(/\D/g, ""))
+                          setPinError("")
+                        }}
+                        onSubmitEditing={() => void handleUnlock()}
+                        keyboardType="number-pad"
+                        secureTextEntry
+                        maxLength={8}
+                        placeholder="PIN"
+                        autoFocus
+                        editable={!unlocking}
+                        invalid={Boolean(pinError)}
+                        accessibilityLabel={`PIN for ${prompt.name}`}
+                        style={styles.grow}
+                      />
+                      <Btn onPress={() => void handleUnlock()} busy={unlocking} style={styles.promptButton}>
+                        Unlock
+                      </Btn>
+                      <Btn
+                        variant="ghost"
+                        color={colors.mutedForeground}
+                        disabled={unlocking}
+                        onPress={() => {
+                          setPinPrompt(null)
+                          setPin("")
+                          setPinError("")
+                        }}
+                        style={styles.promptCancel}
+                      >
+                        Cancel
+                      </Btn>
+                    </View>
+                    <NoteReveal kind="error" text={pinError} size={text.xs} gap={PROMPT_GAP} />
+                  </>
+                )}
               </Enter>
             ) : null}
           </Reveal>
