@@ -26,6 +26,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { FeedAreaTitle, FeedMoreToggle, FeedSection, useFeedMore } from "@/components/hub/HubFeed"
 import { WATER_COLOR, WaterDetail } from "@/components/hub/HubWaterCardioDetails"
+import { HUB_MOTION_MS } from "@/components/hub/HubMotion"
+import { removeLoggedEntry } from "@/components/hub/RemoveEntryButton"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
 import { apiFetch } from "@/lib/api-fetch"
@@ -281,10 +283,21 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
       const response = await apiFetch(`/api/water?id=${encodeURIComponent(last.id)}`, {
         method: "DELETE",
       })
-      if (response.ok) await loadWater()
+      if (response.ok) {
+        await loadWater()
+        window.dispatchEvent(new CustomEvent("grid:log-saved", { detail: { category: "water" } }))
+      }
     } finally {
       setBusy(false)
     }
+  }
+
+  /** Takes back one drink logged by accident, from the list in the full view. */
+  function removeDrink(id: string) {
+    return removeLoggedEntry(
+      () => apiFetch(`/api/water?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+      { category: "water", settleMs: HUB_MOTION_MS, after: () => void loadWater() },
+    )
   }
 
   function submitCustom(event: React.FormEvent) {
@@ -343,6 +356,7 @@ export function WaterTracker({ feed }: { feed?: TrackerFeedPlacement } = {}) {
             busy={busy}
             onAdd={(amountOz) => void addWater(amountOz)}
             more={more}
+            onRemoveDrink={removeDrink}
           />
         }
       >

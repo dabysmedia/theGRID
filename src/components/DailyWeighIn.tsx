@@ -17,6 +17,7 @@ import { parseLocalDate } from "@/lib/utils"
 import { useCountUp } from "@/components/useCountUp"
 import { useHubMeasuredMorph } from "@/components/hub/HubMotion"
 import { FeedAreaTitle, focusFeedSection } from "@/components/hub/HubFeed"
+import { RemoveEntryButton, removeLoggedEntry } from "@/components/hub/RemoveEntryButton"
 import { GradeLetterBadge } from "@/components/progress/DailyGradeBadge"
 import type { CrewDayGrade } from "@/lib/community"
 
@@ -29,7 +30,7 @@ function sameNumber(a: string, b: number | null): boolean {
 }
 
 interface WeighInPayload {
-  todayEntry?: { value: number } | null
+  todayEntry?: { id?: string; value: number } | null
   latestEntry?: { value: number } | null
   previousEntry?: { value: number } | null
   recentValues?: number[]
@@ -42,6 +43,7 @@ function applyPayload(
     setValue: (v: string) => void
     setUnit: (u: string) => void
     setDayWeight: (n: number | null) => void
+    setDayEntryId: (id: string | null) => void
     setLatestWeight: (n: number | null) => void
     setPreviousWeight: (n: number | null) => void
     setRecentValues: (v: number[]) => void
@@ -51,6 +53,7 @@ function applyPayload(
   const latestVal = data.latestEntry?.value ?? null
   const prevVal = data.previousEntry?.value ?? null
   setters.setDayWeight(dayVal)
+  setters.setDayEntryId(typeof data.todayEntry?.id === "string" ? data.todayEntry.id : null)
   setters.setLatestWeight(latestVal)
   setters.setPreviousWeight(prevVal)
   setters.setRecentValues(
@@ -251,6 +254,8 @@ export function DailyWeighIn({
   const [status, setStatus] = useState<Status>("loading")
   const [value, setValue] = useState("")
   const [dayWeight, setDayWeight] = useState<number | null>(null)
+  /** The viewed day's weigh-in, so one logged by accident can be removed. */
+  const [dayEntryId, setDayEntryId] = useState<string | null>(null)
   const [latestWeight, setLatestWeight] = useState<number | null>(null)
   const [previousWeight, setPreviousWeight] = useState<number | null>(null)
   const [recentValues, setRecentValues] = useState<number[]>([])
@@ -292,6 +297,7 @@ export function DailyWeighIn({
       setValue,
       setUnit,
       setDayWeight,
+      setDayEntryId,
       setLatestWeight,
       setPreviousWeight,
       setRecentValues,
@@ -382,6 +388,7 @@ export function DailyWeighIn({
           setValue,
           setUnit,
           setDayWeight,
+          setDayEntryId,
           setLatestWeight,
           setPreviousWeight,
           setRecentValues,
@@ -445,6 +452,17 @@ export function DailyWeighIn({
     logged && previousWeight != null && dayWeight != null
       ? Math.round((dayWeight - previousWeight) * 10) / 10
       : null
+  const deltaLine =
+    logged && delta != null && delta !== 0 ? (
+      <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
+        {delta > 0 ? (
+          <ArrowUp className="h-3 w-3 shrink-0 text-red-400/90" />
+        ) : (
+          <ArrowDown className="h-3 w-3 shrink-0 text-[#22c55e]" />
+        )}
+        <span className="tabular-nums">{Math.abs(delta)}</span> {unit} vs last
+      </p>
+    ) : null
 
   const trend = weightTrend?.baselineTrend ?? null
   const trendDelta = weightTrend?.vsBaselineLb ?? 0
@@ -719,17 +737,23 @@ export function DailyWeighIn({
           </div>
 
           <div className={cn("flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-4", embedded ? "gap-1" : "gap-2")}>
-            {logged && delta != null && delta !== 0 ? (
-              <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
-                {delta > 0 ? (
-                  <ArrowUp className="h-3 w-3 shrink-0 text-red-400/90" />
-                ) : (
-                  <ArrowDown className="h-3 w-3 shrink-0 text-[#22c55e]" />
-                )}
-                <span className="tabular-nums">{Math.abs(delta)}</span> {unit} vs last
-              </p>
+            {/* Revealed with Edit weight: a weigh-in logged by accident can be taken back. It
+                sits on this line because the confirm does not fit beside the reading. */}
+            {!editing && editRevealed && logged && dayEntryId ? (
+              <div className="flex min-w-0 items-center justify-between gap-2 animate-in fade-in duration-200">
+                {deltaLine ?? <span />}
+                <RemoveEntryButton
+                  what={`the weigh-in of ${dayWeight} ${unit}`}
+                  onRemove={() =>
+                    removeLoggedEntry(
+                      () => apiFetch(`/api/weight?id=${encodeURIComponent(dayEntryId)}`, { method: "DELETE" }),
+                      { category: "weight" },
+                    )
+                  }
+                />
+              </div>
             ) : (
-              <span className="hidden sm:block" />
+              (deltaLine ?? <span className="hidden sm:block" />)
             )}
             {editing ? (
               <div className="flex w-full gap-2 sm:w-auto">
