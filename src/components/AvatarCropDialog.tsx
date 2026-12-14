@@ -22,6 +22,8 @@ type AvatarCropDialogProps = {
   onOpenChange: (open: boolean) => void
   /** Return true when the cropped image was saved successfully. */
   onCropped: (blob: Blob) => Promise<boolean>
+  /** The crop guide: round for profile photos (default), rect for community images. */
+  cropShape?: "round" | "rect"
 }
 
 export function AvatarCropDialog({
@@ -29,6 +31,7 @@ export function AvatarCropDialog({
   imageSrc,
   onOpenChange,
   onCropped,
+  cropShape = "round",
 }: AvatarCropDialogProps) {
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -93,7 +96,7 @@ export function AvatarCropDialog({
                 crop={crop}
                 zoom={zoom}
                 aspect={1}
-                cropShape="round"
+                cropShape={cropShape}
                 showGrid={false}
                 onCropChange={setCrop}
                 onZoomChange={setZoom}

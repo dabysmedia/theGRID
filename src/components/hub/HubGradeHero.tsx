@@ -27,6 +27,11 @@ import { GradeRulesInfo } from "@/components/hub/GradeRulesInfo"
 import { HubCollapse } from "@/components/hub/HubMotion"
 import { FeedAreaTitle, FeedMoreToggle } from "@/components/hub/HubFeed"
 import { HubLeaderboard } from "@/components/hub/HubLeaderboard"
+import {
+  OwnWearableLine,
+  OwnWearableSyncButton,
+  useOwnWearable,
+} from "@/components/hub/OwnWearableStatus"
 import type { GradeSuggestionResponse } from "@/components/hub/useHubFeedData"
 import { useActiveDate } from "@/context/DateContext"
 import { useUser } from "@/context/UserContext"
@@ -47,6 +52,7 @@ import {
   todayPlanEditTarget,
 } from "@/lib/workouts/plan-day"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
+import { CommunityBar } from "@/components/communities/CommunityBar"
 import { cn, formatDate, parseLocalDate } from "@/lib/utils"
 
 /** One colour per grade, shared by the emblem ring, glow and hero wash. */
@@ -113,8 +119,11 @@ function useGradeHeroModel({ snapshot, community, suggestion }: GradeHeroProps) 
     maxXp: snapshot?.today.maxXp ?? 100,
     members,
     me: members.find((member) => member.id === userId),
-    /** Everyone else, best day first: the first two are always shown, the rest on "See all". */
-    others: ranked.filter((member) => member.id !== userId),
+    /**
+     * Everyone, you included, best day first: the first two are always shown,
+     * and your own row in its place; the rest on "All".
+     */
+    ranked,
     next: suggestionForMemberCard({
       memberId: userId,
       viewerId: userId,
@@ -165,6 +174,7 @@ export function HubGradeHero(props: GradeHeroProps) {
   const [boardMounted, setBoardMounted] = useState(false)
   if (boardOpen && !boardMounted) setBoardMounted(true)
   const boardId = useId()
+  const ownWearable = useOwnWearable(model?.userId ?? null, model?.me?.wearable)
   if (!model) return null
   const {
     activeDate,
@@ -337,6 +347,13 @@ export function HubGradeHero(props: GradeHeroProps) {
                 onToggleExpand={() => setMonthOpen((open) => !open)}
                 compact
                 bare
+                // Your wearable: how long since it synced, and a button to sync it now.
+                wearableLine={<OwnWearableLine wearable={ownWearable.line} />}
+                wearableAction={
+                  ownWearable.line ? (
+                    <OwnWearableSyncButton userId={userId} wearable={ownWearable} />
+                  ) : null
+                }
               />
             </ul>
           ) : (
@@ -506,12 +523,30 @@ export type CrewFeedProps = GradeHeroProps & {
 /** The crew's colour (its header icon, toggle and held glow). */
 export const CREW_COLOR = "#5eead4"
 
-/** The crew section's header. Your own day sits in the grade hero above. */
+/**
+ * Who the crew list shows: the first two by rank, then (folded until opened)
+ * everyone past them. Your own row is never hidden: past the first two it
+ * stands in its place by itself until the rest open around it.
+ */
+function crewRows(ranked: CommunityMember[], userId: string) {
+  const peek = ranked.slice(0, CREW_PEEK_COUNT)
+  const beyond = ranked.slice(CREW_PEEK_COUNT)
+  return {
+    peek,
+    beyond,
+    /** Your rank is past the first two. */
+    youBeyond: beyond.some((member) => member.id === userId),
+    /** Someone besides you is past the first two, so there is a rest to open. */
+    hasMore: beyond.some((member) => member.id !== userId),
+  }
+}
+
+/** The crew section's header. Your summary sits in the grade hero above; your row in the list. */
 export function HubTodayActivity({ crewOpen, onCrewOpenChange, ...props }: CrewFeedProps) {
   const model = useGradeHeroModel(props)
   if (!model || model.planning) return null
   const { viewingToday } = model
-  const hasMore = model.others.length > CREW_PEEK_COUNT
+  const { hasMore } = crewRows(model.ranked, model.userId)
   return (
     <div className="flex min-h-9 items-center justify-between gap-2 px-0.5">
       <span className="flex min-w-0 items-center gap-2">
@@ -534,24 +569,30 @@ export function HubTodayActivity({ crewOpen, onCrewOpenChange, ...props }: CrewF
 }
 
 /**
- * The crew's day, each member in the same card as your own: the first two are
- * always there, and "See all" grows the list to everyone in place.
+ * The crew's day, ranked, each member in the same card: the first two are
+ * always there, your own row always stands in its place (highlighted, its day
+ * folded until you open it), and "All" grows the list to everyone in place.
  */
 export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
   const model = useGradeHeroModel(props)
   /** The member whose month is open in their card (tap a name). */
   const [monthFor, setMonthFor] = useState<string | null>(null)
+  /** Your own row's day is open (it starts folded: the grade hero shows it). */
+  const [yourDayOpen, setYourDayOpen] = useState(false)
+  const ownWearable = useOwnWearable(model?.userId ?? null, model?.me?.wearable)
   if (!model || model.planning) return null
-  const { activeDate, results, others, viewingToday, week, weightDates, today } = model
+  const { activeDate, results, ranked, userId, me, viewingToday, week, weightDates, today } = model
   const { community } = props
-  const peek = others.slice(0, CREW_PEEK_COUNT)
-  const rest = others.slice(CREW_PEEK_COUNT)
-  const card = (member: CommunityMember, index: number) =>
-    community && (
+  const { peek, beyond, youBeyond, hasMore } = crewRows(ranked, userId)
+  const card = (member: CommunityMember, index: number, key: string = member.id) => {
+    const you = member.id === userId
+    if (!community) return null
+    return (
       <MemberActivityCard
-        key={member.id}
+        key={key}
         index={index}
         member={member}
+        you={you}
         entry={community.days[activeDate]?.[member.id]}
         today={viewingToday}
         result={results?.[member.id]}
@@ -562,33 +603,53 @@ export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
         planEditor={null}
         expanded={false}
         dimmed={false}
-        headerAction={{
-          label: monthFor === member.id ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`,
-          open: monthFor === member.id,
-          controls: `hub-member-month-${member.id}`,
-        }}
-        inlineMonth={<HubMemberMonth member={member} community={community} today={today} />}
-        onToggleExpand={() => setMonthFor((current) => (current === member.id ? null : member.id))}
+        headerAction={
+          you
+            ? { label: yourDayOpen ? "Fold your day" : "Show your day", open: yourDayOpen }
+            : {
+                label: monthFor === member.id ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`,
+                open: monthFor === member.id,
+                controls: `hub-member-month-${member.id}`,
+              }
+        }
+        inlineMonth={you ? undefined : <HubMemberMonth member={member} community={community} today={today} />}
+        // Your row reads your wearable as the grade hero does (its sync button lives there).
+        wearableLine={you ? <OwnWearableLine wearable={ownWearable.line} /> : undefined}
+        onToggleExpand={() =>
+          you ? setYourDayOpen((open) => !open) : setMonthFor((current) => (current === member.id ? null : member.id))
+        }
         compact
         weekGrades={week.map((day) => community.standings?.daily[day]?.[member.id]?.grade)}
       />
     )
+  }
+  const list = "grid grid-cols-1 gap-2 sm:grid-cols-2"
   return (
-    <div className="space-y-2">
-      {peek.length > 0 && <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">{peek.map(card)}</ul>}
-      {rest.length > 0 && (
-        // Kept mounted: the list grows and shrinks, it never pops in.
-        <HubCollapse open={crewOpen}>
-          <ul
-            id={CREW_REST_ID}
-            aria-label="The rest of the crew"
-            inert={!crewOpen}
-            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-          >
-            {rest.map((member, index) => card(member, index + peek.length))}
+    <div>
+      {/* Invites, and which community this is when you're in several. Folded otherwise. */}
+      <CommunityBar className="pb-2" />
+      {peek.length > 0 && <ul className={list}>{peek.map((member, index) => card(member, index))}</ul>}
+      {youBeyond && hasMore && me && (
+        // Your spot past the first two, by itself while the rest are folded. When "All" opens
+        // them it folds away as your row arrives in its place among them. Kept mounted.
+        <HubCollapse open={!crewOpen} className={crewOpen ? undefined : "mt-2"}>
+          <ul aria-label="Your spot" inert={crewOpen} className={list}>
+            {card(me, peek.length, "your-spot")}
           </ul>
         </HubCollapse>
       )}
+      {beyond.length > 0 &&
+        (hasMore ? (
+          // Kept mounted: the list grows and shrinks, it never pops in.
+          <HubCollapse open={crewOpen} className={crewOpen ? "mt-2" : undefined}>
+            <ul id={CREW_REST_ID} aria-label="The rest of the crew" inert={!crewOpen} className={list}>
+              {beyond.map((member, index) => card(member, index + peek.length))}
+            </ul>
+          </HubCollapse>
+        ) : (
+          // Only you are past the first two: your row, in its place.
+          <ul className={cn(list, "mt-2")}>{beyond.map((member, index) => card(member, index + peek.length))}</ul>
+        ))}
     </div>
   )
 }

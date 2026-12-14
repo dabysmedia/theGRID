@@ -83,6 +83,8 @@ import {
   type GradeSuggestion,
 } from "@/lib/grade-suggestion"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
+import { CommunityBar } from "@/components/communities/CommunityBar"
+import { useCommunityVersion } from "@/components/communities/useCommunities"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const calendarLegend = [
@@ -165,7 +167,23 @@ export function MemberActivityCard({
   weekGrades,
   headerAction,
   inlineMonth,
+  you = false,
+  wearableLine,
+  wearableAction,
 }: {
+  /**
+   * Hub, your own card: the wearable line under your name, in place of the
+   * absolute "Synced Dec 13, 9:02 AM" other members' cards show.
+   */
+  wearableLine?: ReactNode
+  /** Hub, your own card: a control beside the header (the grade hero's sync button). */
+  wearableAction?: ReactNode
+  /**
+   * Hub: your own row in the ranked crew list. It is highlighted and tagged
+   * "You", and its day folds away to the header until the header opens it
+   * (`headerAction.open`); the grade hero above already shows your day.
+   */
+  you?: boolean
   /**
    * Hub: what tapping the header does (its label and open state) in place of
    * leaving for Community: a crew member's month grows inside the card
@@ -235,6 +253,20 @@ export function MemberActivityCard({
   // The inline month mounts on first open (it loads the member's month) and then stays.
   const [monthMounted, setMonthMounted] = useState(actionOpen)
   if (actionOpen && !monthMounted) setMonthMounted(true)
+  const rankChip = result && (
+    <div
+      className={cn("flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5", feedMotion && "feed-pop")}
+      style={feedMotion ? ({ "--i": 0, "--feed-step": 0, "--feed-span": 0 } as React.CSSProperties) : undefined}
+    >
+      <span
+        className="font-semibold tabular-nums text-muted-foreground"
+        aria-label={`Daily rank ${result.rank}`}
+      >
+        #{result.rank}
+      </span>
+      <DailyGradeBadge grade={result.grade} />
+    </div>
+  )
   return (
     // The entrance (`animate-fade-up`) stays on the <li>; the select/dim motion lives on the
     // inner wrapper so the two transforms never fight.
@@ -246,7 +278,12 @@ export function MemberActivityCard({
         className={cn(
           "min-w-0 motion-reduce:transition-none",
           !bare && "rounded-xl border bg-white/[0.025] p-3 sm:p-4",
-          !bare && (expanded ? "border-primary/45 bg-primary/[0.04]" : "border-white/10"),
+          !bare &&
+            (expanded
+              ? "border-primary/45 bg-primary/[0.04]"
+              : you
+                ? "border-teal-300/35 bg-teal-300/[0.045]"
+                : "border-white/10"),
           dimmed && "scale-[0.97] opacity-40 hover:opacity-70 focus-within:opacity-70",
         )}
         style={memberMotionStyle("opacity, transform, border-color, background-color")}
@@ -273,6 +310,7 @@ export function MemberActivityCard({
             <div className="min-w-0 flex-1">
               <h4 className="flex items-center gap-1 break-words text-sm font-semibold">
                 {member.name}
+                {you && <span className="ml-0.5 text-[10px] font-medium text-teal-200">You</span>}
                 <ChevronRight
                   className={cn(
                     "size-3.5 shrink-0 text-muted-foreground transition-transform duration-300 motion-reduce:transition-none",
@@ -285,36 +323,34 @@ export function MemberActivityCard({
               {expanded ? (
                 <p className="text-xs text-primary/80">Month open above · tap to close</p>
               ) : today ? (
-                <p className="text-xs text-muted-foreground">
-                  {wearable
-                    ? wearable.provider +
-                      (wearable.needsAttention
-                        ? " · Sync needs attention"
-                        : wearable.lastSyncAt
-                          ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
-                          : " · Waiting for first sync")
-                    : "No wearable connected"}
-                </p>
+                (wearableLine ?? (
+                  <p className="text-xs text-muted-foreground">
+                    {wearable
+                      ? wearable.provider +
+                        (wearable.needsAttention
+                          ? " · Sync needs attention"
+                          : wearable.lastSyncAt
+                            ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                            : " · Waiting for first sync")
+                      : "No wearable connected"}
+                  </p>
+                ))
               ) : null}
             </div>
           </button>
-          {result && (
-            <div
-              className={cn("flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.035] pl-1.5", feedMotion && "feed-pop")}
-              style={feedMotion ? ({ "--i": 0, "--feed-step": 0, "--feed-span": 0 } as React.CSSProperties) : undefined}
-            >
-              <span
-                className="font-semibold tabular-nums text-muted-foreground"
-                aria-label={`Daily rank ${result.rank}`}
-              >
-                #{result.rank}
-              </span>
-              <DailyGradeBadge grade={result.grade} />
+          {wearableAction ? (
+            // The action stacks under the rank chip, so the wearable line keeps the width.
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              {rankChip}
+              {wearableAction}
             </div>
+          ) : (
+            rankChip
           )}
         </div>
-        {/* Folds away (kept mounted) while this member's month is open above. */}
-        <HubCollapse open={!expanded}>
+        {/* Folds away (kept mounted) while this member's month is open above, and your own
+            row's day until you open it. */}
+        <HubCollapse open={!expanded && (!you || actionOpen)}>
           <div className="space-y-3 pt-3">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               {today ? "Today’s activity" : "Activity for this day"}
@@ -525,6 +561,7 @@ function CommunityPrBoard({ members, userId }: { members: CommunityMember[]; use
   const [data, setData] = useState<CommunityPrsResponse | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     const request = new AbortController()
     apiFetch("/api/community/prs", { cache: "no-store", signal: request.signal })
@@ -541,7 +578,7 @@ function CommunityPrBoard({ members, userId }: { members: CommunityMember[]; use
         if (!request.signal.aborted) setError(true)
       })
     return () => request.abort()
-  }, [retry])
+  }, [retry, communityVersion])
 
   if (!data) {
     return error ? (
@@ -1263,6 +1300,7 @@ function useMemberMonth(memberId: string | null, month: string) {
     error: string | null
   } | null>(null)
   const [retry, setRetry] = useState(0)
+  const communityVersion = useCommunityVersion()
   const key = memberId ? memberId + "|" + month : null
   useEffect(() => {
     if (!memberId || !key) return
@@ -1288,7 +1326,7 @@ function useMemberMonth(memberId: string | null, month: string) {
         setState((prev) => (prev?.key === key && prev.data ? prev : { key, data: null, error }))
       })
     return () => request.abort()
-  }, [memberId, month, key, retry])
+  }, [memberId, month, key, retry, communityVersion])
   const current = state && state.key === key ? state : null
   return {
     data: current?.data ?? null,
@@ -1681,6 +1719,7 @@ function CommunityBoard({
   const [data, setData] = useState<CommunityMonth | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     let controller: AbortController
     async function load() {
@@ -1717,7 +1756,7 @@ function CommunityBoard({
       window.clearInterval(interval)
       document.removeEventListener("visibilitychange", refresh)
     }
-  }, [month, retry])
+  }, [month, retry, communityVersion])
 
   // The viewer's own private suggestion for their today. Refetched whenever the community
   // data refreshes (focus, log saves, the minute poll) so it follows newly logged activity.
@@ -1868,6 +1907,7 @@ function CommunityBoard({
         data-community-scroll=""
         className="-mx-1 min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-5 pt-3"
       >
+        <CommunityBar />
         {error && (
           <div
             role="alert"

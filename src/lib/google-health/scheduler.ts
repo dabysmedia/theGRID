@@ -42,7 +42,7 @@ async function tick() {
       metrics: { steps: true, sleep: true, weight: true, vitals: true, cardio: true },
     })
     console.log(
-      `[google-health scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed}`,
+      `[google-health scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed} skipped=${result.skipped}`,
     )
   } catch (e) {
     console.error("[google-health scheduler]", e)

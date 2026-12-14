@@ -5,12 +5,14 @@ import { isCommunityMonth, memberMonthFromCommunity } from "@/lib/community"
 import { loadCommunityMonth } from "@/lib/community-month"
 import { memberPrPlacements } from "@/lib/community-prs"
 import { loadPrLiftBoards } from "@/lib/community-prs-data"
+import { communityParam, communityScope } from "@/lib/communities/scope"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
 const headers = { "Cache-Control": "private, no-store" }
 
 /**
- * GET /api/community/member-month?userId=…&month=yyyy-MM — one member's month, read-only.
+ * GET /api/community/member-month?userId=…&month=yyyy-MM[&community=id] — one member's month,
+ * read-only. The member must be in the viewer's active (or named) community, else 404.
  * Days come from the same serializer and weight-privacy pass as `/api/community` (today's
  * member cards), so they expose nothing those cards don't. On top: the member's Leaderboard
  * standing, their PR board placements and their plans (planned workout names / cardio
@@ -30,9 +32,13 @@ export async function GET(req: NextRequest) {
     if (!memberId || memberId.length > 128) {
       return NextResponse.json({ error: "Choose a member." }, { status: 400, headers })
     }
+    const { memberIds } = await communityScope(viewerId, communityParam(req))
+    if (!memberIds.includes(memberId)) {
+      return NextResponse.json({ error: "Member not found." }, { status: 404, headers })
+    }
     const [data, lifts, split] = await Promise.all([
-      loadCommunityMonth(viewerId, month, { memberId }),
-      loadPrLiftBoards(),
+      loadCommunityMonth(viewerId, month, { memberIds, memberId }),
+      loadPrLiftBoards(memberIds),
       // Only to label planned days like the member's own calendar; never sent.
       prisma.user.findUnique({ where: { id: memberId }, select: { trainingSplit: true } }),
     ])

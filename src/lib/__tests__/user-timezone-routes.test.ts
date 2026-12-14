@@ -43,6 +43,10 @@ vi.mock("@/lib/current-user", async (importOriginal) => ({
 }))
 vi.mock("@/lib/progression-data", () => ({ loadProgression: mocks.loadProgression }))
 vi.mock("@/lib/community-rankings", () => ({ loadCommunityStandings: mocks.loadCommunityStandings }))
+// The viewer's community: they and one other member (alone, ranks are skipped).
+vi.mock("@/lib/communities/scope", () => ({
+  communityScope: async () => ({ communityId: "crew", memberIds: ["u1", "u2"] }),
+}))
 
 import { COMMUNITY_START, TRACK_ORDER } from "@/lib/grid-progress"
 import { GET as getProgress } from "@/app/api/progress/route"

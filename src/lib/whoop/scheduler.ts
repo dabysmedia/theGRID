@@ -17,7 +17,7 @@ async function tick() {
   try {
     const result = await syncWhoopForAllUsers({ days: 3 })
     if (result.users > 0) {
-      console.log(`[whoop scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed}`)
+      console.log(`[whoop scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed} skipped=${result.skipped}`)
     }
   } catch (e) {
     console.error("[whoop scheduler]", e)

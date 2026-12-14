@@ -7,6 +7,7 @@ import { safeJournalStoragePath } from "@/lib/journal-photo"
 import { prisma } from "@/lib/prisma"
 import { resolveCoachUploadPath } from "@/lib/coach/uploads"
 import { resolveFoodUploadPath } from "@/lib/calories/food-uploads"
+import { sharesCommunity } from "@/lib/communities/scope"
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -16,7 +17,7 @@ const MIME: Record<string, string> = {
   gif: "image/gif",
 }
 
-const PUBLIC_SEGMENTS = new Set(["avatars", "routine-covers"])
+const PUBLIC_SEGMENTS = new Set(["avatars", "communities", "routine-covers"])
 
 function isSafeSegment(value: string): boolean {
   return Boolean(value) && value === path.basename(value) && !value.includes("..") && !value.includes("\\")
@@ -62,7 +63,12 @@ export async function GET(
         select: { storageKey: true, mimeType: true, userId: true, journalEntryId: true },
       })
       if (photo) {
-        if (!photo.journalEntryId && photo.userId !== userId) {
+        // Unposted photos are the owner's alone; posted ones are seen by people they share a
+        // community with (the journal feed's audience).
+        if (
+          photo.userId !== userId &&
+          (!photo.journalEntryId || (photo.userId && !(await sharesCommunity(userId, photo.userId))))
+        ) {
           return new NextResponse(null, { status: 404 })
         }
         const filePath = safeJournalStoragePath(getJournalUploadDir(), photo.storageKey)
