@@ -1,9 +1,10 @@
 /**
- * Today's activity: the crew's day, each member in the same card as your own.
- * The first two are always there; "All N" in the header grows the list to
- * everyone in place, and a member's name grows their month inside their card.
- * Port of `HubTodayActivity` and `HubCrewPeek` in HubGradeHero.tsx and their
- * FeedSection in WeeklyHero.tsx. Your own day sits in the grade hero above.
+ * Today's activity: the crew's day, ranked, each member in the same card. The
+ * first two are always there, and so is your own row, in its place,
+ * highlighted, its day folded until you open it (the grade hero above shows
+ * it). "All N" in the header grows everyone else in around you, and a member's
+ * name grows their month inside their card. Port of `HubTodayActivity` and
+ * `HubCrewPeek` in HubGradeHero.tsx and their FeedSection in WeeklyHero.tsx.
  */
 import { Users } from "lucide-react-native"
 import { useState } from "react"
@@ -30,42 +31,64 @@ export function CrewArea() {
   const [crewOpen, setCrewOpen] = useState(false)
   /** The member whose month is open in their card (tap a name). */
   const [monthFor, setMonthFor] = useState<string | null>(null)
-  const { community, activeDate, results, others, viewingToday, week, today } = model
+  /** Your own row's day is open (it starts folded: the grade hero shows it). */
+  const [yourDayOpen, setYourDayOpen] = useState(false)
+  const { community, activeDate, results, ranked, userId, viewingToday, week, today } = model
 
-  const peek = others.slice(0, CREW_PEEK_COUNT)
-  const rest = others.slice(CREW_PEEK_COUNT)
-  const card = (member: CommunityMember, index: number) =>
-    community && (
+  // The first two, then (past them) those ranked above you, you, and those below:
+  // the two runs either side of you fold away until "All" opens them.
+  const peek = ranked.slice(0, CREW_PEEK_COUNT)
+  const yourIndex = ranked.findIndex((member) => member.id === userId)
+  const youPast = yourIndex >= CREW_PEEK_COUNT
+  const above = youPast ? ranked.slice(CREW_PEEK_COUNT, yourIndex) : ranked.slice(CREW_PEEK_COUNT)
+  const below = youPast ? ranked.slice(yourIndex + 1) : []
+  const hasMore = above.length + below.length > 0
+  const card = (member: CommunityMember, index: number) => {
+    if (!community) return null
+    const you = member.id === userId
+    return (
       <MemberCard
         key={member.id}
         index={index}
         member={member}
+        you={you}
         entry={community.days[activeDate]?.[member.id]}
         today={viewingToday}
         result={results?.[member.id]}
         week={week}
         days={community.days}
-        headerAction={{
-          label: monthFor === member.id ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`,
-          open: monthFor === member.id,
-        }}
-        inlineMonth={<MemberMonth member={member} community={community} today={today} />}
-        onToggle={() => setMonthFor((current) => (current === member.id ? null : member.id))}
+        headerAction={
+          you
+            ? { label: yourDayOpen ? "Fold your day" : "Show your day", open: yourDayOpen }
+            : {
+                label: monthFor === member.id ? `Hide ${member.name}’s calendar` : `Show ${member.name}’s calendar`,
+                open: monthFor === member.id,
+              }
+        }
+        inlineMonth={you ? undefined : <MemberMonth member={member} community={community} today={today} />}
+        onToggle={() =>
+          you ? setYourDayOpen((open) => !open) : setMonthFor((current) => (current === member.id ? null : member.id))
+        }
         weekGrades={week.map((day) => community.standings?.daily[day]?.[member.id]?.grade)}
       />
+    )
+  }
+  // A run of the crew past the first two, folded until "All". Kept mounted: it grows and shrinks, it never pops in.
+  const run = (members: CommunityMember[], from: number, label: string) =>
+    members.length > 0 && (
+      <FeedMoreCollapse open={crewOpen}>
+        <View style={[styles.list, styles.rest]} accessibilityLabel={label}>
+          {members.map((member, index) => card(member, from + index))}
+        </View>
+      </FeedMoreCollapse>
     )
 
   const detail = community ? (
     <View style={styles.detail}>
-      {peek.length > 0 && <View style={styles.list}>{peek.map(card)}</View>}
-      {rest.length > 0 && (
-        // Kept mounted: the list grows and shrinks, it never pops in.
-        <FeedMoreCollapse open={crewOpen}>
-          <View style={[styles.list, styles.rest]} accessibilityLabel="The rest of the crew">
-            {rest.map((member, index) => card(member, index + peek.length))}
-          </View>
-        </FeedMoreCollapse>
-      )}
+      {peek.length > 0 && <View style={styles.list}>{peek.map((member, index) => card(member, index))}</View>}
+      {run(above, CREW_PEEK_COUNT, youPast ? "The crew ranked above you" : "The rest of the crew")}
+      {youPast && <View style={styles.rest}>{card(ranked[yourIndex], yourIndex)}</View>}
+      {run(below, yourIndex + 1, "The crew ranked below you")}
     </View>
   ) : model.error ? (
     <View style={styles.detail}>
@@ -91,7 +114,7 @@ export function CrewArea() {
             <FeedAreaTitle color={CREW_COLOR}>{viewingToday ? "Today’s activity" : "Activity that day"}</FeedAreaTitle>
           </View>
         </View>
-        {others.length > CREW_PEEK_COUNT && (
+        {hasMore && (
           <FeedMoreToggle
             open={crewOpen}
             onOpenChange={(open) => {

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
 
@@ -27,7 +27,8 @@ export function Collapse({
   style?: StyleProp<ViewStyle>
   /**
    * For a feed area's full view (FeedMoreCollapse): the content's height is
-   * reported here, and while `shut` is 1 it is shut at once, with no glide.
+   * added to `height` (an area may fold several pieces, which add up), and
+   * while `shut` is 1 it is shut at once, with no glide.
    */
   hold?: { shut: SharedValue<number>; height: SharedValue<number> } | null
 }) {
@@ -49,12 +50,21 @@ export function Collapse({
   const onLayout = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.height
     if (Math.abs(next - measuredRef.current) <= 0.5) return
-    const first = measuredRef.current === 0
+    const previous = measuredRef.current
+    const first = previous === 0
     measuredRef.current = next
-    if (hold) hold.height.value = next
+    if (hold) hold.height.value += next - previous
     // The first measure, or one while shut, lands at once; open content glides.
     height.value = open && !first ? withTiming(next, timing.base) : next
   }
+
+  // Gone, its height no longer counts toward the area's.
+  useEffect(
+    () => () => {
+      if (hold) hold.height.value -= measuredRef.current
+    },
+    [hold],
+  )
 
   return (
     <Animated.View

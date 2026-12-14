@@ -77,7 +77,14 @@ export function MemberCard({
   headerAction,
   inlineMonth,
   onToggle,
+  you = false,
 }: {
+  /**
+   * Your own row in the ranked crew list: highlighted and tagged "You", its
+   * day folded to the header until the name opens it (`headerAction.open`).
+   * The grade hero above already shows your day.
+   */
+  you?: boolean
   member: CommunityMember
   entry?: CommunityActivity
   /** The viewed day is today (wording, and the wearable line). */
@@ -127,7 +134,7 @@ export function MemberCard({
   )
 
   const body = (
-    <View style={bare ? null : styles.card}>
+    <View style={bare ? null : [styles.card, you && styles.cardYou]}>
       {!bare && <FeedCardLight radius={round.xl} />}
       <Row leave={feedMotion} style={styles.header}>
         <Lead motion={feedMotion} style={styles.whoSlot}>
@@ -144,6 +151,11 @@ export function MemberCard({
                 <T v="sm" w="semibold" style={styles.name}>
                   {member.name}
                 </T>
+                {you && (
+                  <T size={px(10)} w="medium" c={tw.teal200}>
+                    You
+                  </T>
+                )}
                 <Animated.View style={chevron}>
                   <ChevronRight size={sp(3.5)} color={open ? tw.teal200 : colors.mutedForeground} strokeWidth={2} />
                 </Animated.View>
@@ -166,36 +178,38 @@ export function MemberCard({
         {rankBadge && (feedMotion ? <Pop>{rankBadge}</Pop> : rankBadge)}
       </Row>
 
-      <View style={styles.day}>
-        <Row leave={feedMotion}>
-          <Lead motion={feedMotion}>
-            <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
-              {today ? "TODAY’S ACTIVITY" : "ACTIVITY FOR THIS DAY"}
-            </T>
-          </Lead>
-        </Row>
-        <DayActivityList entry={entry} editButton={editButton} feedMotion={feedMotion} />
-        <Collapse open={editing} lazy>
-          {planEditor && (
-            <View style={styles.editorSlot}>
-              <View style={styles.editor}>
-                <T size={px(11)} c={mutedFg(0.65)} style={styles.editorNote}>
-                  Swap or clear what’s still just a plan. Workouts you’ve started or finished and cardio you’ve logged
-                  stay as they are.
-                </T>
-                <PlanDay
-                  key={planEditor.userId + planEditor.date}
-                  date={planEditor.date}
-                  userId={planEditor.userId}
-                  trainingSplit={planEditor.trainingSplit}
-                  timeZone={planEditor.timeZone}
-                />
+      <Fold folded={you} open={open}>
+        <View style={styles.day}>
+          <Row leave={feedMotion}>
+            <Lead motion={feedMotion}>
+              <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
+                {today ? "TODAY’S ACTIVITY" : "ACTIVITY FOR THIS DAY"}
+              </T>
+            </Lead>
+          </Row>
+          <DayActivityList entry={entry} editButton={editButton} feedMotion={feedMotion} />
+          <Collapse open={editing} lazy>
+            {planEditor && (
+              <View style={styles.editorSlot}>
+                <View style={styles.editor}>
+                  <T size={px(11)} c={mutedFg(0.65)} style={styles.editorNote}>
+                    Swap or clear what’s still just a plan. Workouts you’ve started or finished and cardio you’ve logged
+                    stay as they are.
+                  </T>
+                  <PlanDay
+                    key={planEditor.userId + planEditor.date}
+                    date={planEditor.date}
+                    userId={planEditor.userId}
+                    trainingSplit={planEditor.trainingSplit}
+                    timeZone={planEditor.timeZone}
+                  />
+                </View>
               </View>
-            </View>
-          )}
-        </Collapse>
-        {weekGrades && <MiniWeek member={member} week={week} days={days} grades={weekGrades} />}
-      </View>
+            )}
+          </Collapse>
+          {weekGrades && <MiniWeek member={member} week={week} days={days} grades={weekGrades} />}
+        </View>
+      </Fold>
 
       {inlineMonth != null && (
         // Badges on the last column hang over the edge: room for them inside the clip.
@@ -218,6 +232,11 @@ export function MemberCard({
       )}
     </Arrive>
   )
+}
+
+/** Your own row's day, folded until opened; anyone else's, as it is. */
+function Fold({ folded, open, children }: { folded: boolean; open: boolean; children: ReactNode }) {
+  return folded ? <Collapse open={open}>{children}</Collapse> : <>{children}</>
 }
 
 /** Small, quiet "Edit plan" toggle next to the viewer's own planned item today. */
@@ -445,6 +464,8 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.025),
     padding: sp(3),
   },
+  // Your own row, in the crew's teal (the web's border-teal-300/35 bg-teal-300/[0.045]).
+  cardYou: { borderColor: alpha(tw.teal300, 0.35), backgroundColor: alpha(tw.teal300, 0.045) },
   header: { flexDirection: "row", alignItems: "flex-start", gap: sp(2) },
   whoSlot: { flex: 1, minWidth: 0 },
   who: {

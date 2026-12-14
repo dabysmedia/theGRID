@@ -96,8 +96,11 @@ export function useGradeModel() {
     maxXp: snapshot?.today.maxXp ?? 100,
     members,
     me: members.find((member) => member.id === userId),
-    /** Everyone else, best day first: the first two are always shown, the rest on "All". */
-    others: ranked.filter((member) => member.id !== userId),
+    /**
+     * Everyone, you included, best day first: the first two are always shown,
+     * and your own row in its place; the rest on "All".
+     */
+    ranked,
     next: suggestionForMemberCard({ memberId: userId, viewerId: userId, viewedDay: activeDate, response: suggestion }),
     dayInfo: (day: string): MonthGridDay => {
       const entry = community?.days[day]?.[userId]
