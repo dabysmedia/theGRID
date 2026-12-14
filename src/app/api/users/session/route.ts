@@ -21,6 +21,8 @@ const sessionUserSelect = {
   trainingSplit: true,
   protocolEnabled: true,
   onboardingCompletedAt: true,
+  // With onboardingCompletedAt, decides whether setup opens on its own (lib/onboarding/auto-prompt).
+  createdAt: true,
 } as const
 
 export async function GET(req: NextRequest) {

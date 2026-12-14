@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma"
 import { hashPin } from "@/lib/pin-hash"
 import { createUserSession, revokeRequestSession, setUserSessionCookie } from "@/lib/user-session"
 import { joinAutoJoinCommunities } from "@/lib/communities/scope"
+import { authFlags } from "@/lib/auth/flags"
+import { clientKind } from "@/lib/auth/request"
 
 const AVATAR_COLORS = [
   "#3b82f6", "#ef4444", "#22c55e", "#a855f7", "#f59e0b",
@@ -29,13 +31,23 @@ const workCycleSelect = {
 
 export async function GET() {
   try {
+    // The picker goes away at the switch-over; switching LEGACY_PIN_LOGIN back on restores it.
+    if (!authFlags().legacyPinLogin) {
+      return NextResponse.json({ error: "Sign in with your email.", code: "legacy-off" }, { status: 410 })
+    }
     const users = await prisma.user.findMany({
       // This endpoint powers the locked profile picker, so expose identity only.
       // Private settings are restored from the authenticated session endpoint.
-      select: userListBaseSelect,
+      select: { ...userListBaseSelect, account: { select: { origin: true } } },
       orderBy: { createdAt: "asc" },
     })
-    return NextResponse.json(users)
+    // Profiles made by sign-up never appear in the picker; claimed ones are marked so the
+    // client sends them to email sign-in instead of the PIN pad.
+    return NextResponse.json(
+      users
+        .filter((u) => u.account?.origin !== "signup")
+        .map(({ account, ...u }) => ({ ...u, claimed: !!account })),
+    )
   } catch (e) {
     console.error("[users GET]", e)
     return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 })
@@ -44,6 +56,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!authFlags().legacyPinLogin) {
+      return NextResponse.json({ error: "Create an account in the app.", code: "legacy-off" }, { status: 403 })
+    }
     const body = await req.json()
     const name = typeof body.name === "string" ? body.name.trim() : ""
     if (!name) {
@@ -72,8 +87,9 @@ export async function POST(req: NextRequest) {
         avatarColor: true,
         avatarUrl: true,
         vacationResumeDate: true,
-        // Null on a new profile, which is what opens the setup wizard.
+        // Null on a new profile; with createdAt, what opens the setup wizard.
         onboardingCompletedAt: true,
+        createdAt: true,
         ...workCycleSelect,
       },
     })
@@ -83,7 +99,7 @@ export async function POST(req: NextRequest) {
       console.error("[users POST] could not join auto-join communities", err),
     )
     await revokeRequestSession(req)
-    const session = await createUserSession(user.id)
+    const session = await createUserSession(user.id, { method: "pin", client: clientKind(req) })
     const response = NextResponse.json(user, { status: 201 })
     setUserSessionCookie(response, session)
     return response

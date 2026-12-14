@@ -36,6 +36,8 @@ export interface UserProfile {
    * profile list, an unlock response), which must not open the wizard.
    */
   onboardingCompletedAt?: string | null
+  /** ISO creation time; only profiles created after the wizard shipped get it automatically. */
+  createdAt?: string
 }
 
 interface UserContextValue {
