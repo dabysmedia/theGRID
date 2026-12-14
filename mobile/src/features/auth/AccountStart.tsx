@@ -207,7 +207,15 @@ export function AccountStart({
 
   function primary(label: string, busyLabel: string, onPress: () => void, disabled = false) {
     return (
-      <Button size="lg" onPress={onPress} loading={busy} disabled={disabled} style={styles.primary}>
+      <Button
+        size="lg"
+        // Grey until the form can be sent, then the hub's yellow.
+        variant={disabled ? "outline" : "tinted"}
+        onPress={onPress}
+        loading={busy}
+        disabled={disabled}
+        style={styles.primary}
+      >
         {busy ? busyLabel : label}
       </Button>
     )

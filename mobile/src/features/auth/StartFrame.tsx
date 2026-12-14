@@ -1,6 +1,7 @@
 /**
- * The start screen's frame: the hub's page (AppBackground) with a grid band and the ladder-yellow
- * glow across the top, the THEGRID wordmark in the hub's lettering, and a column for the form.
+ * The start screen's frame: the hub's page (AppBackground, with its yellow glow) and a grid band
+ * across the top, the THEGRID wordmark in the hub's lettering, and a column for the form. Yellow is
+ * an accent here, as on the hub: the underline, a field being typed in, the button that is ready.
  *
  * The column's children decide where things sit: put a `<StartSpacer />` before a footer (the
  * "Sign in with your PIN" button, "Back to sign in") and it drops to the bottom of the screen.
@@ -12,9 +13,9 @@ import { useEffect, useId, type ReactNode } from "react"
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native"
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { SafeAreaView } from "react-native-safe-area-context"
-import Svg, { Defs, G, Line, LinearGradient, Mask, Pattern, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg"
+import Svg, { Defs, G, Line, LinearGradient, Mask, Pattern, Rect, Stop, Text as SvgText } from "react-native-svg"
 
-import { alpha, colors, mutedFg, rem, sp, ui } from "~/theme"
+import { colors, mutedFg, rem, sp, ui } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { absoluteFill } from "~/ui/layout"
 import { ease } from "~/ui/motion"
@@ -85,24 +86,10 @@ function StartBackdrop() {
           <Mask id="startGridDownMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
             <Rect width="100%" height="100%" fill="url(#startGridDown)" />
           </Mask>
-          {/* A unit circle plus a transform, as AppBackground draws its glow, so the browser build matches. */}
-          <RadialGradient
-            id="startGlow"
-            cx="0"
-            cy="0"
-            r="1"
-            gradientUnits="objectBoundingBox"
-            gradientTransform="translate(0.5 0.02) scale(0.95 0.42)"
-          >
-            <Stop offset="0" stopColor={colors.primary} stopOpacity={0.07} />
-            <Stop offset="0.6" stopColor={colors.primary} stopOpacity={0.015} />
-            <Stop offset="1" stopColor={colors.primary} stopOpacity={0} />
-          </RadialGradient>
         </Defs>
         <G mask="url(#startGridDownMask)">
           <Rect width="100%" height="100%" fill="url(#startGridLines)" mask="url(#startGridAcrossMask)" />
         </G>
-        <Rect width="100%" height="100%" fill="url(#startGlow)" />
       </Svg>
     </View>
   )
@@ -113,7 +100,7 @@ const WORD = rem(2.35)
 
 /**
  * THEGRID as the hub's header draws it (Kelly Slab, the glass gradient, the yellow underline),
- * large and centred, with a glow behind it and the App Store line under it. The underline draws
+ * large and centred, with the App Store line under it. The underline draws
  * out from the middle once, as the screen opens.
  */
 function StartBrand() {
@@ -128,22 +115,8 @@ function StartBrand() {
     drawn.value = withDelay(180, withTiming(1, { duration: 760, easing: ease, reduceMotion: ReduceMotion.System }))
   }, [drawn])
   const underline = useAnimatedStyle(() => ({ transform: [{ scaleX: drawn.value }] }))
-  const glowW = size * 8
-  const glowH = size * 4.2
   return (
     <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel="theGRID. Earn your day.">
-      <View style={[styles.glow, { width: glowW, height: glowH, top: (height - glowH) / 2 }]} pointerEvents="none">
-        <Svg width={glowW} height={glowH}>
-          <Defs>
-            <RadialGradient id={`${id}-glow`} cx="0.5" cy="0.5" r="0.5">
-              <Stop offset="0" stopColor={colors.primary} stopOpacity={0.16} />
-              <Stop offset="0.55" stopColor={colors.primary} stopOpacity={0.05} />
-              <Stop offset="1" stopColor={colors.primary} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width={glowW} height={glowH} fill={`url(#${id}-glow)`} />
-        </Svg>
-      </View>
       <View style={{ width, height: size * 1.2 + 3 }}>
         <Svg width={width} height={height}>
           <Defs>
@@ -184,13 +157,6 @@ const styles = StyleSheet.create({
   column: { flexGrow: 2.2, width: "100%", maxWidth: ui(440), alignSelf: "center", gap: sp(3.5) },
   spacer: { flexGrow: 1, minHeight: sp(4) },
   brand: { alignItems: "center", marginBottom: sp(8) },
-  glow: { position: "absolute", alignSelf: "center" },
-  underline: {
-    position: "absolute",
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: colors.primary,
-    boxShadow: `0 0 12px ${alpha(colors.primary, 0.45)}`,
-  },
+  underline: { position: "absolute", height: 2.5, borderRadius: 1.25, backgroundColor: colors.primary },
   tagline: { marginTop: sp(4), letterSpacing: ui(11.5) * 0.34 },
 })

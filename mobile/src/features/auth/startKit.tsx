@@ -1,8 +1,10 @@
 /**
- * The start screen's pieces, in the hub's terms: the glass hero card with a colour wash, a HUD
- * eyebrow over a Geist title, the yellow notice, the error line, quiet text links and the pill at
- * the foot of the screen. The profile picker, the PIN and every account form are built from these,
- * inside StartFrame.
+ * The start screen's pieces, in the hub's terms: the glass card, a HUD eyebrow over a Geist title,
+ * the notice, the error line, quiet text links and the pill at the foot of the screen. The profile
+ * picker, the PIN and every account form are built from these, inside StartFrame.
+ *
+ * Neutral glass throughout, like the hub's own cards: the ladder yellow is kept for the accents
+ * (the wordmark's underline, a field being typed in, a button that is ready).
  */
 import { ChevronRight, CircleAlert, Info, type LucideIcon } from "lucide-react-native"
 import type { ReactNode } from "react"
@@ -10,24 +12,24 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated from "react-native-reanimated"
 
 import { heroCard } from "~/features/onboarding/parts"
-import { colors, fg, mutedFg, px, radius, rem, sp, tint, ui, wash, white } from "~/theme"
+import { colors, fg, mutedFg, px, radius, rem, sp, ui, wash, white } from "~/theme"
 import { enter, exit } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
-/** The card every step sits in: glass, with its colour washing in from the top left. */
+/** The card every step sits in: glass, or with a profile's colour washing in on its PIN card. */
 export function StartCard({
   children,
-  color = colors.primary,
+  color,
   style,
 }: {
   children: ReactNode
-  /** The wash (a profile's colour on its PIN card); the ladder yellow otherwise. */
+  /** A profile's colour, washing in from the top left (its PIN card). Plain glass otherwise. */
   color?: string
   style?: StyleProp<ViewStyle>
 }) {
   return (
-    <Animated.View entering={enter.fadeUp} style={[heroCard(color), styles.card, style]}>
+    <Animated.View entering={enter.fadeUp} style={[color ? heroCard(color) : styles.glass, styles.card, style]}>
       {children}
     </Animated.View>
   )
@@ -69,7 +71,7 @@ export function StartHeading({
 export function StartNotice({ children }: { children: ReactNode }) {
   return (
     <Animated.View entering={enter.fade} style={styles.notice}>
-      <Info size={ui(16)} color={tint(colors.primary, 70)} strokeWidth={2} style={styles.noticeIcon} />
+      <Info size={ui(16)} color={fg(0.75)} strokeWidth={2} style={styles.noticeIcon} />
       <T v="sm" c={fg(0.92)} style={styles.noticeText}>
         {children}
       </T>
@@ -113,10 +115,10 @@ export function StartLink({
   icon?: LucideIcon
   disabled?: boolean
   align?: "center" | "end"
-  /** `accent`: in the ladder yellow, for the link a step leads with. */
+  /** `accent`: brighter, for the link a step leads with ("Send a new code"). */
   tone?: "muted" | "accent"
 }) {
-  const color = tone === "accent" ? tint(colors.primary, 72) : colors.mutedForeground
+  const color = tone === "accent" ? fg(0.92) : colors.mutedForeground
   return (
     <Press
       onPress={onPress}
@@ -156,7 +158,7 @@ export function StartOption({
     <Animated.View entering={enter.fadeUp}>
       <Press onPress={onPress} disabled={disabled} accessibilityLabel={`${title} ${detail}`} style={styles.option}>
         <View style={styles.optionTile}>
-          <Icon size={ui(17)} color={tint(colors.primary, 72)} strokeWidth={2} />
+          <Icon size={ui(17)} color={fg(0.85)} strokeWidth={2} />
         </View>
         <View style={styles.optionText}>
           <T v="sm" w="semibold">
@@ -222,6 +224,16 @@ export function StartFooterButton({
 
 const styles = StyleSheet.create({
   card: { padding: sp(5), gap: sp(4) },
+  /** The hub's glass card: a faint light from the top and a lit top edge, no colour. */
+  glass: {
+    overflow: "hidden",
+    borderRadius: radius["3xl"],
+    borderWidth: 1,
+    borderColor: white(0.09),
+    backgroundColor: white(0.03),
+    backgroundImage: `linear-gradient(180deg, ${white(0.045)} 0%, ${white(0)} 60%)`,
+    boxShadow: `inset 0 1px 0 ${white(0.08)}`,
+  },
   center: { textAlign: "center" },
   heading: { gap: sp(1) },
   title: { letterSpacing: rem(1.375) * -0.02, lineHeight: rem(1.75) },
@@ -233,8 +245,8 @@ const styles = StyleSheet.create({
     paddingVertical: sp(3),
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: wash(colors.primary, 18),
-    backgroundColor: wash(colors.primary, 7),
+    borderColor: white(0.1),
+    backgroundColor: white(0.04),
   },
   error: {
     flexDirection: "row",
@@ -280,8 +292,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: wash(colors.primary, 22),
-    backgroundColor: wash(colors.primary, 10),
+    borderColor: white(0.1),
+    backgroundColor: white(0.05),
   },
   optionText: { flex: 1, minWidth: 0, gap: 1 },
   footer: { alignItems: "center" },

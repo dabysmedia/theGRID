@@ -7,7 +7,7 @@ import { Eye, EyeOff, Lock, Mail, Ticket, UserRound, type LucideIcon } from "luc
 import { forwardRef, useState, type ComponentRef } from "react"
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputProps, type TextStyle } from "react-native"
 
-import { colors, mutedFg, radius, rem, sp, tint, ui, wash, white } from "~/theme"
+import { colors, fg, mutedFg, radius, rem, sp, ui, wash, white } from "~/theme"
 import { T, fontFamily } from "~/ui/Text"
 
 export type FieldKind = "email" | "password" | "newPassword" | "code" | "name" | "claimCode" | "pin"
@@ -105,7 +105,7 @@ export const StartField = forwardRef<ComponentRef<typeof TextInput>, StartFieldP
   const [focused, setFocused] = useState(false)
   const numeric = kind === "code" || kind === "pin"
   const Icon = FIELD_ICON[kind]
-  const glyph = focused ? tint(colors.primary, 72) : mutedFg(0.75)
+  const glyph = focused ? fg(0.9) : mutedFg(0.75)
   return (
     <View style={fieldStyles.field}>
       <T v="hudLabel">{label}</T>
@@ -168,9 +168,9 @@ export const fieldStyles = StyleSheet.create({
     backgroundColor: white(0.04),
   },
   wrapFocused: {
-    borderColor: wash(colors.primary, 48),
-    backgroundColor: wash(colors.primary, 5),
-    boxShadow: `0 0 0 3px ${wash(colors.primary, 10)}`,
+    borderColor: wash(colors.primary, 42),
+    backgroundColor: white(0.05),
+    boxShadow: `0 0 0 3px ${wash(colors.primary, 6)}`,
   },
   wrapInvalid: { borderColor: wash(colors.destructive, 70) },
   input: {

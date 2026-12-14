@@ -14,7 +14,7 @@ import { StartCard, StartError, StartFooterButton, StartHeading } from "~/featur
 import { rise } from "~/features/onboarding/parts"
 import { useAuthConfig } from "~/session/AuthConfig"
 import { useSession } from "~/session/SessionContext"
-import { alpha, colors, mutedFg, px, radius, sp, tint, ui, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
@@ -29,9 +29,9 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-/** A profile's colour when it is one we can wash a card in; the ladder yellow otherwise. */
+/** A profile's colour when it is one we can wash a card in; a quiet grey otherwise. */
 function cardColor(profile: Profile): string {
-  return /^#[0-9a-f]{6}$/i.test(profile.avatarColor) ? profile.avatarColor : colors.primary
+  return /^#[0-9a-f]{6}$/i.test(profile.avatarColor) ? profile.avatarColor : colors.mutedForeground
 }
 
 /**
@@ -201,7 +201,7 @@ export default function UnlockScreen() {
         <>
           <StartCard>
             <View style={styles.offlineTile}>
-              <WifiOff size={ui(20)} color={tint(colors.primary, 72)} strokeWidth={2} />
+              <WifiOff size={ui(20)} color={fg(0.85)} strokeWidth={2} />
             </View>
             <StartHeading eyebrow="Connection" title="Can't reach the server">
               {load.message}
@@ -275,7 +275,14 @@ export default function UnlockScreen() {
               />
             </Animated.View>
             <StartError message={pinError} />
-            <Button size="lg" onPress={() => void submit()} loading={submitting} disabled={pin.length === 0}>
+            <Button
+              size="lg"
+              // Grey until there is a PIN to send, then the hub's yellow.
+              variant={pin.length === 0 ? "outline" : "tinted"}
+              onPress={() => void submit()}
+              loading={submitting}
+              disabled={pin.length === 0}
+            >
               {submitting ? "Unlocking…" : "Unlock"}
             </Button>
           </StartCard>
@@ -314,7 +321,7 @@ function ProfileRow({
             {profile.name}
           </T>
           {byEmail ? (
-            <T v="hudMicro" c={tint(colors.primary, 70)}>
+            <T v="hudMicro" c={mutedFg(0.9)}>
               Signs in with email
             </T>
           ) : null}
@@ -380,8 +387,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: alpha(colors.primary, 0.22),
-    backgroundColor: alpha(colors.primary, 0.1),
+    borderColor: white(0.1),
+    backgroundColor: white(0.05),
   },
   rows: { gap: sp(2) },
   row: {
