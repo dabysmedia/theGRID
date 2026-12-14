@@ -3,7 +3,7 @@ import "server-only"
 /**
  * Outgoing mail (sign-up and reset codes, account notices) through Resend's HTTP API.
  *
- * Configuration on Railway: RESEND_API_KEY and MAIL_FROM (e.g. `theGRID <login@itslos.com>`,
+ * Configuration on Railway: RESEND_API_KEY and MAIL_FROM (`theGRID <login@thegridfit.com>`,
  * on the domain verified in Resend). Without them:
  * - development prints the whole message to the console, so codes can be read off the log;
  * - production sends nothing and logs only that mail isn't configured, never the content,
