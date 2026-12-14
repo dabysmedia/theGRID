@@ -23,6 +23,11 @@ vi.mock("@/lib/current-user", async (importOriginal) => ({
 }))
 vi.mock("@/lib/progression-data", () => ({ loadProgression: mocks.loadProgression }))
 vi.mock("@/lib/community-rankings", () => ({ loadCrewDayGrades: mocks.loadCrewDayGrades }))
+// The viewer's community: they and one other member.
+vi.mock("@/lib/communities/scope", () => ({
+  communityParam: () => null,
+  communityScope: async () => ({ communityId: "crew", memberIds: ["u1", "u2"] }),
+}))
 
 import { agentTodayKey } from "@/lib/agent/timezone"
 import { resolveAgentRange } from "@/lib/agent/ranges"

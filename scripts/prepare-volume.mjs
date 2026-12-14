@@ -10,7 +10,7 @@ import path from "node:path"
 import { resolveUploadSegmentDir } from "./resolve-uploads-path.mjs"
 import { copyUploadTree } from "./copy-upload-tree.mjs"
 
-const SEGMENTS = ["journal", "avatars", "routine-covers", "coach"]
+const SEGMENTS = ["journal", "avatars", "communities", "routine-covers", "coach"]
 
 function findPublicDirs() {
   const cwd = process.cwd()

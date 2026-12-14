@@ -43,6 +43,14 @@ vi.mock("@/lib/current-user", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/current-user")>()),
   resolveUserId: async () => db.state.viewerId,
 }))
+// Everyone in the canned user rows shares the viewer's community.
+vi.mock("@/lib/communities/scope", () => ({
+  communityParam: () => null,
+  communityScope: async () => ({
+    communityId: "crew",
+    memberIds: ((db.state.results.user?.findMany ?? []) as { id: string }[]).map((u) => u.id),
+  }),
+}))
 
 import { GET as getCommunity } from "@/app/api/community/route"
 import { GET as getMemberMonth } from "@/app/api/community/member-month/route"

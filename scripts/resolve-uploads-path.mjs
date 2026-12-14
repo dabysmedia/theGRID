@@ -34,7 +34,7 @@ export function legacyDataRoot() {
 }
 
 /**
- * @param {"journal" | "avatars" | "routine-covers" | "coach"} segment
+ * @param {"journal" | "avatars" | "communities" | "routine-covers" | "coach"} segment
  * @returns {string | null} Absolute dir on volume, or null if using local-only public/
  */
 export function resolveUploadSegmentDir(segment) {

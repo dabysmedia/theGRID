@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { hashPin } from "@/lib/pin-hash"
 import { createUserSession, revokeRequestSession, setUserSessionCookie } from "@/lib/user-session"
+import { joinAutoJoinCommunities } from "@/lib/communities/scope"
 
 const AVATAR_COLORS = [
   "#3b82f6", "#ef4444", "#22c55e", "#a855f7", "#f59e0b",
@@ -74,6 +75,11 @@ export async function POST(req: NextRequest) {
         ...workCycleSelect,
       },
     })
+    // New profiles join the communities that take everyone (the original crew), as every
+    // profile always has. A failure here must not lose the new profile.
+    await joinAutoJoinCommunities(user.id).catch((err) =>
+      console.error("[users POST] could not join auto-join communities", err),
+    )
     await revokeRequestSession(req)
     const session = await createUserSession(user.id)
     const response = NextResponse.json(user, { status: 201 })
