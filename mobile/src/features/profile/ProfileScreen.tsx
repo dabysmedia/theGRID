@@ -67,6 +67,7 @@ import {
 } from "~/features/profile/ui"
 import { CASCADE, CASCADE_SPAN, Cascade, HANDOFF, ProfileCascade } from "~/features/profile/cascade"
 import { Reveal, useHeld } from "~/features/profile/motion"
+import { useProfileShown } from "~/features/profile/profileView"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
@@ -140,6 +141,8 @@ function ProfileContent({
 }) {
   const { snapshot, loading } = useProgressSnapshot()
   const { overview, error, retry } = useOverview()
+  // Kept built while the feed shows (HubScreen): nothing in it may take a touch then.
+  const shown = useProfileShown()
   const [view, setViewState] = useState<ProfileTab>("progress")
   // Views mount on first visit and then stay mounted (hidden), so flipping between tabs never tears down
   // and rebuilds a whole settings tree.
@@ -328,7 +331,9 @@ function ProfileContent({
             edge, which is behind the header. */}
         <Animated.View
           style={[styles.tabsBar, tabsPin]}
-          pointerEvents="box-none"
+          // box-none lets a touch beside the tabs reach the page; while the profile is put away, none at
+          // all (the browser build would otherwise hand the tabs touches meant for the feed above them).
+          pointerEvents={shown ? "box-none" : "none"}
           onLayout={(event: LayoutChangeEvent) => setTabsHeight(event.nativeEvent.layout.height)}
         >
           <PinnedBacking scrollY={scrollY} pinAt={pinAt} reveal={reveal} />

@@ -91,6 +91,8 @@ const FEED_SINK = sp(5)
 const FEED_OUT = CASCADE.feedOut
 /** Where a swipe back can start: this close to the left edge, as with a pushed screen. */
 const EDGE = 30
+/** How long after the hub appears the profile is built, hidden (the hub's own data has landed by then). */
+const PROFILE_PREBUILD_MS = 3000
 
 /**
  * Hands the feed's scroll (and its way back to the top) out to the hub, which
@@ -177,6 +179,13 @@ export function HubScreen() {
   // Mounted on the first opening, then kept (hidden) so the next one costs nothing.
   const [profileMounted, setProfileMounted] = useState(profileShown)
   if (profileShown && !profileMounted) setProfileMounted(true)
+  // Or built ahead, hidden, once the hub has settled: building it on the first tap held that
+  // opening back by a beat (about 0.4 s on a phone running a dev build), every later one is instant.
+  useEffect(() => {
+    if (profileMounted) return
+    const timer = setTimeout(() => setProfileMounted(true), PROFILE_PREBUILD_MS)
+    return () => clearTimeout(timer)
+  }, [profileMounted])
   /** The timeline. 0: the feed. 1: the profile. */
   const shown = useSharedValue(profileShown ? 1 : 0)
   /** The profile's sideways travel while a swipe back is under the finger. */
