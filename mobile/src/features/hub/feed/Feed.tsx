@@ -1290,7 +1290,9 @@ export function FeedMore({ open, children, accent }: Pick<FeedMoreState, "open">
 /**
  * The More / Less control in an area's header, drawn in the area's colour.
  * `tile` sits beside a rounded-square glyph, `pill` beside a round button.
- * Opening glides the area to the top of the feed.
+ * Opening grows the full view in place and leaves the feed where it is: the
+ * reader scrolls into it themselves (the user asked for this; never move
+ * their place on an expand). Rings and other shortcuts still glide.
  */
 export function FeedMoreToggle({
   open,
@@ -1309,21 +1311,15 @@ export function FeedMoreToggle({
   icon?: LucideIcon
   shape?: "tile" | "pill"
 }) {
-  const { focusSection, registerOpener } = useFeed()
+  const { registerOpener } = useFeed()
   // Tell the section its full view is open, and how to close it.
   const section = useContext(SectionHoldContext)
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
   useEffect(() => {
     section?.hold(open, close)
   }, [section, open, close])
-  // Opening glides the area's header to the top at once, on the UI thread,
-  // while the full view renders and grows (the glide follows it).
-  const areaLabel = section?.label ?? title
-  const toggle = useCallback(() => {
-    const next = !open
-    onOpenChange(next)
-    if (next) focusSection(areaLabel)
-  }, [open, onOpenChange, focusSection, areaLabel])
+  // Opening grows the full view where it is; the feed keeps its place.
+  const toggle = useCallback(() => onOpenChange(!open), [open, onOpenChange])
   // Its area's detail card opens and closes the full view too.
   useEffect(() => {
     section?.expandable({ open, toggle, color })

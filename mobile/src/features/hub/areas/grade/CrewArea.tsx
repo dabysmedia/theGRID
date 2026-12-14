@@ -126,7 +126,7 @@ export function CrewArea() {
         {hasMore && (
           <FeedMoreToggle
             open={crewOpen}
-            // Opening glides the crew to the top of the feed, as every area's More does.
+            // Opening grows everyone in where they are; the feed keeps its place.
             onOpenChange={setCrewOpen}
             color={CREW_COLOR}
             title="Crew"
