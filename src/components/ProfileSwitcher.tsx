@@ -4,6 +4,7 @@ import { useState, useCallback, type FormEvent } from "react"
 import { useUser, type UserProfile } from "@/context/UserContext"
 import { Plus, Lock, Check, LogOut, Mail, UserCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { changeSession } from "@/lib/api-fetch"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SectionHeading } from "@/components/hub/SectionHeading"
@@ -82,11 +83,14 @@ function CreateProfileForm({ onClose }: { onClose: () => void }) {
     setError("")
     setSubmitting(true)
     try {
-      const res = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, pin: fields.get("pin") }),
-      })
+      // Signs the new profile in: run as a session change, so 401s from before it can't sign it out.
+      const res = await changeSession(() =>
+        fetch("/api/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, pin: fields.get("pin") }),
+        }),
+      )
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || "Could not create profile.")
@@ -183,11 +187,13 @@ export function ProfileSwitcher() {
   const handleUnlock = useCallback(async () => {
     if (!pinPrompt) return
     try {
-      const res = await fetch("/api/users/unlock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: pinPrompt.id, pin }),
-      })
+      const res = await changeSession(() =>
+        fetch("/api/users/unlock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: pinPrompt.id, pin }),
+        }),
+      )
       const data = await res.json()
       if (res.ok && data.success) {
         const refreshed = await refreshUsers()

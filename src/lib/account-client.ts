@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api-fetch"
+import { apiFetch, changeSession, reportSessionExpired } from "@/lib/api-fetch"
 
 /**
  * Client side of account login (server: src/lib/auth, src/app/api/auth). Everything here stays
@@ -84,11 +84,15 @@ export function authFailure(status: number, body: unknown): AuthFailure {
  * POSTs to an auth endpoint. Signed-in calls go through `apiFetch`, so a 401 there still means
  * the session ended. Sign-in itself must not: its 401 means a wrong email or password, and
  * apiFetch would take that as an expired session and sign out whoever is in on this device.
+ *
+ * `signIn` (login, reset, verify) sets a new session cookie and `changesSession` (sign out
+ * everywhere, delete) clears it: both run through `changeSession`, so a 401 from a request that
+ * went out with the old cookie can't sign the device out of the new one.
  */
 export async function authPost<T>(
   path: string,
   body: Record<string, unknown> = {},
-  { signIn = false }: { signIn?: boolean } = {},
+  { signIn = false, changesSession = signIn }: { signIn?: boolean; changesSession?: boolean } = {},
 ): Promise<AuthResult<T>> {
   const init: RequestInit = {
     method: "POST",
@@ -97,7 +101,10 @@ export async function authPost<T>(
     cache: "no-store",
   }
   try {
-    const res = signIn ? await fetch(path, { ...init, credentials: "same-origin" }) : await apiFetch(path, init)
+    const send = () => (signIn ? fetch(path, { ...init, credentials: "same-origin" }) : apiFetch(path, init))
+    const res = changesSession ? await changeSession(send) : await send()
+    // apiFetch ignores 401s during a session change; this one is the change's own answer.
+    if (changesSession && !signIn && res.status === 401) reportSessionExpired()
     const data: unknown = await res.json().catch(() => null)
     if (res.ok) return { ok: true, data: data as T }
     return authFailure(res.status, data)

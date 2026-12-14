@@ -25,20 +25,17 @@ const sessionUserSelect = {
   createdAt: true,
 } as const
 
+/*
+ * GET only reads. It never clears the cookie: an answer about the cookie a request went out with
+ * can land after a sign-in set a new one, and clearing then would sign that new session out. A
+ * dead cookie is harmless; the next sign-in replaces it and the server refuses it until then.
+ */
 export async function GET(req: NextRequest) {
   try {
     const userId = await resolveSessionUserId(req)
-    if (!userId) {
-      const response = NextResponse.json({ authenticated: false }, { status: 401 })
-      clearUserSessionCookie(response)
-      return response
-    }
+    if (!userId) return NextResponse.json({ authenticated: false }, { status: 401 })
     const user = await prisma.user.findUnique({ where: { id: userId }, select: sessionUserSelect })
-    if (!user) {
-      const response = NextResponse.json({ authenticated: false }, { status: 401 })
-      clearUserSessionCookie(response)
-      return response
-    }
+    if (!user) return NextResponse.json({ authenticated: false }, { status: 401 })
     return NextResponse.json({ authenticated: true, user })
   } catch (error) {
     console.error("[users/session GET]", error)

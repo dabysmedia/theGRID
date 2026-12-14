@@ -91,7 +91,7 @@ export function AccountSignIn({
 
   const resetPassword = () =>
     run(async () => {
-      const res = await authPost<SignInResponse>("/api/auth/password/reset", { email, code, password })
+      const res = await authPost<SignInResponse>("/api/auth/password/reset", { email, code, password }, { signIn: true })
       if (!res.ok) return setError(res.error)
       setPassword("")
       await finishSignIn(res.data.user)
@@ -107,7 +107,7 @@ export function AccountSignIn({
 
   const confirmClaim = () =>
     run(async () => {
-      const res = await authPost<SignInResponse>("/api/auth/verify", { email, code })
+      const res = await authPost<SignInResponse>("/api/auth/verify", { email, code }, { signIn: true })
       if (!res.ok) return setError(res.error)
       setPassword("")
       await finishSignIn(res.data.user)
