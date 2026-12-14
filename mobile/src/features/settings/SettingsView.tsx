@@ -10,11 +10,12 @@
  * into it from the header's circle (features/hub/Flight), then its sections, row by row.
  * It is built ahead, out of sight, and kept, so it opens where it was left.
  */
-import { BellRing, KeyRound, LayoutGrid, PlugZap, Settings, Sparkles } from "lucide-react-native"
+import { BellRing, KeyRound, LayoutGrid, PlugZap, Settings, Sparkles, UserRound } from "lucide-react-native"
 import { useEffect } from "react"
 import { StyleSheet, View } from "react-native"
 import Animated, { useAnimatedScrollHandler, type SharedValue } from "react-native-reanimated"
 
+import { AccountSettings } from "~/features/auth/AccountSettings"
 import { Landed } from "~/features/hub/Flight"
 import { CardWash, PHOTO_SPOT, VIEW_TOP, cardStyles } from "~/features/hub/viewCard"
 import { CASCADE, Cascade, ViewCascade } from "~/features/profile/cascade"
@@ -29,6 +30,7 @@ import { HubLayoutSettings } from "~/features/settings/HubLayoutSettings"
 import { Hairline, HudDivider, SectionCard, SectionHeading } from "~/features/settings/parts"
 import { VacationModeSettings } from "~/features/settings/VacationModeSettings"
 import { WorkCycleSettings } from "~/features/settings/WorkCycleSettings"
+import { useAuthFlags } from "~/session/AuthConfig"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, sp } from "~/theme"
 import { ArrivalProvider, Defer } from "~/ui/Defer"
@@ -75,6 +77,8 @@ function SettingsContent({
 }) {
   const { ready } = useAppPreferences()
   const still = useMotionReduced()
+  // Account sign-in is rolling out: its section shows only once the server turns accounts on.
+  const { accountLogin } = useAuthFlags()
 
   useEffect(() => {
     scrollY.set(0)
@@ -181,6 +185,20 @@ function SettingsContent({
               <AgentAccessSettings />
             </SectionCard>
           </Defer>
+
+          {accountLogin ? (
+            <Defer>
+              <SectionCard index={7} still={still}>
+                <SectionHeading
+                  icon={UserRound}
+                  title="Account"
+                  description="How you sign in to THEGRID, and leaving it."
+                />
+                <HudDivider />
+                <AccountSettings />
+              </SectionCard>
+            </Defer>
+          ) : null}
         </View>
       ) : null}
     </Animated.ScrollView>

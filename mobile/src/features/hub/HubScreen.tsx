@@ -43,6 +43,7 @@ import Animated, {
 } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { SecureAccountBanner } from "~/features/auth/SecureAccountBanner"
 import { CardioArea } from "~/features/hub/areas/cardio/CardioArea"
 import { FoodArea } from "~/features/hub/areas/food/FoodArea"
 import { CrewArea } from "~/features/hub/areas/grade/CrewArea"
@@ -68,6 +69,7 @@ import { CASCADE } from "~/features/profile/cascade"
 import { ProfileView } from "~/features/profile/ProfileScreen"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { SettingsCog, SettingsView } from "~/features/settings/SettingsView"
+import { useAuthFlags } from "~/session/AuthConfig"
 import { useUser } from "~/session/SessionContext"
 import { IdleDateProvider } from "~/state/ActiveDate"
 import { colors, sp } from "~/theme"
@@ -455,6 +457,7 @@ export function HubScreen() {
   // The marks' places: the header's circle (the avatar, then the gear) and the Habits button's glyph, and
   // the photo's spot at the top of every view's card.
   const user = useUser()
+  const { accountLogin } = useAuthFlags()
   const circle = hubAvatarSpot(width, insets.top)
   const [habitsWidth, setHabitsWidth] = useState(0)
   const habitsGlyph = hubHabitsSpot(width, insets.top, habitsWidth)
@@ -547,6 +550,8 @@ export function HubScreen() {
           card={<HabitsMark />}
         />
       )}
+      {/* "Secure your account", while accounts are rolling out: floats over the feed, outside it. */}
+      {accountLogin && <SecureAccountBanner key={user.id} onFeed={view === "feed"} />}
     </View>
   )
 }
