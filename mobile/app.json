@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.carlosrodriguez.thegrid.dev",
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "runtimeVersion": {
+        "policy": "appVersion"
       }
     },
     "plugins": [
@@ -50,6 +53,9 @@
         "projectId": "d61eebf8-1168-4578-b13f-cf05b2dd1894"
       }
     },
-    "owner": "itslos"
+    "owner": "itslos",
+    "updates": {
+      "url": "https://u.expo.dev/d61eebf8-1168-4578-b13f-cf05b2dd1894"
+    }
   }
 }

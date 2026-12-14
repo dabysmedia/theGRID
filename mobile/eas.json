@@ -9,7 +9,8 @@
       "distribution": "internal",
       "ios": {
         "simulator": false
-      }
+      },
+      "channel": "development"
     },
     "production": {
       "distribution": "store",
@@ -18,7 +19,8 @@
         "APP_VARIANT": "production",
         "EXPO_PUBLIC_API_URL": "https://itslos.com"
       },
-      "credentialsSource": "local"
+      "credentialsSource": "local",
+      "channel": "production"
     }
   },
   "submit": {

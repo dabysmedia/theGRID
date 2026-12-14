@@ -31,6 +31,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.23",
     "expo-web-browser": "~58.1.0",
     "lucide-react-native": "^1.91.0",
     "react": "19.3.0",
@@ -55,7 +56,8 @@
     "api": "cd .. && node scripts/dev-demo.mjs -p 3100 -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "check:worklets": "node scripts/check-worklets.js",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "update:production": "eas update --channel production --environment production"
   },
   "private": true
 }

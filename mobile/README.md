@@ -110,3 +110,18 @@ The goal is a native copy of the web app: the same content, hierarchy, colours a
 **Sheets and forms.** `Sheet`, `Button`, `Field` and `Segmented` are in `src/ui/`.
 
 **Checking your work.** `npm run typecheck`, then look at it: the app also runs in a browser (`npx expo start --web`), which is how screens are checked on a machine without a Mac.
+
+## TestFlight and over-the-air updates
+
+Store builds (`eas build -p ios --profile production`) are `com.itslos.thegrid`, talk to `https://itslos.com` and sign with the local credentials in `credentials.json` (gitignored; the files live in `C:\Users\carbh\.app-store\thegrid`). Submit with `APP_VARIANT=production eas submit -p ios --profile production --latest`.
+
+JavaScript-only changes can go to installed store builds without a new build:
+
+```bash
+cd mobile
+npm run update:production -- --message "what changed"
+```
+
+Always use that script: it publishes to the `production` channel with the EAS `production` environment, which holds `EXPO_PUBLIC_API_URL`. A bare `eas update` would ship a bundle with no server address. Phones pick the update up on their next launch and run it on the launch after.
+
+`runtimeVersion` follows the app `version` (0.1.0). An update only reaches builds with the same version, so **when the native side changes (see "Rebuild needed" above), raise `version` in `app.json`** before the next store build. Otherwise an update needing the new native code could reach older builds and crash them.
