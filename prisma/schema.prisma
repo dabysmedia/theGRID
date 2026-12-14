@@ -792,7 +792,7 @@ model Account {
 /// (7 days, one profile). Nothing reads a code back, only compares.
 model AuthCode {
   id          String    @id @default(cuid())
-  /// "signup" | "verify-email" | "reset-password" | "claim"
+  /// "signup" | "claim-email" | "reset-password" (emailed) | "claim" (Carlos-issued, scripts/ops/auth-admin.mjs)
   purpose     String
   codeHash    String
   /// Trimmed, lower-cased address the code was mailed to.
