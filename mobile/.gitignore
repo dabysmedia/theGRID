@@ -44,3 +44,6 @@ example
 
 # Metro output captured by a dev terminal
 metro-dev.log
+
+# App Store Connect API keys never belong in git
+*.p8
