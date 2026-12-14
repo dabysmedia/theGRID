@@ -83,19 +83,9 @@ export function AppBackground() {
             <Stop offset="0.6" stopColor="#080b0f" stopOpacity={0.92} />
             <Stop offset="1" stopColor="#05080b" stopOpacity={0.94} />
           </LinearGradient>
-          {/* Its sheen: light from the top left, gone a little past the middle. */}
-          <LinearGradient id="bgSheen" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity={0.04} />
-            <Stop offset="0.55" stopColor="#ffffff" stopOpacity={0} />
-          </LinearGradient>
-          <RadialGradient id="bgHighlight" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 0.06) scale(0.75 0.3)">
-            <Stop offset="0" stopColor="#a5acb5" stopOpacity={0.1} />
-            <Stop offset="1" stopColor="#a5acb5" stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="bgCool" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(1 1) scale(0.45 0.3)">
-            <Stop offset="0" stopColor="#46616e" stopOpacity={0.07} />
-            <Stop offset="1" stopColor="#46616e" stopOpacity={0} />
-          </RadialGradient>
+          {/* No sheen or highlight on the page itself: on a phone the page is the
+              screen, so a light drawn on it stays put while the cards scroll under
+              it and reads as a smudge. The cards carry their own light (FeedCardLight). */}
           <RadialGradient id="bgSteel" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(0.5 1.12) scale(1 0.55)">
             <Stop offset="0" stopColor="#262c34" stopOpacity={0.4} />
             <Stop offset="1" stopColor="#262c34" stopOpacity={0} />
@@ -107,9 +97,6 @@ export function AppBackground() {
         <G mask="url(#bgTop)">
           <G mask="url(#bgMiddle)">
             <Rect width="100%" height="100%" fill="url(#bgGlass)" />
-            <Rect width="100%" height="100%" fill="url(#bgSheen)" />
-            <Rect width="100%" height="100%" fill="url(#bgHighlight)" />
-            <Rect width="100%" height="100%" fill="url(#bgCool)" />
           </G>
         </G>
         <Rect width="100%" height="100%" fill="url(#bgSteel)" />

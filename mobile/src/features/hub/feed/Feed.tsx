@@ -28,7 +28,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated"
 import { LinearGradient } from "expo-linear-gradient"
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
+import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
@@ -373,6 +373,12 @@ type SectionPlace = {
    */
   letThrough: SharedValue<number>
   arrival: SharedValue<number>
+  /**
+   * How far what is drawn here sits from where it lies in the layout: a
+   * stopped header is carried down by its pin, a folding detail held still by
+   * its lead (each counters the scroll by that much).
+   */
+  shift: SharedValue<number>
   /** Calls back whenever the section's layout may have moved its rows. */
   onRelayout: (remeasure: () => void) => () => void
 }
@@ -658,6 +664,12 @@ export function FeedSection({
       relayouts.current.forEach((remeasure) => remeasure())
     })
   }, [])
+  const onRelayout = useCallback((remeasure: () => void) => {
+    relayouts.current.add(remeasure)
+    return () => {
+      relayouts.current.delete(remeasure)
+    }
+  }, [])
   const sectionPlace = useMemo<SectionPlace>(
     () => ({
       sectionRef,
@@ -669,15 +681,13 @@ export function FeedSection({
       line: rowLine,
       letThrough: rowLetThrough,
       arrival,
-      onRelayout: (remeasure) => {
-        relayouts.current.add(remeasure)
-        return () => {
-          relayouts.current.delete(remeasure)
-        }
-      },
+      shift: lead,
+      onRelayout,
     }),
-    [feedTop, top, bleed, scrollY, minScroll, rowLine, rowLetThrough, arrival],
+    [feedTop, top, bleed, scrollY, minScroll, rowLine, rowLetThrough, arrival, lead, onRelayout],
   )
+  // The same for what sits in the header (a card there lights by its place too).
+  const headerPlace = useMemo<SectionPlace>(() => ({ ...sectionPlace, shift: pin }), [sectionPlace, pin])
   const onLayout = (event: LayoutChangeEvent) => {
     place(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
     relayout()
@@ -725,7 +735,7 @@ export function FeedSection({
                   />
                 </Animated.View>
               )}
-              {children}
+              <SectionPlaceContext.Provider value={headerPlace}>{children}</SectionPlaceContext.Provider>
             </Animated.View>
             {hasDetail && (
               <Animated.View style={[pins && styles.detailClip, clipStyle]} pointerEvents="box-none">
@@ -759,20 +769,7 @@ export function FeedLeaveRow({ children, style, accessibilityLabel }: { children
   const parent = useFeedProgress()
   const reduced = useMotionReduced()
   const fallback = useSharedValue(0)
-  const ref = useRef<ViewRef>(null)
-  const offset = useSharedValue(-1)
-  const height = useSharedValue(0)
-  const sectionRef = place?.sectionRef
-  const remeasure = useCallback(() => {
-    const section = sectionRef?.current
-    if (!section) return
-    ref.current?.measureLayout(section, (_x, y, _width, h) => {
-      offset.value = y
-      height.value = h
-    })
-  }, [sectionRef, offset, height])
-  const onRelayout = place?.onRelayout
-  useEffect(() => onRelayout?.(remeasure), [onRelayout, remeasure])
+  const { ref, offset, height, remeasure } = useSectionOffset(place)
 
   // Plain values and shared values only: the worklet below may not capture refs or functions.
   const active = place != null && !reduced
@@ -799,6 +796,138 @@ export function FeedLeaveRow({ children, style, accessibilityLabel }: { children
         {children}
       </View>
     </SectionProgress.Provider>
+  )
+}
+
+/**
+ * Where a view sits in its section (its top, from the section's top, and its
+ * height), measured on layout and again whenever the section's layout moves.
+ * `offset` is -1 until measured, or outside a section.
+ */
+function useSectionOffset(place: SectionPlace | null) {
+  const ref = useRef<ViewRef>(null)
+  const offset = useSharedValue(-1)
+  const height = useSharedValue(0)
+  const sectionRef = place?.sectionRef
+  const remeasure = useCallback(() => {
+    const section = sectionRef?.current
+    if (!section) return
+    ref.current?.measureLayout(section, (_x, y, _width, h) => {
+      offset.value = y
+      height.value = h
+    })
+  }, [sectionRef, offset, height])
+  const onRelayout = place?.onRelayout
+  useEffect(() => onRelayout?.(remeasure), [onRelayout, remeasure])
+  return { ref, offset, height, remeasure }
+}
+
+/** How dim a card's light gets toward the bottom of the screen (it is full through the upper middle). */
+const LIGHT_LOW = 0.3
+
+/**
+ * The light on a card in the feed, the way the web's glass cards catch it:
+ * the card's rim brightens along its top left edge (and, fainter, its bottom
+ * right), and its colour glows in from those two corners. It is full while the
+ * card is in the upper middle of the screen, where it is read, and dims as the
+ * card sits lower, so cards light up as they come into focus. It is part of
+ * the card and moves with it, never a patch left on the screen. Put it first
+ * inside the card; it lies over the card's own 1pt border.
+ */
+export function FeedCardLight({
+  radius: cornerRadius,
+  color,
+  glow = 0,
+  under = 0,
+  reach = [1.2, 0.9],
+}: {
+  /** The card's corner radius. */
+  radius: number
+  /** The colour that glows in from the corners; none for a neutral card. */
+  color?: string
+  /** That glow's strength at the top left corner, and at the bottom right. */
+  glow?: number
+  under?: number
+  /** How far the top left glow reaches, as parts of the card's width and height. */
+  reach?: [number, number]
+}) {
+  const feed = useContext(FeedContext)
+  const place = useContext(SectionPlaceContext)
+  const reduced = useMotionReduced()
+  const fallback = useSharedValue(0)
+  const { ref, offset, height, remeasure } = useSectionOffset(place)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const id = "light" + useId().replace(/[^a-zA-Z0-9]/g, "")
+
+  // Plain values and shared values only: the worklet below may not capture refs or functions.
+  const active = place != null && feed != null && !reduced
+  const feedTop = place?.feedTop ?? fallback
+  const top = place?.top ?? fallback
+  const scrollY = place?.scrollY ?? fallback
+  const shift = place?.shift ?? fallback
+  const viewport = feed?.viewport ?? fallback
+  const bleed = place?.bleed ?? 0
+  const inset = feed?.topInset ?? 0
+  const lit = useDerivedValue(() => {
+    if (!active || offset.value < 0 || viewport.value <= 0) return 1
+    const cardTop = feedTop.value + top.value - bleed + offset.value - scrollY.value + shift.value
+    const view = viewport.value
+    const seenTop = Math.max(cardTop, inset)
+    const seenBottom = Math.min(cardTop + height.value, view)
+    // The middle of what is in view; a card off screen counts from the edge it is past.
+    const middle = seenBottom > seenTop ? (seenTop + seenBottom) / 2 : cardTop < inset ? inset : view
+    const t = Math.max(0, Math.min(1, (middle / view - 0.5) / 0.42))
+    return 1 - t * t * (3 - 2 * t)
+  })
+  const style = useAnimatedStyle(() => ({ opacity: LIGHT_LOW + (1 - LIGHT_LOW) * lit.value }))
+
+  const w = size?.width ?? 0
+  const h = size?.height ?? 0
+  const r = Math.max(0, cornerRadius)
+  return (
+    <View
+      ref={ref}
+      collapsable={false}
+      pointerEvents="none"
+      style={styles.cardLight}
+      onLayout={(event) => {
+        const { width, height: tall } = event.nativeEvent.layout
+        if (!size || Math.abs(size.width - width) > 0.5 || Math.abs(size.height - tall) > 0.5) setSize({ width, height: tall })
+        remeasure()
+      }}
+    >
+      <Animated.View style={[styles.cardLightFill, style]}>
+        {w > 0 && h > 0 && (
+          <Svg width={w} height={h}>
+            <Defs>
+              {color && glow > 0 && (
+                <RadialGradient id={id + "a"} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform={`scale(${reach[0]} ${reach[1]})`}>
+                  <Stop offset="0" stopColor={color} stopOpacity={glow} />
+                  <Stop offset="0.6" stopColor={color} stopOpacity={0} />
+                </RadialGradient>
+              )}
+              {color && under > 0 && (
+                <RadialGradient id={id + "b"} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="translate(1 1) scale(0.9 1.2)">
+                  <Stop offset="0" stopColor={color} stopOpacity={under} />
+                  <Stop offset="0.62" stopColor={color} stopOpacity={0} />
+                </RadialGradient>
+              )}
+              {/* The rim: caught bright at the top left, gone along the middle, a glint at the bottom right. */}
+              <SvgLinearGradient id={id + "rim"} x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor="#ffffff" stopOpacity={0.2} />
+                <Stop offset="0.28" stopColor="#ffffff" stopOpacity={0.05} />
+                <Stop offset="0.5" stopColor="#ffffff" stopOpacity={0} />
+                <Stop offset="0.78" stopColor="#ffffff" stopOpacity={0} />
+                <Stop offset="1" stopColor="#ffffff" stopOpacity={0.09} />
+              </SvgLinearGradient>
+            </Defs>
+            {color && under > 0 && <Rect x={0} y={0} width={w} height={h} rx={r} fill={`url(#${id}b)`} />}
+            {color && glow > 0 && <Rect x={0} y={0} width={w} height={h} rx={r} fill={`url(#${id}a)`} />}
+            <Rect x={0.5} y={0.5} width={w - 1} height={h - 1} rx={Math.max(0, r - 0.5)} fill="none" stroke={`url(#${id}rim)`} strokeWidth={1} />
+          </Svg>
+        )}
+      </Animated.View>
+    </View>
   )
 }
 
@@ -891,22 +1020,10 @@ export function FeedDetailCard({
   accent?: string
   style?: StyleProp<ViewStyle>
 }) {
-  // SVG ids are global on the web build, so each card needs its own.
-  const washId = "wash" + useId().replace(/[^a-zA-Z0-9]/g, "")
   const expand = useContext(CardExpandContext)
   const content = (
     <>
-      {accent && (
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Defs>
-            <RadialGradient id={washId} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="scale(1.2 0.9)">
-              <Stop offset="0" stopColor={accent} stopOpacity={0.11} />
-              <Stop offset="0.62" stopColor={accent} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${washId})`} />
-        </Svg>
-      )}
+      <FeedCardLight radius={radius["2xl"]} color={accent} glow={0.11} under={0.045} />
       {children}
     </>
   )
@@ -1153,6 +1270,9 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
     padding: sp(3.5),
   },
+  // Laid over the card's own border, like the open edge below.
+  cardLight: { position: "absolute", top: -1, left: -1, right: -1, bottom: -1 },
+  cardLightFill: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   // Laid over the card's own border (the card clips it to its outline).
   openEdge: { position: "absolute", top: -1, left: -1, right: -1, bottom: -1, borderRadius: radius["2xl"], borderWidth: 1 },
   glyph: { width: sp(3.5), height: sp(3.5) },

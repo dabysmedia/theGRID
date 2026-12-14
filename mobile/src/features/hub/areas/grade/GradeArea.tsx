@@ -16,10 +16,9 @@ import {
   Sparkles,
   Trophy,
 } from "lucide-react-native"
-import { useEffect, useId, useState } from "react"
+import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import Animated, { useAnimatedStyle } from "react-native-reanimated"
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { trainingTotals } from "@/lib/community"
@@ -47,7 +46,7 @@ import {
   ValueChange,
 } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
-import { FeedLeaveRow, FeedSection } from "~/features/hub/feed/Feed"
+import { FeedCardLight, FeedLeaveRow, FeedSection } from "~/features/hub/feed/Feed"
 import { Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
@@ -110,7 +109,9 @@ function GradeHero({
 
   return (
     <View style={styles.hero}>
-      <HeroWash color={color} />
+      {/* .hub-grade-hero: the grade's colour glows in from the top left corner and,
+          fainter, the bottom right; the card's own light, brightest as it is read. */}
+      <FeedCardLight radius={round["3xl"]} color={color} glow={0.17} under={0.07} reach={[1.2, 1.5]} />
       <View style={styles.heroRow}>
         <GradeEmblem grade={grade} fraction={planning ? 0 : model.xp / Math.max(model.maxXp, 1)} color={color} />
         <View style={styles.heroText}>
@@ -252,27 +253,6 @@ function GradeHero({
   )
 }
 
-/** The hero's wash: the grade's colour from the top-left corner, a fainter echo from the bottom right. */
-function HeroWash({ color }: { color: string }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "")
-  return (
-    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Defs>
-        <RadialGradient id={`heroA${id}`} cx="0" cy="0" r="1.2" gradientTransform="scale(1 1.25)" gradientUnits="objectBoundingBox">
-          <Stop offset="0" stopColor={color} stopOpacity={0.17} />
-          <Stop offset="0.58" stopColor={color} stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id={`heroB${id}`} cx="1" cy="1" r="0.9" gradientTransform="translate(1 1) scale(1 1.3333) translate(-1 -1)" gradientUnits="objectBoundingBox">
-          <Stop offset="0" stopColor={color} stopOpacity={0.07} />
-          <Stop offset="0.62" stopColor={color} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#heroB${id})`} />
-      <Rect width="100%" height="100%" fill={`url(#heroA${id})`} />
-    </Svg>
-  )
-}
-
 /** What gets you the next grade: the cheapest thing still to add today. */
 function NextGradeRow({ suggestion }: { suggestion: GradeSuggestion }) {
   const label = gradeSuggestionLabel(suggestion)
@@ -338,6 +318,7 @@ function GradeCalendar({
 
   return (
     <View style={styles.calendar}>
+      <FeedCardLight radius={round["2xl"]} />
       {/* As each row reaches the top it plays out, the way the crew's cards do: the title and
           the toggle slide off to their sides, the days pop away. */}
       <FeedLeaveRow style={styles.calendarHead}>

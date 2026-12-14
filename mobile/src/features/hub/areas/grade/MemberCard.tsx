@@ -22,7 +22,7 @@ import { weekTraining } from "~/features/hub/areas/grade/model"
 import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
 import { Arrive, MemberAvatar, Slide, SlideLine, TrainingFill, useToggleTurn } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
-import { FeedLeaveRow } from "~/features/hub/feed/Feed"
+import { FeedCardLight, FeedLeaveRow } from "~/features/hub/feed/Feed"
 import { Pop } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
@@ -128,6 +128,7 @@ export function MemberCard({
 
   const body = (
     <View style={bare ? null : styles.card}>
+      {!bare && <FeedCardLight radius={round.xl} />}
       <Row leave={feedMotion} style={styles.header}>
         <Lead motion={feedMotion} style={styles.whoSlot}>
           <Press
