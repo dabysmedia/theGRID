@@ -16,6 +16,7 @@ import type { CommunityDetail, CommunityInviteCandidate, CommunitySummary } from
 
 import {
   communitiesApi,
+  communitiesUnavailable,
   communityError,
   useCommunities,
   useCommunityAction,
@@ -47,6 +48,9 @@ export function CommunitiesSettings() {
   const [open, setOpen] = useState<string | null>(null)
 
   if (!data) {
+    if (communitiesUnavailable(error)) {
+      return <Hint>Communities aren’t on this server yet. Everyone here sees the whole crew, as on the web.</Hint>
+    }
     return error ? (
       <View style={styles.stack}>
         <Note kind="error">{communityError(error)}</Note>

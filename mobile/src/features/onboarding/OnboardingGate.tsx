@@ -1,8 +1,8 @@
 /**
  * Decides when plan setup shows. Port of src/components/onboarding/OnboardingGate.tsx.
  *
- * - First run: a profile whose `onboardingCompletedAt` is null gets the wizard
- *   (mode "first", or "returning" for a profile with history from before it).
+ * - First run: a profile created after the wizard shipped whose `onboardingCompletedAt`
+ *   is null gets the wizard (autoPrompt.ts, the web's new-profiles-only rule).
  * - "Not now" on such a profile hides it for 24 hours (kept on the device).
  * - Profile → Program → Plan setup opens it again ("redo" once completed).
  * - A provider sign-in that iOS interrupted reopens it where it was.
@@ -18,6 +18,7 @@ import type { OnboardingPrefill } from "@/lib/onboarding/types"
 
 import { apiJson } from "~/api/client"
 import { useLogSaved } from "~/data/query"
+import { shouldAutoPromptSetup } from "~/features/onboarding/autoPrompt"
 import { OnboardingWizard } from "~/features/onboarding/OnboardingWizard"
 import type { WizardMode } from "~/features/onboarding/parts"
 import {
@@ -68,9 +69,9 @@ export function OnboardingGate() {
 
   const user = state.status === "signedIn" ? state.user : null
   const userId = user?.id ?? null
-  // The session endpoint sends it; a server from before plan setup does not, and then nothing opens.
-  const completedAt = (user as { onboardingCompletedAt?: string | null } | null)?.onboardingCompletedAt
-  const needsSetup = completedAt === null
+  // New profiles only: existing ones open it from Profile → Program → Plan setup, never on
+  // their own. A server that does not send onboardingCompletedAt and createdAt opens nothing.
+  const needsSetup = shouldAutoPromptSetup(user)
 
   const open = useCallback(async (targetUserId: string, requested: WizardMode | "auto") => {
     if (pendingRef.current === targetUserId || sessionRef.current?.userId === targetUserId) return

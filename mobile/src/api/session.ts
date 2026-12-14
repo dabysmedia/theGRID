@@ -19,6 +19,10 @@ export type SessionUser = Profile & {
   workoutGoalPerCycle?: number
   trainingStyle?: string
   trainingSplit?: string
+  /** Null until plan setup is finished; undefined from a server that predates it. */
+  onboardingCompletedAt?: string | null
+  /** ISO creation time; with onboardingCompletedAt, decides whether plan setup opens on its own. */
+  createdAt?: string
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" }

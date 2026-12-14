@@ -68,6 +68,11 @@ export function useCommunities() {
   return useApi<CommunitiesResponse>(COMMUNITIES_PATH)
 }
 
+/** True when the server has no communities at all (it answers 404): a server from before they shipped. */
+export function communitiesUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404
+}
+
 /** One community's members (and, for organizers, its pending invites). Null holds it. */
 export function useCommunityDetail(id: string | null) {
   return useApi<CommunityDetail>(id ? at(id) : null)

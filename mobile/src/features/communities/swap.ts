@@ -16,7 +16,13 @@ import { Easing, makeMutable, useAnimatedStyle, withTiming } from "react-native-
 import type { CommunitiesResponse } from "@/lib/communities/types"
 
 import { apiJson } from "~/api/client"
-import { COMMUNITIES_PATH, communitiesApi, communityError, useCommunities } from "~/features/communities/api"
+import {
+  COMMUNITIES_PATH,
+  communitiesApi,
+  communitiesUnavailable,
+  communityError,
+  useCommunities,
+} from "~/features/communities/api"
 import { useUser } from "~/session/SessionContext"
 import { haptic } from "~/ui/haptics"
 import { useMotionReduced } from "~/ui/motion"
@@ -69,9 +75,10 @@ export function communityQuery(communityId: string | null) {
  */
 export function useShownCommunity(): { id: string | null; ready: boolean } {
   const user = useUser()
-  const { data } = useCommunities()
+  const { data, error } = useCommunities()
   const pending = useSyncExternalStore(subscribe, readShown, readShown)
-  if (!data) return { id: null, ready: false }
+  // A server without communities (production before they ship): the crew is everyone, as there.
+  if (!data) return { id: null, ready: communitiesUnavailable(error) }
   if (
     pending &&
     pending.userId === user.id &&
