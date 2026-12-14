@@ -4,11 +4,10 @@
  * grow, plain facts in chips) rather than a sleep tracker's:
  *
  * - The night: when it ran and how long you slept against the goal, then the
- *   night hour by hour. Each clock hour is a column as tall as the time in bed
- *   in it, filled by stage from deep at the foot to REM at the top; what is
- *   left empty was awake. The stages' totals sit under it.
- * - Heart rate asleep: the same hours, each a capsule from that hour's lowest
- *   beat to its highest with the average marked, over the day's resting rate.
+ *   night's stages drawn the standard way (a hypnogram, see NightCharts) with
+ *   each stage's time and share written under it.
+ * - Heart rate asleep: every sample over the same hours, over the day's
+ *   resting rate. Both charts read out a moment under a dragged finger.
  * - Quality: falling asleep, waking, efficiency, restlessness and the score,
  *   each in green or amber when it beats or falls short of the reader's usual
  *   nights, and Log sleep.
@@ -20,15 +19,17 @@ import { format } from "date-fns"
 import { ArrowDown, Check, Gauge, Plus, Sparkles, Sunrise, TimerReset, Waves, type LucideIcon } from "lucide-react-native"
 import { useMemo, useState, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { useAnimatedStyle } from "react-native-reanimated"
+import Animated from "react-native-reanimated"
 
 import { displaySleepScore, storedSleepScore } from "@/lib/sleep-score"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 
-import { EASE_OUT, Pulse, Reveal, useEntry } from "~/features/hub/areas/sleep/motion"
+import { Pulse, Reveal } from "~/features/hub/areas/sleep/motion"
+import { HEART, HeartAsleep, Hypnogram, STAGE } from "~/features/hub/areas/sleep/NightCharts"
 import {
   formatHm,
   nightHours,
+  nightSpans,
   stageTotals,
   usualRange,
   versusUsual,
@@ -36,39 +37,19 @@ import {
   type NightStage,
   type Versus,
 } from "~/features/hub/areas/sleep/night"
-import { parseStages, type SleepStageSegment } from "~/features/hub/areas/sleep/stages"
+import { parseStages, type SleepHeartRateSample, type SleepStageSegment } from "~/features/hub/areas/sleep/stages"
 import { useSleepNight, type SleepEntryRow } from "~/features/hub/areas/sleep/useSleepNight"
 import { FeedDetailCard, FeedOpenButton } from "~/features/hub/feed/Feed"
-import { DetailHeading, hourLabel, Strong } from "~/features/hub/feed/marks"
+import { DetailHeading, Strong } from "~/features/hub/feed/marks"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { accents, alpha, colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
-import { DashedLine } from "~/ui/DashedLine"
 import { enter } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
 const SLEEP_COLOR = accents.sleep
-/** Rose: the heart's colour, softened to sit in the sleep area. */
-const HEART = "#fb7185"
-const PLOT = sp(26)
-const HEART_PLOT = sp(20)
-const COLUMN_GAP = sp(1.5)
-const COLUMN_MAX = sp(7)
-/** The columns grow in one after another, left to right, as the night went. */
-const COLUMN_DELAY = 160
-const COLUMN_STEP = 55
-
-/** The sleep area's indigo, deepest for deep sleep and palest for REM. */
-const STAGE: Record<NightStage, { label: string; color: string }> = {
-  DEEP: { label: "Deep", color: "#4f46e5" },
-  LIGHT: { label: "Light", color: alpha("#818cf8", 0.78) },
-  ASLEEP: { label: "Asleep", color: alpha("#818cf8", 0.78) },
-  REM: { label: "REM", color: alpha("#c7d2fe", 0.92) },
-  AWAKE: { label: "Awake", color: white(0.5) },
-}
-/** A column's fill, top to bottom; awake is the empty part above it. */
-const STACK: NightStage[] = ["REM", "ASLEEP", "LIGHT", "DEEP"]
+/** A night's stage totals as chips, when it came with totals but no stage record to draw. */
 const CHIP_ORDER: NightStage[] = ["DEEP", "LIGHT", "ASLEEP", "REM", "AWAKE"]
 
 export function SleepFocus({
@@ -147,11 +128,12 @@ export function SleepFocus({
             title={otherNight ? "Latest sleep" : nightTitle}
             dated={otherNight && entryDay ? format(parseDayKey(entryDay), "MMM d") : null}
             entry={entry}
+            stages={stages}
             hours={byHour}
             asleepMinutes={dailySleepDurationHours([entry]) * 60}
             goal={goal}
           />
-          <HeartCard hours={byHour} resting={restingHeartRate} />
+          <HeartCard entry={entry} hours={byHour} samples={heartSamples} resting={restingHeartRate} />
           <QualityCard entry={entry} stages={stages} usual={usual} onLog={logSleep} />
         </>
       ) : (
@@ -185,6 +167,7 @@ function NightCard({
   title,
   dated,
   entry,
+  stages,
   hours,
   asleepMinutes,
   goal,
@@ -193,13 +176,15 @@ function NightCard({
   /** The night's date, when it is not the viewed one. */
   dated: string | null
   entry: SleepEntryRow
+  stages: SleepStageSegment[]
   hours: NightHour[]
   asleepMinutes: number
   goal: number
 }) {
-  const staged = hours.some((hour) => STACK.some((key) => hour.minutes[key] > 0))
+  const spans = useMemo(() => nightSpans(entry.bedtime, entry.wakeTime, stages), [entry, stages])
   const totals = stageTotals(entry, hours)
-  const chips = CHIP_ORDER.filter((key) => totals[key] >= 1)
+  // With a stage record the totals are written under the hypnogram; without one they stand as chips.
+  const chips = spans.length > 0 ? [] : CHIP_ORDER.filter((key) => totals[key] >= 1)
   const short = goal * 60 - Math.round(asleepMinutes)
 
   return (
@@ -222,28 +207,13 @@ function NightCard({
           <GoalVerdict short={short} goal={goal} />
         </View>
 
-        {staged ? (
-          <>
-            <View
-              style={[styles.columns, { height: PLOT }]}
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={`Hour by hour: ${hours
-                .map((hour) => {
-                  const asleep = STACK.reduce((sum, key) => sum + hour.minutes[key], 0)
-                  return `${hourLabel(new Date(hour.start).getHours())} ${Math.round(asleep)} of ${Math.round(hour.inBed)} minutes asleep, ${Math.round(hour.minutes.DEEP)} deep`
-                })
-                .join("; ")}`}
-            >
-              {hours.map((hour, index) => (
-                <HourColumn key={hour.start} hour={hour} index={index} />
-              ))}
-            </View>
-            <HourAxis hours={hours} />
-          </>
+        {spans.length > 0 ? (
+          <View style={styles.chart}>
+            <Hypnogram spans={spans} bed={Date.parse(entry.bedtime)} wake={Date.parse(entry.wakeTime)} totals={totals} />
+          </View>
         ) : (
           <T size={px(12)} c={mutedFg(0.65)} style={styles.note}>
-            No stage breakdown for this night. Nights synced from Google Health show here hour by hour.
+            No stage breakdown for this night. Nights synced from Google Health show their stages here.
           </T>
         )}
 
@@ -252,8 +222,8 @@ function NightCard({
             {chips.map((key, index) => (
               <Fact
                 key={key}
-                delay={COLUMN_DELAY + hours.length * COLUMN_STEP + index * 60}
-                lead={<View style={[styles.swatch, key === "AWAKE" ? styles.swatchAwake : { backgroundColor: STAGE[key].color }]} />}
+                delay={160 + index * 60}
+                lead={<View style={[styles.swatch, { backgroundColor: STAGE[key].color }]} />}
                 value={formatHm(totals[key])}
                 label={STAGE[key].label}
               />
@@ -287,60 +257,23 @@ function GoalVerdict({ short, goal }: { short: number; goal: number }) {
   )
 }
 
-/** One clock hour: a faint track for the time in bed, filled by stage, growing up in turn. */
-function HourColumn({ hour, index }: { hour: NightHour; index: number }) {
-  const grow = useEntry({ delay: COLUMN_DELAY + index * COLUMN_STEP, duration: 760, easing: EASE_OUT })
-  const animated = useAnimatedStyle(() => ({
-    opacity: Math.min(1, grow.value * 2),
-    transform: [{ scaleY: Math.max(0.001, grow.value) }],
-  }))
-  const asleep = STACK.reduce((sum, key) => sum + hour.minutes[key], 0)
-  // Overlapping stage records can add up past the hour; the fill never outgrows the time in bed.
-  const fit = asleep > hour.inBed ? hour.inBed / asleep : 1
-  return (
-    <View style={styles.column}>
-      <View style={styles.columnInner}>
-        <View style={[styles.track, { height: (hour.inBed / 60) * PLOT }]} />
-        <Animated.View style={[styles.stack, animated]}>
-          {STACK.map((key) =>
-            hour.minutes[key] > 0 ? (
-              <View
-                key={key}
-                style={{ height: Math.max(1.5, ((hour.minutes[key] * fit) / 60) * PLOT), backgroundColor: STAGE[key].color }}
-              />
-            ) : null,
-          )}
-        </Animated.View>
-      </View>
-    </View>
-  )
-}
-
-/** The hours along the bottom, every other one when the night is long. */
-function HourAxis({ hours }: { hours: NightHour[] }) {
-  const every = hours.length > 9 ? 2 : 1
-  return (
-    <View style={styles.axis} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      {hours.map((hour, index) => (
-        <T key={hour.start} size={px(10)} c={mutedFg(0.7)} numberOfLines={1} style={styles.axisLabel}>
-          {index % every === 0 ? hourLabel(new Date(hour.start).getHours()) : ""}
-        </T>
-      ))}
-    </View>
-  )
-}
-
 /* ── Heart rate asleep ──────────────────────────────────────────────────── */
 
-function HeartCard({ hours, resting }: { hours: NightHour[]; resting: number | null }) {
+function HeartCard({
+  entry,
+  hours,
+  samples,
+  resting,
+}: {
+  entry: SleepEntryRow
+  hours: NightHour[]
+  samples: SleepHeartRateSample[]
+  resting: number | null
+}) {
   const beats = hours.flatMap((hour) => (hour.heart ? [hour.heart] : []))
   if (beats.length === 0) return null
   const low = Math.min(...beats.map((beat) => beat.low))
-  const high = Math.max(...beats.map((beat) => beat.high))
   const average = Math.round(beats.reduce((sum, beat) => sum + beat.avg, 0) / beats.length)
-  const floor = Math.min(low, resting ?? low) - 3
-  const span = Math.max(1, high + 3 - floor)
-  const at = (bpm: number) => ((bpm - floor) / span) * HEART_PLOT
 
   return (
     <Reveal delay={140}>
@@ -348,56 +281,13 @@ function HeartCard({ hours, resting }: { hours: NightHour[]; resting: number | n
         <DetailHeading title="Heart rate asleep">
           <Strong>{average}</Strong> avg · low <Strong>{low}</Strong> bpm
         </DetailHeading>
-        <View
-          style={[styles.heartPlot, { height: HEART_PLOT }]}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={`Heart rate each hour asleep: ${hours
-            .map((hour) =>
-              hour.heart
-                ? `${hourLabel(new Date(hour.start).getHours())} ${hour.heart.low} to ${hour.heart.high}, average ${Math.round(hour.heart.avg)}`
-                : null,
-            )
-            .filter(Boolean)
-            .join("; ")}${resting != null ? `. Resting ${resting}` : ""}`}
-        >
-          {resting != null ? (
-            <View style={[styles.restingLine, { bottom: at(resting) }]} pointerEvents="none">
-              <DashedLine color={alpha(HEART, 0.45)} thickness={1} dash={3} />
-              <T size={px(8)} w="semibold" c={alpha(HEART, 0.8)} style={styles.restingLabel}>
-                {`RESTING ${resting}`}
-              </T>
-            </View>
-          ) : null}
-          <View style={[StyleSheet.absoluteFill, styles.heartColumns]}>
-            {hours.map((hour, index) => (
-              <HeartCapsule key={hour.start} hour={hour} index={index} at={at} />
-            ))}
-          </View>
+        <View style={styles.chart}>
+          <HeartAsleep samples={samples} bed={Date.parse(entry.bedtime)} wake={Date.parse(entry.wakeTime)} resting={resting} />
         </View>
-        <HourAxis hours={hours} />
       </FeedDetailCard>
     </Reveal>
   )
 }
-
-/** An hour's lowest to highest beat, with its average as a dot; opens out from its middle. */
-function HeartCapsule({ hour, index, at }: { hour: NightHour; index: number; at: (bpm: number) => number }) {
-  const grow = useEntry({ delay: 300 + index * COLUMN_STEP, duration: 700, easing: EASE_OUT })
-  const animated = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ scaleY: 0.2 + grow.value * 0.8 }] }))
-  const dot = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ scale: 0.4 + grow.value * 0.6 }] }))
-  if (!hour.heart) return <View style={styles.column} />
-  const bottom = at(hour.heart.low)
-  const height = Math.max(DOT, at(hour.heart.high) - bottom)
-  return (
-    <View style={styles.column}>
-      <Animated.View style={[styles.capsule, { bottom, height }, animated]} />
-      <Animated.View style={[styles.dot, { bottom: at(hour.heart.avg) - DOT / 2 }, dot]} />
-    </View>
-  )
-}
-
-const DOT = sp(2)
 
 /* ── Quality ────────────────────────────────────────────────────────────── */
 
@@ -559,29 +449,7 @@ const styles = StyleSheet.create({
   verdict: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   // A shape has no baseline, so it sits on the text's: nudged down to centre on the figures.
   verdictIcon: { transform: [{ translateY: 1.5 }] },
-  columns: { flexDirection: "row", alignItems: "flex-end", gap: COLUMN_GAP, marginTop: sp(5) },
-  column: { flex: 1, minWidth: 0, height: "100%", alignItems: "center" },
-  columnInner: { width: "100%", maxWidth: COLUMN_MAX, height: "100%" },
-  track: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: rem(0.375),
-    backgroundColor: white(0.045),
-  },
-  stack: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    gap: 1,
-    overflow: "hidden",
-    borderRadius: rem(0.375),
-    transformOrigin: "bottom",
-  },
-  axis: { flexDirection: "row", gap: COLUMN_GAP, marginTop: sp(1.5) },
-  axisLabel: { flex: 1, minWidth: 0, textAlign: "center" },
+  chart: { marginTop: sp(4) },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: sp(1.5), marginTop: sp(4) },
   fact: {
     borderRadius: 9999,
@@ -595,34 +463,6 @@ const styles = StyleSheet.create({
   factRow: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   factIcon: { width: sp(5), height: sp(5), borderRadius: 9999, alignItems: "center", justifyContent: "center" },
   swatch: { width: sp(2.5), height: sp(2.5), borderRadius: sp(0.75), marginLeft: sp(1.25), marginRight: sp(0.25) },
-  swatchAwake: { borderWidth: 1, borderColor: white(0.4) },
-  heartPlot: { marginTop: sp(5) },
-  heartColumns: { flexDirection: "row", gap: COLUMN_GAP },
-  capsule: {
-    position: "absolute",
-    width: sp(1.75),
-    borderRadius: 9999,
-    backgroundColor: alpha(HEART, 0.55),
-    transformOrigin: "center",
-  },
-  dot: {
-    position: "absolute",
-    width: DOT,
-    height: DOT,
-    borderRadius: 9999,
-    backgroundColor: "#fff1f2",
-    borderWidth: 1,
-    borderColor: HEART,
-  },
-  restingLine: { position: "absolute", left: 0, right: 0, height: 1 },
-  restingLabel: {
-    position: "absolute",
-    top: -sp(3.5),
-    right: 0,
-    letterSpacing: px(8) * 0.14,
-    textShadowColor: colors.background,
-    textShadowRadius: 4,
-  },
   legend: { flexDirection: "row", alignItems: "center", gap: sp(1.5), marginTop: sp(3) },
   legendDot: { width: sp(1.5), height: sp(1.5), borderRadius: 9999 },
   legendGap: { marginLeft: sp(2) },

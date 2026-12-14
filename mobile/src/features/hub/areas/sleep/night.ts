@@ -96,6 +96,38 @@ export function nightHours(
   return hours
 }
 
+/** One stretch of the night in one stage, in ms. */
+export type NightSpan = { start: number; end: number; stage: NightStage }
+
+/**
+ * The night as a run of stages from going to bed to waking, for the
+ * hypnogram: each record clipped to the night, in order, overlaps trimmed (a
+ * later record starts where the one before ends) and touching runs of the
+ * same stage joined into one.
+ */
+export function nightSpans(bedtime: string, wakeTime: string, stages: SleepStageSegment[]): NightSpan[] {
+  const bed = Date.parse(bedtime)
+  const wake = Date.parse(wakeTime)
+  if (!Number.isFinite(bed) || !Number.isFinite(wake) || wake <= bed || wake - bed > LONGEST_NIGHT_MS) return []
+  const sorted = stages
+    .map((segment) => ({
+      start: Math.max(Date.parse(segment.startTime), bed),
+      end: Math.min(Date.parse(segment.endTime), wake),
+      stage: nightStage(segment.type),
+    }))
+    .filter((span) => Number.isFinite(span.start) && Number.isFinite(span.end) && span.end > span.start)
+    .sort((a, b) => a.start - b.start)
+  const spans: NightSpan[] = []
+  for (const span of sorted) {
+    const previous = spans[spans.length - 1]
+    const start = previous ? Math.max(span.start, previous.end) : span.start
+    if (span.end <= start) continue
+    if (previous && previous.stage === span.stage && start - previous.end <= 60_000) previous.end = span.end
+    else spans.push({ start, end: span.end, stage: span.stage })
+  }
+  return spans
+}
+
 /** Minutes in each stage across the night: the record's own totals where it has them, else summed from the hours. */
 export function stageTotals(
   entry: { deepMinutes: number | null; lightMinutes: number | null; remMinutes: number | null; awakeMinutes: number | null },
