@@ -7,7 +7,7 @@
 import { ChevronDown, ChevronLeft, Minus, Plus } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
-import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, { ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
 import Svg, { Circle } from "react-native-svg"
 
 import {
@@ -25,7 +25,7 @@ import { Button } from "~/ui/Button"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
-import { ease } from "~/ui/motion"
+import { ease, useTimedValue } from "~/ui/motion"
 
 const UNIT_TAB: Record<FoodMeasurementUnit, string> = { g: "Grams", oz: "Ounces", piece: "Pieces", serving: "Servings" }
 const RING = sp(28)
@@ -231,10 +231,7 @@ export function PortionView({
 
 /** The weight disclosure's chevron turns as it opens. */
 function Chevron({ open }: { open: boolean }) {
-  const turn = useDerivedValue(
-    () => withTiming(open ? 1 : 0, { duration: 240, easing: ease, reduceMotion: ReduceMotion.System }),
-    [open],
-  )
+  const turn = useTimedValue(open ? 1 : 0, { duration: 240, easing: ease, reduceMotion: ReduceMotion.System })
   const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${(turn.value - 1) * 90}deg` }] }))
   return (
     <Animated.View style={animated}>
@@ -245,10 +242,7 @@ function Chevron({ open }: { open: boolean }) {
 
 /** A unit tab; its raised fill and label colour fade over (`transition-colors`, 150ms). */
 function UnitTab({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  const fill = useDerivedValue(
-    () => withTiming(selected ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [selected],
-  )
+  const fill = useTimedValue(selected ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   const raised = useAnimatedStyle(() => ({ opacity: fill.value }))
   return (
     <Press onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected }} style={styles.unit}>

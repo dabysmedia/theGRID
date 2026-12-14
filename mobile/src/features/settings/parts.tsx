@@ -13,6 +13,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTimi
 
 import { TintSwap, ValueChange, useToneStyle } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
+import { useDeferLag } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -40,12 +41,14 @@ export const snug = (size: number) => Math.round(size * 1.375 * 100) / 100
  * (`animate-fade-up stagger-n`). `still` skips the motion (Reduce motion).
  */
 export function SectionCard({ index, still = false, children }: { index: number; still?: boolean; children: ReactNode }) {
+  // Built late (a Defer), it keeps its place in the cascade timed from the screen's arrival.
+  const lag = useDeferLag()
   const shown = useSharedValue(still ? 1 : 0)
   useEffect(() => {
     shown.value = still
       ? 1
-      : withDelay(index * 45, withTiming(1, { duration: 520, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))
-  }, [index, shown, still])
+      : withDelay(Math.max(0, index * 45 - lag), withTiming(1, { duration: 520, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))
+  }, [index, shown, still, lag])
   const animated = useAnimatedStyle(() => ({
     opacity: shown.value,
     transform: [{ translateY: (1 - shown.value) * 10 }],

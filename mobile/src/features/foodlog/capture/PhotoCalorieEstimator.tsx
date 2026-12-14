@@ -22,8 +22,6 @@ import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
   useAnimatedStyle,
-  useDerivedValue,
-  withTiming,
 } from "react-native-reanimated"
 
 import { apiFetch } from "~/api/client"
@@ -34,7 +32,7 @@ import { alpha, colors, px, radius, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
-import { ease, easeOut, enter, exit, layout } from "~/ui/motion"
+import { ease, easeOut, enter, exit, layout, useTimedValue } from "~/ui/motion"
 
 export type { PhotoEstimatePrefill }
 
@@ -484,10 +482,7 @@ export function PhotoCalorieEstimator({
 
 /** `transition-transform duration-200`: the toggle's chevron turns over as the body opens. */
 function Chevron({ open }: { open: boolean }) {
-  const turn = useDerivedValue(
-    () => withTiming(open ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [open],
-  )
+  const turn = useTimedValue(open ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   return (
     <Animated.View style={animated}>

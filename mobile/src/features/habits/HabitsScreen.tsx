@@ -7,15 +7,9 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { eachDayOfInterval, endOfMonth, format, getDay, startOfMonth } from "date-fns"
 import { Check, CheckSquare, Flame, Pencil, Plus, TrendingUp, Trophy } from "lucide-react-native"
-import { useRef, useState, type ComponentType } from "react"
+import { useRef, useState, type ComponentType, type ReactNode } from "react"
 import { ActivityIndicator, StyleSheet, View } from "react-native"
-import Animated, {
-  LayoutAnimationConfig,
-  ReduceMotion,
-  useAnimatedStyle,
-  useDerivedValue,
-  withTiming,
-} from "react-native-reanimated"
+import Animated, { LayoutAnimationConfig, ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
 
 import { apiSend, useApi, useLogSaved } from "~/data/query"
 import { HabitFormSheet, type HabitFormTarget } from "~/features/habits/HabitFormSheet"
@@ -35,14 +29,17 @@ import { Btn, Enter, Note, Panel, SectionTitle, leading, text } from "~/features
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { Defer, useDeferLag } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { Screen } from "~/ui/Screen"
 import { T } from "~/ui/Text"
-import { enter, exit, layout } from "~/ui/motion"
+import { enter, exit, layout, useTimedValue } from "~/ui/motion"
 
 const ORANGE_400 = "#fb923c"
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"]
+/** The tick and the day square fill with the habit colour (`transition-colors duration-300`). */
+const TICK = { duration: 300, easing: TW_EASE, reduceMotion: ReduceMotion.System }
 
 export function HabitsScreen() {
   const user = useUser()
@@ -172,8 +169,10 @@ function HabitTracker({ userId }: { userId: string }) {
             </Animated.View>
           ) : null}
           {habits.map((habit, index) => (
-            <Animated.View key={habit.id} exiting={exit.row} layout={layout.smooth}>
-            <Enter delay={index * 40}>
+            // The first card comes in with the screen; the rest are built a frame apart while it slides in.
+            <Defer key={habit.id} immediate={index === 0}>
+            <Animated.View exiting={exit.row} layout={layout.smooth}>
+            <Staggered delay={index * 40}>
               <HabitCard
                 habit={habit}
                 dates={completionMap.get(habit.id) ?? new Set<string>()}
@@ -184,8 +183,9 @@ function HabitTracker({ userId }: { userId: string }) {
                 onToggle={() => void toggleHabit(habit)}
                 onEdit={() => openForm(habit)}
               />
-            </Enter>
+            </Staggered>
             </Animated.View>
+            </Defer>
           ))}
         </View>
       )}
@@ -203,6 +203,12 @@ function HabitTracker({ userId }: { userId: string }) {
       />
     </Screen>
   )
+}
+
+/** `Enter` timed from the screen's arrival, even for a card built a little later (Defer). */
+function Staggered({ delay, children }: { delay: number; children: ReactNode }) {
+  const lag = useDeferLag()
+  return <Enter delay={Math.max(0, delay - lag)}>{children}</Enter>
 }
 
 /** The page's opening strip: the icon, today's count and three small stats. */
@@ -440,10 +446,7 @@ function Tick({
   name: string
   onToggle: () => void
 }) {
-  const p = useDerivedValue(
-    () => withTiming(done ? 1 : 0, { duration: 300, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [done],
-  )
+  const p = useTimedValue(done ? 1 : 0, TICK)
   const fill = useAnimatedStyle(() => ({ opacity: p.value }))
   const check = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ scale: 0.8 + p.value * 0.2 }] }))
   const glyph = useAnimatedStyle(() => ({ opacity: 1 - p.value }))
@@ -471,10 +474,7 @@ function Tick({
 
 /** The viewed day in the month grid: its open square and ring give way to the habit colour when ticked. */
 function ActiveDay({ label, done, color }: { label: string; done: boolean; color: string }) {
-  const p = useDerivedValue(
-    () => withTiming(done ? 1 : 0, { duration: 300, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [done],
-  )
+  const p = useTimedValue(done ? 1 : 0, TICK)
   const fill = useAnimatedStyle(() => ({ opacity: p.value }))
   return (
     <View style={[styles.daySlot, styles.day, styles.dayOpen, styles.dayActive]}>

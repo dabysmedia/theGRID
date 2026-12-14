@@ -26,7 +26,6 @@ import Animated, {
   cancelAnimation,
   interpolateColor,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withRepeat,
   withDelay,
@@ -35,7 +34,7 @@ import Animated, {
 } from "react-native-reanimated"
 
 import { absoluteFill } from "~/ui/layout"
-import { ease, useMotionReduced } from "~/ui/motion"
+import { ease, useMotionReduced, useTimedValue } from "~/ui/motion"
 
 /** Tailwind's default `transition-*` curve (`cubic-bezier(0.4, 0, 0.2, 1)`). */
 export const TW_EASE = Easing.bezier(0.4, 0, 0.2, 1)
@@ -166,13 +165,41 @@ export function Settle({
   children: ReactNode
 }) {
   const reduced = useMotionReduced()
-  // Decided once, as it mounts.
+  // Decided once, as it mounts. One that never moves is a plain view: a screen
+  // shows dozens of values (ValueChange) that only settle when they change, and
+  // each would otherwise set up an animation on the UI thread as it mounts.
   const [still] = useState(!animate || reduced)
-  const p = useSharedValue(still ? 1 : 0)
+  if (still) return <View style={style}>{children}</View>
+  return (
+    <SettleIn x={x} y={y} from={from} duration={duration} delay={delay} easing={easing} style={style}>
+      {children}
+    </SettleIn>
+  )
+}
+
+function SettleIn({
+  x,
+  y,
+  from,
+  duration,
+  delay,
+  easing,
+  style,
+  children,
+}: {
+  x: number
+  y: number
+  from: number
+  duration: number
+  delay: number
+  easing: typeof ease
+  style?: StyleProp<ViewStyle>
+  children: ReactNode
+}) {
+  const p = useSharedValue(0)
   useEffect(() => {
-    if (still) return
     p.value = withDelay(delay, withTiming(1, { duration, easing, reduceMotion: ReduceMotion.System }))
-  }, [p, still, delay, duration, easing])
+  }, [p, delay, duration, easing])
   const animated = useAnimatedStyle(() => ({
     opacity: from + (1 - from) * p.value,
     transform: [{ translateX: (1 - p.value) * x }, { translateY: (1 - p.value) * y }],
@@ -293,10 +320,7 @@ export function TintSwap({
   duration?: number
   style?: StyleProp<ViewStyle>
 }) {
-  const p = useDerivedValue(
-    () => withTiming(on ? 1 : 0, { duration, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [on, duration],
-  )
+  const p = useTimedValue(on ? 1 : 0, { duration, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   const rest = useAnimatedStyle(() => ({ opacity: 1 - p.value }))
   const active = useAnimatedStyle(() => ({ opacity: p.value }))
   return (
@@ -321,10 +345,7 @@ type Tone = { borderColor: string; backgroundColor: string }
  * `Animated.View` style after the static styles.
  */
 export function useToneStyle(on: boolean, off: Tone, onTone: Tone, duration = 180) {
-  const p = useDerivedValue(
-    () => withTiming(on ? 1 : 0, { duration, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [on, duration],
-  )
+  const p = useTimedValue(on ? 1 : 0, { duration, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   return useAnimatedStyle(() => ({
     borderColor: interpolateColor(p.value, [0, 1], [off.borderColor, onTone.borderColor]),
     backgroundColor: interpolateColor(p.value, [0, 1], [off.backgroundColor, onTone.backgroundColor]),

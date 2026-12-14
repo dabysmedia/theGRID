@@ -20,6 +20,7 @@ import { VacationModeSettings } from "~/features/settings/VacationModeSettings"
 import { WorkCycleSettings } from "~/features/settings/WorkCycleSettings"
 import { useUser } from "~/session/SessionContext"
 import { sp } from "~/theme"
+import { Defer } from "~/ui/Defer"
 import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
 import { useMotionReduced } from "~/ui/motion"
 
@@ -45,67 +46,81 @@ export function SettingsScreen() {
           <View key={user.id} style={styles.sections}>
             <SectionCard index={1} still={still}>
               <WorkCycleSettings />
-              <HudDivider />
-              <VacationModeSettings />
+              {/* Below the fold: built a frame after the schedule. */}
+              <Defer>
+                <HudDivider />
+                <VacationModeSettings />
+              </Defer>
             </SectionCard>
 
-            <SectionCard index={2} still={still}>
-              <SectionHeading
-                icon={LayoutGrid}
-                title="Your hub"
-                description="Choose which areas your hub shows and put them in your order. Saved per profile on this device."
-              />
-              <HudDivider />
-              <HubLayoutSettings />
-            </SectionCard>
+            {/* The rest is built a frame apart while the screen slides in (building it all at once held the push back). */}
+            <Defer>
+              <SectionCard index={2} still={still}>
+                <SectionHeading
+                  icon={LayoutGrid}
+                  title="Your hub"
+                  description="Choose which areas your hub shows and put them in your order. Saved per profile on this device."
+                />
+                <HudDivider />
+                <HubLayoutSettings />
+              </SectionCard>
+            </Defer>
 
-            <SectionCard index={3} still={still}>
-              <SectionHeading
-                icon={Sparkles}
-                title="App experience"
-                description="How the app feels on this device. Saved per profile."
-              />
-              <HudDivider />
-              <AppPreferencesSettings />
-            </SectionCard>
+            <Defer>
+              <SectionCard index={3} still={still}>
+                <SectionHeading
+                  icon={Sparkles}
+                  title="App experience"
+                  description="How the app feels on this device. Saved per profile."
+                />
+                <HudDivider />
+                <AppPreferencesSettings />
+              </SectionCard>
+            </Defer>
 
-            <SectionCard index={4} still={still}>
-              <SectionHeading
-                icon={PlugZap}
-                title="Connections"
-                description="Sync steps, sleep, heart rate and workouts from your health apps and devices."
-              />
-              <HudDivider />
-              <View style={styles.connections}>
-                <GoogleHealthSettings />
-                <Hairline />
-                <GarminSettings />
-                <Hairline />
-                <StravaSettings />
-                <Hairline />
-                <WhoopSettings />
-              </View>
-            </SectionCard>
+            <Defer>
+              <SectionCard index={4} still={still}>
+                <SectionHeading
+                  icon={PlugZap}
+                  title="Connections"
+                  description="Sync steps, sleep, heart rate and workouts from your health apps and devices."
+                />
+                <HudDivider />
+                <View style={styles.connections}>
+                  <GoogleHealthSettings />
+                  <Hairline />
+                  <GarminSettings />
+                  <Hairline />
+                  <StravaSettings />
+                  <Hairline />
+                  <WhoopSettings />
+                </View>
+              </SectionCard>
+            </Defer>
 
-            <SectionCard index={5} still={still}>
-              <SectionHeading
-                icon={BellRing}
-                title="Alerts"
-                description="Choose which reminders and notifications THEGRID can send."
-              />
-              <HudDivider />
-              <AlertsSettings />
-            </SectionCard>
+            <Defer>
+              <SectionCard index={5} still={still}>
+                <SectionHeading
+                  icon={BellRing}
+                  title="Alerts"
+                  description="Choose which reminders and notifications THEGRID can send."
+                />
+                <HudDivider />
+                <AlertsSettings />
+              </SectionCard>
+            </Defer>
 
-            <SectionCard index={6} still={still}>
-              <SectionHeading
-                icon={KeyRound}
-                title="Agent access"
-                description="Give a trusted agent access to read and log food, workouts, and other tracking data for your profile."
-              />
-              <HudDivider />
-              <AgentAccessSettings />
-            </SectionCard>
+            <Defer>
+              <SectionCard index={6} still={still}>
+                <SectionHeading
+                  icon={KeyRound}
+                  title="Agent access"
+                  description="Give a trusted agent access to read and log food, workouts, and other tracking data for your profile."
+                />
+                <HudDivider />
+                <AgentAccessSettings />
+              </SectionCard>
+            </Defer>
           </View>
         ) : null}
       </ScrollView>

@@ -34,7 +34,7 @@ import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
-import { easeGlide, useMotionReduced } from "~/ui/motion"
+import { easeGlide, useMotionReduced, useTimedValue } from "~/ui/motion"
 import { holdSettledSync } from "~/ui/settledSync"
 
 /* ── Scroll context ─────────────────────────────────────────────────────── */
@@ -1328,7 +1328,7 @@ export function FeedMoreToggle({
   // A ring that leads here can open the full view too (`focusSection(title, { open: true })`).
   useEffect(() => registerOpener(title, () => onOpenChange(true)), [registerOpener, title, onOpenChange])
   const text = open ? tint(color, 35) : tint(color, 68)
-  const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: 300 }), [open])
+  const turn = useTimedValue(open ? 1 : 0, { duration: 300 })
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   return (
     <Press

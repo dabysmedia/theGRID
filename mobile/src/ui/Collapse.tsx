@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
-import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated"
 
 import { motion } from "~/theme"
-import { ease, timing } from "~/ui/motion"
+import { ease, timing, useTimedValue } from "~/ui/motion"
 
 /**
  * Grows and shrinks its content in place (the web app's `HubCollapse`).
@@ -37,10 +37,7 @@ export function Collapse({
   const [mounted, setMounted] = useState(open || !lazy)
   if (open && !mounted) setMounted(true)
 
-  const progress = useDerivedValue(
-    () => withTiming(open ? 1 : 0, { duration, easing: ease, reduceMotion: ReduceMotion.System }),
-    [open, duration],
-  )
+  const progress = useTimedValue(open ? 1 : 0, { duration, easing: ease, reduceMotion: ReduceMotion.System })
   const shut = hold?.shut
   const animated = useAnimatedStyle(() => {
     const shown = shut && shut.value ? 0 : progress.value

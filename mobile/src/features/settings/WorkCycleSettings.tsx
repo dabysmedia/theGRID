@@ -8,7 +8,7 @@ import type { LucideIcon } from "lucide-react-native"
 import { CalendarDays, CalendarRange, MoonStar } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { Easing, ReduceMotion, interpolateColor, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, { Easing, ReduceMotion, interpolateColor, useAnimatedStyle } from "react-native-reanimated"
 
 import { stepsDayKey } from "@/lib/steps-day"
 import { DEFAULT_WORK_CYCLE_ANCHOR, DEFAULT_WORK_CYCLE_PATTERN, getTrackingPeriod } from "@/lib/work-cycle"
@@ -24,7 +24,7 @@ import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
-import { enter, exit } from "~/ui/motion"
+import { enter, exit, useTimedValue } from "~/ui/motion"
 
 type Draft = { enabled?: boolean; anchorDate?: string; goal?: number }
 
@@ -216,14 +216,8 @@ function OptionCard({
   disabled: boolean
 }) {
   // As the web's OptionCard: the card's tone fades (180ms), the ring recolours (200ms) and the dot scales in (--motion-base).
-  const p = useDerivedValue(
-    () => withTiming(selected ? 1 : 0, { duration: 280, easing: EASE, reduceMotion: ReduceMotion.System }),
-    [selected],
-  )
-  const ringOn = useDerivedValue(
-    () => withTiming(selected ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [selected],
-  )
+  const p = useTimedValue(selected ? 1 : 0, { duration: 280, easing: EASE, reduceMotion: ReduceMotion.System })
+  const ringOn = useTimedValue(selected ? 1 : 0, { duration: 200, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: p.value }] }))
   const ring = useAnimatedStyle(() => ({
     borderColor: interpolateColor(ringOn.value, [0, 1], [RING_OFF, colors.primary]),

@@ -24,7 +24,6 @@ import Animated, {
   ReduceMotion,
   useAnimatedProps,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withDelay,
   withSequence,
@@ -41,7 +40,7 @@ import { alpha, colors, mutedFg, px, radius, rem, sp, tint, ui, wash, white } fr
 import { haptic } from "~/ui/haptics"
 import { Collapse } from "~/ui/Collapse"
 import { absoluteFill } from "~/ui/layout"
-import { ease, easeOut } from "~/ui/motion"
+import { ease, easeOut, useTimedValue } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
@@ -286,7 +285,7 @@ export function Chip({ children, tone = "area", dot = false }: { children: React
 /** The radio dot, as on the kit's option card: a ring that fills in the area colour. */
 function Radio({ selected }: { selected: boolean }) {
   const { color } = useArea()
-  const on = useDerivedValue(() => withTiming(selected ? 1 : 0, { duration: 280, easing: ease }), [selected])
+  const on = useTimedValue(selected ? 1 : 0, { duration: 280, easing: ease })
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }))
   return (
     <View style={[styles.radio, { borderColor: selected ? color : alpha(colors.mutedForeground, 0.4) }]}>
@@ -335,7 +334,7 @@ export function ChoiceCard({
   accessibilityHint,
 }: ChoiceCardProps) {
   const { color } = useArea()
-  const lit = useDerivedValue(() => withTiming(selected ? 1 : 0, { duration: 220 }), [selected])
+  const lit = useTimedValue(selected ? 1 : 0, { duration: 220 })
   const highlight = useAnimatedStyle(() => ({ opacity: lit.value }))
   return (
     <Animated.View entering={rise(index)}>

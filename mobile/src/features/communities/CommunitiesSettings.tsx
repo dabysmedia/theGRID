@@ -9,7 +9,7 @@ import * as ImagePicker from "expo-image-picker"
 import { ChevronDown, Crown, ImageUp, Plus, Search, Trash2, UserPlus, X } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, { ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
 
 import { COMMUNITY_COLORS, COMMUNITY_NAME_MAX, COMMUNITY_SEARCH_MIN } from "@/lib/communities/rules"
 import type { CommunityDetail, CommunityInviteCandidate, CommunitySummary } from "@/lib/communities/types"
@@ -31,6 +31,7 @@ import { Collapse } from "~/ui/Collapse"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
+import { useTimedValue } from "~/ui/motion"
 
 const members = (count: number) => `${count} ${count === 1 ? "member" : "members"}`
 const SHOWING = accents.crew
@@ -121,10 +122,7 @@ function CommunityRow({
   viewerId: string
 }) {
   const { busy, message, run } = useCommunityAction()
-  const turn = useDerivedValue(
-    () => withTiming(open ? 1 : 0, { duration: MOTION_BASE, easing: EASE, reduceMotion: ReduceMotion.System }),
-    [open],
-  )
+  const turn = useTimedValue(open ? 1 : 0, { duration: MOTION_BASE, easing: EASE, reduceMotion: ReduceMotion.System })
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   const highlighted = showing && canSwitch
   return (

@@ -6,7 +6,7 @@
 import { Trash2 } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
-import Animated, { ReduceMotion, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
+import Animated, { ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
 
 import { apiSend } from "~/data/query"
 import { COLOR_OPTIONS, ICON_MAP, ICON_OPTIONS, type Habit } from "~/features/habits/model"
@@ -19,6 +19,7 @@ import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
 import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
+import { useTimedValue } from "~/ui/motion"
 
 /** Which habit the sheet edits (null = a new one); `seq` changes on every open so the form starts clean. */
 export type HabitFormTarget = { habit: Habit | null; seq: number }
@@ -195,10 +196,7 @@ function HabitForm({ target, onClose, onCreated, onUpdated, onDeleted }: Props) 
 
 /** A colour choice: the chosen one grows a little and takes a ring (`scale-110 ring-2`, 150ms). */
 function Swatch({ color, selected }: { color: string; selected: boolean }) {
-  const p = useDerivedValue(
-    () => withTiming(selected ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [selected],
-  )
+  const p = useTimedValue(selected ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   const grow = useAnimatedStyle(() => ({ transform: [{ scale: 1 + p.value * 0.1 }] }))
   const ring = useAnimatedStyle(() => ({ opacity: p.value }))
   return (

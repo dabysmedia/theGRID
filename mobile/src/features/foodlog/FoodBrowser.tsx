@@ -27,8 +27,6 @@ import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
   useAnimatedStyle,
-  useDerivedValue,
-  withTiming,
 } from "react-native-reanimated"
 
 import {
@@ -67,7 +65,7 @@ import { Collapse } from "~/ui/Collapse"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
-import { ease, easeGlide, enter } from "~/ui/motion"
+import { ease, easeGlide, enter, useTimedValue } from "~/ui/motion"
 
 /** Which shelf of foods the composer is showing. */
 export type FoodBrowseMode = "search" | "library"
@@ -847,10 +845,7 @@ const rowIn = enter.fade
 
 /** The hidden-suggestions chevron turns as the list opens. */
 function Chevron({ open }: { open: boolean }) {
-  const turn = useDerivedValue(
-    () => withTiming(open ? 1 : 0, { duration: 240, easing: ease, reduceMotion: ReduceMotion.System }),
-    [open],
-  )
+  const turn = useTimedValue(open ? 1 : 0, { duration: 240, easing: ease, reduceMotion: ReduceMotion.System })
   const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${(turn.value - 1) * 90}deg` }] }))
   return (
     <Animated.View style={animated}>

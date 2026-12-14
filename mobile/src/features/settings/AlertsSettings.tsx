@@ -42,6 +42,7 @@ import { request, serverError } from "~/features/settings/api"
 import { BlockHeading, HudDivider, Note, Small, SourceIcon, Toggle, snug } from "~/features/settings/parts"
 import { PickerField } from "~/features/settings/PickerField"
 import { alpha, colors, mutedFg, px, radius, sp, white } from "~/theme"
+import { Defer } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
 import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
@@ -147,8 +148,10 @@ export function AlertsSettings() {
           <Note kind="err">{loadError?.message ?? "Could not load your reminders."}</Note>
         ) : (
           <View style={styles.categories}>
-            {BY_CATEGORY.map((category) => (
-              <View key={category.key} style={styles.category}>
+            {/* A dozen reminders with their pickers: built a category a frame, so the list never stalls the screen. */}
+            {BY_CATEGORY.map((category, index) => (
+              <Defer key={category.key} immediate={index === 0}>
+              <View style={styles.category}>
                 <T size={px(10)} w="semibold" c={mutedFg(0.55)} accessibilityRole="header" style={styles.categoryTitle}>
                   {category.label}
                 </T>
@@ -200,6 +203,7 @@ export function AlertsSettings() {
                   })}
                 </View>
               </View>
+              </Defer>
             ))}
           </View>
         )}

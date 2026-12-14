@@ -24,7 +24,10 @@ import {
   LinearTransition,
   ReduceMotion,
   useReducedMotion,
+  useSharedValue,
+  withTiming,
   ZoomIn,
+  type SharedValue,
   type WithTimingConfig,
 } from "react-native-reanimated"
 
@@ -99,6 +102,27 @@ export function useMotionReduced(): boolean {
   const system = useReducedMotion()
   const { prefs } = useAppPreferences()
   return system || prefs.reduceMotion
+}
+
+/**
+ * A shared value that starts at `target` and tweens (`withTiming`) to each new
+ * one. The same motion as
+ * `useDerivedValue(() => withTiming(target, config), [target])`, without a
+ * derived worklet kept running for every instance: each of those is set up on
+ * the UI thread as it mounts, and a screen of buttons and tabs paid for one per
+ * control before it could slide in.
+ *
+ *   const shown = useTimedValue(open ? 1 : 0, timing.fast)
+ */
+export function useTimedValue(target: number, config: WithTimingConfig): SharedValue<number> {
+  const value = useSharedValue(target)
+  const last = useRef(target)
+  useEffect(() => {
+    if (last.current === target) return
+    last.current = target
+    value.value = withTiming(target, config)
+  }, [target, config, value])
+  return value
 }
 
 /**

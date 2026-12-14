@@ -10,8 +10,6 @@ import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
   useAnimatedStyle,
-  useDerivedValue,
-  withTiming,
 } from "react-native-reanimated"
 
 import { draftMealItemTotals, type DraftMealItem } from "@/lib/calories/log-food"
@@ -25,7 +23,7 @@ import { alpha, colors, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
-import { easeOut, enter, exit, layout } from "~/ui/motion"
+import { easeOut, enter, exit, layout, useTimedValue } from "~/ui/motion"
 
 /** The footer's own `gap`, folded into the error line's reveal so a shut one takes no room. */
 const FOOTER_GAP = sp(2)
@@ -179,10 +177,7 @@ export function MealTray({
 
 /** The tray's chevron turns over as it opens (`transition-transform`). */
 function Chevron({ open }: { open: boolean }) {
-  const turn = useDerivedValue(
-    () => withTiming(open ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System }),
-    [open],
-  )
+  const turn = useTimedValue(open ? 1 : 0, { duration: 150, easing: TW_EASE, reduceMotion: ReduceMotion.System })
   const animated = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   return (
     <Animated.View style={animated}>
