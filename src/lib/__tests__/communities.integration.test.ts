@@ -25,6 +25,8 @@ it.skipIf(!enabled)(
     const { GET: getToday } = await import("@/app/api/community/today/route")
     const { GET: getMemberMonth } = await import("@/app/api/community/member-month/route")
     const { GET: getJournal } = await import("@/app/api/journal/route")
+    const image = await import("@/app/api/communities/[id]/image/route")
+    const uploads = await import("@/app/api/uploads/[...path]/route")
 
     const cookies = new Map<string, string>()
     const cookieFor = async (id: string) => {
@@ -97,6 +99,37 @@ it.skipIf(!enabled)(
     expect(gym.status).toBe(201)
     expect(gym.json).toMatchObject({ name: "Iron Temple", role: "organizer", memberCount: 1 })
     const gymId = gym.json.id as string
+
+    // Organizer-only image upload, served publicly like avatars.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    )
+    const upload = async (as: string) => {
+      const form = new FormData()
+      form.set("file", new File([png], "x.png", { type: "image/png" }))
+      const res = await image.POST(
+        new NextRequest(new URL(`/api/communities/${gymId}/image`, "http://0.0.0.0:8080"), {
+          method: "POST",
+          headers: { cookie: await cookieFor(as) },
+          body: form,
+        }),
+        { params: Promise.resolve({ id: gymId }) },
+      )
+      return { status: res.status, json: await res.json() }
+    }
+    const serve = async (url: string) =>
+      (
+        await uploads.GET(new NextRequest(new URL(url, "http://0.0.0.0:8080")), {
+          params: Promise.resolve({ path: url.split("/").slice(2) }),
+        })
+      ).status
+    expect((await upload(cy.id)).status).toBe(404)
+    const uploaded = await upload(ben.id)
+    expect(uploaded.status).toBe(201)
+    const imageUrl = uploaded.json.imageUrl as string
+    expect(imageUrl).toMatch(/^\/uploads\/communities\/.+\.png$/)
+    expect(await serve(imageUrl)).toBe(200)
     const search = await call(invites.GET, ben.id, `/api/communities/${gymId}/invites?q=c`, {
       params: { id: gymId },
     })
@@ -204,6 +237,8 @@ it.skipIf(!enabled)(
       params: { id: gymId, userId: ben.id },
     })
     expect(await prisma.community.findUnique({ where: { id: gymId } })).toBeNull()
+    // ...and its image file with it.
+    expect(await serve(imageUrl)).toBe(404)
   },
   60_000,
 )

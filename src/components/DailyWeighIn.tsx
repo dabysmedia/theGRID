@@ -5,6 +5,7 @@ import { flushSync } from "react-dom"
 import Link from "next/link"
 import { ArrowDown, ArrowUp, ChevronRight, Minus, Users, TrendingDown, TrendingUp } from "lucide-react"
 import { apiFetch } from "@/lib/api-fetch"
+import { useCommunityVersion } from "@/components/communities/useCommunities"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -140,6 +141,7 @@ function useCrewDayGrades(): CrewDayGrade[] {
   const { user } = useUser()
   const userId = user?.id
   const [grades, setGrades] = useState<CrewDayGrade[]>([])
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     if (!userId) return
     let cancelled = false
@@ -153,7 +155,7 @@ function useCrewDayGrades(): CrewDayGrade[] {
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, communityVersion])
   return grades
 }
 

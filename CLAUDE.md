@@ -37,6 +37,8 @@ Local dev needs no `.env`: the DB defaults to the local SQLite file `prisma/dev.
 
 **AI Coach** (`src/app/coach`, `src/app/api/coach`, `src/lib/coach`): uses `@anthropic-ai/sdk` server-side only, optional (skips gracefully without an API key). Model picker keys live in `src/lib/coach/models.ts`; conversations/messages persist via `CoachConversation`/`CoachMessage` models, including JSON-encoded attachments.
 
+**Communities** (`src/lib/communities`, `src/app/api/communities`): who sees whom. A profile sees other profiles only through a community both are in (`Community` / `CommunityMember` / `CommunityInvite`); the hub shows one at a time (`User.activeCommunityId`). Any route that returns another profile's activity, standings, PRs, journal or photos must get its member list from `communityScope(viewerId, communityParam(req))` (or check `sharesCommunity`) — never query all users. The original crew has the fixed id `crew` and is created once, lazily, with every existing profile (`ensureDefaultCommunity`); new profiles join auto-join communities in `POST /api/users`.
+
 **Agent export API** (`src/app/api/agent`, `src/lib/agent`): a separate, read-oriented public-ish API surface for exporting a user's data (`export-profile.ts`, `period-rollups.ts`, `serialize.ts`, `public-routes.ts`, `timezone.ts`) — distinct from the AI Coach.
 
 **Google Health / Fitbit sync** (`src/lib/google-health`): OAuth tokens stored in `GoogleHealthConnection`; syncs steps, sleep, and vitals (`VitalDailyEntry`, `HeartRateSample`) every 15 minutes via three redundant paths — the in-process scheduler (prod only, disable with `GOOGLE_HEALTH_SCHEDULER=0`), the `/api/google-health/cron` endpoint, and a GitHub Actions workflow backup. Local dev intentionally does not run this loop.

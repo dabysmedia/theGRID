@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { apiFetch } from "@/lib/api-fetch"
+import { useCommunityVersion } from "@/components/communities/useCommunities"
 import type { CommunityMonth } from "@/lib/community"
 import type { GradeSuggestion } from "@/lib/grade-suggestion"
 import type { WeightAnalytics } from "@/lib/weight-projection"
@@ -19,6 +20,8 @@ export function useCommunityMonth(month: string, userId: string | null | undefin
   const [result, setResult] = useState<{ key: string; data: CommunityMonth } | null>(null)
   const [error, setError] = useState(false)
   const [suggestion, setSuggestion] = useState<GradeSuggestionResponse | null>(null)
+  // Switching community refetches the month for the one now shown.
+  const communityVersion = useCommunityVersion()
 
   useEffect(() => {
     if (!userId) return
@@ -62,7 +65,7 @@ export function useCommunityMonth(month: string, userId: string | null | undefin
       document.removeEventListener("visibilitychange", refresh)
       window.clearInterval(interval)
     }
-  }, [month, userId])
+  }, [month, userId, communityVersion])
 
   // Keep showing the previous month's payload while the next one loads, but never
   // another profile's.

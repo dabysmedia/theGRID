@@ -83,6 +83,8 @@ import {
   type GradeSuggestion,
 } from "@/lib/grade-suggestion"
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
+import { CommunityBar } from "@/components/communities/CommunityBar"
+import { useCommunityVersion } from "@/components/communities/useCommunities"
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const calendarLegend = [
@@ -559,6 +561,7 @@ function CommunityPrBoard({ members, userId }: { members: CommunityMember[]; use
   const [data, setData] = useState<CommunityPrsResponse | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     const request = new AbortController()
     apiFetch("/api/community/prs", { cache: "no-store", signal: request.signal })
@@ -575,7 +578,7 @@ function CommunityPrBoard({ members, userId }: { members: CommunityMember[]; use
         if (!request.signal.aborted) setError(true)
       })
     return () => request.abort()
-  }, [retry])
+  }, [retry, communityVersion])
 
   if (!data) {
     return error ? (
@@ -1297,6 +1300,7 @@ function useMemberMonth(memberId: string | null, month: string) {
     error: string | null
   } | null>(null)
   const [retry, setRetry] = useState(0)
+  const communityVersion = useCommunityVersion()
   const key = memberId ? memberId + "|" + month : null
   useEffect(() => {
     if (!memberId || !key) return
@@ -1322,7 +1326,7 @@ function useMemberMonth(memberId: string | null, month: string) {
         setState((prev) => (prev?.key === key && prev.data ? prev : { key, data: null, error }))
       })
     return () => request.abort()
-  }, [memberId, month, key, retry])
+  }, [memberId, month, key, retry, communityVersion])
   const current = state && state.key === key ? state : null
   return {
     data: current?.data ?? null,
@@ -1715,6 +1719,7 @@ function CommunityBoard({
   const [data, setData] = useState<CommunityMonth | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     let controller: AbortController
     async function load() {
@@ -1751,7 +1756,7 @@ function CommunityBoard({
       window.clearInterval(interval)
       document.removeEventListener("visibilitychange", refresh)
     }
-  }, [month, retry])
+  }, [month, retry, communityVersion])
 
   // The viewer's own private suggestion for their today. Refetched whenever the community
   // data refreshes (focus, log saves, the minute poll) so it follows newly logged activity.
@@ -1902,6 +1907,7 @@ function CommunityBoard({
         data-community-scroll=""
         className="-mx-1 min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-5 pt-3"
       >
+        <CommunityBar />
         {error && (
           <div
             role="alert"

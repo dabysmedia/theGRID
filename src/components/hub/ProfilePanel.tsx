@@ -10,6 +10,7 @@ import {
   Target,
   Trophy,
   UserRound,
+  Users,
   type LucideIcon,
 } from "lucide-react"
 import { UserProfileAvatar, ProfileSwitcher } from "@/components/ProfileSwitcher"
@@ -20,6 +21,8 @@ import { TrainingStyleSettings } from "@/components/TrainingStyleSettings"
 import { normalizeTrainingSplit, TRAINING_SPLIT_DEFINITIONS } from "@/lib/workouts/training-split"
 import { normalizeTrainingStyle, TRAINING_STYLE_DEFINITIONS } from "@/lib/workouts/training-style"
 import { ProgressScreen } from "@/components/progress/ProgressScreen"
+import { CommunitiesSettings } from "@/components/communities/CommunitiesSettings"
+import { useCommunityVersion } from "@/components/communities/useCommunities"
 import { Button } from "@/components/ui/button"
 import { SectionHeading } from "@/components/hub/SectionHeading"
 import { Disclosure } from "@/components/ui/disclosure"
@@ -78,6 +81,8 @@ function ProfileContent({
   const [overview, setOverview] = useState<Overview | null>(null)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
+  // Ranks are within the community the hub shows; switching refetches them.
+  const communityVersion = useCommunityVersion()
   useEffect(() => {
     let request: AbortController
     async function load() {
@@ -110,7 +115,7 @@ function ProfileContent({
       window.removeEventListener("grid:log-saved", load)
       window.removeEventListener("grid:goals-updated", load)
     }
-  }, [user.id, reload])
+  }, [user.id, reload, communityVersion])
 
   const { stats, ranks } = overview ?? {}
   const [view, setViewState] = useState<ProfileView>("progress")
@@ -261,6 +266,14 @@ function ProfileContent({
           </Customize>
           <Customize
             index={4}
+            label="Communities"
+            description="Who sees your activity: your crews, invites and organizers"
+            icon={Users}
+          >
+            <CommunitiesSettings />
+          </Customize>
+          <Customize
+            index={5}
             label="Account"
             description="Switch profiles or add someone new"
             icon={UserRound}
