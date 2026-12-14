@@ -107,7 +107,7 @@ function ClaimAccountFlow({ onClose }: { onClose: () => void }) {
 
   const confirm = () =>
     run(async () => {
-      const res = await authPost<SignInResponse>("/api/auth/verify", { email, code })
+      const res = await authPost<SignInResponse>("/api/auth/verify", { email, code }, { signIn: true })
       if (!res.ok) return setError(res.error)
       // The server signed this profile out everywhere and gave this device a fresh cookie.
       await finishSignIn(res.data.user)

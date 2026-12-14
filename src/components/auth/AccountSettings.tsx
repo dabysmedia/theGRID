@@ -145,7 +145,7 @@ function SignOutEverywhere() {
     if (busy) return
     setBusy(true)
     setError("")
-    const res = await authPost("/api/auth/logout-all")
+    const res = await authPost("/api/auth/logout-all", {}, { changesSession: true })
     setBusy(false)
     if (!res.ok) return setError(res.error)
     // The server already ended this device's session too.
@@ -197,7 +197,9 @@ function DeleteAccount({ name, credential }: { name: string; credential: "passwo
     if (busy || !ready) return
     setBusy(true)
     setError("")
-    const res = await authPost("/api/auth/delete", credential === "pin" ? { pin: secret } : { password: secret })
+    const res = await authPost("/api/auth/delete", credential === "pin" ? { pin: secret } : { password: secret }, {
+      changesSession: true,
+    })
     if (!res.ok) {
       setBusy(false)
       return setError(res.error)

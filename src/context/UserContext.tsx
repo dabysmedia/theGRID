@@ -11,7 +11,14 @@ import {
 } from "react"
 import type { TrainingStyle } from "@/lib/workouts/training-style"
 import type { TrainingSplit } from "@/lib/workouts/training-split"
-import { apiFetch } from "@/lib/api-fetch"
+import {
+  apiFetch,
+  changeSession,
+  isSessionCurrent,
+  markSessionChanged,
+  sessionGeneration,
+  sessionSettled,
+} from "@/lib/api-fetch"
 import {
   DEFAULT_AUTH_CONFIG,
   loginModeFor,
@@ -100,6 +107,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   const refreshUsers = useCallback(async () => {
     try {
+      // Never asks mid sign-in or sign-out: the answer would be about the cookie on its way out.
+      await sessionSettled()
+      const sentAt = sessionGeneration()
       const [profilesResponse, sessionResponse] = await Promise.all([
         fetch("/api/users", { cache: "no-store" }),
         fetch("/api/users/session", { cache: "no-store", credentials: "same-origin" }),
@@ -107,9 +117,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
       // Without the picker there is no list, but the session (an account's) still restores.
       const gone = profilesResponse.status === 410
       if (!profilesResponse.ok && !gone) return undefined
-      setPickerGone(gone)
 
       const list = gone ? [] : ((await profilesResponse.json()) as UserProfile[])
+      // A sign-in or sign-out overlapped: this answer is about the old session, so it changes nothing.
+      if (!isSessionCurrent(sentAt)) return undefined
+      setPickerGone(gone)
       setUsers(list)
       if (sessionResponse.ok) {
         const session = (await sessionResponse.json()) as { user?: UserProfile }
@@ -178,17 +190,33 @@ export function UserProvider({ children }: { children: ReactNode }) {
     storeUser(u)
   }, [])
 
-  const logout = useCallback(() => {
-    void fetch("/api/users/session", { method: "DELETE", credentials: "same-origin" }).catch(() => {})
+  const signOutHere = useCallback(() => {
     setUser(null)
     storeUser(null)
   }, [])
 
+  const logout = useCallback(() => {
+    void changeSession(() => fetch("/api/users/session", { method: "DELETE", credentials: "same-origin" })).catch(
+      () => {},
+    )
+    signOutHere()
+  }, [signOutHere])
+
   useEffect(() => {
-    const onExpired = () => logout()
+    // The server already refused that cookie, so there is nothing to revoke: only this device signs
+    // out. (A DELETE here would carry whatever cookie is current, maybe one a sign-in just set.)
+    const onExpired = () => signOutHere()
+    // Another tab signing in or out changes the cookie this tab sends.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY || event.key === null) markSessionChanged()
+    }
     window.addEventListener("grid:session-expired", onExpired)
-    return () => window.removeEventListener("grid:session-expired", onExpired)
-  }, [logout])
+    window.addEventListener("storage", onStorage)
+    return () => {
+      window.removeEventListener("grid:session-expired", onExpired)
+      window.removeEventListener("storage", onStorage)
+    }
+  }, [signOutHere])
 
   const value = useMemo<UserContextValue>(
     () => ({
