@@ -33,9 +33,11 @@ import {
   A_FLOOR_CARDIO_ONLY_MINUTES,
   A_FLOOR_CARDIO_WITH_STEPS_MINUTES,
   A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES,
+  A_FLOOR_STEPS_WITH_WORKOUT,
   A_LINE,
   B_LINE,
   BASE_MAX_POINTS,
+  CALORIE_OVERSHOOT_ZERO,
   FOOD_BONUS_MAX,
   GRADE_POINT_WEIGHTS,
   INACTIVE_STEPS_MAX,
@@ -115,6 +117,14 @@ function GradeRules() {
     <Token icon={Activity} color={tw.teal300} value={`${minutes}m`} label={`${minutes}+ minutes of cardio`} />
   )
   const stepGoal = <Token icon={Footprints} color={tw.sky300} value="goal" label="step goal hit" />
+  const workoutSteps = (
+    <Token
+      icon={Footprints}
+      color={tw.sky300}
+      value={`${A_FLOOR_STEPS_WITH_WORKOUT / 1000}k`}
+      label={`${A_FLOOR_STEPS_WITH_WORKOUT.toLocaleString("en-US")}+ steps`}
+    />
+  )
   const noWorkout = <Token icon={Dumbbell} color={tw.amber300} label="no workout" crossed />
   const noCardio = <Token icon={Activity} color={tw.teal300} label="no cardio" crossed />
 
@@ -193,8 +203,8 @@ function GradeRules() {
           </View>
           <View style={styles.note}>
             <Flame size={ICON} color={tw.orange300} strokeWidth={2} />
-            <T size={px(10)} c={alpha(tw.orange200, 0.8)}>
-              no food log never lowers a grade
+            <T size={px(10)} c={alpha(tw.orange200, 0.8)} style={styles.noteText}>
+              full on goal, fades to 0 by {Math.round(CALORIE_OVERSHOOT_ZERO * 100)}% off · no log never lowers a grade
             </T>
           </View>
         </View>
@@ -237,6 +247,11 @@ function GradeRules() {
             {workout}
             <Plus />
             {cardio(A_FLOOR_CARDIO_WITH_WORKOUT_MINUTES)}
+          </Recipe>
+          <Recipe result={<Badge grade="A" />}>
+            {workout}
+            <Plus />
+            {workoutSteps}
           </Recipe>
           <Recipe result={<Badge grade="A" />}>{cardio(A_FLOOR_CARDIO_ONLY_MINUTES)}</Recipe>
           <Recipe result={<Badge grade="A" />}>
@@ -479,7 +494,9 @@ const styles = StyleSheet.create({
     columnGap: sp(3),
     rowGap: sp(1),
   },
-  note: { flexDirection: "row", alignItems: "center", gap: sp(1) },
+  note: { flexDirection: "row", alignItems: "center", gap: sp(1), maxWidth: "100%" },
+  // The food note runs longer than the line on a phone: it wraps beside its flame.
+  noteText: { flexShrink: 1 },
   effort: { width: sp(10), height: sp(1.5), borderRadius: round.full },
   grades: { flexDirection: "row", gap: sp(1) },
   gradeColumn: { flex: 1, alignItems: "center", gap: sp(1) },

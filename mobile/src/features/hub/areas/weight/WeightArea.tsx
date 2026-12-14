@@ -6,6 +6,9 @@
  * panel (chart ranges, readouts, trajectory, energy balance); on a phone that
  * was more reading than the area needs, so it is gone and More grows the card.
  *
+ * A weigh-in logged by accident is removed from the card's foot, beside "Edit
+ * this weigh-in" (the web reveals the same control with Edit weight).
+ *
  * Weight privacy (WeightPrivacySettings) only changes what the crew sees of
  * this profile; the profile's own hub always shows its numbers, as on the web.
  */
@@ -38,6 +41,11 @@ export function WeightArea() {
             ready={weight.ready}
             expanded={more.open}
             loggedToday={dayWeight != null}
+            dayWeighIn={
+              dayWeight != null && weighIn?.dayEntryId
+                ? { id: weighIn.dayEntryId, value: dayWeight, unit: weighIn.unit }
+                : null
+            }
             onLog={openLog}
           />
         }

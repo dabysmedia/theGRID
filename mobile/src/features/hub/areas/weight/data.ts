@@ -16,7 +16,7 @@ import { useActiveDate } from "~/state/ActiveDate"
 /** The area's colour in the hub (header, detail card). */
 export const WEIGHT_COLOR = "#2dd4bf"
 
-type WeighInEntry = { value: number; notes?: string | null }
+type WeighInEntry = { id?: string; value: number; notes?: string | null }
 
 type WeighInPayload = {
   todayEntry?: WeighInEntry | null
@@ -29,6 +29,11 @@ type WeighInPayload = {
 export type WeighIn = {
   /** The weigh-in logged on the viewed day. */
   dayWeight: number | null
+  /**
+   * Its id, so one logged by accident can be removed. Null while another day's
+   * payload is still on screen, so a removal never reaches the wrong day.
+   */
+  dayEntryId: string | null
   /** Its note, when it has one. */
   dayNotes: string | null
   /** The most recent weigh-in on any day. */
@@ -52,6 +57,7 @@ export function useWeighIn() {
   const data: WeighIn | null = body
     ? {
         dayWeight: finite(body.todayEntry?.value),
+        dayEntryId: !query.isPlaceholderData && typeof body.todayEntry?.id === "string" ? body.todayEntry.id : null,
         dayNotes: typeof body.todayEntry?.notes === "string" ? body.todayEntry.notes : null,
         latestWeight: finite(body.latestEntry?.value),
         previousWeight: finite(body.previousEntry?.value),

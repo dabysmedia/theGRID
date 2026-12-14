@@ -2,10 +2,13 @@
  * The Water area's data: the viewed day's drinks (`/api/water`), the last
  * seven days (`/api/water/history`) and the writes the web's WaterTracker
  * makes. Adds and undos show at once and are confirmed by the server after.
+ * A drink removed from the full view's list folds away first, then the area
+ * reloads without it (the web's `removeDrink`).
  */
 import { useCallback, useMemo, useRef, useState } from "react"
 
 import { apiSend, useApi, useLogSaved } from "~/data/query"
+import { REMOVE_SETTLE_MS, useRemoveEntry } from "~/features/hub/RemoveEntryButton"
 import { useActiveDate } from "~/state/ActiveDate"
 import { haptic } from "~/ui/haptics"
 
@@ -40,6 +43,7 @@ export function useWater() {
   const day = useApi<WaterResponse>(`/api/water?date=${activeDate}`)
   const week = useApi<{ days?: WaterHistoryDay[] }>(`/api/water/history?date=${activeDate}`)
   const logSaved = useLogSaved()
+  const removeEntry = useRemoveEntry()
   const [pending, setPending] = useState<PendingDrink[]>([])
   const [removed, setRemoved] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -112,6 +116,16 @@ export function useWater() {
     }
   }, [lastSaved, undoable, logSaved, fail])
 
+  /**
+   * Takes back one drink logged by accident, from the list in the full view.
+   * Resolves true once it is gone; the totals follow when the area reloads,
+   * after the drink's row has folded away.
+   */
+  const remove = useCallback(
+    (id: string) => removeEntry(`/api/water?id=${encodeURIComponent(id)}`, { settleMs: REMOVE_SETTLE_MS }),
+    [removeEntry],
+  )
+
   const saveGoal = useCallback(
     async (goalOz: number): Promise<boolean> => {
       setError(null)
@@ -145,6 +159,7 @@ export function useWater() {
     clearError,
     add,
     undoLast,
+    remove,
     saveGoal,
   }
 }

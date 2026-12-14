@@ -1,7 +1,8 @@
 /**
  * Water: the bottle, which fills as the day does, and today's ounces beside
  * the area's name head the area; the day's intake grows
- * out below with one-tap drinks, and More adds the week. The "+" opens the
+ * out below with one-tap drinks, and More adds the week and the day's drinks
+ * (each one removable if it was logged by accident). The "+" opens the
  * tracker sheet. Port of `WaterTracker` (its hub feed placement) in
  * WaterTracker.tsx.
  */
@@ -39,6 +40,7 @@ export function WaterArea() {
             isToday={isToday}
             onAdd={(amountOz) => void water.add(amountOz)}
             more={more}
+            onRemoveDrink={water.remove}
           />
         }
       >

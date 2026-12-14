@@ -113,11 +113,28 @@ export function resolveFoodImage(url: string | null | undefined): string | null 
 
 export type FoodLogStatus = "loading" | "ready" | "error"
 
+/** Daily macro targets in grams, as plan setup saves them (`GET /api/onboarding/targets`). */
+export type MacroTargets = { protein: number | null; carbs: number | null; fat: number | null }
+
+const gramsTarget = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null
+
 export function useFoodLog() {
   const { activeDate } = useActiveDate()
   const logSaved = useLogSaved()
   const entriesQuery = useApi<CalorieEntry[]>(`/api/calories?date=${activeDate}`)
   const suggestionsQuery = useApi<SuggestionMap>(`/api/calories/frequent?slots=${MEAL_SLOTS.join(",")}`)
+  // Protein / carb / fat targets from plan setup. Every save refetches every
+  // query, so a target changed anywhere is re-read (the web's grid:goals-updated).
+  const targetsQuery = useApi<Partial<MacroTargets> | null>("/api/onboarding/targets")
+  const targetData = targetsQuery.data
+  const macroTargets = useMemo<MacroTargets | null>(
+    () =>
+      targetData && typeof targetData === "object"
+        ? { protein: gramsTarget(targetData.protein), carbs: gramsTarget(targetData.carbs), fat: gramsTarget(targetData.fat) }
+        : null,
+    [targetData],
+  )
   const [quickAddPendingId, setQuickAddPendingId] = useState<string | null>(null)
 
   // The block being lived in right now: which row the timeline marks as Now.
@@ -180,7 +197,19 @@ export function useFoodLog() {
     void refetchSuggestions()
   }, [refetchEntries, refetchSuggestions])
 
-  return { entries, groups, dayTotals, status, currentSlot, suggestions, quickAddPendingId, onQuickAdd, onRetry }
+  return {
+    entries,
+    groups,
+    dayTotals,
+    /** The plan's daily macro targets; null until read (or when the profile has none). */
+    macroTargets,
+    status,
+    currentSlot,
+    suggestions,
+    quickAddPendingId,
+    onQuickAdd,
+    onRetry,
+  }
 }
 
 export type FoodLog = ReturnType<typeof useFoodLog>

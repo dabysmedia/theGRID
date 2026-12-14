@@ -11,8 +11,14 @@
  * drink: when, how much, and the total by then, over the finger, with a tick
  * at each drink. It runs on the UI thread (ui/scrub); a plain tap still opens
  * and closes the card.
+ *
+ * The full view ends with the day's drinks, newest first: the amount, a bar
+ * for its size against the day's biggest, the time, and a bin to take back one
+ * logged by accident (the bin, then "Remove"). The row folds away, then the
+ * area reloads and the totals follow.
  */
 import { format } from "date-fns"
+import { LinearGradient as Gradient } from "expo-linear-gradient"
 import { Plus } from "lucide-react-native"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
@@ -35,8 +41,11 @@ import { useGlide } from "~/features/hub/areas/water/motion"
 import { WATER_TONE } from "~/features/hub/areas/water/palette"
 import { WeekBars } from "~/features/hub/areas/water/WeekBars"
 import { FeedDetailCard, FeedMore, type FeedMoreState } from "~/features/hub/feed/Feed"
-import { DetailHeading, GoalLine, MiniStat, Strong, hourLabel, useGrow } from "~/features/hub/feed/marks"
-import { alpha, mutedFg, px, sp, white } from "~/theme"
+import { DetailHeading, GoalLine, GrowX, MiniStat, Rise, Strong, hourLabel, useGrow } from "~/features/hub/feed/marks"
+import { RemoveEntryButton, useRemovedIds } from "~/features/hub/RemoveEntryButton"
+import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
+import { absoluteFill } from "~/ui/layout"
 import { enter, exit, timing, useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { ScrubDot, ScrubLine, ScrubReadout, useScrub, useScrubIndex, useScrubTicks } from "~/ui/scrub"
@@ -108,6 +117,7 @@ export function WaterDetail({
   isToday,
   onAdd,
   more,
+  onRemoveDrink,
 }: {
   /** Newest first. */
   entries: WaterEntry[]
@@ -121,8 +131,13 @@ export function WaterDetail({
   onAdd: (amountOz: number) => void
   /** The full view, opened from the More toggle in the water header. */
   more: FeedMoreState
+  /** Deletes a drink logged by accident; resolves true once it is gone. */
+  onRemoveDrink?: (id: string) => Promise<boolean>
 }) {
   const gradientId = "waterArea" + useId().replace(/[^a-zA-Z0-9]/g, "")
+  // Removed drinks fold away at once; the reload that follows drops them for good.
+  const { removed, markRemoved } = useRemovedIds()
+  const largestDrink = Math.max(...entries.map((entry) => entry.amountOz), 1)
   const [width, setWidth] = useState(0)
   const now = useCurrentMinute()
   const dayStart = parseLocalDate(date).getTime()
@@ -280,6 +295,68 @@ export function WaterDetail({
               detail={lastDrink ? `last ${clock(lastDrink.createdAt)}` : "none yet"}
             />
           </View>
+
+          {/* The day's drinks, newest first, each one removable if it was logged by accident. */}
+          {entries.length > 0 && (
+            <View style={styles.drinksBlock}>
+              <DetailHeading title={isToday ? "Today's drinks" : "Drinks that day"}>
+                <Strong>{entries.length}</Strong> {entries.length === 1 ? "drink" : "drinks"}
+              </DetailHeading>
+              <View style={styles.drinks}>
+                {entries.map((entry, index) => (
+                  <Rise key={entry.id} index={index} step={0.05} span={0.3}>
+                    {/* The gap below each row folds with it, so a removed drink leaves no space behind. */}
+                    <Collapse open={!removed.has(entry.id)}>
+                      <View style={styles.drinkSlot}>
+                        <View style={styles.drink}>
+                          <View style={styles.drinkAmount}>
+                            <T size={px(13)} w="semibold" c={fg(0.92)} tabular>
+                              {formatOunces(entry.amountOz)}
+                            </T>
+                            <T size={px(10)} w="medium" c={colors.mutedForeground}>
+                              oz
+                            </T>
+                          </View>
+                          {/* Each drink's size against the day's biggest. */}
+                          <View style={styles.drinkTrack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                            <GrowX
+                              index={index}
+                              step={0.05}
+                              span={0.3}
+                              style={[styles.drinkFill, { width: `${Math.max((entry.amountOz / largestDrink) * 100, 6)}%` }]}
+                            >
+                              <Gradient
+                                colors={[WATER_TONE.deep, WATER_COLOR]}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={absoluteFill}
+                              />
+                            </GrowX>
+                          </View>
+                          <T size={px(11)} c={colors.mutedForeground} tabular style={styles.drinkTime}>
+                            {clock(entry.createdAt)}
+                          </T>
+                          {onRemoveDrink && !entry.id.startsWith("pending-") ? (
+                            <RemoveEntryButton
+                              what={`${formatOunces(entry.amountOz)} ounce drink at ${clock(entry.createdAt)}`}
+                              onRemove={async () => {
+                                const ok = await onRemoveDrink(entry.id)
+                                if (ok) markRemoved(entry.id)
+                                return ok
+                              }}
+                            />
+                          ) : onRemoveDrink ? (
+                            // Still being saved: nothing to remove yet, but the row keeps its shape.
+                            <View style={styles.removeRoom} />
+                          ) : null}
+                        </View>
+                      </View>
+                    </Collapse>
+                  </Rise>
+                ))}
+              </View>
+            </View>
+          )}
         </FeedDetailCard>
       </FeedMore>
     </>
@@ -426,4 +503,24 @@ const styles = StyleSheet.create({
     paddingRight: sp(3),
   },
   stats: { flexDirection: "row", gap: sp(2), marginTop: sp(3) },
+  drinksBlock: { marginTop: sp(4) },
+  drinks: { marginTop: sp(2), marginBottom: -sp(1) },
+  drinkSlot: { paddingBottom: sp(1) },
+  drink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(2.5),
+    borderRadius: rem(0.75),
+    borderWidth: 1,
+    borderColor: white(0.06),
+    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    paddingVertical: sp(1),
+    paddingLeft: sp(3),
+    paddingRight: sp(1),
+  },
+  drinkAmount: { width: sp(12), flexDirection: "row", alignItems: "baseline", gap: sp(0.5) },
+  drinkTrack: { flex: 1, minWidth: 0, height: sp(1.5), borderRadius: 9999, backgroundColor: white(0.05), overflow: "hidden" },
+  drinkFill: { height: "100%", borderRadius: 9999, overflow: "hidden" },
+  drinkTime: { width: sp(12), textAlign: "right" },
+  removeRoom: { width: sp(8), height: sp(8) },
 })

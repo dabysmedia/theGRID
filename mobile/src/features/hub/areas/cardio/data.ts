@@ -16,6 +16,7 @@ import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 
 import { ApiError } from "~/api/client"
 import { apiSend, useApi, useLogSaved } from "~/data/query"
+import { useRemoveEntry } from "~/features/hub/RemoveEntryButton"
 import { useActiveDate } from "~/state/ActiveDate"
 import { haptic } from "~/ui/haptics"
 
@@ -63,6 +64,7 @@ export function useCardio() {
   // Four weeks of history for the feed card; fine for it to land after the day's list.
   const history = useApi<CardioSummary>(`/api/cardio/summary?date=${activeDate}`)
   const logSaved = useLogSaved()
+  const removeEntry = useRemoveEntry()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -118,9 +120,15 @@ export function useCardio() {
     }, "Could not log the planned cardio.")
   }, [planned, write])
 
+  /**
+   * Takes back a session logged by accident; resolves true once it is gone. A
+   * synced one stays gone: the server keeps a tombstone so the next Google
+   * Health pull does not bring it back. `settleMs` holds the refresh while the
+   * removed row folds away (see ~/features/hub/RemoveEntryButton).
+   */
   const removeSession = useCallback(
-    (id: string) => write(() => apiSend("DELETE", `/api/cardio?id=${encodeURIComponent(id)}`), "Could not delete that session."),
-    [write],
+    (id: string, settleMs = 0) => removeEntry(`/api/cardio?id=${encodeURIComponent(id)}`, { settleMs }),
+    [removeEntry],
   )
 
   const saveGoal = useCallback(

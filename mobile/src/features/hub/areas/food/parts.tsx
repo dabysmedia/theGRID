@@ -2,6 +2,8 @@
  * Small pieces the food timeline and the block editor share: the macro
  * readout (MacroPill / MacroRow in FoodTimeline.tsx), a food's picture or its
  * stand-in (FoodFallbackIcon.tsx) and the round corner button of a block.
+ * Given the plan's macro targets, the day's readout reads eaten / target per
+ * macro ("120/180 P"), as the web's timeline header does.
  *
  * Motion: the macro readout settles in when a log changes it (phone-only; the
  * web swaps the numbers).
@@ -11,7 +13,7 @@ import type { LucideIcon } from "lucide-react-native"
 import type { ComponentProps } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 
-import { foodEmojiForLabel, resolveFoodImage, type SlotTotals } from "~/features/hub/areas/food/foodLog"
+import { foodEmojiForLabel, resolveFoodImage, type MacroTargets, type SlotTotals } from "~/features/hub/areas/food/foodLog"
 import { Settle } from "~/features/hub/areas/water/motion"
 import { accents, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
@@ -44,9 +46,10 @@ function round1(value: number): number {
 
 /** How big the macro readout is: `small` in a block, `large` in the area's header. */
 type MacroSize = "small" | "large"
-const MACRO_TEXT: Record<MacroSize, { value: number; letter: number; tone: number }> = {
-  small: { value: px(11), letter: px(9), tone: 0.75 },
-  large: { value: rem(0.8125), letter: px(10), tone: 0.88 },
+const MACRO_TEXT: Record<MacroSize, { value: number; target: number; letter: number; tone: number }> = {
+  small: { value: px(11), target: px(11), letter: px(9), tone: 0.75 },
+  // In the header the target sits a size down, so the day's three macros still fit beside the calories.
+  large: { value: rem(0.8125), target: px(11), letter: px(10), tone: 0.88 },
 }
 
 export function MacroPill({
@@ -54,18 +57,31 @@ export function MacroPill({
   letter,
   color,
   size = "small",
+  target,
 }: {
   value: number
   letter: string
   color: string
   size?: MacroSize
+  /** Daily target in grams; shown as "value/target" when set. */
+  target?: number | null
 }) {
   const text = MACRO_TEXT[size]
+  const goal = target != null && target > 0 ? Math.round(target) : null
   return (
-    <View style={styles.pill} accessible accessibilityLabel={`${round1(value)}${letter}`}>
+    <View
+      style={styles.pill}
+      accessible
+      accessibilityLabel={goal != null ? `${round1(value)} of ${goal}${letter}` : `${round1(value)}${letter}`}
+    >
       <Tx size={text.value} w="semibold" c={fg(text.tone)} tabular>
         {round1(value)}
       </Tx>
+      {goal != null ? (
+        <Tx size={text.target} c={mutedFg(0.55)} tabular style={styles.target}>
+          /{goal}
+        </Tx>
+      ) : null}
       <Tx size={text.letter} w="bold" c={color}>
         {letter}
       </Tx>
@@ -73,16 +89,23 @@ export function MacroPill({
   )
 }
 
-/** Calories, then whichever macros were recorded; settles in when a log changes them. `calories={false}` shows the macros alone. */
+/**
+ * Calories, then whichever macros were recorded; settles in when a log changes
+ * them. `calories={false}` shows the macros alone; `targets` reads each macro
+ * against the day's target.
+ */
 export function MacroRow({
   totals,
   calories = true,
   size = "small",
+  targets,
   style,
 }: {
   totals: SlotTotals
   calories?: boolean
   size?: MacroSize
+  /** When given, each macro reads as eaten / target. */
+  targets?: MacroTargets | null
   style?: StyleProp<ViewStyle>
 }) {
   const key = totals.hasMacros
@@ -102,9 +125,9 @@ export function MacroRow({
       ) : null}
       {totals.hasMacros ? (
         <>
-          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} size={size} />
-          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} size={size} />
-          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} size={size} />
+          <MacroPill value={totals.protein} letter="P" color={MACRO_COLOR.protein} size={size} target={targets?.protein} />
+          <MacroPill value={totals.fat} letter="F" color={MACRO_COLOR.fat} size={size} target={targets?.fat} />
+          <MacroPill value={totals.carbs} letter="C" color={MACRO_COLOR.carbs} size={size} target={targets?.carbs} />
         </>
       ) : null}
     </Settle>
@@ -188,6 +211,8 @@ export function RoundIconButton({
 
 const styles = StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  // `-ml-0.5`: the target hugs the amount it is read against.
+  target: { marginLeft: -sp(0.5) },
   macroRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: sp(3), rowGap: sp(1) },
   calUnit: { letterSpacing: px(9) * 0.05 },
   fallback: {

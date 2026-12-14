@@ -10,8 +10,11 @@
  * logged or deleted rises in or fades out while the rows around it glide, and
  * the list and a session's heart rate, or the logging controls and "Log
  * another session", give way to each other in place instead of snapping.
+ *
+ * A session's bin asks before it deletes (the bin, then "Remove"; see
+ * ~/features/hub/RemoveEntryButton), as everywhere the hub lists a log.
  */
-import { ArrowLeft, CalendarDays, Check, ChevronRight, HeartPulse, Plus, Trash2, Zap } from "lucide-react-native"
+import { ArrowLeft, CalendarDays, Check, ChevronRight, HeartPulse, Plus, Zap } from "lucide-react-native"
 import { useEffect, useId, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import Animated, { interpolateColor, LayoutAnimationConfig, useAnimatedStyle } from "react-native-reanimated"
@@ -33,6 +36,7 @@ import { LightningBolt } from "~/features/hub/areas/cardio/LightningBolt"
 import { AnimatedT, colorFade, Crossfade, OnLayer, riseIn, rowIn, useToggle } from "~/features/hub/areas/water/motion"
 import { CARDIO_TONE, ROSE, TEAL } from "~/features/hub/areas/water/palette"
 import { AmountInput, GoalRow, SheetError, SquareSubmit, TodayReadout } from "~/features/hub/areas/water/sheetParts"
+import { RemoveEntryButton } from "~/features/hub/RemoveEntryButton"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -328,16 +332,11 @@ export function CardioSheet({ open, onClose, cardio }: { open: boolean; onClose:
                           ) : null}
                           <ChevronRight size={sp(3.5)} color={alpha(TONE.s200, 0.6)} strokeWidth={2} />
                         </Press>
-                        <Press
-                          onPress={() => void cardio.removeSession(session.id)}
-                          disabled={busy}
-                          feedback="medium"
-                          accessibilityLabel="Delete cardio session"
-                          hitSlop={12}
-                          style={styles.trash}
-                        >
-                          <Trash2 size={sp(3.5)} color={mutedFg(0.5)} strokeWidth={2} />
-                        </Press>
+                        <RemoveEntryButton
+                          what={`${name}, ${formatMinutes(session.minutes)} minutes at ${formatSessionTime(session.startTime)}`}
+                          onRemove={() => cardio.removeSession(session.id)}
+                          style={styles.remove}
+                        />
                       </Animated.View>
                     )
                   })
@@ -467,5 +466,6 @@ const styles = StyleSheet.create({
   sessionMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(2), paddingVertical: sp(1) },
   sessionName: { flex: 1, minWidth: 0 },
   bpm: { flexDirection: "row", alignItems: "center", gap: sp(0.5) },
-  trash: { padding: sp(0.5) },
+  // The control is taller than the row's text (`size-8`); the row's padding already frames it.
+  remove: { marginVertical: -sp(1), marginRight: -sp(1.5) },
 })

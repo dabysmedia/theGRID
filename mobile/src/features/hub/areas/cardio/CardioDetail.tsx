@@ -3,6 +3,11 @@
  * what kind of sessions it was made of, then (More) time in each heart-rate
  * zone, every session typed, and the activity mix. Port of `CardioDetail` and
  * `cardioHasMore` in HubWaterCardioDetails.tsx.
+ *
+ * A session logged by accident is removed from its row in the full view (the
+ * bin, then "Remove"): the row folds away, then the area reloads. Unlike the
+ * web, the rows name the day against the real today, so a past day's
+ * sessions are never labelled "Today".
  */
 import { format } from "date-fns"
 import { CalendarCheck, CalendarClock, Flame, HeartPulse, Route } from "lucide-react-native"
@@ -20,7 +25,9 @@ import { AMBER_200, AMBER_300, CARDIO_TONE, ROSE, SLATE_400 } from "~/features/h
 import { WeekBars } from "~/features/hub/areas/water/WeekBars"
 import { FeedDetailCard, FeedMore, type FeedMoreState } from "~/features/hub/feed/Feed"
 import { DetailHeading, GrowX, Rise, StatChip, Strong } from "~/features/hub/feed/marks"
+import { RemoveEntryButton, useRemovedIds } from "~/features/hub/RemoveEntryButton"
 import { alpha, colors, fg, mutedFg, px, rem, sp, wash, white } from "~/theme"
+import { Collapse } from "~/ui/Collapse"
 import { enter, exit, layout } from "~/ui/motion"
 import { T } from "~/ui/Text"
 
@@ -122,8 +129,10 @@ export function CardioDetail({
   plannedText,
   summary,
   date,
+  today,
   isToday,
   more,
+  onRemoveSession,
 }: {
   /** The viewed day's sessions, newest first. */
   sessions: CardioSession[]
@@ -134,10 +143,16 @@ export function CardioDetail({
   /** The week's summary; null until loaded. */
   summary: CardioSummary | null
   date: string
+  /** Today's tracking day: the rows say "Today" / "Yesterday" against it. */
+  today: string
   isToday: boolean
   /** The full view, opened from the More toggle in the cardio header. */
   more: FeedMoreState
+  /** Deletes a session logged by accident; resolves true once it is gone. */
+  onRemoveSession?: (id: string) => Promise<boolean>
 }) {
+  // Removed sessions fold away at once; the reload that follows drops them for good.
+  const { removed, markRemoved } = useRemovedIds()
   const week = summary?.week
   // The viewed day's bar follows the live total, so a new log moves it at once.
   const days = (week?.days ?? []).map((day) => ({
@@ -192,7 +207,6 @@ export function CardioDetail({
     week != null &&
     (week.avgHeartRate != null || week.calories > 0 || week.distanceMeters > 0 || (summary?.streakDays ?? 0) > 1)
   const hasMore = cardioHasMore(sessions, summary, date)
-  const today = isToday ? date : (summary?.week.days.at(-1)?.date ?? date)
 
   return (
     <>
@@ -362,36 +376,57 @@ export function CardioDetail({
                   )}
                   {rows.length > 0 && (
                     <View style={styles.sessions}>
-                      {rows.map((row, index) => (
-                        <Animated.View key={row.id} entering={rowIn} exiting={exit.row} layout={layout.smooth}>
-                          <Rise index={index} step={0.08} span={0.4} style={styles.session}>
-                            {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
-                            <View style={styles.sessionTop}>
-                              <View style={styles.sessionName}>
-                                <View style={[styles.activityDot, { backgroundColor: activityColor(row.activityType) }]} />
-                                <T size={px(13)} w="medium" c={fg(0.92)} numberOfLines={1} style={styles.shrink}>
-                                  {row.name}
-                                </T>
-                                {row.intensity && <IntensityTag intensity={row.intensity} />}
+                      {rows.map((row, index) => {
+                        const when = dayName(row.day, today)
+                        return (
+                          <Animated.View key={row.id} entering={rowIn} exiting={exit.row} layout={layout.smooth}>
+                            {/* The gap below each row folds with it, so a removed row leaves no space behind. */}
+                            <Collapse open={!removed.has(row.id)}>
+                              <View style={styles.sessionSlot}>
+                                <Rise index={index} step={0.08} span={0.4} style={styles.session}>
+                                  <View style={styles.sessionBody}>
+                                    {/* Name and type keep their full width; the day drops to its own line when it would squeeze them. */}
+                                    <View style={styles.sessionTop}>
+                                      <View style={styles.sessionName}>
+                                        <View style={[styles.activityDot, { backgroundColor: activityColor(row.activityType) }]} />
+                                        <T size={px(13)} w="medium" c={fg(0.92)} numberOfLines={1} style={styles.shrink}>
+                                          {row.name}
+                                        </T>
+                                        {row.intensity && <IntensityTag intensity={row.intensity} />}
+                                      </View>
+                                      <T size={px(10)} c={mutedFg(0.7)} tabular>
+                                        {when}
+                                        {row.startTime ? ` · ${clock(row.startTime)}` : ""}
+                                      </T>
+                                    </View>
+                                    <T size={px(11)} c={colors.mutedForeground} tabular numberOfLines={1} style={styles.sessionFacts}>
+                                      {sessionFacts(row)}
+                                    </T>
+                                    <ZoneStrip
+                                      zones={row.zones}
+                                      label={`Heart-rate zones: ${row.zones
+                                        .filter((zone) => zone.minutes > 0)
+                                        .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
+                                        .join(", ")}`}
+                                    />
+                                  </View>
+                                  {onRemoveSession ? (
+                                    <RemoveEntryButton
+                                      what={`${row.name}, ${minutesText(row.minutes)} minutes, ${when}`}
+                                      onRemove={async () => {
+                                        const ok = await onRemoveSession(row.id)
+                                        if (ok) markRemoved(row.id)
+                                        return ok
+                                      }}
+                                      style={styles.sessionRemove}
+                                    />
+                                  ) : null}
+                                </Rise>
                               </View>
-                              <T size={px(10)} c={mutedFg(0.7)} tabular>
-                                {dayName(row.day, today)}
-                                {row.startTime ? ` · ${clock(row.startTime)}` : ""}
-                              </T>
-                            </View>
-                            <T size={px(11)} c={colors.mutedForeground} tabular numberOfLines={1} style={styles.sessionFacts}>
-                              {sessionFacts(row)}
-                            </T>
-                            <ZoneStrip
-                              zones={row.zones}
-                              label={`Heart-rate zones: ${row.zones
-                                .filter((zone) => zone.minutes > 0)
-                                .map((zone) => `${zone.key.toLowerCase()} ${Math.round(zone.minutes)} minutes`)
-                                .join(", ")}`}
-                            />
-                          </Rise>
-                        </Animated.View>
-                      ))}
+                            </Collapse>
+                          </Animated.View>
+                        )
+                      })}
                     </View>
                   )}
                 </LayoutAnimationConfig>
@@ -494,15 +529,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(2),
     paddingVertical: sp(0.5),
   },
-  sessions: { marginTop: sp(2), gap: sp(1.5) },
+  sessions: { marginTop: sp(2), marginBottom: -sp(1.5) },
+  sessionSlot: { paddingBottom: sp(1.5) },
   session: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: sp(1),
     borderRadius: rem(0.75),
     borderWidth: 1,
     borderColor: white(0.07),
     backgroundColor: "rgba(0, 0, 0, 0.15)",
-    paddingHorizontal: sp(3),
+    paddingLeft: sp(3),
+    paddingRight: sp(1.5),
     paddingVertical: sp(2),
   },
+  sessionBody: { flex: 1, minWidth: 0 },
+  sessionRemove: { marginTop: -sp(1) },
   sessionTop: {
     flexDirection: "row",
     flexWrap: "wrap",

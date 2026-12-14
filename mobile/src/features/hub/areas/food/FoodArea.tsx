@@ -11,14 +11,19 @@
  * heads the area with three block tiles and repeats the day's macros over the
  * timeline; on a phone both are the timeline's own job, so the header carries
  * the macros and the tiles are gone. The web's three header lines (eaten,
- * status, foods) fold into that one line here.
+ * status, foods) fold into that one line here. The day's macros read against
+ * the plan's targets ("120/180 P"), as the web's timeline header does, and
+ * under the name a quiet line puts the week so far against the target ("This
+ * week · avg 2,140 cal/day vs 2,000 target · 3 days logged": Monday to
+ * yesterday, logged days only, context that never feeds grades; none on a
+ * Monday or before anything is logged).
  *
  * Motion: the calories eaten count to their new total after a log, and the
  * macro line grows in with the day's first food and settles to new totals.
  */
 import { ArrowDown, ArrowUp, Check, Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
-import { Platform, StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native"
 
 import {
   FALLBACK_CALORIE_GOAL_MODE,
@@ -27,16 +32,17 @@ import {
   type CalorieGoalMode,
 } from "@/lib/calorie-goal-mode"
 import { resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
+import type { WeekCalorieAverage } from "@/lib/calories/week-average"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
 import { useLogSaved } from "~/data/query"
 import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditMealSheet"
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
-import { useFoodLog, type FoodLog, type SlotTotals } from "~/features/hub/areas/food/foodLog"
+import { useFoodLog, type FoodLog, type MacroTargets, type SlotTotals } from "~/features/hub/areas/food/foodLog"
 import { FOOD_COLOR, MacroRow, ROUND, Tx } from "~/features/hub/areas/food/parts"
 import { useCountTo } from "~/features/hub/areas/water/motion"
-import { useDashboard } from "~/features/hub/data"
+import { useDashboard, type DashboardData } from "~/features/hub/data"
 import { FeedSection, FeedSectionHeader } from "~/features/hub/feed/Feed"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { useUser } from "~/session/SessionContext"
@@ -62,6 +68,9 @@ export function FoodArea() {
   const target = data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories
   const mode = parseCalorieGoalMode(data.calories.mode) ?? FALLBACK_CALORIE_GOAL_MODE
   const vacationBlocked = isVacationBlockingCalendarDay(user.vacationResumeDate, activeDate)
+  // The dashboard's week so far (Monday → yesterday, logged days); context only, never grades.
+  const calorieSummary: DashboardData["calories"] & { weekAvg?: WeekCalorieAverage | null } = data.calories
+  const weekAverage = calorieSummary.weekAvg ?? null
 
   // The block being edited. It stays set while the sheet slides away; the
   // session remounts the sheet so each opening starts from that block's foods.
@@ -117,9 +126,11 @@ export function FoodArea() {
               calories={shownCalories}
               status={compactCalorieStatus(consumed, target, mode)}
               totals={macros ? log.dayTotals : null}
+              targets={log.macroTargets}
             />
           )
         }
+        below={!vacationBlocked && weekAverage ? <WeekAverageLine average={weekAverage} target={target} /> : null}
       />
 
       {editing ? (
@@ -149,7 +160,18 @@ export function FoodArea() {
  * them is in; they settle in and to new totals), and where the day stands
  * against the target, set like the macros and coloured by whether it is good.
  */
-function FoodDayLine({ calories, status, totals }: { calories: number; status: CalorieStatus; totals: SlotTotals | null }) {
+function FoodDayLine({
+  calories,
+  status,
+  totals,
+  targets,
+}: {
+  calories: number
+  status: CalorieStatus
+  totals: SlotTotals | null
+  /** The plan's macro targets: each macro reads as eaten / target. */
+  targets: MacroTargets | null
+}) {
   return (
     <View style={styles.dayLine}>
       <View style={styles.eaten} accessible accessibilityLabel={`${calories.toLocaleString()} calories eaten`}>
@@ -160,8 +182,35 @@ function FoodDayLine({ calories, status, totals }: { calories: number; status: C
           cal
         </T>
       </View>
-      {totals ? <MacroRow totals={totals} calories={false} size="large" /> : null}
+      {totals ? <MacroRow totals={totals} calories={false} size="large" targets={targets} /> : null}
       <CalorieStatusMark status={status} />
+    </View>
+  )
+}
+
+/**
+ * This week's average against the target, under the area's name: "This week ·
+ * avg 2,140 cal/day vs 2,000 target · 3 days logged" (the web drops the days
+ * on screens under 360 wide).
+ */
+function WeekAverageLine({ average, target }: { average: WeekCalorieAverage; target: number }) {
+  const { width } = useWindowDimensions()
+  const days = `${average.days} ${average.days === 1 ? "day" : "days"} logged`
+  return (
+    // Two pieces, so when the line runs out of room "· 3 days logged" moves down whole.
+    <View
+      style={styles.weekAverage}
+      accessible
+      accessibilityLabel={`This week, average ${average.average.toLocaleString()} calories a day against a ${Math.round(target).toLocaleString()} calorie target, ${days}`}
+    >
+      <T size={px(10)} c={mutedFg(0.7)} tabular>
+        This week · avg {average.average.toLocaleString()} cal/day vs {Math.round(target).toLocaleString()} target
+      </T>
+      {width >= 360 ? (
+        <T size={px(10)} c={mutedFg(0.7)} tabular>
+          · {days}
+        </T>
+      ) : null}
     </View>
   )
 }
@@ -273,6 +322,7 @@ const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   // A shape has no baseline, so it sits on the text's: nudged down to centre on the figures.
   statusIcon: { transform: [{ translateY: ui(1.5) }] },
+  weekAverage: { flexDirection: "row", flexWrap: "wrap", columnGap: sp(1) },
 
   detail: { paddingHorizontal: sp(0.5) },
   plainCaption: { letterSpacing: 0 },

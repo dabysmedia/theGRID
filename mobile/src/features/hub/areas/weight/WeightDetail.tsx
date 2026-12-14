@@ -2,7 +2,8 @@
  * The card that grows out of the Weight area: the 30-day trend and the road to
  * the goal (how much is left and when the trend gets there), then, grown in
  * place by the area's More, the trend's change week by week and which days had
- * a weigh-in, and at its foot the way to log a weigh-in. Port of `WeightDetail`
+ * a weigh-in, and at its foot the way to log a weigh-in (or edit the day's, with
+ * a bin beside it to take back one logged by accident). Port of `WeightDetail`
  * in src/components/hub/HubBodyDetails.tsx. Every mark reads the section's
  * scroll progress, so nothing here runs on a timer.
  *
@@ -33,6 +34,7 @@ import { dayLabel, signed, trim } from "~/features/hub/areas/weight/format"
 import { GoalWeightSheet } from "~/features/hub/areas/weight/LogWeightSheet"
 import { FeedDetailCard, FeedOpenButton } from "~/features/hub/feed/Feed"
 import { DetailHeading, Fade, GrowX, Strong, useGrow, type Stagger } from "~/features/hub/feed/marks"
+import { RemoveEntryButton, useRemoveEntry } from "~/features/hub/RemoveEntryButton"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
@@ -92,6 +94,7 @@ export function WeightDetail({
   ready,
   expanded,
   loggedToday,
+  dayWeighIn,
   onLog,
 }: {
   weight: WeightFeed | null
@@ -101,9 +104,14 @@ export function WeightDetail({
   expanded: boolean
   /** The viewed day already has a weigh-in, so the button edits it. */
   loggedToday: boolean
+  /** The viewed day's weigh-in, so one logged by accident can be removed beside its edit button. */
+  dayWeighIn?: { id: string; value: number; unit: string } | null
   /** Open the log sheet for the viewed day. */
   onLog: () => void
 }) {
+  const removeEntry = useRemoveEntry()
+  // While the remove confirm shares the foot, the edit button's label shortens to fit beside it.
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
   const gradientId = "weightFeed" + useId().replace(/[^a-zA-Z0-9]/g, "")
   // The card's inner width: the plot, the road and the grids are all drawn across it.
   const [width, setWidth] = useState(0)
@@ -499,10 +507,21 @@ export function WeightDetail({
         )}
         </Collapse>
 
-        <View style={styles.block}>
-          <FeedOpenButton onPress={onLog} color={WEIGHT_COLOR} icon={loggedToday ? Pencil : Plus}>
-            {loggedToday ? "Edit this weigh-in" : "Log weight"}
-          </FeedOpenButton>
+        {/* Beside the edit, a weigh-in logged by accident can be taken back (the bin, then "Remove"). */}
+        <View style={[styles.block, styles.foot]}>
+          <View style={styles.footAction}>
+            <FeedOpenButton onPress={onLog} color={WEIGHT_COLOR} icon={loggedToday ? Pencil : Plus}>
+              {loggedToday ? (confirmingRemove ? "Edit" : "Edit this weigh-in") : "Log weight"}
+            </FeedOpenButton>
+          </View>
+          {loggedToday && dayWeighIn ? (
+            <RemoveEntryButton
+              key={dayWeighIn.id}
+              what={`the weigh-in of ${trim(dayWeighIn.value)} ${dayWeighIn.unit}`}
+              onRemove={() => removeEntry(`/api/weight?id=${encodeURIComponent(dayWeighIn.id)}`)}
+              onConfirmingChange={setConfirmingRemove}
+            />
+          ) : null}
         </View>
       </View>
 
@@ -571,6 +590,8 @@ const styles = StyleSheet.create({
   },
   emptyText: { textAlign: "center", lineHeight: px(11) * 1.625 },
   block: { marginTop: sp(5) },
+  foot: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
+  footAction: { flex: 1, minWidth: 0 },
   road: { height: sp(2), marginTop: sp(6), borderRadius: 9999, backgroundColor: white(0.07) },
   roadFill: {
     position: "absolute",
