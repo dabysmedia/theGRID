@@ -29,6 +29,7 @@ import { canShiftMonthForward, shiftViewedMonth } from "@/lib/viewed-date"
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { GradeEmblem } from "~/features/hub/areas/grade/GradeEmblem"
 import { GradeRulesInfo } from "~/features/hub/areas/grade/GradeRules"
+import { useCommunitySwapStyle } from "~/features/communities/swap"
 import { Leaderboard } from "~/features/hub/areas/grade/Leaderboard"
 import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
 import { useGradeModel, type GradeModel } from "~/features/hub/areas/grade/model"
@@ -102,6 +103,8 @@ function GradeHero({
   const { community, planning, viewingToday, selected, grade, color, mine, members, me, next, cue } = model
   // The crew leaderboard grows inside the hero from its rank chip.
   const [boardOpen, setBoardOpen] = useState(false)
+  // The leaderboard fades and slides as one community gives way to another.
+  const swapStyle = useCommunitySwapStyle()
   const hasBoard = community?.standings != null && members.length > 1
   const turn = useToggleTurn(boardOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
@@ -193,7 +196,9 @@ function GradeHero({
       {hasBoard && community && (
         // Mounts on first open (its bars grow in) and then stays.
         <Collapse open={boardOpen} lazy duration={420}>
-          <Leaderboard standings={community.standings} members={members} userId={model.userId} />
+          <Animated.View style={swapStyle}>
+            <Leaderboard standings={community.standings} members={members} userId={model.userId} />
+          </Animated.View>
         </Collapse>
       )}
 

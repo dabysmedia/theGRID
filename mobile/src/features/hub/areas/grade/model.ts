@@ -11,6 +11,7 @@ import { communityDayView, isFuturePlanDay, plannedDayLabel, todayPlanEditTarget
 import { normalizeTrainingSplit, trainingSplitFocuses } from "@/lib/workouts/training-split"
 
 import { useApi } from "~/data/query"
+import { communityMonthPath, useShownCommunity } from "~/features/communities/swap"
 import { GRADE_COLOR, tw } from "~/features/hub/areas/grade/palette"
 import { useUser } from "~/session/SessionContext"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
@@ -36,7 +37,11 @@ const REFRESH_MS = 60_000
  * month stays on screen while the next one loads.
  */
 function useCommunityMonth(month: string) {
-  const community = useApi<CommunityMonth>(`/api/community?month=${month}`, { refetchInterval: REFRESH_MS })
+  // Asked by community id, so each community has its own cache and a switch shows it at once.
+  const shown = useShownCommunity()
+  const community = useApi<CommunityMonth>(shown.ready ? communityMonthPath(month, shown.id) : null, {
+    refetchInterval: REFRESH_MS,
+  })
   const suggestion = useApi<GradeSuggestionResponse>("/api/grade-suggestion", { refetchInterval: REFRESH_MS })
   return {
     data: community.data ?? null,

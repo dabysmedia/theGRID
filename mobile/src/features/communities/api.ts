@@ -73,6 +73,14 @@ export function useCommunityDetail(id: string | null) {
   return useApi<CommunityDetail>(id ? at(id) : null)
 }
 
+/** Paths whose answer depends on who's in which community. */
+function readsCommunities(path: unknown) {
+  return (
+    typeof path === "string" &&
+    (path.startsWith("/api/communit") || path.startsWith("/api/profile/overview") || path.startsWith("/api/journal"))
+  )
+}
+
 /** The server's words for a failed request, or a plain fallback. */
 export function communityError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -84,8 +92,8 @@ export function communityError(error: unknown): string {
 
 /**
  * Runs one change at a time: `busy` while it's in flight, `message` when it
- * fails. Afterwards every screen refetches (the crew, leaderboards, profile
- * ranks and journal all read the active community).
+ * fails. Afterwards what reads communities refetches (the crew, leaderboards,
+ * profile ranks and journal), and nothing else, so the hub doesn't churn.
  */
 export function useCommunityAction() {
   const client = useQueryClient()
@@ -98,7 +106,7 @@ export function useCommunityAction() {
       try {
         await task()
         if (success) haptic("success")
-        await client.invalidateQueries({ queryKey: ["api"] })
+        await client.invalidateQueries({ predicate: (query) => readsCommunities(query.queryKey[2]) })
         return true
       } catch (error) {
         setMessage(communityError(error))

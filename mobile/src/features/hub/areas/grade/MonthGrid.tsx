@@ -31,6 +31,7 @@ import { dayKeyOf, parseDayKey, useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, px, rem, sp } from "~/theme"
 import { Press } from "~/ui/Press"
 import { Swap } from "~/ui/Swap"
+import { communityQuery, useShownCommunity } from "~/features/communities/swap"
 import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
 
@@ -273,8 +274,11 @@ export function MemberMonth({
   const { activeDate, setActiveDate } = useActiveDate()
   const first = startOfMonth(parseDayKey(activeDate))
   const month = format(first, "yyyy-MM")
+  const shown = useShownCommunity()
   const query = useApi<CommunityMemberMonth>(
-    `/api/community/member-month?userId=${encodeURIComponent(member.id)}&month=${month}`,
+    shown.ready
+      ? `/api/community/member-month?userId=${encodeURIComponent(member.id)}&month=${month}${communityQuery(shown.id)}`
+      : null,
   )
   // Another month's payload is never shown as this one's.
   const data = query.data && query.data.month === month && query.data.member.id === member.id ? query.data : null
