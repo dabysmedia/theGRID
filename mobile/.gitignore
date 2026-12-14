@@ -47,3 +47,4 @@ metro-dev.log
 
 # App Store Connect API keys never belong in git
 *.p8
+credentials.json
