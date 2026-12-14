@@ -8,11 +8,19 @@
  *   <SectionCard index={1}>…</SectionCard>
  *   <Defer><SectionCard index={2}>…</SectionCard></Defer>
  *
- * A part keeps its own entrance. `useDeferLag()` tells it how late it was
- * built, so a staggered entrance can stay timed from the screen's arrival
- * (`delay - lag`) and the cascade looks exactly as it did.
+ * A screen built ahead, out of sight (see `Arrival`), builds its parts only
+ * while the app is idle (`whenIdle`), so building it never holds a tap back.
+ *
+ * A part keeps its own entrance, timed from the screen's arrival: `useDeferLag()`
+ * says how late the part was built, `useArrivedAt()` when a screen built ahead
+ * came into view (null until it does: its entrances wait for that), and
+ * `lateBy` turns the two into how much of a staggered entrance's delay has
+ * already gone by, so the cascade looks exactly as it does on a screen built
+ * with the tap.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+
+import { whenIdle } from "~/ui/idle"
 
 /** Parts waiting to be built, oldest first. */
 const waiting: (() => void)[] = []
@@ -35,9 +43,33 @@ function enqueue(build: () => void): () => void {
 
 const Lag = createContext(0)
 
+/**
+ * When the screen came into view. `undefined`: it was built in view, with the
+ * tap (the usual push). `null`: it is being built ahead, out of sight. A time:
+ * when that screen built ahead came into view.
+ */
+const Arrival = createContext<number | null | undefined>(undefined)
+
+/** Set by a screen that can be built ahead (`Screen`). */
+export const ArrivalProvider = Arrival.Provider
+
 /** How many milliseconds after its screen this part was built (0 outside a `Defer`). */
 export function useDeferLag(): number {
   return useContext(Lag)
+}
+
+/** When this part's screen came into view: `null` while it is built ahead, out of sight (hold entrances back until then). */
+export function useArrivedAt(): number | null | undefined {
+  return useContext(Arrival)
+}
+
+/**
+ * How much of an entrance's delay has already gone by: the part's build lag on
+ * a screen built with the tap, the time since it came into view on one built
+ * ahead. Read it in the effect that starts the entrance.
+ */
+export function lateBy(arrivedAt: number | null | undefined, lag: number): number {
+  return arrivedAt == null ? lag : Math.max(0, Date.now() - arrivedAt)
 }
 
 export function Defer({
@@ -56,10 +88,13 @@ export function Defer({
 }) {
   const [askedAt] = useState(() => Date.now())
   const [lag, setLag] = useState<number | null>(immediate ? 0 : null)
+  const outOfSight = useContext(Arrival) === null
   useEffect(() => {
     if (lag != null) return
-    return enqueue(() => setLag(Date.now() - askedAt))
-  }, [lag, askedAt])
+    const build = () => setLag(Date.now() - askedAt)
+    // Out of sight it waits for the app to be idle; once the screen is in view, the rest come a frame apart.
+    return outOfSight ? whenIdle(build) : enqueue(build)
+  }, [lag, askedAt, outOfSight])
   if (lag == null) return fallback
   return <Lag.Provider value={lag}>{children}</Lag.Provider>
 }

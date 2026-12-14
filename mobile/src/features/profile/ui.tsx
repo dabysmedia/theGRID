@@ -35,6 +35,7 @@ import Animated, {
 
 import { alpha, colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
+import { lateBy, useArrivedAt, useDeferLag } from "~/ui/Defer"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
@@ -94,11 +95,20 @@ export function Enter({
   const reduced = useMotionReduced()
   const reveal = useCascade()?.reveal ?? null
   const start = enterStart(delay)
+  // On a pushed screen: timed from its arrival, even when built late (a Defer) or ahead, out of sight.
+  const lag = useDeferLag()
+  const arrivedAt = useArrivedAt()
   const p = useSharedValue(reduced || reveal ? 1 : 0)
   useEffect(() => {
     if (reveal) return
-    p.value = reduced ? 1 : withDelay(delay, withTiming(1, { duration, easing: EASE }))
-  }, [p, reduced, delay, duration, reveal])
+    if (reduced) {
+      p.value = 1
+      return
+    }
+    // Built ahead: it waits for the screen to be shown.
+    if (arrivedAt === null) return
+    p.value = withDelay(Math.max(0, delay - lateBy(arrivedAt, lag)), withTiming(1, { duration, easing: EASE }))
+  }, [p, reduced, delay, duration, reveal, lag, arrivedAt])
   const animated = useAnimatedStyle(() => {
     if (reveal) {
       const x = Math.min(1, Math.max(0, (reveal.value - start) / ENTER_SPAN))

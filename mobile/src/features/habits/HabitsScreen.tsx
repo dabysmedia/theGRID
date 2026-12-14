@@ -7,7 +7,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { eachDayOfInterval, endOfMonth, format, getDay, startOfMonth } from "date-fns"
 import { Check, CheckSquare, Flame, Pencil, Plus, TrendingUp, Trophy } from "lucide-react-native"
-import { useRef, useState, type ComponentType, type ReactNode } from "react"
+import { useRef, useState, type ComponentType } from "react"
 import { ActivityIndicator, StyleSheet, View } from "react-native"
 import Animated, { LayoutAnimationConfig, ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
 
@@ -29,7 +29,7 @@ import { Btn, Enter, Note, Panel, SectionTitle, leading, text } from "~/features
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
-import { Defer, useDeferLag } from "~/ui/Defer"
+import { Defer } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { Screen } from "~/ui/Screen"
@@ -104,7 +104,7 @@ function HabitTracker({ userId }: { userId: string }) {
   }
 
   return (
-    <Screen title="Habits" contentStyle={styles.content}>
+    <Screen title="Habits" contentStyle={styles.content} keepScroll={`habits:${userId}`}>
       <Enter>
         <HeroStrip
           value={totalCount === 0 ? "—" : `${doneCount}`}
@@ -172,7 +172,7 @@ function HabitTracker({ userId }: { userId: string }) {
             // The first card comes in with the screen; the rest are built a frame apart while it slides in.
             <Defer key={habit.id} immediate={index === 0}>
             <Animated.View exiting={exit.row} layout={layout.smooth}>
-            <Staggered delay={index * 40}>
+            <Enter delay={index * 40}>
               <HabitCard
                 habit={habit}
                 dates={completionMap.get(habit.id) ?? new Set<string>()}
@@ -183,7 +183,7 @@ function HabitTracker({ userId }: { userId: string }) {
                 onToggle={() => void toggleHabit(habit)}
                 onEdit={() => openForm(habit)}
               />
-            </Staggered>
+            </Enter>
             </Animated.View>
             </Defer>
           ))}
@@ -203,12 +203,6 @@ function HabitTracker({ userId }: { userId: string }) {
       />
     </Screen>
   )
-}
-
-/** `Enter` timed from the screen's arrival, even for a card built a little later (Defer). */
-function Staggered({ delay, children }: { delay: number; children: ReactNode }) {
-  const lag = useDeferLag()
-  return <Enter delay={Math.max(0, delay - lag)}>{children}</Enter>
 }
 
 /** The page's opening strip: the icon, today's count and three small stats. */

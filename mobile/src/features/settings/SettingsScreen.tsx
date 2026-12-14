@@ -21,6 +21,7 @@ import { WorkCycleSettings } from "~/features/settings/WorkCycleSettings"
 import { useUser } from "~/session/SessionContext"
 import { sp } from "~/theme"
 import { Defer } from "~/ui/Defer"
+import { useKeptScroll } from "~/ui/keptScroll"
 import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
 import { useMotionReduced } from "~/ui/motion"
 
@@ -30,11 +31,14 @@ export function SettingsScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>()
   const { ready } = useAppPreferences()
   const still = useMotionReduced()
+  // Opens where it was left (it is built afresh, ahead, each time it closes).
+  const kept = useKeptScroll(`settings:${user.id}`)
 
   return (
     <Screen title="Settings" backLabel={from === "profile" ? "Profile" : "Overview"} scroll={false}>
       {/* The screen scrolls itself so the keyboard never covers the Garmin key field. */}
       <ScrollView
+        {...kept}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"

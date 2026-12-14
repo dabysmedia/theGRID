@@ -46,6 +46,7 @@ import { FeedScroll, useFeedScroll } from "~/features/hub/feed/Feed"
 import { HUB_BAR, HubHeader, hubAvatarSpot } from "~/features/hub/HubHeader"
 import { HubLayoutFooter } from "~/features/hub/layout/HubLayoutFooter"
 import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
+import { usePrebuiltScreens } from "~/features/hub/prebuiltScreens"
 import { syncWearablesNow } from "~/features/hub/wearableSync"
 import { AvatarFlight } from "~/features/profile/AvatarFlight"
 import { CASCADE } from "~/features/profile/cascade"
@@ -56,6 +57,7 @@ import { useUser } from "~/session/SessionContext"
 import { colors, sp } from "~/theme"
 import { AppBackground, TopGrid } from "~/ui/AppBackground"
 import { haptic } from "~/ui/haptics"
+import { whenIdle } from "~/ui/idle"
 import { absoluteFill } from "~/ui/layout"
 
 /** Each movable area's component. */
@@ -91,7 +93,7 @@ const FEED_SINK = sp(5)
 const FEED_OUT = CASCADE.feedOut
 /** Where a swipe back can start: this close to the left edge, as with a pushed screen. */
 const EDGE = 30
-/** How long after the hub appears the profile is built, hidden (the hub's own data has landed by then). */
+/** How long after the hub appears the profile is built, hidden (the hub's own data has landed by then), at the first idle moment after it. */
 const PROFILE_PREBUILD_MS = 3000
 
 /**
@@ -179,13 +181,14 @@ export function HubScreen() {
   // Mounted on the first opening, then kept (hidden) so the next one costs nothing.
   const [profileMounted, setProfileMounted] = useState(profileShown)
   if (profileShown && !profileMounted) setProfileMounted(true)
-  // Or built ahead, hidden, once the hub has settled: building it on the first tap held that
-  // opening back by a beat (about 0.4 s on a phone running a dev build), every later one is instant.
+  // Or built ahead, hidden, once the hub has settled and nobody is touching it: building it on the
+  // first tap held that opening back by a beat (about 0.4 s on a phone running a dev build).
   useEffect(() => {
     if (profileMounted) return
-    const timer = setTimeout(() => setProfileMounted(true), PROFILE_PREBUILD_MS)
-    return () => clearTimeout(timer)
+    return whenIdle(() => setProfileMounted(true), PROFILE_PREBUILD_MS)
   }, [profileMounted])
+  // Then Settings and Habits, the same way, behind the hub.
+  usePrebuiltScreens(profileMounted)
   /** The timeline. 0: the feed. 1: the profile. */
   const shown = useSharedValue(profileShown ? 1 : 0)
   /** The profile's sideways travel while a swipe back is under the finger. */

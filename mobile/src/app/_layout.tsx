@@ -24,6 +24,7 @@ import { QuickLogProvider } from "~/features/quicklog/QuickLog"
 import { SessionProvider, useSession } from "~/session/SessionContext"
 import { ActiveDateProvider } from "~/state/ActiveDate"
 import { colors } from "~/theme"
+import { touchEnded, touchStarted } from "~/ui/idle"
 
 SplashScreen.preventAutoHideAsync()
 
@@ -56,7 +57,13 @@ export default function RootLayout() {
   })
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+    // Touches are reported to the idle queue: screens built ahead are only built while nobody is touching.
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      onTouchStart={touchStarted}
+      onTouchEnd={touchEnded}
+      onTouchCancel={touchEnded}
+    >
       <QueryProvider>
         <SessionProvider>
           <ActiveDateProvider>
