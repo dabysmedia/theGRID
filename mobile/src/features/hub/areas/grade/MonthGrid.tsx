@@ -307,7 +307,8 @@ export function MemberMonth({
         </T>
       )}
       <View style={styles.memberGrid}>
-        <MonthGrid first={first} activeDate={activeDate} today={today} onSelect={setActiveDate} dayInfo={dayInfo} />
+        {/* In a crew card each week recedes as it reaches the top, like the grade calendar's. */}
+        <MonthGrid first={first} activeDate={activeDate} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
       </View>
     </View>
   )

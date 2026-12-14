@@ -15,9 +15,8 @@ import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
 import { useGradeModel } from "~/features/hub/areas/grade/model"
 import { MemberMonth } from "~/features/hub/areas/grade/MonthGrid"
 import { CREW_COLOR, round } from "~/features/hub/areas/grade/palette"
-import { FeedAreaTitle, FeedMoreToggle, FeedSection, useFocusSection } from "~/features/hub/feed/Feed"
+import { FeedAreaTitle, FeedMoreCollapse, FeedMoreToggle, FeedSection, useFocusSection } from "~/features/hub/feed/Feed"
 import { colors, sp, white } from "~/theme"
-import { Collapse } from "~/ui/Collapse"
 import { T } from "~/features/hub/areas/grade/Text"
 
 /** Crew members shown before "All N" pulls in the rest. */
@@ -61,11 +60,11 @@ export function CrewArea() {
       {peek.length > 0 && <View style={styles.list}>{peek.map(card)}</View>}
       {rest.length > 0 && (
         // Kept mounted: the list grows and shrinks, it never pops in.
-        <Collapse open={crewOpen}>
+        <FeedMoreCollapse open={crewOpen}>
           <View style={[styles.list, styles.rest]} accessibilityLabel="The rest of the crew">
             {rest.map((member, index) => card(member, index + peek.length))}
           </View>
-        </Collapse>
+        </FeedMoreCollapse>
       )}
     </View>
   ) : model.error ? (
@@ -82,7 +81,9 @@ export function CrewArea() {
   )
 
   return (
-    <FeedSection label={SECTION} show={!model.planning} accent={CREW_COLOR} detail={detail} fold={false}>
+    // Each card stays whole as it goes; its rows recede one by one as each
+    // reaches the top, as the calendar's do (leaveUnder).
+    <FeedSection label={SECTION} show={!model.planning} accent={CREW_COLOR} detail={detail} fold={false} leaveUnder>
       <View style={styles.header}>
         <View style={styles.title}>
           <Users size={sp(5)} color={CREW_COLOR} strokeWidth={2} />

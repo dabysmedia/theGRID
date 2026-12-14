@@ -24,6 +24,7 @@ import Animated, {
   withTiming,
   scrollTo,
   runOnUI,
+  type AnimatedRef,
   type SharedValue,
 } from "react-native-reanimated"
 import { LinearGradient } from "expo-linear-gradient"
@@ -34,10 +35,12 @@ import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 import { useMotionReduced } from "~/ui/motion"
+import { holdSettledSync } from "~/ui/settledSync"
 
 /* ── Scroll context ─────────────────────────────────────────────────────── */
 
 type FeedContextValue = {
+  scrollRef: AnimatedRef<Animated.ScrollView>
   scrollY: SharedValue<number>
   viewport: SharedValue<number>
   contentHeight: SharedValue<number>
@@ -134,8 +137,17 @@ export function FeedScroll({
     }
   }, [])
 
+  // While the feed moves, Reanimated must not re-render rested views into
+  // React: that holds back its updates for a frame or two, and stopped headers
+  // twitch (see settledSync). A note to the JS side every 100ms is plenty.
+  const lastHold = useSharedValue(0)
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y
+    const now = Date.now()
+    if (now - lastHold.value > 100) {
+      lastHold.value = now
+      runOnJS(holdSettledSync)()
+    }
   })
 
   // The inset can settle after the first frame (safe area): keep a feed that
@@ -187,6 +199,7 @@ export function FeedScroll({
 
   const value = useMemo(
     () => ({
+      scrollRef: ref,
       scrollY,
       viewport,
       contentHeight,
@@ -199,7 +212,7 @@ export function FeedScroll({
       registerRemeasure,
       registerOpener,
     }),
-    [scrollY, viewport, contentHeight, feedTop, topInset, minScroll, focusSection, scrollToTop, registerSection, registerRemeasure, registerOpener],
+    [ref, scrollY, viewport, contentHeight, feedTop, topInset, minScroll, focusSection, scrollToTop, registerSection, registerRemeasure, registerOpener],
   )
 
   return (
@@ -280,10 +293,21 @@ export function useFeedFold(): SharedValue<number> {
  */
 type SectionHold = {
   hold: (open: boolean, close: () => void) => void
+  /** The full view as the section sees it (see FeedMoreCollapse). */
+  more: SectionMore
   /** The toggle also hands over how to open and close the area, so its detail card can do it on a tap. */
   expandable: (expand: CardExpand | null) => void
 }
 const SectionHoldContext = createContext<SectionHold | null>(null)
+
+/**
+ * An area's full view as its section sees it: how tall it stands open, and a
+ * switch that shuts it at once, for when the section puts it away out of sight.
+ */
+type SectionMore = { shut: SharedValue<number>; height: SharedValue<number> }
+
+/** Put a held area away above the screen without moving what is on it (native: the browser anchors its scroll by itself). */
+const KEEP_PLACE_ON_RELEASE = Platform.OS !== "web"
 
 /**
  * An area that can grow its full view: tapping its detail card does what its
@@ -337,8 +361,17 @@ type SectionPlace = {
   bleed: number
   scrollY: SharedValue<number>
   minScroll: number
-  /** Where a row has played out: the pin line under the chrome. */
-  topLine: number
+  /**
+   * The line a row recedes toward: the pin line under the chrome, or, while the
+   * area is held with its header stopped there, that header's bottom edge.
+   */
+  line: SharedValue<number>
+  /**
+   * How much of their receding the rows are let to show, 0 → 1: all of it,
+   * except in a held area (its full view open, being read), where it comes in
+   * only as the area's end comes up the screen and the next area with it.
+   */
+  letThrough: SharedValue<number>
   arrival: SharedValue<number>
   /** Calls back whenever the section's layout may have moved its rows. */
   onRelayout: (remeasure: () => void) => () => void
@@ -355,6 +388,8 @@ const LEAVE_ROW_WINDOW = sp(40)
 const LEAVE_ROW_AT_LINE = 0.55
 /** The scroll over which a FeedLeaveRow plays out all the way, at that pace. */
 const LEAVE_ROW_TRAVEL = LEAVE_ROW_WINDOW / (1 - LEAVE_ROW_AT_LINE)
+/** In a held area: how far its end rises up the screen while its rows' receding comes in. */
+const HELD_LEAVE_RAMP = sp(40)
 
 /** How far past its own box a pinning section still shows: out to the screen's sides, and up into the gap above. */
 const FOLD_BLEED_X = sp(5.5)
@@ -409,7 +444,7 @@ export function FeedSection({
   deck?: boolean
   style?: StyleProp<ViewStyle>
 }) {
-  const { scrollY, viewport, contentHeight, feedTop, topInset, minScroll, registerSection, registerRemeasure } = useFeed()
+  const { scrollRef, scrollY, viewport, contentHeight, feedTop, topInset, minScroll, registerSection, registerRemeasure } = useFeed()
   const reduced = useMotionReduced()
   const top = useSharedValue(0)
   const measured = useSharedValue(0)
@@ -420,15 +455,19 @@ export function FeedSection({
   const [toggleHeld, setToggleHeld] = useState(false)
   const [expand, setExpand] = useState<CardExpand | null>(null)
   const closeRef = useRef<(() => void) | null>(null)
+  const moreShut = useSharedValue(0)
+  const moreHeight = useSharedValue(0)
   const holdValue = useMemo<SectionHold>(
     () => ({
       hold: (open, close) => {
         closeRef.current = close
         setToggleHeld(open)
+        if (open) moreShut.value = 0
       },
+      more: { shut: moreShut, height: moreHeight },
       expandable: setExpand,
     }),
-    [],
+    [moreShut, moreHeight],
   )
   const held = heldProp ?? toggleHeld
   const release = useCallback(() => {
@@ -513,18 +552,32 @@ export function FeedSection({
   // Scrolled all the way past (or back above) an area whose full view is open:
   // put it away. Only once it has been on screen while held, so a ring that
   // opens an area off screen still gets there.
+  //
+  // Put away above the screen, the full view would take its height out from
+  // over everything on screen, which would all slide up under the reader. So it
+  // shuts at once instead, and the feed scrolls back by exactly that height in
+  // the same frame: nothing on screen moves. Below the screen it closes as usual.
   const heldSeen = useSharedValue(false)
+  const keepPlace = KEEP_PLACE_ON_RELEASE
   useAnimatedReaction(
     () => {
       if (!held || !measured.value) return 0
       const start = feedTop.value + top.value - scrollY.value
-      return start < viewport.value && start + sectionHeight.value > topInset ? 1 : 2
+      if (start < viewport.value && start + sectionHeight.value > topInset) return 1
+      return start >= viewport.value ? 3 : 2
     },
     (state) => {
       if (state === 0) heldSeen.value = false
       else if (state === 1) heldSeen.value = true
       else if (heldSeen.value) {
         heldSeen.value = false
+        if (state === 2 && keepPlace && moreHeight.value > 0) {
+          requestAnimationFrame(() => {
+            const removed = moreHeight.value
+            moreShut.value = 1
+            scrollTo(scrollRef, 0, scrollY.value - removed, false)
+          })
+        }
         runOnJS(release)()
       }
     },
@@ -545,6 +598,17 @@ export function FeedSection({
     // Leaving: the detail's marks un-grow as its edge closes over them, or as
     // an area that does not fold is pushed past.
     return arrival.value * open.value
+  })
+
+  // For the rows of a leaveUnder area (FeedLeaveRow): the line they recede
+  // toward, and how much of it they show. Held, the header stops at the top
+  // and the detail is cut at its bottom edge; the rows keep still while the
+  // full view is read, and recede only as its end comes up the screen.
+  const rowLine = useDerivedValue(() => (held ? pinTop + headerHeight.value : pinTop))
+  const rowLetThrough = useDerivedValue(() => {
+    if (!held) return 1
+    const bottom = feedTop.value + top.value + sectionHeight.value - scrollY.value
+    return Math.max(0, Math.min(1, (viewport.value - bottom) / HELD_LEAVE_RAMP))
   })
 
   const detailStyle = useAnimatedStyle(() => {
@@ -602,7 +666,8 @@ export function FeedSection({
       bleed,
       scrollY,
       minScroll,
-      topLine: pinTop,
+      line: rowLine,
+      letThrough: rowLetThrough,
       arrival,
       onRelayout: (remeasure) => {
         relayouts.current.add(remeasure)
@@ -611,7 +676,7 @@ export function FeedSection({
         }
       },
     }),
-    [feedTop, top, bleed, scrollY, minScroll, pinTop, arrival],
+    [feedTop, top, bleed, scrollY, minScroll, rowLine, rowLetThrough, arrival],
   )
   const onLayout = (event: LayoutChangeEvent) => {
     place(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
@@ -685,7 +750,8 @@ export function FeedSection({
  * instead of the area's. It starts a little way below the pin line under the
  * chrome and is still about half there when its middle reaches the line, then
  * plays out the rest under the chrome, so nothing empties in view and rows
- * further down are untouched until they get there. Outside such an area it is
+ * further down are untouched until they get there. In a held area it waits
+ * for the area's end (see SectionPlace.letThrough). Outside such an area it is
  * a plain View and its marks read the area's progress as usual.
  */
 export function FeedLeaveRow({ children, style, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
@@ -714,17 +780,18 @@ export function FeedLeaveRow({ children, style, accessibilityLabel }: { children
   const top = place?.top ?? fallback
   const scrollY = place?.scrollY ?? fallback
   const arrival = place?.arrival ?? fallback
+  const line = place?.line ?? fallback
+  const letThrough = place?.letThrough ?? fallback
   const bleed = place?.bleed ?? 0
   const minScroll = place?.minScroll ?? 0
-  const topLine = place?.topLine ?? 0
   const p = useDerivedValue(() => {
     if (!active || offset.value < 0) return parent.value
     const middle = feedTop.value + top.value - bleed + offset.value + height.value / 2
     const onScreen = middle - scrollY.value
     // A row that rests near the top already starts from where it rests.
-    const start = Math.min(topLine + LEAVE_ROW_WINDOW, middle - minScroll)
+    const start = Math.min(line.value + LEAVE_ROW_WINDOW, middle - minScroll)
     const leave = Math.max(0, Math.min(1, (onScreen - start + LEAVE_ROW_TRAVEL) / LEAVE_ROW_TRAVEL))
-    return arrival.value * leave
+    return arrival.value * (1 - letThrough.value * (1 - leave))
   })
   return (
     <SectionProgress.Provider value={p}>
@@ -908,12 +975,26 @@ export function useFeedMore(): FeedMoreState {
 }
 
 /**
+ * The Collapse that holds an area's full view: its section can shut it at once
+ * when it puts the area away out of sight (see FeedSection). FeedMore uses it;
+ * use it directly only for a full view with a look of its own (the crew).
+ */
+export function FeedMoreCollapse({ open, children, lazy }: { open: boolean; children: ReactNode; lazy?: boolean }) {
+  const section = useContext(SectionHoldContext)
+  return (
+    <Collapse open={open} lazy={lazy} hold={section?.more}>
+      {children}
+    </Collapse>
+  )
+}
+
+/**
  * An area's full view, grown in place below its detail. Mounts on first open
  * and stays mounted, so closing and reopening never respawns anything.
  */
 export function FeedMore({ open, children, accent }: Pick<FeedMoreState, "open"> & { children: ReactNode; accent?: string }) {
   return (
-    <Collapse open={open} lazy>
+    <FeedMoreCollapse open={open} lazy>
       <View style={styles.more}>
         {/* Hairline in the area's colour: the detail ends, its full view begins. */}
         <LinearGradient
@@ -926,7 +1007,7 @@ export function FeedMore({ open, children, accent }: Pick<FeedMoreState, "open">
         {/* Cards in the full view are there to be read: a tap on one does not close it. */}
         <CardExpandContext.Provider value={null}>{children}</CardExpandContext.Provider>
       </View>
-    </Collapse>
+    </FeedMoreCollapse>
   )
 }
 

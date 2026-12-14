@@ -42,6 +42,8 @@ const SAFE = new Set([
   "scheduleOnUI",
   "scrollTo",
   "measure",
+  // The UI runtime has its own, run once a frame (react-native-worklets).
+  "requestAnimationFrame",
   "cancelAnimation",
   "Number",
   "String",

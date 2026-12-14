@@ -8,7 +8,7 @@
 import { format } from "date-fns"
 import { Activity, ChevronRight, Dumbbell, Flame, Footprints, HeartPulse, Moon, Pencil } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
-import { StyleSheet, View } from "react-native"
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, { useAnimatedStyle } from "react-native-reanimated"
 
 import { cardioLineDetails } from "@/lib/cardio"
@@ -22,6 +22,7 @@ import { weekTraining } from "~/features/hub/areas/grade/model"
 import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
 import { Arrive, MemberAvatar, Slide, SlideLine, TrainingFill, useToggleTurn } from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
+import { FeedLeaveRow } from "~/features/hub/feed/Feed"
 import { Pop } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
@@ -40,6 +41,27 @@ export interface TodayPlanEditor {
 
 const LINES = { step: 0.08, span: 0.64 }
 const WEEK = { step: 0.07, span: 0.42 }
+/** A line that heads a row of a crew card (name, section labels): it slides out to its side. */
+const HEAD = { index: 0, step: 0.08, span: 0.64 }
+
+/**
+ * A row of a crew card. In the feed each one recedes on its own as it reaches
+ * the top while the card stays whole (FeedLeaveRow); elsewhere a plain View.
+ */
+function Row({ leave, style, children }: { leave: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  return leave ? <FeedLeaveRow style={style}>{children}</FeedLeaveRow> : <View style={style}>{children}</View>
+}
+
+/** A row's leading line: slides off to the left as its row recedes in the feed. */
+function Lead({ motion, style, children }: { motion: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  return motion ? (
+    <SlideLine {...HEAD} style={style}>
+      {children}
+    </SlideLine>
+  ) : (
+    <View style={style}>{children}</View>
+  )
+}
 
 export function MemberCard({
   member,
@@ -106,45 +128,51 @@ export function MemberCard({
 
   const body = (
     <View style={bare ? null : styles.card}>
-      <View style={styles.header}>
-        <Press
-          onPress={onToggle}
-          accessibilityLabel={headerAction.label}
-          accessibilityState={{ expanded: open }}
-          pressedScale={0.985}
-          style={styles.who}
-        >
-          <MemberAvatar member={member} />
-          <View style={styles.whoText}>
-            <View style={styles.nameRow}>
-              <T v="sm" w="semibold" style={styles.name}>
-                {member.name}
-              </T>
-              <Animated.View style={chevron}>
-                <ChevronRight size={sp(3.5)} color={open ? tw.teal200 : colors.mutedForeground} strokeWidth={2} />
-              </Animated.View>
+      <Row leave={feedMotion} style={styles.header}>
+        <Lead motion={feedMotion} style={styles.whoSlot}>
+          <Press
+            onPress={onToggle}
+            accessibilityLabel={headerAction.label}
+            accessibilityState={{ expanded: open }}
+            pressedScale={0.985}
+            style={styles.who}
+          >
+            <MemberAvatar member={member} />
+            <View style={styles.whoText}>
+              <View style={styles.nameRow}>
+                <T v="sm" w="semibold" style={styles.name}>
+                  {member.name}
+                </T>
+                <Animated.View style={chevron}>
+                  <ChevronRight size={sp(3.5)} color={open ? tw.teal200 : colors.mutedForeground} strokeWidth={2} />
+                </Animated.View>
+              </View>
+              {today && (
+                <T v="xs" c={colors.mutedForeground}>
+                  {wearable
+                    ? wearable.provider +
+                      (wearable.needsAttention
+                        ? " · Sync needs attention"
+                        : wearable.lastSyncAt
+                          ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
+                          : " · Waiting for first sync")
+                    : "No wearable connected"}
+                </T>
+              )}
             </View>
-            {today && (
-              <T v="xs" c={colors.mutedForeground}>
-                {wearable
-                  ? wearable.provider +
-                    (wearable.needsAttention
-                      ? " · Sync needs attention"
-                      : wearable.lastSyncAt
-                        ? " · Synced " + format(new Date(wearable.lastSyncAt), "MMM d, h:mm a")
-                        : " · Waiting for first sync")
-                  : "No wearable connected"}
-              </T>
-            )}
-          </View>
-        </Press>
+          </Press>
+        </Lead>
         {rankBadge && (feedMotion ? <Pop>{rankBadge}</Pop> : rankBadge)}
-      </View>
+      </Row>
 
       <View style={styles.day}>
-        <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
-          {today ? "TODAY’S ACTIVITY" : "ACTIVITY FOR THIS DAY"}
-        </T>
+        <Row leave={feedMotion}>
+          <Lead motion={feedMotion}>
+            <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
+              {today ? "TODAY’S ACTIVITY" : "ACTIVITY FOR THIS DAY"}
+            </T>
+          </Lead>
+        </Row>
         <DayActivityList entry={entry} editButton={editButton} feedMotion={feedMotion} />
         <Collapse open={editing} lazy>
           {planEditor && (
@@ -332,9 +360,11 @@ function DayActivityList({
     <View style={styles.lines}>
       {lines.map((line, i) =>
         feedMotion ? (
-          <SlideLine key={line.key} index={Math.min(i, 8)} {...LINES} style={styles.line}>
-            {line.node}
-          </SlideLine>
+          <FeedLeaveRow key={line.key}>
+            <SlideLine index={Math.min(i, 8)} {...LINES} style={styles.line}>
+              {line.node}
+            </SlideLine>
+          </FeedLeaveRow>
         ) : (
           <View key={line.key} style={styles.line}>
             {line.node}
@@ -363,15 +393,20 @@ function MiniWeek({
   const { training, workoutCount, cardioMinutes } = weekTraining(days, week, member.id)
   return (
     <View style={styles.week}>
-      <View style={styles.weekHead}>
-        <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
-          LAST 7 DAYS
-        </T>
-        <T size={px(11)} c={colors.mutedForeground} tabular>
-          {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMinutes} min cardio
-        </T>
-      </View>
-      <View style={styles.tiles} accessibilityLabel={`${member.name}’s last seven days`}>
+      {/* Each row recedes on its own as it reaches the top (the card stays whole). */}
+      <FeedLeaveRow style={styles.weekHead}>
+        <SlideLine {...HEAD}>
+          <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.caps}>
+            LAST 7 DAYS
+          </T>
+        </SlideLine>
+        <SlideLine {...HEAD} from="right">
+          <T size={px(11)} c={colors.mutedForeground} tabular>
+            {workoutCount} {workoutCount === 1 ? "workout" : "workouts"} · {cardioMinutes} min cardio
+          </T>
+        </SlideLine>
+      </FeedLeaveRow>
+      <FeedLeaveRow style={styles.tiles} accessibilityLabel={`${member.name}’s last seven days`}>
         {week.map((day, index) => {
           const tone = trainingDayStyle(training[index].workouts, training[index].cardioMinutes)
           const grade = grades[index]
@@ -396,7 +431,7 @@ function MiniWeek({
             </Pop>
           )
         })}
-      </View>
+      </FeedLeaveRow>
     </View>
   )
 }
@@ -410,9 +445,8 @@ const styles = StyleSheet.create({
     padding: sp(3),
   },
   header: { flexDirection: "row", alignItems: "flex-start", gap: sp(2) },
+  whoSlot: { flex: 1, minWidth: 0 },
   who: {
-    flex: 1,
-    minWidth: 0,
     flexDirection: "row",
     alignItems: "flex-start",
     gap: sp(2),
