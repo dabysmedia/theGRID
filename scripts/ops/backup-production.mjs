@@ -7,7 +7,8 @@
  *
  * What it does:
  * 1. With --snapshot: asks Railway for a native backup of the volume (kept by Railway,
- *    restorable from the dashboard). Uses the Railway CLI's own login.
+ *    restorable from the dashboard). Uses the Railway CLI's own login. Railway offers these
+ *    only on Pro workspaces; on Hobby it reports that and goes on with the copy below.
  * 2. Over `railway ssh`: takes a consistent copy with SQLite's online backup
  *    (thegrid-snapshot.db), and alongside it the raw volume files (thegrid.db + -wal + -shm)
  *    as they were. Streams both down as one tar.gz.
@@ -66,18 +67,33 @@ async function railwayApi(query, variables) {
   return body.data
 }
 
-if (wantSnapshot) {
+async function railwaySnapshot() {
   const name = `${day}-${label}`
-  await railwayApi(
-    "mutation($v:String!,$n:String){ volumeInstanceBackupCreate(volumeInstanceId:$v, name:$n) }",
+  const { volumeInstanceBackupCreate: started } = await railwayApi(
+    "mutation($v:String!,$n:String){ volumeInstanceBackupCreate(volumeInstanceId:$v, name:$n){ workflowId } }",
     { v: ids.volumeInstance, n: name },
   )
-  const { volumeInstanceBackupList: list } = await railwayApi(
-    "query($v:String!){ volumeInstanceBackupList(volumeInstanceId:$v){ id name createdAt expiresAt } }",
-    { v: ids.volumeInstance },
-  )
-  manifest.railwaySnapshot = list.find((b) => b.name === name) ?? { requested: name, listed: false }
+  // The backup runs as a Railway workflow; wait (up to 3 minutes) for it to be listed.
+  let found = null
+  for (let i = 0; i < 36 && !found; i++) {
+    const { volumeInstanceBackupList: list } = await railwayApi(
+      "query($v:String!){ volumeInstanceBackupList(volumeInstanceId:$v){ id name createdAt expiresAt usedMB } }",
+      { v: ids.volumeInstance },
+    )
+    found = list.find((b) => b.name === name) ?? null
+    if (!found) await new Promise((r) => setTimeout(r, 5000))
+  }
+  manifest.railwaySnapshot = found ?? { requested: name, workflowId: started?.workflowId, listed: false }
   console.log("[backup] Railway volume snapshot:", JSON.stringify(manifest.railwaySnapshot))
+}
+
+if (wantSnapshot) {
+  // Native volume backups need a Railway Pro workspace. Without one, say so and carry on:
+  // the off-Railway copy below is the backup either way.
+  await railwaySnapshot().catch((err) => {
+    manifest.railwaySnapshot = { failed: String(err.message ?? err) }
+    console.warn("[backup] Railway volume snapshot not taken:", manifest.railwaySnapshot.failed)
+  })
 }
 
 // Runs inside the container: consistent online backup to /tmp, then tar the raw files and it.
