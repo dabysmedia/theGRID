@@ -42,6 +42,7 @@ import { optionalNonNegativeInt } from "@/lib/google-health/normalize"
 import { subDays } from "date-fns"
 import { effectiveGoogleHealthMetrics, googleHealthStepsOnly } from "@/lib/wearable-sources"
 import { isPlausibleWeighIn } from "@/lib/entry-limits"
+import { syncGuardKey, tryBeginSync, wearableSyncGuard } from "@/lib/wearables/sync-guard"
 
 const GRAMS_PER_LB = 453.59237
 /** How many trailing days get ~5-minute heart-rate sample buckets synced (keeps row counts sane). */
@@ -77,6 +78,8 @@ export type SyncAllResult = {
   users: number
   ok: number
   failed: number
+  /** Already syncing (a manual sync for that profile), so left for the next round. */
+  skipped: number
   results: Array<{ userId: string; ok: boolean; error?: string; sync?: SyncResult }>
 }
 
@@ -740,10 +743,18 @@ export async function syncGoogleHealthForAllUsers(opts?: {
     select: { userId: true },
   })
   const results: SyncAllResult["results"] = []
+  const guard = wearableSyncGuard()
   let ok = 0
   let failed = 0
+  let skipped = 0
 
   for (const { userId } of connections) {
+    // Already syncing from a manual pull (/api/wearables/sync): skip this round.
+    const release = tryBeginSync(guard, syncGuardKey("google-health", userId))
+    if (!release) {
+      skipped++
+      continue
+    }
     try {
       const sync = await syncGoogleHealthForUser(userId, opts)
       results.push({ userId, ok: true, sync })
@@ -756,8 +767,10 @@ export async function syncGoogleHealthForAllUsers(opts?: {
       })
       results.push({ userId, ok: false, error: message })
       failed++
+    } finally {
+      release()
     }
   }
 
-  return { users: connections.length, ok, failed, results }
+  return { users: connections.length, ok, failed, skipped, results }
 }

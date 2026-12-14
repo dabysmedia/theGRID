@@ -1,6 +1,5 @@
 import "server-only"
-import { prisma } from "@/lib/prisma"
-import { syncGarmin } from "./sync"
+import { syncGarminForAllUsers } from "./sync"
 
 const state = globalThis as typeof globalThis & { garminTimer?: ReturnType<typeof setInterval> }
 export function startGarminScheduler() {
@@ -10,16 +9,13 @@ export function startGarminScheduler() {
     if (running) return
     running = true
     try {
-      const profiles = await prisma.garminConnection.findMany({ select: { userId: true } })
-      for (const { userId } of profiles) {
-        try {
-          await syncGarmin(userId)
-        } catch {
-          /* Per-profile errors are shown in Settings. */
-        }
-      }
-    } catch {
-      console.error("[Garmin] Could not load connections for scheduled sync.")
+      // Each failing profile is logged with its cause inside; the member sees it in Settings.
+      const result = await syncGarminForAllUsers()
+      console.log(
+        `[garmin scheduler] synced users=${result.users} ok=${result.ok} failed=${result.failed} skipped=${result.skipped}`,
+      )
+    } catch (err) {
+      console.error("[garmin scheduler] Could not run the scheduled sync:", err)
     } finally {
       running = false
     }

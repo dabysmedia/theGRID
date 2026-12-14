@@ -16,6 +16,7 @@ import {
   type StravaActivity,
 } from "@/lib/strava/activities"
 import { getValidStravaAccessToken, StravaAuthError } from "@/lib/strava/tokens"
+import { syncGuardKey, tryBeginSync, wearableSyncGuard } from "@/lib/wearables/sync-guard"
 
 const PAGE_SIZE = 200
 /** Hard stop so a misbehaving API can't loop forever (200 × 10 = 2000 activities). */
@@ -188,13 +189,23 @@ export async function recordStravaSyncError(userId: string, error: unknown): Pro
   return message
 }
 
-/** Background sync for every connected profile (scheduler + cron). */
+/**
+ * Background sync for every connected profile (scheduler + cron). A profile
+ * whose Strava sync is already running (a manual sync) is skipped.
+ */
 export async function syncStravaForAllUsers(opts?: { days?: number }) {
   const connections = await prisma.stravaConnection.findMany({ select: { userId: true } })
+  const guard = wearableSyncGuard()
   let ok = 0
   let failed = 0
+  let skipped = 0
   const results: Array<{ userId: string; ok: boolean; error?: string }> = []
   for (const { userId } of connections) {
+    const release = tryBeginSync(guard, syncGuardKey("strava", userId))
+    if (!release) {
+      skipped++
+      continue
+    }
     try {
       await syncStravaForUser(userId, opts)
       results.push({ userId, ok: true })
@@ -202,7 +213,9 @@ export async function syncStravaForAllUsers(opts?: { days?: number }) {
     } catch (e) {
       results.push({ userId, ok: false, error: await recordStravaSyncError(userId, e) })
       failed++
+    } finally {
+      release()
     }
   }
-  return { users: connections.length, ok, failed, results }
+  return { users: connections.length, ok, failed, skipped, results }
 }

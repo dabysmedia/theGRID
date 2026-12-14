@@ -102,7 +102,7 @@ Once a profile is connected, theGRID pulls Fitbit/Google Health data every **15 
 
 1. **In-process scheduler (primary)** — on Railway/`next start` production boot, `src/instrumentation.ts` starts a 15‑minute loop (no external cron required). Disable with `GOOGLE_HEALTH_SCHEDULER=0`.
 2. **Dedicated endpoint** — `GET/POST /api/google-health/cron?secret=CRON_SECRET` (optional `days=3`, `weight=1`).
-3. **GitHub Actions (backup)** — `.github/workflows/google-health-sync.yml` every 15 minutes. Repo secrets: `APP_URL=https://itslos.com`, `CRON_SECRET` (same as Railway).
+3. **GitHub Actions (backup)** — `.github/workflows/google-health-sync.yml` ("Wearable sync") every 15 minutes, which also calls `/api/garmin/cron`, `/api/strava/cron` and `/api/whoop/cron`. Repo secrets: `APP_URL=https://itslos.com`, `CRON_SECRET` (same as Railway).
 4. **Notification cron** — if something already hits `/api/notifications/run`, that path also syncs Google Health.
 
 Also set on Railway:
