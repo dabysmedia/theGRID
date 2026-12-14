@@ -102,6 +102,8 @@ model User {
   communityMemberships    CommunityMember[]
   communityInvites        CommunityInvite[] @relation("CommunityInvitee")
   communityInvitesSent    CommunityInvite[] @relation("CommunityInviter")
+  account                 Account?
+  authCodes               AuthCode[]
 }
 
 model AgentApiKey {
@@ -747,9 +749,79 @@ model UserSession {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+  /// How the session was opened: "pin" (legacy picker) | "password" | "apple".
+  /// The switch-over ends every "pin" session (src/lib/auth/flags.ts).
+  method     String    @default("pin")
+  /// "web" | "ios". Account sessions last longer in the app and slide with use.
+  client     String    @default("web")
+  /// Last request that used the session; null for sessions from before accounts.
+  lastUsedAt DateTime?
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// How a person signs in. One per profile (User), which keeps every row of data, so a
+/// claim or a sign-up never moves data or changes ids. Email and Apple are the logins;
+/// what friends see stays the profile's display name (User.name). No usernames.
+model Account {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Trimmed and lower-cased. Apple private-relay addresses are kept here for mail, but
+  /// an Apple sign-in is only ever matched by appleSub, never by email.
+  email                String?   @unique
+  emailVerifiedAt      DateTime?
+  /// scrypt with its parameters inside the hash (src/lib/auth/password.ts); null = Apple only.
+  passwordHash         String?
+  passwordChangedAt    DateTime?
+  /// Apple's stable user id (`sub` of the identity token).
+  appleSub             String?   @unique
+  /// Encrypted Apple refresh token, revoked with Apple on account deletion (TN3194).
+  appleRefreshTokenEnc String?
+  /// How the account got its profile: "signup" | "claim-pin" | "claim-code".
+  origin               String    @default("signup")
+  /// Set when an existing (crew) profile was claimed; the profile's PIN stops working then.
+  claimedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+/// Single-use codes, stored only as hashes: 6-digit emailed codes (sign-up, email check,
+/// password reset; 15 minutes, 5 tries) and personal claim codes for the exceptions
+/// (7 days, one profile). Nothing reads a code back, only compares.
+model AuthCode {
+  id          String    @id @default(cuid())
+  /// "signup" | "verify-email" | "reset-password" | "claim"
+  purpose     String
+  codeHash    String
+  /// Trimmed, lower-cased address the code was mailed to.
+  email       String?
+  /// The profile a claim code or a reset belongs to.
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Pending sign-up (display name, password hash): no account exists until the code is confirmed.
+  payloadJson String    @default("{}")
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([purpose, email])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Fixed-window counters for login, sign-up and code limits, in the database so a restart
+/// or redeploy never resets them (src/lib/auth/rate-limit.ts).
+model RateLimit {
+  /// e.g. "login:email:<address>", "login:ip:<ip>"
+  key            String   @id
+  count          Int      @default(0)
+  windowStartsAt DateTime
+  updatedAt      DateTime @updatedAt
+
+  @@index([updatedAt])
 }
 
 /// Persistent PIN throttling so restarts cannot bypass a temporary lockout.
