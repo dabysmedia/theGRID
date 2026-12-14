@@ -40,6 +40,7 @@ import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 import { enter, useMotionReduced } from "~/ui/motion"
 
+import { ENTER_SPAN, enterStart, useCascade } from "~/features/profile/cascade"
 import { Reveal, TW_EASE, TintSwap, ToneLayer, ValueChange, useHeld, useToneStyle } from "~/features/profile/motion"
 
 /** The web's `--motion-ease`. */
@@ -71,6 +72,11 @@ export const text = {
 /**
  * Settles in once when it mounts: a fade with a short rise (`.animate-fade-up`
  * is 10pt over 520ms; `.ui-view-enter`, the tab swap, 6pt over 280ms).
+ *
+ * Inside the profile's timeline (./cascade, the profile in the hub) it plays
+ * nothing on mount: it takes a slice of that timeline instead, placed by its
+ * `delay`, and drops in from above with the rest of the sweep each time the
+ * profile comes in (and leaves the same way).
  */
 export function Enter({
   children,
@@ -86,11 +92,21 @@ export function Enter({
   style?: StyleProp<ViewStyle>
 }) {
   const reduced = useMotionReduced()
-  const p = useSharedValue(reduced ? 1 : 0)
+  const reveal = useCascade()?.reveal ?? null
+  const start = enterStart(delay)
+  const p = useSharedValue(reduced || reveal ? 1 : 0)
   useEffect(() => {
+    if (reveal) return
     p.value = reduced ? 1 : withDelay(delay, withTiming(1, { duration, easing: EASE }))
-  }, [p, reduced, delay, duration])
-  const animated = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * distance }] }))
+  }, [p, reduced, delay, duration, reveal])
+  const animated = useAnimatedStyle(() => {
+    if (reveal) {
+      const x = Math.min(1, Math.max(0, (reveal.value - start) / ENTER_SPAN))
+      const q = 1 - (1 - x) * (1 - x) * (1 - x)
+      return { opacity: q, transform: [{ translateY: -(1 - q) * distance }] }
+    }
+    return { opacity: p.value, transform: [{ translateY: (1 - p.value) * distance }] }
+  })
   return <Animated.View style={[style, animated]}>{children}</Animated.View>
 }
 
@@ -228,7 +244,9 @@ export function BlockHeading({ title, description }: { title: string; descriptio
 
 /**
  * A collapsible section card. The content stays mounted while shut, so forms
- * keep their state and data.
+ * keep their state and data. With `lazy` it waits for its first open to
+ * mount (a settings form is a lot to build for a card that may stay shut)
+ * and stays mounted after.
  */
 export function Disclosure({
   title,
@@ -236,12 +254,14 @@ export function Disclosure({
   icon,
   children,
   defaultOpen = false,
+  lazy = false,
 }: {
   title: string
   description?: string
   icon: LucideIcon
   children: ReactNode
   defaultOpen?: boolean
+  lazy?: boolean
 }) {
   const [open, setOpen] = useState(defaultOpen)
   const turn = useDerivedValue(() => withTiming(open ? 1 : 0, { duration: MOTION_BASE, easing: EASE }), [open])
@@ -264,7 +284,7 @@ export function Disclosure({
           <ChevronDown size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
         </Animated.View>
       </Press>
-      <Collapse open={open} duration={DISCLOSURE_MS}>
+      <Collapse open={open} lazy={lazy} duration={DISCLOSURE_MS}>
         <View style={styles.disclosureBody}>
           <HudDivider />
           {children}

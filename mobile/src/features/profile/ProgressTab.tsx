@@ -19,17 +19,26 @@ import {
   Weight,
   type LucideIcon,
 } from "lucide-react-native"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from "react-native"
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated"
 
 import { TRACK_META, type HeatmapCell, type ProgressSnapshot, type TrackKey } from "@/lib/grid-progress"
 
 import { DailyGradeBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { GradeRulesInfo } from "~/features/hub/areas/grade/GradeRules"
+import { CASCADE, useCascade } from "~/features/profile/cascade"
 import { Pulse, ValueChange } from "~/features/profile/motion"
 import { EASE, Enter, Skeleton, leading, text } from "~/features/profile/ui"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T, kellySlab } from "~/ui/Text"
 import { useMotionReduced } from "~/ui/motion"
@@ -130,16 +139,32 @@ function Card({ children, delay = 0, style }: { children: ReactNode; delay?: num
   )
 }
 
-/** A bar's fill, growing out from the left once (`.grid-progress-xp-bar`). */
+/**
+ * A bar's fill, growing out from the left once (`.grid-progress-xp-bar`). In the hub's profile it grows
+ * with the profile's arrival instead (late in it, once its card is in), and draws back as the profile leaves.
+ */
 function Fill({ width, children, style }: { width: DimensionValue; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduced = useMotionReduced()
-  const p = useSharedValue(reduced ? 1 : 0)
+  const reveal = useCascade()?.reveal ?? null
+  const p = useSharedValue(reduced || reveal ? 1 : 0)
   useEffect(() => {
+    if (reveal) return
     p.value = reduced ? 1 : withDelay(80, withTiming(1, { duration: 900, easing: EASE }))
-  }, [p, reduced])
-  const animated = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.001, p.value) }] }))
+  }, [p, reduced, reveal])
+  const animated = useAnimatedStyle(() => {
+    let grown = p.value
+    if (reveal) {
+      const x = Math.min(1, Math.max(0, (reveal.value - FILL_START) / FILL_SPAN))
+      grown = 1 - (1 - x) * (1 - x) * (1 - x)
+    }
+    return { transform: [{ scaleX: Math.max(0.001, grown) }] }
+  })
   return <Animated.View style={[styles.fill, { width }, style, animated]}>{children}</Animated.View>
 }
+
+/** Where on the profile's timeline the bars grow. Numbers, for the worklets. */
+const FILL_START = CASCADE.content + 0.15
+const FILL_SPAN = 1 - FILL_START
 
 function StatStrip({ snapshot }: { snapshot: ProgressSnapshot }) {
   const items = [
@@ -265,11 +290,39 @@ function TodayBoard({ snapshot }: { snapshot: ProgressSnapshot }) {
   )
 }
 
+/**
+ * The 16-week heatmap. The cells are plain views under one touch surface (a
+ * tap picks the cell under the finger by position) and one selection ring
+ * that glides to the picked day: 112 tappable, animated cells cost most of
+ * the time the profile took to open. VoiceOver reads the grid as one
+ * adjustable element: swipe up or down to move through the days.
+ */
 function HeatmapCard({ snapshot }: { snapshot: ProgressSnapshot }) {
-  const [selected, setSelected] = useState<HeatmapCell | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [gridWidth, setGridWidth] = useState(0)
   const weeks = snapshot.heatmap
-  const flat = weeks.flatMap((week) => week.days)
-  const active = selected ?? flat.filter((cell) => cell.inRange).at(-1) ?? null
+  const days = weeks.flatMap((week) => week.days).filter((cell) => cell.inRange)
+  const active = (selected != null ? days.find((cell) => cell.date === selected) : undefined) ?? days.at(-1) ?? null
+  const columns = Math.max(1, weeks.length)
+  const size = gridWidth > 0 ? (gridWidth - (columns - 1) * HEAT_GAP) / columns : 0
+  const pitch = size + HEAT_GAP
+  const where = active ? findCell(weeks, active.date) : null
+
+  const pick = (x: number, y: number) => {
+    if (size <= 0) return
+    const col = Math.min(columns - 1, Math.max(0, Math.floor(x / pitch)))
+    const week = weeks[col]?.days ?? []
+    const cell = week[Math.min(week.length - 1, Math.max(0, Math.floor(y / pitch)))]
+    if (!cell?.inRange || cell.date === active?.date) return
+    haptic("select")
+    setSelected(cell.date)
+  }
+  const step = (by: number) => {
+    const index = active ? days.findIndex((cell) => cell.date === active.date) : -1
+    const next = days[Math.min(days.length - 1, Math.max(0, index + by))]
+    if (next) setSelected(next.date)
+  }
+
   return (
     <>
       <View style={styles.cardHead}>
@@ -290,39 +343,22 @@ function HeatmapCard({ snapshot }: { snapshot: ProgressSnapshot }) {
             </View>
           ))}
         </View>
-        {weeks.map((week, wi) => (
-          <View key={wi} style={styles.heatWeek}>
-            {week.days.map((cell) => {
-              const isSelected = active?.date === cell.date
-              return (
-                <Press
-                  key={cell.date}
-                  disabled={!cell.inRange}
-                  onPress={() => setSelected(cell)}
-                  pressedScale={1.25}
-                  hitSlop={1}
-                  accessibilityLabel={
-                    cell.inRange
-                      ? `${cell.date}: ${cell.xp} XP${cell.checkIn ? ", checked in" : ""}`
-                      : `${cell.date}: future`
-                  }
-                  accessibilityState={{ selected: isSelected, disabled: !cell.inRange }}
-                  style={[
-                    styles.heatCell,
-                    {
-                      backgroundColor: INTENSITY_FILL[cell.intensity],
-                      boxShadow: isSelected
-                        ? `0 0 0 1px ${colors.background}, 0 0 0 2px ${alpha(colors.primary, 0.8)}`
-                        : cell.perfect
-                          ? "0 0 6px rgba(193, 192, 26, 0.55)"
-                          : undefined,
-                    },
-                  ]}
-                />
-              )
-            })}
-          </View>
-        ))}
+        <Press
+          onPress={(event) => pick(event.nativeEvent.locationX, event.nativeEvent.locationY)}
+          feedback={false}
+          pressedScale={1}
+          onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}
+          style={styles.heatGrid}
+          accessibilityRole="adjustable"
+          accessibilityLabel={`Consistency, last ${weeks.length} weeks. Swipe up or down to move through the days`}
+          accessibilityValue={{ text: active ? describeDay(active) : "No days yet" }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={(event) => step(event.nativeEvent.actionName === "increment" ? 1 : -1)}
+        >
+          {/* Not touch targets themselves, so a tap's position is read against the whole grid. */}
+          <HeatCells weeks={weeks} />
+          {where && size > 0 ? <HeatRing x={where.col * pitch} y={where.row * pitch} size={size} /> : null}
+        </Press>
       </View>
       <View style={styles.heatFoot}>
         <ValueChange value={active?.date ?? ""} style={styles.grow}>
@@ -357,6 +393,73 @@ function HeatmapCard({ snapshot }: { snapshot: ProgressSnapshot }) {
       </View>
     </>
   )
+}
+
+const HEAT_GAP = 3
+
+/** The cells themselves: plain views, drawn once (a new pick only moves the ring). */
+function HeatCells({ weeks }: { weeks: ProgressSnapshot["heatmap"] }) {
+  return (
+    <View style={styles.heatCells} pointerEvents="none">
+      {weeks.map((week, wi) => (
+        <View key={wi} style={styles.heatWeek}>
+          {week.days.map((cell) => (
+            <View
+              key={cell.date}
+              style={[
+                styles.heatCell,
+                {
+                  backgroundColor: INTENSITY_FILL[cell.intensity],
+                  boxShadow: cell.perfect ? "0 0 6px rgba(193, 192, 26, 0.55)" : undefined,
+                },
+              ]}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** The ring around the picked day: glides from cell to cell and pops as it lands (the web cell's press scale). */
+function HeatRing({ x, y, size }: { x: number; y: number; size: number }) {
+  const reduced = useMotionReduced()
+  const left = useSharedValue(x)
+  const top = useSharedValue(y)
+  const scale = useSharedValue(1)
+  const placed = useRef(false)
+  useEffect(() => {
+    // The first place (and every place, with motion reduced) is taken at once.
+    if (!placed.current || reduced) {
+      placed.current = true
+      left.value = x
+      top.value = y
+      return
+    }
+    left.value = withTiming(x, RING_GLIDE)
+    top.value = withTiming(y, RING_GLIDE)
+    scale.value = withSequence(withTiming(1.25, RING_POP), withTiming(1, RING_SETTLE))
+  }, [x, y, reduced, left, top, scale])
+  const animated = useAnimatedStyle(() => ({
+    transform: [{ translateX: left.value }, { translateY: top.value }, { scale: scale.value }],
+  }))
+  return <Animated.View pointerEvents="none" style={[styles.heatRing, { width: size, height: size }, animated]} />
+}
+
+const RING_GLIDE = { duration: 220, easing: EASE, reduceMotion: ReduceMotion.System }
+const RING_POP = { duration: 90, easing: EASE, reduceMotion: ReduceMotion.System }
+const RING_SETTLE = { duration: 200, easing: EASE, reduceMotion: ReduceMotion.System }
+
+function findCell(weeks: ProgressSnapshot["heatmap"], date: string): { col: number; row: number } | null {
+  for (let col = 0; col < weeks.length; col++) {
+    const row = weeks[col].days.findIndex((cell) => cell.date === date)
+    if (row >= 0) return { col, row }
+  }
+  return null
+}
+
+function describeDay(cell: HeatmapCell): string {
+  return `${formatShortDate(cell.date)}: ${cell.xp} XP${cell.perfect ? ", perfect" : cell.checkIn ? ", checked in" : ""}`
 }
 
 function TracksCard({ snapshot }: { snapshot: ProgressSnapshot }) {
@@ -518,11 +621,20 @@ const styles = StyleSheet.create({
   chipIdle: { borderColor: white(0.04), opacity: 0.55 },
   chipLabel: { textTransform: "uppercase", letterSpacing: px(9) * 0.12 },
   chipDot: { width: sp(1.5), height: sp(1.5), borderRadius: radius.full },
-  heat: { flexDirection: "row", gap: 3 },
-  heatMarks: { gap: 3, paddingRight: sp(0.5) + 3 },
+  heat: { flexDirection: "row", gap: HEAT_GAP },
+  heatMarks: { gap: HEAT_GAP, paddingRight: sp(0.5) + HEAT_GAP },
   heatMark: { flex: 1, justifyContent: "center" },
-  heatWeek: { flex: 1, gap: 3 },
+  heatGrid: { flex: 1, minWidth: 0 },
+  heatCells: { flexDirection: "row", gap: HEAT_GAP },
+  heatWeek: { flex: 1, gap: HEAT_GAP },
   heatCell: { aspectRatio: 1, borderRadius: 3, borderWidth: 1, borderColor: white(0.05) },
+  heatRing: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    borderRadius: 3,
+    boxShadow: `0 0 0 1px ${colors.background}, 0 0 0 2px ${alpha(colors.primary, 0.8)}`,
+  },
   heatFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(2), marginTop: sp(3) },
   legend: { flexDirection: "row", alignItems: "center", gap: sp(1) },
   legendWord: { textTransform: "uppercase", letterSpacing: px(9) * 0.12 },

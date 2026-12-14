@@ -1,31 +1,39 @@
 /**
- * The Profile screen: the athlete card (photo, name, plan, level, streak,
- * rank, the settings gear), then the Progress / Program / Stats tabs. Port of
- * src/components/hub/ProfilePanel.tsx. The tab bar pins under the header once
- * the card has scrolled away, and each tab keeps its own scroll position.
+ * The profile: the athlete card (photo, name, plan, level, streak, rank), then
+ * the Progress / Program / Stats tabs. Port of src/components/hub/ProfilePanel.tsx.
+ * It is not a screen of its own: the hub shows it in place of its feed, under
+ * the hub's floating header (see HubScreen and ./profileView), whose avatar
+ * slot holds the settings gear meanwhile. It arrives from the top down on the
+ * hub's timeline (./cascade), its photo flown in from the header
+ * (./AvatarFlight). It scrolls under the header the way the feed does, the tab
+ * bar pins just below it once the card has scrolled away, and each tab keeps
+ * its own scroll position.
+ *
+ * Opening it should cost little: the card and the tab bar mount first and the
+ * tab's content a frame later, each tab mounts on its first visit, and the
+ * Program tab's settings cards build their forms when first opened.
  */
-import { useRouter } from "expo-router"
 import {
   Activity,
   Camera,
   ChartNoAxesColumnIncreasing,
   Dumbbell,
-  Settings,
   Target,
   Trophy,
   UserRound,
+  Users,
   type LucideIcon,
 } from "lucide-react-native"
 import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from "react"
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from "react-native"
-import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from "react-native-reanimated"
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import type { ProgressSnapshot } from "@/lib/grid-progress"
@@ -33,6 +41,8 @@ import { TRAINING_SPLIT_DEFINITIONS, normalizeTrainingSplit } from "@/lib/workou
 import { TRAINING_STYLE_DEFINITIONS, normalizeTrainingStyle } from "@/lib/workouts/training-style"
 
 import type { SessionUser } from "~/api/session"
+import { CommunitiesSettings } from "~/features/communities/CommunitiesSettings"
+import { PlanSetupRow } from "~/features/onboarding/PlanSetupRow"
 import { formatNumber, useOverview, useProgressSnapshot, type Overview } from "~/features/profile/data"
 import { PhotoSettings } from "~/features/profile/PhotoSettings"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
@@ -41,7 +51,6 @@ import { ProgressTab } from "~/features/profile/ProgressTab"
 import { TrackingTargetSettings } from "~/features/profile/TargetSettings"
 import { TrainingSplitSettings, TrainingStyleSettings } from "~/features/profile/TrainingSettings"
 import {
-  Btn,
   Disclosure,
   EASE,
   Enter,
@@ -56,18 +65,19 @@ import {
   text,
   type TabOption,
 } from "~/features/profile/ui"
+import { CASCADE, CASCADE_SPAN, Cascade, HANDOFF, ProfileCascade } from "~/features/profile/cascade"
 import { Reveal, useHeld } from "~/features/profile/motion"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
-import { SCREEN_GUTTER, Screen } from "~/ui/Screen"
+import { SCREEN_GUTTER } from "~/ui/Screen"
 import { T, kellySlab } from "~/ui/Text"
 import { timing, useMotionReduced } from "~/ui/motion"
 
-type ProfileView = "progress" | "program" | "stats"
+type ProfileTab = "progress" | "program" | "stats"
 
-const VIEWS: readonly TabOption<ProfileView>[] = [
+const VIEWS: readonly TabOption<ProfileTab>[] = [
   { value: "progress", label: "Progress", icon: ChartNoAxesColumnIncreasing },
   { value: "program", label: "Program", icon: Dumbbell },
   { value: "stats", label: "Stats", icon: Activity },
@@ -78,40 +88,103 @@ const ORANGE_400 = "#fb923c"
 /** `--motion-stagger`: the delay between one section's entrance and the next. */
 const STAGGER = 60
 
-export function ProfileScreen() {
+/** The card's padding and the space above it: the photo's place (PROFILE_PHOTO) is worked out from them. */
+const CONTENT_TOP = sp(4)
+const HERO_PAD = sp(4)
+const HERO_BORDER = 1
+
+/**
+ * Where the card's photo sits, from the left of the profile and from the top of its content (add the
+ * header's height, take away the scroll): the avatar flies here from the header. Kept in step with the
+ * styles below (`content`, `hero`, `heroTop`) and ProfileAvatar's `lg` size.
+ */
+export const PROFILE_PHOTO = {
+  x: SCREEN_GUTTER + HERO_BORDER + HERO_PAD,
+  y: CONTENT_TOP + HERO_BORDER + HERO_PAD,
+  size: sp(14),
+} as const
+
+/**
+ * The profile as the hub shows it. `topInset` is the height of the hub's
+ * floating header (the content starts below it and scrolls up under it);
+ * `scrollY` receives the scroll offset, for the header's frost and the
+ * avatar's flight; `reveal` is the hub's timeline, 0 (the feed) to 1.
+ */
+export function ProfileView({
+  topInset,
+  scrollY,
+  reveal,
+}: {
+  topInset: number
+  scrollY: SharedValue<number>
+  reveal: SharedValue<number>
+}) {
   const user = useUser()
-  return <ProfileContent key={user.id} user={user} />
+  return (
+    <ProfileCascade reveal={reveal}>
+      <ProfileContent key={user.id} user={user} topInset={topInset} scrollY={scrollY} reveal={reveal} />
+    </ProfileCascade>
+  )
 }
 
-function ProfileContent({ user }: { user: SessionUser }) {
-  const router = useRouter()
+function ProfileContent({
+  user,
+  topInset,
+  scrollY,
+  reveal,
+}: {
+  user: SessionUser
+  topInset: number
+  scrollY: SharedValue<number>
+  reveal: SharedValue<number>
+}) {
   const { snapshot, loading } = useProgressSnapshot()
   const { overview, error, retry } = useOverview()
-  const [view, setViewState] = useState<ProfileView>("progress")
+  const [view, setViewState] = useState<ProfileTab>("progress")
   // Views mount on first visit and then stay mounted (hidden), so flipping between tabs never tears down
   // and rebuilds a whole settings tree.
-  const [visited, setVisited] = useState<ReadonlySet<ProfileView>>(() => new Set<ProfileView>(["progress"]))
-  const [pinned, setPinned] = useState(false)
+  const [visited, setVisited] = useState<ReadonlySet<ProfileTab>>(() => new Set<ProfileTab>(["progress"]))
   const [viewport, setViewport] = useState(0)
   const [tabsHeight, setTabsHeight] = useState(0)
+  // The card and the tab bar go up first; the tab's content follows a frame later, so the profile is
+  // on screen at once instead of after everything in it has been built.
+  const [contentReady, setContentReady] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setContentReady(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
-  const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
-  const scrollY = useRef(0)
-  /** Where the tab bar starts: past this offset it is pinned. */
-  const tabsTop = useRef(0)
-  const savedY = useRef<Partial<Record<ProfileView, number>>>({})
+  const scroller = useRef<ComponentRef<typeof Animated.ScrollView>>(null)
+  /** The scroll offset at which the tab bar pins (just under the hub's header); 0 until measured. */
+  const pinAt = useSharedValue(0)
+  const savedY = useRef<Partial<Record<ProfileTab, number>>>({})
   const scrollTarget = useRef<number | null>(null)
 
-  const setView = (next: ProfileView, toTabs = false) => {
-    const y = scrollY.current
+  // A new profile (another one signed in) starts at the top.
+  useEffect(() => {
+    scrollY.set(0)
+  }, [scrollY])
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.set(event.contentOffset.y)
+    },
+  })
+  // Past the pin line the tab bar is carried down by as much as the page has scrolled on.
+  const tabsPin = useAnimatedStyle(() => ({
+    transform: [{ translateY: pinAt.value > 0 ? Math.max(0, scrollY.value - pinAt.value) : 0 }],
+  }))
+
+  const setView = (next: ProfileTab, toTabs = false) => {
+    const y = scrollY.get()
+    const pin = pinAt.get()
     if (next !== view) savedY.current[view] = y
     // With the card still showing the page stays where it is; once the tabs are pinned each tab returns
     // to where it was left (a tab not opened yet starts at its top).
-    const isPinned = y >= tabsTop.current - 1
+    const isPinned = y >= pin - 1
     scrollTarget.current = toTabs
-      ? tabsTop.current
+      ? pin
       : isPinned && next !== view
-        ? Math.max(savedY.current[next] ?? 0, tabsTop.current)
+        ? Math.max(savedY.current[next] ?? 0, pin)
         : null
     setViewState(next)
     setVisited((current) => (current.has(next) ? current : new Set(current).add(next)))
@@ -130,13 +203,6 @@ function ProfileContent({ user }: { user: SessionUser }) {
     return () => cancelAnimationFrame(frame)
   }, [view])
 
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const y = event.nativeEvent.contentOffset.y
-    scrollY.current = y
-    const next = y >= tabsTop.current - 1 && tabsTop.current > 0
-    if (next !== pinned) setPinned(next)
-  }
-
   // Held so the level block, which grows in once the snapshot lands, never empties while it shows.
   const level = useHeld(snapshot?.level)
   const streak = snapshot?.goalStreak?.current ?? 0
@@ -147,25 +213,24 @@ function ProfileContent({ user }: { user: SessionUser }) {
   const photoLabel = user.avatarUrl ? "Change profile photo" : "Add a profile photo"
 
   return (
-    <Screen title="Profile" scroll={false}>
-      <ScrollView
+      <Animated.ScrollView
         ref={scroller}
         onScroll={onScroll}
         scrollEventThrottle={16}
         onLayout={(event: LayoutChangeEvent) => setViewport(event.nativeEvent.layout.height)}
-        stickyHeaderIndices={[1]}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: topInset + CONTENT_TOP }]}
+        scrollIndicatorInsets={{ top: topInset }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* The tab bar pins once this has scrolled away, so its foot is measured here (a pinned bar reports where it is stuck, not where it starts). */}
+        {/* The tab bar pins once this has scrolled up under the header: its foot is where the bar starts. */}
         <View
           style={styles.heroWrap}
           onLayout={(event: LayoutChangeEvent) => {
-            tabsTop.current = event.nativeEvent.layout.y + event.nativeEvent.layout.height
+            pinAt.set(Math.max(0, event.nativeEvent.layout.y + event.nativeEvent.layout.height - topInset))
           }}
         >
-        <Enter>
+        <Cascade at={CASCADE.card}>
           <View style={styles.hero} accessibilityLabel="Athlete profile">
             <HeroWash accent={accent} />
             <View style={styles.heroTop}>
@@ -175,10 +240,14 @@ function ProfileContent({ user }: { user: SessionUser }) {
                 pressedScale={0.95}
                 style={styles.avatarButton}
               >
-                <ProfileAvatar user={user} size="lg" noPhotoStyle="color" />
-                <View style={styles.cameraBadge}>
+                {/* The photo is the header's avatar, flown here: it shows once the flight has landed. */}
+                <LandedPhoto reveal={reveal}>
+                  <ProfileAvatar user={user} size="lg" noPhotoStyle="color" />
+                </LandedPhoto>
+                {/* The badge is the card's own: it fades in on the photo once that has landed. */}
+                <Cascade at={LANDED} span={BADGE_SPAN} drop={0} style={styles.cameraBadge}>
                   <Camera size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />
-                </View>
+                </Cascade>
               </Press>
               <View style={styles.heroText}>
                 <T size={text["2xl"]} accessibilityRole="header" style={styles.name}>
@@ -188,7 +257,6 @@ function ProfileContent({ user }: { user: SessionUser }) {
                   {split.label} · {style.label}
                 </T>
               </View>
-              <Btn size="icon" variant="outline" icon={Settings} onPress={() => router.push({ pathname: "/settings", params: { from: "profile" } })} accessibilityLabel="Open settings" />
             </View>
 
             <Reveal open={snapshot?.level != null}>
@@ -252,20 +320,26 @@ function ProfileContent({ user }: { user: SessionUser }) {
               </View>
             </View>
           </View>
-        </Enter>
+        </Cascade>
         </View>
 
-        <View
-          style={styles.tabsBar}
+        {/* It stops just under the hub's header, carried down on the UI thread as the page scrolls on
+            (as the feed holds its headers). The scroll view's own sticky headers would stop at its top
+            edge, which is behind the header. */}
+        <Animated.View
+          style={[styles.tabsBar, tabsPin]}
+          pointerEvents="box-none"
           onLayout={(event: LayoutChangeEvent) => setTabsHeight(event.nativeEvent.layout.height)}
         >
-          <PinnedBacking pinned={pinned} />
-          <Tabs label="Profile view" value={view} onChange={(next) => setView(next)} options={VIEWS} />
-        </View>
+          <PinnedBacking scrollY={scrollY} pinAt={pinAt} reveal={reveal} />
+          <Cascade at={CASCADE.tabs}>
+            <Tabs label="Profile view" value={view} onChange={(next) => setView(next)} options={VIEWS} />
+          </Cascade>
+        </Animated.View>
 
         {/* Tall enough that the pinned position can always be reached, however short the tab. */}
-        <View style={[styles.panes, { minHeight: Math.max(0, viewport - tabsHeight) }]}>
-          {visited.has("progress") && (
+        <Cascade at={CASCADE.content} style={[styles.panes, { minHeight: Math.max(0, viewport - topInset - tabsHeight) }]}>
+          {visited.has("progress") && contentReady && (
             <Pane visible={view === "progress"}>
               <ProgressTab snapshot={snapshot} loading={loading} />
             </Pane>
@@ -275,20 +349,28 @@ function ProfileContent({ user }: { user: SessionUser }) {
               <Enter delay={STAGGER}>
                 <PhotoSettings />
               </Enter>
+              <Enter delay={STAGGER * 1.5}>
+                <PlanSetupRow />
+              </Enter>
               <Enter delay={STAGGER * 2}>
-                <Disclosure title="Training plan" description={`${split.label} · ${style.label}`} icon={Dumbbell}>
+                <Disclosure lazy title="Training plan" description={`${split.label} · ${style.label}`} icon={Dumbbell}>
                   <TrainingSplitSettings />
                   <HudDivider />
                   <TrainingStyleSettings />
                 </Disclosure>
               </Enter>
               <Enter delay={STAGGER * 3}>
-                <Disclosure title="Goals & targets" description="Steps, nutrition, sleep, cardio and more" icon={Target}>
+                <Disclosure lazy title="Goals & targets" description="Steps, nutrition, sleep, cardio and more" icon={Target}>
                   <TrackingTargetSettings />
                 </Disclosure>
               </Enter>
               <Enter delay={STAGGER * 4}>
-                <Disclosure title="Account" description="Switch profiles or add someone new" icon={UserRound}>
+                <Disclosure lazy title="Communities" description="Who sees your activity: your crews, invites and organizers" icon={Users}>
+                  <CommunitiesSettings />
+                </Disclosure>
+              </Enter>
+              <Enter delay={STAGGER * 5}>
+                <Disclosure lazy title="Account" description="Switch profiles or add someone new" icon={UserRound}>
                   <ProfileSwitcher />
                 </Disclosure>
               </Enter>
@@ -299,9 +381,8 @@ function ProfileContent({ user }: { user: SessionUser }) {
               <StatsTab snapshot={snapshot} overview={overview} error={error} retry={retry} />
             </Pane>
           )}
-        </View>
-      </ScrollView>
-    </Screen>
+        </Cascade>
+      </Animated.ScrollView>
   )
 }
 
@@ -324,18 +405,61 @@ function HeroWash({ accent }: { accent: string }) {
   )
 }
 
-/** The pinned bar's solid backing and hairline, fading in as it pins and out as it lets go. */
-function PinnedBacking({ pinned }: { pinned: boolean }) {
-  const shown = useDerivedValue(() => withTiming(pinned ? 1 : 0, timing.fast), [pinned])
-  const animated = useAnimatedStyle(() => ({ opacity: shown.value }))
+/**
+ * The pinned bar's solid backing and hairline, fading in as it pins and out as it lets go. Watched on the
+ * UI thread, so scrolling sends nothing to JS. Comes and goes with the tab bar as the profile does.
+ */
+function PinnedBacking({
+  scrollY,
+  pinAt,
+  reveal,
+}: {
+  scrollY: SharedValue<number>
+  pinAt: SharedValue<number>
+  reveal: SharedValue<number>
+}) {
+  const shown = useSharedValue(0)
+  useAnimatedReaction(
+    () => pinAt.value > 0 && scrollY.value >= pinAt.value - 1,
+    (pinned, was) => {
+      if (pinned !== was) shown.value = withTiming(pinned ? 1 : 0, timing.fast)
+    },
+  )
+  const animated = useAnimatedStyle(() => {
+    const x = Math.min(1, Math.max(0, (reveal.value - TABS_AT) / CASCADE_SPAN))
+    return { opacity: shown.value * (1 - (1 - x) * (1 - x) * (1 - x)) }
+  })
   return <Animated.View pointerEvents="none" style={[styles.fill, styles.tabsBarPinned, animated]} />
 }
 
-/** One tab's content: kept mounted while hidden, and settling in each time it is shown (`.ui-view-enter`). */
+/** For the worklets: where the tab bar comes in on the timeline, and where the photo has landed. */
+const TABS_AT = CASCADE.tabs
+const LANDED = HANDOFF.high
+/** The camera badge fades in over the rest of the way once the photo has landed. */
+const BADGE_SPAN = 1 - LANDED
+
+/**
+ * The card's photo, hidden while its stand-in is in the air (AvatarFlight): there is only ever one on
+ * screen. It shows the moment the flight lands, in exactly the stand-in's place.
+ */
+function LandedPhoto({ reveal, children }: { reveal: SharedValue<number>; children: ReactNode }) {
+  const animated = useAnimatedStyle(() => ({ opacity: reveal.value >= LANDED ? 1 : 0 }))
+  return <Animated.View style={animated}>{children}</Animated.View>
+}
+
+/**
+ * One tab's content: kept mounted while hidden, and settling in each time it is shown again
+ * (`.ui-view-enter`). The first showing is the profile's own arrival, so it has no motion of its own.
+ */
 function Pane({ visible, children }: { visible: boolean; children: ReactNode }) {
   const reduced = useMotionReduced()
-  const p = useSharedValue(reduced ? 1 : 0)
+  const p = useSharedValue(1)
+  const first = useRef(true)
   useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
     if (!visible) return
     if (reduced) {
       p.value = 1
@@ -479,13 +603,13 @@ function Stats({ index, title, icon, values }: { index: number; title: string; i
 
 const styles = StyleSheet.create({
   fill: { ...absoluteFill },
-  content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: sp(4), paddingBottom: sp(16) },
+  content: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: sp(16) },
   hero: {
     borderRadius: radius["3xl"],
-    borderWidth: 1,
+    borderWidth: HERO_BORDER,
     borderColor: white(0.1),
     backgroundColor: colors.card,
-    padding: sp(4),
+    padding: HERO_PAD,
     overflow: "hidden",
   },
   // With the tab bar's own padding this makes the web's 1rem between the card, the tabs and the tab's content.
@@ -529,7 +653,8 @@ const styles = StyleSheet.create({
   rankLabel: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   heroTileValue: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: leading.snug(text.lg), marginTop: sp(1) },
   // Full-bleed so that, pinned, it covers what scrolls under it from edge to edge.
-  tabsBar: { marginHorizontal: -SCREEN_GUTTER, paddingHorizontal: SCREEN_GUTTER, paddingVertical: sp(2) },
+  // Above the panes, which scroll up under it once it is pinned.
+  tabsBar: { marginHorizontal: -SCREEN_GUTTER, paddingHorizontal: SCREEN_GUTTER, paddingVertical: sp(2), zIndex: 1 },
   tabsBarPinned: { backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: white(0.07) },
   panes: { paddingTop: sp(2) },
   pane: { gap: sp(4) },
