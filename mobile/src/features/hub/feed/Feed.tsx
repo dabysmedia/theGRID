@@ -345,8 +345,16 @@ type SectionPlace = {
 }
 const SectionPlaceContext = createContext<SectionPlace | null>(null)
 
-/** How far above the top line a FeedLeaveRow starts to play out (measured at its middle). */
-const LEAVE_ROW_WINDOW = sp(26)
+/** How far below the pin line a FeedLeaveRow starts to play out (measured at its middle). */
+const LEAVE_ROW_WINDOW = sp(40)
+/**
+ * How much of a FeedLeaveRow is still there as its middle reaches the pin line.
+ * It never plays out fully in view: it keeps going at the same pace under the
+ * chrome, the way the crew's cards are still half there as they go under it.
+ */
+const LEAVE_ROW_AT_LINE = 0.55
+/** The scroll over which a FeedLeaveRow plays out all the way, at that pace. */
+const LEAVE_ROW_TRAVEL = LEAVE_ROW_WINDOW / (1 - LEAVE_ROW_AT_LINE)
 
 /** How far past its own box a pinning section still shows: out to the screen's sides, and up into the gap above. */
 const FOLD_BLEED_X = sp(5.5)
@@ -674,8 +682,9 @@ export function FeedSection({
  * A row of a `leaveUnder` area's detail that plays out on its own as it nears
  * the top of the feed, the way the crew's cards recede as they go: the marks
  * inside it (Pop, SlideLine, Fade and the rest) read this row's progress
- * instead of the area's. It is fully played out once its middle reaches the
- * pin line under the chrome, and it starts a short way below that, so rows
+ * instead of the area's. It starts a little way below the pin line under the
+ * chrome and is still about half there when its middle reaches the line, then
+ * plays out the rest under the chrome, so nothing empties in view and rows
  * further down are untouched until they get there. Outside such an area it is
  * a plain View and its marks read the area's progress as usual.
  */
@@ -714,8 +723,7 @@ export function FeedLeaveRow({ children, style, accessibilityLabel }: { children
     const onScreen = middle - scrollY.value
     // A row that rests near the top already starts from where it rests.
     const start = Math.min(topLine + LEAVE_ROW_WINDOW, middle - minScroll)
-    const end = Math.min(topLine, start - LEAVE_ROW_WINDOW / 2)
-    const leave = Math.max(0, Math.min(1, (onScreen - end) / Math.max(1, start - end)))
+    const leave = Math.max(0, Math.min(1, (onScreen - start + LEAVE_ROW_TRAVEL) / LEAVE_ROW_TRAVEL))
     return arrival.value * leave
   })
   return (
