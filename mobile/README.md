@@ -12,7 +12,7 @@ The web app is what people use every day, so this folder stays in its own lane:
 
 ## Running it
 
-You need two terminals and the Expo Go app on an iPhone that is on the same Wi-Fi as this computer.
+You need two terminals and the theGRID development build on an iPhone that is on the same Wi-Fi as this computer (see "The development build" below; Expo Go still works, press `s` in Metro to switch to it).
 
 1. Start a local copy of the web server on demo data:
 
@@ -30,7 +30,33 @@ You need two terminals and the Expo Go app on an iPhone that is on the same Wi-F
    npm start
    ```
 
-   Scan the QR code with the iPhone camera.
+   Scan the QR code with the iPhone camera; it opens the development build. After the first time, opening the app goes straight back to the last server it used.
+
+## The development build
+
+The app installed on the iPhone is an EAS development build (`expo-dev-client`), not Expo Go. It holds the native code; the JavaScript still comes from Metro on this computer, so edits hot-reload as before.
+
+- Profile `development` in `eas.json`: internal distribution (ad hoc), only for the iPhones registered to the Apple team.
+- Bundle identifier `com.carlosrodriguez.thegrid.dev` is a **placeholder**. Revisit it when the app is named and set up for TestFlight; the App Store build will get its own identifier and App Store Connect record then.
+- EAS project: `@itslos/thegrid` on expo.dev. Signing credentials are stored by EAS.
+
+**No rebuild needed** for anything in JavaScript: `src/`, the shared `../src/lib`, styles, images, new screens, and packages that are pure JavaScript. Save and the phone reloads (shake for the dev menu, then Reload if it does not).
+
+**Rebuild needed** when the native side changes:
+
+- adding, removing or upgrading a package that has native code (most `expo-*` modules, anything with an `ios/` folder), or an Expo SDK upgrade. Symptom if you forget: "Cannot find native module …" on the phone;
+- changing native settings in `app.json`: name, icon, splash, bundle identifier, scheme, permission texts, `plugins`;
+- registering another iPhone (`eas device:create`, then rebuild and let EAS regenerate the provisioning profile);
+- the signing certificate or provisioning profile expiring (one year).
+
+To rebuild:
+
+```bash
+cd mobile
+eas build --profile development --platform ios
+```
+
+When it finishes, open the build link on the iPhone and install. It replaces the old build and keeps the app's data, including the signed-in session.
 
 In development the app finds the server on its own: it uses the address the phone loaded the app from, on port 3100. To point it somewhere else, put the address in `mobile/.env.local`:
 

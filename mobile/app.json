@@ -8,7 +8,11 @@
     "scheme": "thegrid",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.carlosrodriguez.thegrid.dev",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "plugins": [
       "expo-router",
@@ -40,6 +44,12 @@
       "typedRoutes": true,
       "reactCompiler": true
     },
-    "backgroundColor": "#070a0e"
+    "backgroundColor": "#070a0e",
+    "extra": {
+      "eas": {
+        "projectId": "d61eebf8-1168-4578-b13f-cf05b2dd1894"
+      }
+    },
+    "owner": "itslos"
   }
 }
