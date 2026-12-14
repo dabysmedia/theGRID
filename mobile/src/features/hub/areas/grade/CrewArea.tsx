@@ -1,5 +1,5 @@
 /**
- * Today's activity: the crew's day, ranked, each member in the same card. The
+ * Community activity: the crew's day, ranked, each member in the same card. The
  * first two are always there, and so is your own row, in its place,
  * highlighted, its day folded until you open it (the grade hero above shows
  * it). "All N" in the header grows everyone else in around you, and a member's
@@ -16,17 +16,16 @@ import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
 import { useGradeModel } from "~/features/hub/areas/grade/model"
 import { MemberMonth } from "~/features/hub/areas/grade/MonthGrid"
 import { CREW_COLOR, round } from "~/features/hub/areas/grade/palette"
-import { FeedAreaTitle, FeedMoreCollapse, FeedMoreToggle, FeedSection, useFocusSection } from "~/features/hub/feed/Feed"
+import { FeedAreaTitle, FeedMoreCollapse, FeedMoreToggle, FeedSection } from "~/features/hub/feed/Feed"
 import { colors, sp, white } from "~/theme"
 import { T } from "~/features/hub/areas/grade/Text"
 
 /** Crew members shown before "All N" pulls in the rest. */
 const CREW_PEEK_COUNT = 2
-const SECTION = "Today’s activity"
+const SECTION = "Community activity"
 
 export function CrewArea() {
   const model = useGradeModel()
-  const focus = useFocusSection()
   /** Everyone is shown, not just the first two. */
   const [crewOpen, setCrewOpen] = useState(false)
   /** The member whose month is open in their card (tap a name). */
@@ -111,17 +110,14 @@ export function CrewArea() {
         <View style={styles.title}>
           <Users size={sp(5)} color={CREW_COLOR} strokeWidth={2} />
           <View style={styles.titleText}>
-            <FeedAreaTitle color={CREW_COLOR}>{viewingToday ? "Today’s activity" : "Activity that day"}</FeedAreaTitle>
+            <FeedAreaTitle color={CREW_COLOR}>Community activity</FeedAreaTitle>
           </View>
         </View>
         {hasMore && (
           <FeedMoreToggle
             open={crewOpen}
-            onOpenChange={(open) => {
-              setCrewOpen(open)
-              // Opening brings the crew to the top of the feed, as every area's More does.
-              if (open) setTimeout(() => focus(SECTION), 60)
-            }}
+            // Opening glides the crew to the top of the feed, as every area's More does.
+            onOpenChange={setCrewOpen}
             color={CREW_COLOR}
             title="Crew"
             label={`All ${model.members.length}`}

@@ -13,6 +13,7 @@ import { ChevronDown, ChevronRight, Maximize2, Minimize2 } from "lucide-react-na
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
 import { Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
+  cancelAnimation,
   interpolate,
   runOnJS,
   useAnimatedReaction,
@@ -33,7 +34,7 @@ import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
+import { easeGlide, useMotionReduced } from "~/ui/motion"
 import { holdSettledSync } from "~/ui/settledSync"
 
 /* ── Scroll context ─────────────────────────────────────────────────────── */
@@ -58,6 +59,14 @@ type FeedContextValue = {
   scrollToTop: () => void
   registerSection: (label: string, top: number) => void
   /**
+   * Hands the feed an area's place (its top and height in the feed), so the
+   * feed can move it on the UI thread when an area above it is put away (see
+   * PendingShut). Returns the unregister.
+   */
+  registerBox: (id: string, top: SharedValue<number>, height: SharedValue<number>) => () => void
+  /** Set by an area as it puts its full view away above the screen. */
+  pendingShut: SharedValue<PendingShut | null>
+  /**
    * The browser build only reports a view's layout when its size changes, not
    * when it moves, so there sections ask to be measured again whenever the
    * feed's height changes. Returns the unregister. (A phone reports moves too.)
@@ -68,6 +77,31 @@ type FeedContextValue = {
 }
 
 type ViewRef = ComponentRef<typeof View>
+
+/** An area's place in the feed, as the feed can correct it on the UI thread. */
+type SectionBox = { id: string; top: SharedValue<number>; height: SharedValue<number> }
+
+/**
+ * An area putting its full view away above the screen. When the layout lands,
+ * iOS keeps the screen still (maintainVisibleContentPosition) by moving the
+ * scroll back by the height that went, in one scroll event. Every area below
+ * moved up by as much, but their places only reach the UI thread a few frames
+ * later, through JS; until then each would think it sat that much lower and
+ * play its motion there (headers let go, cards fade). So the feed moves their
+ * places itself, in the same scroll event as the scroll.
+ */
+type PendingShut = { id: string; top: number; at: number }
+
+/**
+ * On a phone the areas are the scroll view's own children, so iOS can keep the
+ * reader's place by the first area in view whenever an area above the screen
+ * changes size. The browser anchors its scroll by itself, so the browser build
+ * keeps them in one wrapper.
+ */
+const FLAT_FEED = Platform.OS !== "web"
+const KEEP_VISIBLE_POSITION = { minIndexForVisible: 0 }
+const FEED_GAP = rem(2.25)
+const FEED_END = sp(6)
 
 const FeedContext = createContext<FeedContextValue | null>(null)
 
@@ -136,18 +170,115 @@ export function FeedScroll({
     }
   }, [])
 
+  const boxes = useSharedValue<SectionBox[]>([])
+  const pendingShut = useSharedValue<PendingShut | null>(null)
+  const lastContent = useSharedValue(0)
+  /** A glide to an area: where it is now, and where it is headed (NaN: none). */
+  const glide = useSharedValue(0)
+  const glideTarget = useSharedValue(Number.NaN)
+
   // While the feed moves, Reanimated must not re-render rested views into
   // React: that holds back its updates for a frame or two, and stopped headers
   // twitch (see settledSync). A note to the JS side every 100ms is plenty.
   const lastHold = useSharedValue(0)
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollY.value = event.contentOffset.y
-    const now = Date.now()
-    if (now - lastHold.value > 100) {
-      lastHold.value = now
-      runOnJS(holdSettledSync)()
-    }
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      const y = event.contentOffset.y
+      const content = event.contentSize?.height ?? 0
+      const pending = pendingShut.value
+      if (pending) {
+        // The event that carries the put-away: the content shrank, and iOS
+        // moved the scroll back by exactly as much to keep the screen still.
+        const shrunk = lastContent.value - content
+        if (shrunk > 0.5 && Math.abs(scrollY.value - y - shrunk) <= 1.5) {
+          const list = boxes.value
+          for (let i = 0; i < list.length; i++) {
+            const box = list[i]
+            if (box.id === pending.id) box.height.value = box.height.value - shrunk
+            else if (box.top.value > pending.top) box.top.value = box.top.value - shrunk
+          }
+          pendingShut.value = null
+        } else if (Date.now() - pending.at > 800) {
+          pendingShut.value = null
+        }
+      }
+      if (content > 0 && content !== lastContent.value) {
+        lastContent.value = content
+        contentHeight.value = content
+      }
+      scrollY.value = y
+      const now = Date.now()
+      if (now - lastHold.value > 100) {
+        lastHold.value = now
+        runOnJS(holdSettledSync)()
+      }
+    },
+    // A finger on the feed takes it back from a glide.
+    onBeginDrag: () => {
+      glideTarget.value = Number.NaN
+    },
   })
+
+  // A glide to an area runs here on the UI thread, so a busy JS thread (the
+  // area's full view rendering as it opens) never holds it back. It never
+  // aims past the end the feed has right now; as an opening area grows, the end
+  // moves on and the glide follows it to the line.
+  useAnimatedReaction(
+    () => {
+      if (Number.isNaN(glideTarget.value)) return Number.NaN
+      return Math.min(glide.value, Math.max(minScroll, contentHeight.value - viewport.value))
+    },
+    (y) => {
+      if (Number.isNaN(y)) return
+      if (Math.abs(y - scrollY.value) > 0.25) scrollTo(ref, 0, y, false)
+      if (Math.abs(y - glideTarget.value) < 0.5) glideTarget.value = Number.NaN
+    },
+    [minScroll, ref],
+  )
+  const reduced = useMotionReduced()
+  const glideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const glideTo = useCallback(
+    (to: number) => {
+      runOnUI((target: number, instant: boolean) => {
+        "worklet"
+        const from = scrollY.value
+        cancelAnimation(glide)
+        glide.value = from
+        glideTarget.value = target
+        // Longer for a longer way, within a range that always reads as one motion.
+        const duration = Math.min(600, 340 + Math.abs(target - from) * 0.2)
+        glide.value = instant ? target : withTiming(target, { duration, easing: easeGlide })
+      })(to, reduced)
+      // An area at the very end may stop growing short of the line: stop following then.
+      if (glideTimer.current) clearTimeout(glideTimer.current)
+      glideTimer.current = setTimeout(() => {
+        glideTarget.value = Number.NaN
+      }, 1500)
+    },
+    [glide, glideTarget, scrollY, reduced],
+  )
+  useEffect(
+    () => () => {
+      if (glideTimer.current) clearTimeout(glideTimer.current)
+    },
+    [],
+  )
+
+  const registerBox = useCallback(
+    (id: string, top: SharedValue<number>, height: SharedValue<number>) => {
+      runOnUI((box: SectionBox) => {
+        "worklet"
+        boxes.value = boxes.value.filter((entry) => entry.id !== box.id).concat([box])
+      })({ id, top, height })
+      return () => {
+        runOnUI((key: string) => {
+          "worklet"
+          boxes.value = boxes.value.filter((entry) => entry.id !== key)
+        })(id)
+      }
+    },
+    [boxes],
+  )
 
   // The inset can settle after the first frame (safe area): keep a feed that
   // is still at its top at the new top.
@@ -175,18 +306,14 @@ export function FeedScroll({
 
   const focusSection = useCallback(
     (label: string, options?: { open?: boolean }) => {
-      // Opening first, so the area is already growing when the glide is aimed.
       if (options?.open) openers.current.get(label)?.()
       const top = tops.current.get(label)
       if (top == null) return
-      // Its header lands on the pin line, just under the chrome.
-      const y = Math.max(minScroll, feedTop.value + top - (topInset + FEED_PIN_TOP))
-      runOnUI(() => {
-        "worklet"
-        scrollTo(ref, 0, y, true)
-      })()
+      // Its header lands on the pin line, just under the chrome. The glide
+      // starts at once and follows the area as it grows (see glideTo).
+      glideTo(Math.max(minScroll, feedTop.value + top - (topInset + FEED_PIN_TOP)))
     },
-    [ref, feedTop, minScroll, topInset],
+    [glideTo, feedTop, minScroll, topInset],
   )
 
   const scrollToTop = useCallback(() => {
@@ -208,10 +335,27 @@ export function FeedScroll({
       focusSection,
       scrollToTop,
       registerSection,
+      registerBox,
+      pendingShut,
       registerRemeasure,
       registerOpener,
     }),
-    [ref, scrollY, viewport, contentHeight, feedTop, topInset, minScroll, focusSection, scrollToTop, registerSection, registerRemeasure, registerOpener],
+    [
+      ref,
+      scrollY,
+      viewport,
+      contentHeight,
+      feedTop,
+      topInset,
+      minScroll,
+      focusSection,
+      scrollToTop,
+      registerSection,
+      registerBox,
+      pendingShut,
+      registerRemeasure,
+      registerOpener,
+    ],
   )
 
   return (
@@ -228,6 +372,7 @@ export function FeedScroll({
         scrollIndicatorInsets={insetNative ? { top: topInset } : undefined}
         automaticallyAdjustContentInsets={false}
         contentInsetAdjustmentBehavior="never"
+        maintainVisibleContentPosition={FLAT_FEED ? KEEP_VISIBLE_POSITION : undefined}
         onLayout={(event) => {
           viewport.value = event.nativeEvent.layout.height
         }}
@@ -236,19 +381,26 @@ export function FeedScroll({
           const feed = feedRef.current
           if (Platform.OS === "web" && feed) remeasures.current.forEach((remeasure) => remeasure(feed))
         }}
-        contentContainerStyle={contentStyle}
+        contentContainerStyle={FLAT_FEED ? [contentStyle, styles.flatFeed] : contentStyle}
       >
-        {!insetNative && topInset > 0 && <View style={{ height: topInset }} />}
-        {header}
-        <View
-          ref={feedRef}
-          style={styles.feed}
-          onLayout={(event) => {
-            feedTop.value = event.nativeEvent.layout.y
-          }}
-        >
-          {children}
-        </View>
+        {/* On a phone the areas sit straight in the scroll content (see FLAT_FEED),
+            spaced by its gap; what is not an area cancels the gap beside it. */}
+        {!insetNative && topInset > 0 && <View style={[{ height: topInset }, FLAT_FEED && styles.flatLead]} />}
+        {header != null && (FLAT_FEED ? <View style={styles.flatLead}>{header}</View> : header)}
+        {FLAT_FEED ? (
+          children
+        ) : (
+          <View
+            ref={feedRef}
+            style={styles.feed}
+            onLayout={(event) => {
+              feedTop.value = event.nativeEvent.layout.y
+            }}
+          >
+            {children}
+          </View>
+        )}
+        {FLAT_FEED && <View style={styles.flatEnd} />}
       </Animated.ScrollView>
       {chrome}
     </FeedContext.Provider>
@@ -291,6 +443,8 @@ export function useFeedFold(): SharedValue<number> {
  * section can hold its header and close the view once the reader has left.
  */
 type SectionHold = {
+  /** The section's label, which its More toggle glides to. */
+  label: string
   hold: (open: boolean, close: () => void) => void
   /** The full view as the section sees it (see FeedMoreCollapse). */
   more: SectionMore
@@ -305,8 +459,12 @@ const SectionHoldContext = createContext<SectionHold | null>(null)
  */
 type SectionMore = { shut: SharedValue<number>; height: SharedValue<number> }
 
-/** Put a held area away above the screen without moving what is on it (native: the browser anchors its scroll by itself). */
-const KEEP_PLACE_ON_RELEASE = Platform.OS !== "web"
+/**
+ * Put a held area away above the screen at once, without moving what is on it:
+ * iOS keeps the place (see FLAT_FEED and PendingShut). The browser anchors its
+ * scroll by itself, so there it closes as usual.
+ */
+const KEEP_PLACE_ON_RELEASE = FLAT_FEED
 
 /**
  * An area that can grow its full view: tapping its detail card does what its
@@ -449,12 +607,15 @@ export function FeedSection({
   deck?: boolean
   style?: StyleProp<ViewStyle>
 }) {
-  const { scrollRef, scrollY, viewport, contentHeight, feedTop, topInset, minScroll, registerSection, registerRemeasure } = useFeed()
+  const { scrollY, viewport, contentHeight, feedTop, topInset, minScroll, registerSection, registerBox, pendingShut, registerRemeasure } =
+    useFeed()
   const reduced = useMotionReduced()
   const top = useSharedValue(0)
   const measured = useSharedValue(0)
   const sectionHeight = useSharedValue(0)
   const headerHeight = useSharedValue(0)
+  const boxId = useId()
+  useEffect(() => registerBox(boxId, top, sectionHeight), [registerBox, boxId, top, sectionHeight])
 
   // Held: by the prop, or by the More toggle in this section's header.
   const [toggleHeld, setToggleHeld] = useState(false)
@@ -464,6 +625,7 @@ export function FeedSection({
   const moreHeight = useSharedValue(0)
   const holdValue = useMemo<SectionHold>(
     () => ({
+      label,
       hold: (open, close) => {
         closeRef.current = close
         setToggleHeld(open)
@@ -472,7 +634,7 @@ export function FeedSection({
       more: { shut: moreShut, height: moreHeight },
       expandable: setExpand,
     }),
-    [moreShut, moreHeight],
+    [label, moreShut, moreHeight],
   )
   const held = heldProp ?? toggleHeld
   const release = useCallback(() => {
@@ -555,36 +717,47 @@ export function FeedSection({
   }))
 
   // Scrolled all the way past (or back above) an area whose full view is open:
-  // put it away. Only once it has been on screen while held, so a ring that
-  // opens an area off screen still gets there.
+  // put it away, once. Only after it has been on screen while held, so a ring
+  // that opens an area off screen still gets there.
   //
-  // Put away above the screen, the full view would take its height out from
-  // over everything on screen, which would all slide up under the reader. So it
-  // shuts at once instead, and the feed scrolls back by exactly that height in
-  // the same frame: nothing on screen moves. Below the screen it closes as usual.
+  // Above the screen, the full view shuts at once, and iOS moves the scroll
+  // back by the height that went, in the same frame, without stopping a fling:
+  // nothing on screen moves (see PendingShut). It waits until the area is
+  // wholly above the screen, not just under the header bar: iOS keeps the
+  // place by the first view in sight, which must be an area below this one.
+  // Below the screen it closes as usual.
+  //
+  // States: 0 not held, 1 in sight, 2 above the screen, 3 below it, 4 under the header bar.
   const heldSeen = useSharedValue(false)
+  const released = useSharedValue(false)
   const keepPlace = KEEP_PLACE_ON_RELEASE
   useAnimatedReaction(
     () => {
       if (!held || !measured.value) return 0
       const start = feedTop.value + top.value - scrollY.value
-      if (start < viewport.value && start + sectionHeight.value > topInset) return 1
-      return start >= viewport.value ? 3 : 2
+      const bottom = start + sectionHeight.value
+      if (start >= viewport.value) return 3
+      if (bottom < -1) return 2
+      return bottom > topInset ? 1 : 4
     },
     (state) => {
-      if (state === 0) heldSeen.value = false
-      else if (state === 1) heldSeen.value = true
-      else if (heldSeen.value) {
+      if (state === 0) {
         heldSeen.value = false
-        if (state === 2 && keepPlace && moreHeight.value > 0) {
-          requestAnimationFrame(() => {
-            const removed = moreHeight.value
-            moreShut.value = 1
-            scrollTo(scrollRef, 0, scrollY.value - removed, false)
-          })
-        }
-        runOnJS(release)()
+        released.value = false
+        return
       }
+      if (state === 1) {
+        heldSeen.value = true
+        return
+      }
+      // Once only: until the area closes, its own layout catching up must not put it away again.
+      if (state === 4 || !heldSeen.value || released.value) return
+      released.value = true
+      if (state === 2 && keepPlace && moreHeight.value > 0) {
+        pendingShut.value = { id: boxId, top: top.value, at: Date.now() }
+        moreShut.value = 1
+      }
+      runOnJS(release)()
     },
   )
 
@@ -687,9 +860,17 @@ export function FeedSection({
   )
   // The same for what sits in the header (a card there lights by its place too).
   const headerPlace = useMemo<SectionPlace>(() => ({ ...sectionPlace, shift: pin }), [sectionPlace, pin])
+  // Rows sit where they sit inside the section, so a section that only moved
+  // (an area above it growing or closing, every frame of it) has nothing to
+  // measure again. Only a change of its own size does.
+  const laidHeight = useRef(-1)
   const onLayout = (event: LayoutChangeEvent) => {
-    place(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
-    relayout()
+    const { y, height } = event.nativeEvent.layout
+    place(y, height)
+    if (Math.abs(height - laidHeight.current) > 0.5) {
+      laidHeight.current = height
+      relayout()
+    }
   }
   const placeRef = useRef(place)
   placeRef.current = place
@@ -709,6 +890,9 @@ export function FeedSection({
         <SectionHoldContext.Provider value={holdValue}>
           <View
             ref={sectionRef}
+            // One native view per area, never flattened into its parts: iOS keeps
+            // the reader's place by the first of these in sight (see FLAT_FEED).
+            collapsable={false}
             accessibilityLabel={label}
             onLayout={onLayout}
             pointerEvents="box-none"
@@ -1132,11 +1316,14 @@ export function FeedMoreToggle({
   useEffect(() => {
     section?.hold(open, close)
   }, [section, open, close])
+  // Opening glides the area's header to the top at once, on the UI thread,
+  // while the full view renders and grows (the glide follows it).
+  const areaLabel = section?.label ?? title
   const toggle = useCallback(() => {
     const next = !open
     onOpenChange(next)
-    if (next) setTimeout(() => focusSection(title), 60)
-  }, [open, onOpenChange, focusSection, title])
+    if (next) focusSection(areaLabel)
+  }, [open, onOpenChange, focusSection, areaLabel])
   // Its area's detail card opens and closes the full view too.
   useEffect(() => {
     section?.expandable({ open, toggle, color })
@@ -1203,7 +1390,10 @@ export function FeedOpenButton({
 }
 
 const styles = StyleSheet.create({
-  feed: { gap: rem(2.25), paddingBottom: sp(6) },
+  feed: { gap: FEED_GAP, paddingBottom: FEED_END },
+  flatFeed: { gap: FEED_GAP },
+  flatLead: { marginBottom: -FEED_GAP },
+  flatEnd: { height: FEED_END, marginTop: -FEED_GAP },
   detail: { paddingTop: sp(4), transformOrigin: "top" },
   sectionHeader: { zIndex: 20 },
   foldClip: {
