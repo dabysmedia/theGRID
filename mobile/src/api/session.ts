@@ -6,6 +6,11 @@ export type Profile = {
   name: string
   avatarColor: string
   avatarUrl: string | null
+  /**
+   * The profile has an account and signs in with email, not its PIN (only while accounts
+   * are on). Undefined from a server that predates accounts.
+   */
+  claimed?: boolean
 }
 
 /** The signed-in profile, with the private settings the session endpoint adds. */
@@ -29,7 +34,9 @@ const JSON_HEADERS = { "Content-Type": "application/json" }
 
 /** Everyone on the server, identity only. Needs no session. */
 export function listProfiles(): Promise<Profile[]> {
-  return apiJson<Profile[]>("/api/users")
+  // Never from an HTTP cache: the server sends this without Cache-Control, and a stored 410
+  // (picker off) would keep the picker away after the switch is turned back on.
+  return apiJson<Profile[]>(`/api/users?_=${Date.now()}`)
 }
 
 /** The profile the stored session cookie belongs to, or null when there is none. */

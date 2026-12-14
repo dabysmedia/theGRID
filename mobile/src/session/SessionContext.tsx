@@ -19,7 +19,14 @@ type SessionValue = {
    */
   refresh: () => Promise<void>
   unlock: (userId: string, pin: string) => Promise<void>
+  /**
+   * Finish an account sign-in (email + password, a confirmed code, a reset): the server has
+   * set the session cookie; read the profile back through it, as `unlock` does.
+   */
+  completeSignIn: () => Promise<SessionUser>
   signOut: () => Promise<void>
+  /** The server has already ended the session (signed out everywhere, account deleted): just let go of it. */
+  forget: () => void
 }
 
 const SessionContext = createContext<SessionValue | null>(null)
@@ -53,18 +60,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [apply])
 
+  const completeSignIn = useCallback(async () => {
+    // Read the profile back through the new session, as the web app does.
+    // This also proves the cookie was kept and is being sent.
+    const user = await restoreSession()
+    if (!user) {
+      throw new ApiError("Signed in, but the session was not kept on this device.", 401)
+    }
+    apply(user)
+    return user
+  }, [apply])
+
   const unlock = useCallback(
     async (userId: string, pin: string) => {
       await unlockProfile(userId, pin)
-      // Read the profile back through the new session, as the web app does.
-      // This also proves the cookie was kept and is being sent.
-      const user = await restoreSession()
-      if (!user) {
-        throw new ApiError("Signed in, but the session was not kept on this device.", 401)
-      }
-      apply(user)
+      await completeSignIn()
     },
-    [apply],
+    [completeSignIn],
   )
 
   const signOut = useCallback(async () => {
@@ -76,6 +88,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     apply(null)
   }, [apply])
 
+  const forget = useCallback(() => apply(null), [apply])
+
   useEffect(() => {
     // Mirrors the web app's `grid:session-expired`: any 401 ends the session.
     setUnauthorizedHandler(() => apply(null))
@@ -84,8 +98,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [apply, restore])
 
   const value = useMemo(
-    () => ({ state, restore, refresh, unlock, signOut }),
-    [state, restore, refresh, unlock, signOut],
+    () => ({ state, restore, refresh, unlock, completeSignIn, signOut, forget }),
+    [state, restore, refresh, unlock, completeSignIn, signOut, forget],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

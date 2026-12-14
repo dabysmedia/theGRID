@@ -32,10 +32,16 @@ export const API_URL = resolveApiUrl()
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached at all. */
   status: number
-  constructor(message: string, status: number) {
+  /** The server's stable error code (`wrong-credentials`, `claimed`…), when it sent one. */
+  code: string | null
+  /** Seconds to wait before trying again (a 429's `Retry-After`), when given. */
+  retryAfter: number | null
+  constructor(message: string, status: number, code: string | null = null, retryAfter: number | null = null) {
     super(message)
     this.name = "ApiError"
     this.status = status
+    this.code = code
+    this.retryAfter = retryAfter
   }
 }
 
@@ -50,10 +56,35 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler
 }
 
+/*
+ * Some account steps replace the session cookie: confirming a claim signs the profile out on
+ * every device, this one included, and hands this device a fresh cookie in the same answer.
+ * A request that was already on its way with the old cookie then comes back 401, and must not
+ * sign the app out. While such a step is in flight, and for any request sent before it ended,
+ * a 401 is not taken as the session ending.
+ */
+let cookieSwaps = 0
+let cookieEpoch = 0
+
+/** Run `step`, which may replace the session cookie, without letting stray 401s sign the app out. */
+export async function swappingSessionCookie<T>(step: () => Promise<T>): Promise<T> {
+  cookieSwaps += 1
+  try {
+    return await step()
+  } finally {
+    cookieSwaps -= 1
+    cookieEpoch += 1
+  }
+}
+
+/** Answers that are 401 for a reason other than the session ending (a wrong password). */
+const NOT_A_SESSION_401 = new Set(["/api/auth/login"])
+
 /**
  * The app's counterpart of the web app's `apiFetch`. The session itself is the
  * same `thegrid_session` cookie the browser uses; iOS stores it and sends it
- * back, so the server needs nothing app-specific.
+ * back. Every request says it comes from the iOS app (`x-grid-client: ios`), so
+ * an account session opened here lasts as long as an app session should.
  */
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   if (!API_URL) {
@@ -61,14 +92,23 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   }
   const headers = new Headers(init?.headers)
   if (activeUserId) headers.set("x-user-id", activeUserId)
+  headers.set("x-grid-client", "ios")
 
+  const epoch = cookieEpoch
   let response: Response
   try {
     response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: "include" })
   } catch {
     throw new ApiError(`Could not reach the server at ${API_URL}.`, 0)
   }
-  if (response.status === 401) onUnauthorized?.()
+  if (
+    response.status === 401 &&
+    cookieSwaps === 0 &&
+    epoch === cookieEpoch &&
+    !NOT_A_SESSION_401.has(path.split("?")[0])
+  ) {
+    onUnauthorized?.()
+  }
   return response
 }
 
@@ -81,11 +121,11 @@ export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
     // Not JSON; fall through to the status check.
   }
   if (!response.ok) {
-    const message =
-      data && typeof data === "object" && "error" in data && typeof data.error === "string"
-        ? data.error
-        : `Request failed (${response.status}).`
-    throw new ApiError(message, response.status)
+    const body = data && typeof data === "object" ? (data as { error?: unknown; code?: unknown }) : null
+    const message = typeof body?.error === "string" && body.error ? body.error : `Request failed (${response.status}).`
+    const code = typeof body?.code === "string" ? body.code : null
+    const retry = Number(response.headers.get("Retry-After"))
+    throw new ApiError(message, response.status, code, Number.isFinite(retry) && retry > 0 ? retry : null)
   }
   return data as T
 }

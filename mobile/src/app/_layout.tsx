@@ -21,6 +21,7 @@ import { OnboardingGate } from "~/features/onboarding/OnboardingGate"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { ActiveWorkoutGuard } from "~/features/workouts/ActiveWorkoutGuard"
 import { QuickLogProvider } from "~/features/quicklog/QuickLog"
+import { AuthConfigProvider, useAuthConfig } from "~/session/AuthConfig"
 import { SessionProvider, useSession } from "~/session/SessionContext"
 import { ActiveDateProvider } from "~/state/ActiveDate"
 import { colors } from "~/theme"
@@ -65,16 +66,18 @@ export default function RootLayout() {
       onTouchCancel={touchEnded}
     >
       <QueryProvider>
-        <SessionProvider>
-          <ActiveDateProvider>
-            <QuickLogProvider>
-              <ThemeProvider value={navigationTheme}>
-                <StatusBar style="light" />
-                <RootStack fontsReady={fontsLoaded || fontError != null} />
-              </ThemeProvider>
-            </QuickLogProvider>
-          </ActiveDateProvider>
-        </SessionProvider>
+        <AuthConfigProvider>
+          <SessionProvider>
+            <ActiveDateProvider>
+              <QuickLogProvider>
+                <ThemeProvider value={navigationTheme}>
+                  <StatusBar style="light" />
+                  <RootStack fontsReady={fontsLoaded || fontError != null} />
+                </ThemeProvider>
+              </QuickLogProvider>
+            </ActiveDateProvider>
+          </SessionProvider>
+        </AuthConfigProvider>
       </QueryProvider>
     </GestureHandlerRootView>
   )
@@ -82,13 +85,16 @@ export default function RootLayout() {
 
 function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const { state } = useSession()
+  // Which way in the start screen offers (the picker, email sign-in or both): known before it shows.
+  const authConfig = useAuthConfig()
   const signedIn = state.status === "signedIn"
   // Loads the profile's app preferences at sign-in, so haptics and the rest apply from the first screen.
   const { prefs } = useAppPreferences()
-  const ready = fontsReady && state.status !== "loading"
+  const ready = fontsReady && state.status !== "loading" && (signedIn || authConfig.ready)
 
   // The splash screen covers the app until the fonts are in and the stored
-  // session has been checked, so nothing flashes by in the wrong face or state.
+  // session has been checked (and, signed out, the login switches read), so
+  // nothing flashes by in the wrong face or state.
   useEffect(() => {
     if (ready) SplashScreen.hideAsync()
   }, [ready])
