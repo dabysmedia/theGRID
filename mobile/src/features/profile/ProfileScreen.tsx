@@ -2,10 +2,10 @@
  * The profile: the athlete card (photo, name, plan, level, streak, rank), then
  * the Progress / Program / Stats tabs. Port of src/components/hub/ProfilePanel.tsx.
  * It is not a screen of its own: the hub shows it in place of its feed, under
- * the hub's floating header (see HubScreen and ./profileView), whose avatar
- * slot holds the settings gear meanwhile. It arrives from the top down on the
- * hub's timeline (./cascade), its photo flown in from the header
- * (./AvatarFlight). It scrolls under the header the way the feed does, the tab
+ * the hub's floating header (see HubScreen and features/hub/hubView), whose
+ * avatar slot holds the settings gear meanwhile. It arrives from the top down
+ * on its timeline in the hub (./cascade), its photo flown in from the header
+ * (./AvatarFlight), and gives way to Settings the way the feed gives way to it. It scrolls under the header the way the feed does, the tab
  * bar pins just below it once the card has scrolled away, and each tab keeps
  * its own scroll position.
  *
@@ -24,7 +24,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react-native"
-import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react"
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import Animated, {
   useAnimatedReaction,
@@ -34,7 +34,6 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated"
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import type { ProgressSnapshot } from "@/lib/grid-progress"
 import { TRAINING_SPLIT_DEFINITIONS, normalizeTrainingSplit } from "@/lib/workouts/training-split"
@@ -42,6 +41,9 @@ import { TRAINING_STYLE_DEFINITIONS, normalizeTrainingStyle } from "@/lib/workou
 
 import type { SessionUser } from "~/api/session"
 import { CommunitiesSettings } from "~/features/communities/CommunitiesSettings"
+import { Landed } from "~/features/hub/Flight"
+import { useHubView } from "~/features/hub/hubView"
+import { CardWash, PHOTO_SPOT, VIEW_TOP, cardStyles } from "~/features/hub/viewCard"
 import { PlanSetupRow } from "~/features/onboarding/PlanSetupRow"
 import { formatNumber, useOverview, useProgressSnapshot, type Overview } from "~/features/profile/data"
 import { PhotoSettings } from "~/features/profile/PhotoSettings"
@@ -65,9 +67,8 @@ import {
   text,
   type TabOption,
 } from "~/features/profile/ui"
-import { CASCADE, CASCADE_SPAN, Cascade, HANDOFF, ProfileCascade } from "~/features/profile/cascade"
+import { CASCADE, CASCADE_SPAN, Cascade, HANDOFF, ViewCascade } from "~/features/profile/cascade"
 import { Reveal, useHeld } from "~/features/profile/motion"
-import { useProfileShown } from "~/features/profile/profileView"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
@@ -89,21 +90,12 @@ const ORANGE_400 = "#fb923c"
 /** `--motion-stagger`: the delay between one section's entrance and the next. */
 const STAGGER = 60
 
-/** The card's padding and the space above it: the photo's place (PROFILE_PHOTO) is worked out from them. */
-const CONTENT_TOP = sp(4)
-const HERO_PAD = sp(4)
-const HERO_BORDER = 1
-
 /**
  * Where the card's photo sits, from the left of the profile and from the top of its content (add the
- * header's height, take away the scroll): the avatar flies here from the header. Kept in step with the
- * styles below (`content`, `hero`, `heroTop`) and ProfileAvatar's `lg` size.
+ * header's height, take away the scroll): the avatar flies here from the header. The card, and the space
+ * above it, are every hub view's (features/hub/viewCard), so the cog and the Habits glyph land here too.
  */
-export const PROFILE_PHOTO = {
-  x: SCREEN_GUTTER + HERO_BORDER + HERO_PAD,
-  y: CONTENT_TOP + HERO_BORDER + HERO_PAD,
-  size: sp(14),
-} as const
+export const PROFILE_PHOTO = PHOTO_SPOT
 
 /**
  * The profile as the hub shows it. `topInset` is the height of the hub's
@@ -122,9 +114,9 @@ export function ProfileView({
 }) {
   const user = useUser()
   return (
-    <ProfileCascade reveal={reveal}>
+    <ViewCascade reveal={reveal}>
       <ProfileContent key={user.id} user={user} topInset={topInset} scrollY={scrollY} reveal={reveal} />
-    </ProfileCascade>
+    </ViewCascade>
   )
 }
 
@@ -141,8 +133,8 @@ function ProfileContent({
 }) {
   const { snapshot, loading } = useProgressSnapshot()
   const { overview, error, retry } = useOverview()
-  // Kept built while the feed shows (HubScreen): nothing in it may take a touch then.
-  const shown = useProfileShown()
+  // Kept built while the feed (or Settings, over it) shows (HubScreen): nothing in it may take a touch then.
+  const shown = useHubView() === "profile"
   const [view, setViewState] = useState<ProfileTab>("progress")
   // Views mount on first visit and then stay mounted (hidden), so flipping between tabs never tears down
   // and rebuilds a whole settings tree.
@@ -221,7 +213,7 @@ function ProfileContent({
         onScroll={onScroll}
         scrollEventThrottle={16}
         onLayout={(event: LayoutChangeEvent) => setViewport(event.nativeEvent.layout.height)}
-        contentContainerStyle={[styles.content, { paddingTop: topInset + CONTENT_TOP }]}
+        contentContainerStyle={[styles.content, { paddingTop: topInset + VIEW_TOP }]}
         scrollIndicatorInsets={{ top: topInset }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -234,9 +226,9 @@ function ProfileContent({
           }}
         >
         <Cascade at={CASCADE.card}>
-          <View style={styles.hero} accessibilityLabel="Athlete profile">
-            <HeroWash accent={accent} />
-            <View style={styles.heroTop}>
+          <View style={cardStyles.card} accessibilityLabel="Athlete profile">
+            <CardWash accent={accent} />
+            <View style={cardStyles.top}>
               <Press
                 onPress={() => setView("program", true)}
                 accessibilityLabel={photoLabel}
@@ -244,9 +236,9 @@ function ProfileContent({
                 style={styles.avatarButton}
               >
                 {/* The photo is the header's avatar, flown here: it shows once the flight has landed. */}
-                <LandedPhoto reveal={reveal}>
+                <Landed reveal={reveal}>
                   <ProfileAvatar user={user} size="lg" noPhotoStyle="color" />
-                </LandedPhoto>
+                </Landed>
                 {/* The badge is the card's own: it fades in on the photo once that has landed. */}
                 <Cascade at={LANDED} span={BADGE_SPAN} drop={0} style={styles.cameraBadge}>
                   <Camera size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />
@@ -391,25 +383,6 @@ function ProfileContent({
   )
 }
 
-/** The profile colour falling in from the card's top-left corner. */
-function HeroWash({ accent }: { accent: string }) {
-  const id = useId()
-  return (
-    <View style={styles.fill} pointerEvents="none">
-      <Svg width="100%" height="100%">
-        <Defs>
-          {/* `radial-gradient(ellipse at 0% 0%, accent 22%, transparent 65%)`: the ellipse reaches the far corner. */}
-          <RadialGradient id={id} cx="0" cy="0" r="1" gradientUnits="objectBoundingBox" gradientTransform="scale(1.4142)">
-            <Stop offset="0" stopColor={accent} stopOpacity={0.22} />
-            <Stop offset="0.65" stopColor={accent} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  )
-}
-
 /**
  * The pinned bar's solid backing and hairline, fading in as it pins and out as it lets go. Watched on the
  * UI thread, so scrolling sends nothing to JS. Comes and goes with the tab bar as the profile does.
@@ -442,15 +415,6 @@ const TABS_AT = CASCADE.tabs
 const LANDED = HANDOFF.high
 /** The camera badge fades in over the rest of the way once the photo has landed. */
 const BADGE_SPAN = 1 - LANDED
-
-/**
- * The card's photo, hidden while its stand-in is in the air (AvatarFlight): there is only ever one on
- * screen. It shows the moment the flight lands, in exactly the stand-in's place.
- */
-function LandedPhoto({ reveal, children }: { reveal: SharedValue<number>; children: ReactNode }) {
-  const animated = useAnimatedStyle(() => ({ opacity: reveal.value >= LANDED ? 1 : 0 }))
-  return <Animated.View style={animated}>{children}</Animated.View>
-}
 
 /**
  * One tab's content: kept mounted while hidden, and settling in each time it is shown again
@@ -609,17 +573,8 @@ function Stats({ index, title, icon, values }: { index: number; title: string; i
 const styles = StyleSheet.create({
   fill: { ...absoluteFill },
   content: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: sp(16) },
-  hero: {
-    borderRadius: radius["3xl"],
-    borderWidth: HERO_BORDER,
-    borderColor: white(0.1),
-    backgroundColor: colors.card,
-    padding: HERO_PAD,
-    overflow: "hidden",
-  },
   // With the tab bar's own padding this makes the web's 1rem between the card, the tabs and the tab's content.
   heroWrap: { paddingBottom: sp(2) },
-  heroTop: { flexDirection: "row", alignItems: "flex-start", gap: sp(3.5) },
   avatarButton: { borderRadius: radius.full },
   cameraBadge: {
     position: "absolute",

@@ -8,8 +8,9 @@
  *   <SectionCard index={1}>…</SectionCard>
  *   <Defer><SectionCard index={2}>…</SectionCard></Defer>
  *
- * A screen built ahead, out of sight (see `Arrival`), builds its parts only
- * while the app is idle (`whenIdle`), so building it never holds a tap back.
+ * A view built ahead, out of sight (see `Arrival`: the hub builds Settings and
+ * Habits that way), builds its parts only while the app is idle (`whenIdle`),
+ * so building it never holds a tap back.
  *
  * A part keeps its own entrance, timed from the screen's arrival: `useDeferLag()`
  * says how late the part was built, `useArrivedAt()` when a screen built ahead
@@ -50,8 +51,20 @@ const Lag = createContext(0)
  */
 const Arrival = createContext<number | null | undefined>(undefined)
 
-/** Set by a screen that can be built ahead (`Screen`). */
+/** Set by a screen or view that can be built ahead (`Screen`, the hub's Settings and Habits; see `useArrival`). */
 export const ArrivalProvider = Arrival.Provider
+
+/**
+ * For a view built ahead, out of sight, and kept: `null` until `inView` first turns true, then the time
+ * it did. Give it to `ArrivalProvider`.
+ */
+export function useArrival(inView: boolean): number | null {
+  const [arrivedAt, setArrivedAt] = useState<number | null>(() => (inView ? Date.now() : null))
+  useEffect(() => {
+    if (inView && arrivedAt === null) setArrivedAt(Date.now())
+  }, [inView, arrivedAt])
+  return arrivedAt
+}
 
 /** How many milliseconds after its screen this part was built (0 outside a `Defer`). */
 export function useDeferLag(): number {

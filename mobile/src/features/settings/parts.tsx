@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react"
 import { Alert, Platform, StyleSheet, Switch, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 
+import { ENTER_SPAN, cascadeRow, useCascade } from "~/features/profile/cascade"
 import { TintSwap, ValueChange, useToneStyle } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
 import { lateBy, useArrivedAt, useDeferLag } from "~/ui/Defer"
@@ -39,13 +40,21 @@ export const snug = (size: number) => Math.round(size * 1.375 * 100) / 100
 /**
  * One settings section: a quiet hairline card that fades up as the screen opens
  * (`animate-fade-up stagger-n`). `still` skips the motion (Reduce motion).
+ *
+ * Inside a view's timeline (Settings in the hub, see features/profile/cascade)
+ * it plays nothing on mount: it takes its row's slice of the timeline and drops
+ * in from above with the rest of the sweep each time Settings comes in (and
+ * leaves the same way), `index` 1 first.
  */
 export function SectionCard({ index, still = false, children }: { index: number; still?: boolean; children: ReactNode }) {
+  const reveal = useCascade()?.reveal ?? null
+  const start = cascadeRow(index - 1)
   // Built late (a Defer) or ahead (out of sight), it keeps its place in the cascade timed from the screen's arrival.
   const lag = useDeferLag()
   const arrivedAt = useArrivedAt()
-  const shown = useSharedValue(still ? 1 : 0)
+  const shown = useSharedValue(still || reveal ? 1 : 0)
   useEffect(() => {
+    if (reveal) return
     if (still) {
       shown.value = 1
       return
@@ -54,13 +63,22 @@ export function SectionCard({ index, still = false, children }: { index: number;
     if (arrivedAt === null) return
     const delay = Math.max(0, index * 45 - lateBy(arrivedAt, lag))
     shown.value = withDelay(delay, withTiming(1, { duration: 520, easing: Easing.bezier(0.22, 0.7, 0.18, 1) }))
-  }, [index, shown, still, lag, arrivedAt])
-  const animated = useAnimatedStyle(() => ({
-    opacity: shown.value,
-    transform: [{ translateY: (1 - shown.value) * 10 }],
-  }))
+  }, [index, shown, still, lag, arrivedAt, reveal])
+  const animated = useAnimatedStyle(() => {
+    if (reveal) {
+      // Its slice of the timeline, eased out (as `Enter` takes its own).
+      const x = Math.min(1, Math.max(0, (reveal.value - start) / ROW_SPAN))
+      const p = 1 - (1 - x) * (1 - x) * (1 - x)
+      return { opacity: p, transform: [{ translateY: -ROW_DROP * (1 - p) }] }
+    }
+    return { opacity: shown.value, transform: [{ translateY: (1 - shown.value) * 10 }] }
+  })
   return <Animated.View style={[styles.card, animated]}>{children}</Animated.View>
 }
+
+/** How far a section drops in from on the timeline: as far as it rises without one, as a row of the profile's content does. */
+const ROW_DROP = 10
+const ROW_SPAN = ENTER_SPAN
 
 /** The yellow hairline that fades out at both ends (`.hud-divider`). */
 export function HudDivider() {

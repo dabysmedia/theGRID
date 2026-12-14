@@ -74,27 +74,30 @@ export const text = {
  * Settles in once when it mounts: a fade with a short rise (`.animate-fade-up`
  * is 10pt over 520ms; `.ui-view-enter`, the tab swap, 6pt over 280ms).
  *
- * Inside the profile's timeline (./cascade, the profile in the hub) it plays
- * nothing on mount: it takes a slice of that timeline instead, placed by its
- * `delay`, and drops in from above with the rest of the sweep each time the
- * profile comes in (and leaves the same way).
+ * Inside a view's timeline (./cascade: the profile, Settings or Habits in the
+ * hub) it plays nothing on mount: it takes a slice of that timeline instead,
+ * placed by its `delay` (or at `at`), and drops in from above with the rest
+ * of the sweep each time the view comes in (and leaves the same way).
  */
 export function Enter({
   children,
   delay = 0,
+  at,
   distance = 10,
   duration = 520,
   style,
 }: {
   children: ReactNode
   delay?: number
+  /** Where it starts on a view's timeline (0–1), in place of the place its `delay` gives it. */
+  at?: number
   distance?: number
   duration?: number
   style?: StyleProp<ViewStyle>
 }) {
   const reduced = useMotionReduced()
   const reveal = useCascade()?.reveal ?? null
-  const start = enterStart(delay)
+  const start = at ?? enterStart(delay)
   // On a pushed screen: timed from its arrival, even when built late (a Defer) or ahead, out of sight.
   const lag = useDeferLag()
   const arrivedAt = useArrivedAt()

@@ -7,7 +7,6 @@ import { SafeAreaView } from "react-native-safe-area-context"
 import { colors, mutedFg, radius, sp, white } from "~/theme"
 import { AppBackground } from "~/ui/AppBackground"
 import { ArrivalProvider } from "~/ui/Defer"
-import { useKeptScroll } from "~/ui/keptScroll"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -20,10 +19,10 @@ export const SCREEN_GUTTER = sp(5.5)
  * button is a real button (a framed chevron, a full 44pt target) with where it
  * goes written small over the title. The native back swipe works too.
  *
- * A screen can be built ahead, out of sight (the hub preloads Settings and
- * Habits): until it is first shown its entrances wait and its late parts are
- * built only while the app is idle (see `Defer`). `keepScroll` puts it back
- * where it was last left.
+ * A screen can be built ahead, out of sight (a preloaded route): until it is
+ * first shown its entrances wait and its late parts are built only while the
+ * app is idle (see `Defer`). (The hub's own views, the profile, Settings and
+ * Habits, are built ahead the same way, in the hub: see HubScreen.)
  */
 export function Screen({
   title,
@@ -32,7 +31,6 @@ export function Screen({
   children,
   scroll = true,
   contentStyle,
-  keepScroll,
 }: {
   title: string
   /** Where the back row returns to. */
@@ -43,12 +41,9 @@ export function Screen({
   /** False when the screen manages its own scrolling (a list, a chat). */
   scroll?: boolean
   contentStyle?: StyleProp<ViewStyle>
-  /** Where its scroll is remembered (one key per screen and profile), so it opens where it was left. */
-  keepScroll?: string
 }) {
   const router = useRouter()
   const arrivedAt = useScreenArrival()
-  const kept = useKeptScroll(keepScroll ?? "")
   return (
     <ArrivalProvider value={arrivedAt}>
       <View style={styles.screen}>
@@ -78,7 +73,6 @@ export function Screen({
           </View>
           {scroll ? (
             <ScrollView
-              {...(keepScroll ? kept : null)}
               contentContainerStyle={[styles.content, contentStyle]}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"

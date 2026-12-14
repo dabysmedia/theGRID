@@ -1,17 +1,33 @@
 /**
- * The Habits screen: today's count, then one card per habit with its tick,
- * streaks and the month's calendar. Port of src/components/hub/HabitsPanel.tsx
- * (and the PageHeroStrip it opens with). Ticking is optimistic: the card
- * changes under the finger and the server catches up.
+ * Habits: today's count, then one card per habit with its tick, streaks and the
+ * month's calendar. Port of src/components/hub/HabitsPanel.tsx (and the
+ * PageHeroStrip it opens with). Ticking is optimistic: the card changes under
+ * the finger and the server catches up.
+ *
+ * As on the web it takes over the hub rather than being a screen of its own:
+ * the hub shows it in place of its feed, under its floating header (see
+ * HubScreen and features/hub/hubView), the way it shows the profile. It
+ * arrives from the top down on its own timeline (features/profile/cascade):
+ * its strip first, the header's Habits glyph flown into it
+ * (features/hub/Flight), then its cards, row by row. It is built ahead, out of
+ * sight, and kept, so it opens where it was left.
  */
 import { useQueryClient } from "@tanstack/react-query"
 import { eachDayOfInterval, endOfMonth, format, getDay, startOfMonth } from "date-fns"
 import { Check, CheckSquare, Flame, Pencil, Plus, TrendingUp, Trophy } from "lucide-react-native"
-import { useRef, useState, type ComponentType } from "react"
+import { useEffect, useRef, useState, type ComponentType } from "react"
 import { ActivityIndicator, StyleSheet, View } from "react-native"
-import Animated, { LayoutAnimationConfig, ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
+import Animated, {
+  LayoutAnimationConfig,
+  ReduceMotion,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  type SharedValue,
+} from "react-native-reanimated"
 
 import { apiSend, useApi, useLogSaved } from "~/data/query"
+import { Landed } from "~/features/hub/Flight"
+import { CARD_PAD, PHOTO_SPOT, VIEW_TOP } from "~/features/hub/viewCard"
 import { HabitFormSheet, type HabitFormTarget } from "~/features/habits/HabitFormSheet"
 import {
   HABIT_COLOR,
@@ -23,16 +39,18 @@ import {
   withToggled,
   type Habit,
 } from "~/features/habits/model"
+import { CASCADE, Cascade, ViewCascade, cascadeRow } from "~/features/profile/cascade"
 import { TW_EASE, TintSwap, ValueChange } from "~/features/profile/motion"
 import { messageOf } from "~/features/profile/data"
 import { Btn, Enter, Note, Panel, SectionTitle, leading, text } from "~/features/profile/ui"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
-import { Defer } from "~/ui/Defer"
+import { ArrivalProvider, Defer } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
+import { useIdleValue } from "~/ui/idle"
 import { Press } from "~/ui/Press"
-import { Screen } from "~/ui/Screen"
+import { SCREEN_GUTTER } from "~/ui/Screen"
 import { T } from "~/ui/Text"
 import { enter, exit, layout, useTimedValue } from "~/ui/motion"
 
@@ -41,13 +59,50 @@ const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"]
 /** The tick and the day square fill with the habit colour (`transition-colors duration-300`). */
 const TICK = { duration: 300, easing: TW_EASE, reduceMotion: ReduceMotion.System }
 
-export function HabitsScreen() {
-  const user = useUser()
-  return <HabitTracker key={user.id} userId={user.id} />
+type ViewProps = {
+  /** The height of the hub's floating header: the content starts below it and scrolls up under it. */
+  topInset: number
+  /** Receives the scroll offset, for the header's frost and the glyph's flight. */
+  scrollY: SharedValue<number>
+  /** Habits' timeline, 0 (the feed) to 1. */
+  reveal: SharedValue<number>
+  /** When it was first shown (null until then: its late parts are built only while the app is idle). */
+  arrivedAt: number | null
+  /** Whether it is the view in front (or on its way in). */
+  active: boolean
 }
 
-function HabitTracker({ userId }: { userId: string }) {
-  const { activeDate } = useActiveDate()
+/** Habits as the hub shows it. */
+export function HabitsView({ arrivedAt, reveal, active, topInset, scrollY }: ViewProps) {
+  const user = useUser()
+  // Put away, it catches up with a new day only while the app is idle, so a day picked on the hub costs
+  // nothing here; and opening or closing it renders nothing below this unless the day has moved on.
+  const liveDate = useActiveDate().activeDate
+  const idleDate = useIdleValue(liveDate)
+  return (
+    <ArrivalProvider value={arrivedAt}>
+      <ViewCascade reveal={reveal}>
+        {/* Another profile signed in starts afresh, at the top. */}
+        <HabitTracker
+          key={user.id}
+          userId={user.id}
+          activeDate={active ? liveDate : idleDate}
+          topInset={topInset}
+          scrollY={scrollY}
+          reveal={reveal}
+        />
+      </ViewCascade>
+    </ArrivalProvider>
+  )
+}
+
+function HabitTracker({
+  userId,
+  activeDate,
+  topInset,
+  scrollY,
+  reveal,
+}: Pick<ViewProps, "topInset" | "scrollY" | "reveal"> & { userId: string; activeDate: string }) {
   const client = useQueryClient()
   const logSaved = useLogSaved()
   const query = useApi<Habit[]>("/api/habits")
@@ -82,6 +137,15 @@ function HabitTracker({ userId }: { userId: string }) {
   let bestStreak = 0
   for (const habit of habits) bestStreak = Math.max(bestStreak, getStreak(habit.completions))
 
+  useEffect(() => {
+    scrollY.set(0)
+  }, [scrollY])
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.set(event.contentOffset.y)
+    },
+  })
+
   async function toggleHabit(habit: Habit) {
     const completing = !completionMap.get(habit.id)?.has(todayStr)
     const flip = (list: Habit[]) => list.map((h) => (h.id === habit.id ? withToggled(h, todayStr) : h))
@@ -104,9 +168,17 @@ function HabitTracker({ userId }: { userId: string }) {
   }
 
   return (
-    <Screen title="Habits" contentStyle={styles.content} keepScroll={`habits:${userId}`}>
-      <Enter>
+    <Animated.ScrollView
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      contentContainerStyle={[styles.content, { paddingTop: topInset + VIEW_TOP }]}
+      scrollIndicatorInsets={{ top: topInset }}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Cascade at={CASCADE.card}>
         <HeroStrip
+          reveal={reveal}
           value={totalCount === 0 ? "—" : `${doneCount}`}
           unit={totalCount === 0 ? undefined : `/ ${totalCount}`}
           hint={totalCount === 0 ? "add a habit" : "complete"}
@@ -119,23 +191,27 @@ function HabitTracker({ userId }: { userId: string }) {
             },
           ]}
         />
-      </Enter>
+      </Cascade>
 
       {loading ? (
-        <View style={styles.loading} accessibilityLabel="Loading habits">
-          <ActivityIndicator color={colors.primary} />
-        </View>
+        <Enter at={FIRST_ROW}>
+          <View style={styles.loading} accessibilityLabel="Loading habits">
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        </Enter>
       ) : failed ? (
-        <Panel style={styles.empty}>
-          <T v="hudCaption" c={colors.mutedForeground} style={styles.emptyText}>
-            Could not load habits.
-          </T>
-          <Btn variant="outline" onPress={() => void query.refetch()}>
-            Retry
-          </Btn>
-        </Panel>
+        <Enter at={FIRST_ROW}>
+          <Panel style={styles.empty}>
+            <T v="hudCaption" c={colors.mutedForeground} style={styles.emptyText}>
+              Could not load habits.
+            </T>
+            <Btn variant="outline" onPress={() => void query.refetch()}>
+              Retry
+            </Btn>
+          </Panel>
+        </Enter>
       ) : habits.length === 0 ? (
-        <Enter>
+        <Enter at={FIRST_ROW}>
           <Panel style={styles.empty}>
             <CheckSquare size={sp(7)} color={mutedFg(0.3)} strokeWidth={2} />
             <T v="hudCaption" c={colors.mutedForeground} style={styles.emptyText}>
@@ -148,7 +224,7 @@ function HabitTracker({ userId }: { userId: string }) {
         </Enter>
       ) : (
         <View style={styles.list}>
-          <View style={styles.listHeader}>
+          <Enter at={FIRST_ROW} style={styles.listHeader}>
             <SectionTitle>Today&apos;s checklist</SectionTitle>
             <Press
               onPress={() => openForm(null)}
@@ -162,17 +238,17 @@ function HabitTracker({ userId }: { userId: string }) {
                 New
               </T>
             </Press>
-          </View>
+          </Enter>
           {error ? (
             <Animated.View entering={enter.fade} exiting={exit.fade} layout={layout.smooth}>
               <Note kind="error">{error}</Note>
             </Animated.View>
           ) : null}
           {habits.map((habit, index) => (
-            // The first card comes in with the screen; the rest are built a frame apart while it slides in.
+            // The first card is built with the view; the rest a part at a time (while the app is idle, built ahead).
             <Defer key={habit.id} immediate={index === 0}>
             <Animated.View exiting={exit.row} layout={layout.smooth}>
-            <Enter delay={index * 40}>
+            <Enter delay={index * 40} at={cascadeRow(index + 1)}>
               <HabitCard
                 habit={habit}
                 dates={completionMap.get(habit.id) ?? new Set<string>()}
@@ -201,17 +277,31 @@ function HabitTracker({ userId }: { userId: string }) {
           void logSaved()
         }}
       />
-    </Screen>
+    </Animated.ScrollView>
+  )
+}
+
+/** Where the first row under the strip comes in on the timeline. */
+const FIRST_ROW = cascadeRow(0)
+
+/** The strip's icon, at the profile photo's size: the header's Habits glyph lands here. */
+export function HabitsMark() {
+  return (
+    <View style={styles.heroIcon}>
+      <CheckSquare size={sp(6)} color={HABIT_COLOR} strokeWidth={2} />
+    </View>
   )
 }
 
 /** The page's opening strip: the icon, today's count and three small stats. */
 function HeroStrip({
+  reveal,
   value,
   unit,
   hint,
   metrics,
 }: {
+  reveal: SharedValue<number>
   value: string
   unit?: string
   hint: string
@@ -223,14 +313,15 @@ function HeroStrip({
       <View
         style={styles.heroTop}
         accessible
-        accessibilityLabel={`Today: ${value}${unit ? ` ${unit.replace("/", "of")}` : ""} ${hint}`}
+        accessibilityLabel={`Habits today: ${value}${unit ? ` ${unit.replace("/", "of")}` : ""} ${hint}`}
       >
-        <View style={styles.heroIcon}>
-          <CheckSquare size={sp(6)} color={HABIT_COLOR} strokeWidth={2} />
-        </View>
+        {/* The glyph is the header's, flown here: it shows once the flight has landed, in the photo's spot. */}
+        <Landed reveal={reveal} style={styles.heroMark}>
+          <HabitsMark />
+        </Landed>
         <View style={styles.heroText}>
           <T size={text.xs} w="medium" c={colors.mutedForeground} style={styles.heroEyebrow}>
-            Today
+            Habits · Today
           </T>
           <View style={styles.heroValueRow}>
             <ValueChange value={value}>
@@ -481,7 +572,7 @@ function ActiveDay({ label, done, color }: { label: string; done: boolean; color
 }
 
 const styles = StyleSheet.create({
-  content: { gap: sp(6) },
+  content: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: sp(16), gap: sp(6) },
   loading: { alignItems: "center", justifyContent: "center", paddingVertical: sp(12) },
   empty: { alignItems: "center", padding: sp(8), gap: sp(4) },
   emptyText: { textAlign: "center", marginTop: -sp(1) },
@@ -501,7 +592,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(2.5),
     borderRadius: radius.xl,
   },
-  hero: { padding: sp(4), gap: sp(4) },
+  // Its padding (and the panel's hairline) place the icon where the profile's photo sits (PHOTO_SPOT).
+  hero: { padding: CARD_PAD, gap: sp(4) },
   heroGlow: {
     position: "absolute",
     right: -sp(8),
@@ -512,9 +604,11 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(HABIT_COLOR, 0.07),
   },
   heroTop: { flexDirection: "row", alignItems: "center", gap: sp(4) },
+  // At the row's top, whatever the text beside it.
+  heroMark: { alignSelf: "flex-start" },
   heroIcon: {
-    width: sp(14),
-    height: sp(14),
+    width: PHOTO_SPOT.size,
+    height: PHOTO_SPOT.size,
     borderRadius: radius["2xl"],
     borderWidth: 1,
     borderColor: alpha(HABIT_COLOR, 0.2),

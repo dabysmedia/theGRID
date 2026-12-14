@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { View } from "react-native"
 
-import { showProfileInHub } from "~/features/profile/profileView"
+import { showInHub } from "~/features/hub/hubView"
 import { colors } from "~/theme"
 
 /**
@@ -11,7 +11,7 @@ import { colors } from "~/theme"
  */
 export default function ProfileRoute() {
   useEffect(() => {
-    showProfileInHub()
+    showInHub("profile")
   }, [])
   return <View style={{ flex: 1, backgroundColor: colors.background }} />
 }
