@@ -6,6 +6,7 @@
  *
  * A server without Apple Health (the route answers 404) shows nothing here.
  */
+import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 import { HeartPulse, Link2, Link2Off, RefreshCw } from "lucide-react-native"
 import { useEffect, useState } from "react"
@@ -143,13 +144,11 @@ function AppleHealthBlock() {
     }
   }, [user.id])
 
-  // Turned off somewhere else (the web, another phone): this phone stops sending too.
-  const offElsewhere = here === true && status != null && !status.connected
-  useEffect(() => {
-    if (!offElsewhere) return
-    setHere(false)
-    void setAppleHealthOnHere(user.id, false)
-  }, [offElsewhere, user.id])
+  // The server's answer to a sync or turn-off is the block's new status at once (no refetch in
+  // between that could show the old one). Turned off from elsewhere, the block shows off, and the
+  // next automatic sync stops this phone sending (syncAppleHealthIfOn).
+  const client = useQueryClient()
+  const keep = (next: AppleHealthStatus) => client.setQueryData(["api", user.id, APPLE_HEALTH_PATH], next)
 
   // A server from before Apple Health: nothing to show.
   if (error instanceof ApiError && error.status === 404) return null
@@ -160,6 +159,7 @@ function AppleHealthBlock() {
   }
 
   const finish = async (result: AppleHealthStatus) => {
+    keep(result)
     const next = syncedMessage(result)
     setMessage(next)
     haptic(next.kind === "ok" ? "success" : "warning")
@@ -175,6 +175,7 @@ function AppleHealthBlock() {
       await wait(SHEET_AWAY_MS)
       if (await appleHealthNeedsPermission()) await askAppleHealthPermission()
       const result = await syncAppleHealthNow(FULL_SYNC_DAYS, status?.ownership)
+      keep(result)
       await setAppleHealthOnHere(user.id, true)
       setHere(true)
       await finish(result)
@@ -209,7 +210,7 @@ function AppleHealthBlock() {
     setBusy("off")
     setMessage(null)
     try {
-      await apiJson(APPLE_HEALTH_PATH, { method: "DELETE" })
+      keep(await apiJson<AppleHealthStatus>(APPLE_HEALTH_PATH, { method: "DELETE" }))
       await setAppleHealthOnHere(user.id, false)
       setHere(false)
       setMessage({
