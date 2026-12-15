@@ -24,7 +24,7 @@ import { isOnVacation } from "@/lib/vacation-mode"
 import { useApi } from "~/data/query"
 import { GradeCountBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import type { MonthGridDay } from "~/features/hub/areas/grade/model"
-import { round, trainingDayStyle, tw, VACATION_TONE } from "~/features/hub/areas/grade/palette"
+import { CARDIO, round, STEPS_GOAL, trainingDayStyle, tw, VACATION_TONE } from "~/features/hub/areas/grade/palette"
 import {
   Arrive,
   FadeLayer,
@@ -46,10 +46,11 @@ import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+/** One swatch each: days that hit more than one show their colours split, which reads on its own. */
 const LEGEND = [
-  { label: "Lifting", workouts: 1, cardioMinutes: 0 },
-  { label: "Cardio", workouts: 0, cardioMinutes: 1 },
-  { label: "Both", workouts: 1, cardioMinutes: 1 },
+  { label: "Lift", workouts: 1, cardioMinutes: 0, steps: 0 },
+  { label: "Cardio", workouts: 0, cardioMinutes: 1, steps: 0 },
+  { label: "10k steps", workouts: 0, cardioMinutes: 0, steps: STEPS_GOAL },
 ]
 const GRADE_ORDER: DailyGrade[] = ["S", "A", "B", "C", "F"]
 const GAP = sp(1)
@@ -166,7 +167,7 @@ export function MonthGrid({
                 // A vacation day is pink with a palm tree, never graded.
                 const grade = vacation ? undefined : info.grade
                 const { workouts, cardioMinutes } = trainingTotals([entry])
-                const tone = vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes)
+                const tone = vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes, entry?.steps)
                 const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
                   .filter(Boolean)
                   .join(" and ")
@@ -203,9 +204,9 @@ export function MonthGrid({
                           <T size={px(7)} w="bold" c={colors.primary} numberOfLines={1} style={styles.plan}>
                             {planLabel?.toUpperCase()}
                             {plannedCardio != null && (
-                              // Teal = cardio, as in the legend. "+C" next to a planned
+                              // Blue = cardio, as in the legend. "+C" next to a planned
                               // lift, the full word when cardio is the only plan.
-                              <T size={px(7)} w="bold" c={tw.teal300}>
+                              <T size={px(7)} w="bold" c={CARDIO.fill}>
                                 {planLabel ? "+C" : "CARDIO"}
                               </T>
                             )}
@@ -237,7 +238,7 @@ export function MonthGrid({
           {LEGEND.map((item) => (
             <View key={item.label} style={styles.legendItem}>
               <View style={styles.swatch}>
-                <TrainingFill tone={trainingDayStyle(item.workouts, item.cardioMinutes)} />
+                <TrainingFill tone={trainingDayStyle(item.workouts, item.cardioMinutes, item.steps)} />
               </View>
               <T size={px(11)} c={colors.mutedForeground}>
                 {item.label}

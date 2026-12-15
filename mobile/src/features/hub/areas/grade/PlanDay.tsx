@@ -35,7 +35,7 @@ import {
 
 import { apiFetch } from "~/api/client"
 import { useLogSaved } from "~/data/query"
-import { round, tw } from "~/features/hub/areas/grade/palette"
+import { CARDIO, round, tw } from "~/features/hub/areas/grade/palette"
 import { ColorLayer } from "~/features/hub/areas/grade/parts"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -345,7 +345,7 @@ function CardioOptions({
       <View style={styles.presets}>
         {PLANNED_CARDIO_PRESETS.map((minutes) => {
           const active = planned?.minutes === minutes
-          const text = active ? tw.teal200 : colors.foreground
+          const text = active ? CARDIO.text : colors.foreground
           return (
             <Press
               key={minutes}
@@ -384,7 +384,7 @@ function CardioOptions({
                 : `Custom (default ${DEFAULT_PLANNED_CARDIO_MINUTES})`
             }
             placeholderTextColor={mutedFg(0.45)}
-            selectionColor={tw.teal300}
+            selectionColor={CARDIO.fill}
             keyboardAppearance="dark"
             style={styles.input}
           />
@@ -402,7 +402,7 @@ function CardioOptions({
           hitSlop={4}
           style={styles.add}
         >
-          <Plus size={sp(4)} color={tw.teal200} strokeWidth={2} />
+          <Plus size={sp(4)} color={CARDIO.text} strokeWidth={2} />
         </Press>
       </View>
       {planned ? (
@@ -421,10 +421,10 @@ function CardioOptions({
 
 const OPTION_OFF = white(0.04)
 const OPTION_ON = alpha(colors.primary, 0.15)
-const PRESET_ON = alpha(tw.teal300, 0.15)
+const PRESET_ON = alpha(CARDIO.fill, 0.15)
 const INPUT_BG = "rgba(0, 0, 0, 0.15)"
 const INPUT_BORDER = white(0.09)
-const INPUT_PLANNED = alpha(tw.teal300, 0.3)
+const INPUT_PLANNED = alpha(CARDIO.fill, 0.3)
 
 const styles = StyleSheet.create({
   planDay: { gap: sp(4) },
@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
     borderRadius: round.xl,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: alpha(tw.teal300, 0.15),
+    backgroundColor: alpha(CARDIO.fill, 0.15),
   },
   remove: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: sp(1) },
   error: {

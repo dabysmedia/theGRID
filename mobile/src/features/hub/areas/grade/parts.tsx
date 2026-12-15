@@ -101,21 +101,35 @@ export function ValueChange({
 /* ── Training fill ──────────────────────────────────────────────────────── */
 
 /**
- * The background of a calendar cell or week tile. Lift and cardio together
- * split the cell corner to corner: amber above the diagonal, teal below.
+ * The background of a calendar cell or week tile. Two colours split the cell corner to
+ * corner (the first above the diagonal); three make three bands along the same diagonal,
+ * each a third of the cell.
  */
 export function TrainingFill({ tone }: { tone: TrainingTone }) {
   if (typeof tone.fill === "string") {
     return <View style={[styles.fill, { backgroundColor: tone.fill }]} pointerEvents="none" />
   }
-  const [lift, cardio] = tone.fill
+  const [a, b, c] = tone.fill
   return (
     <Svg width="100%" height="100%" style={styles.fill} viewBox="0 0 1 1" preserveAspectRatio="none" pointerEvents="none">
-      <Polygon points="0,0 1,0 0,1" fill={lift} />
-      <Polygon points="1,0 1,1 0,1" fill={cardio} />
+      {c == null ? (
+        <>
+          <Polygon points="0,0 1,0 0,1" fill={a} />
+          <Polygon points="1,0 1,1 0,1" fill={b} />
+        </>
+      ) : (
+        <>
+          <Polygon points={`0,0 ${BAND},0 0,${BAND}`} fill={a} />
+          <Polygon points={`${BAND},0 1,0 1,${1 - BAND} ${1 - BAND},1 0,1 0,${BAND}`} fill={b} />
+          <Polygon points={`1,${1 - BAND} 1,1 ${1 - BAND},1`} fill={c} />
+        </>
+      )}
     </Svg>
   )
 }
+
+/** Where the three-way split's lines cross the edges: corner triangles of a third of the cell each. */
+const BAND = Math.sqrt(2 / 3)
 
 /* ── Feed motion ────────────────────────────────────────────────────────── */
 

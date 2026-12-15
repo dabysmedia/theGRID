@@ -574,7 +574,7 @@ function GradeCalendar({
               const date = parseDayKey(day)
               const info = dayInfo(day)
               const { workouts, cardioMinutes } = trainingTotals([info.entry])
-              const tone = info.vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes)
+              const tone = info.vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes, info.entry?.steps)
               const planned = Boolean(info.planLabel) || info.plannedCardio != null
               const planText = [info.planLabel, info.plannedCardio != null ? plannedCardioText(info.plannedCardio) : null]
                 .filter(Boolean)

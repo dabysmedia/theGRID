@@ -28,7 +28,7 @@ import type { TodayPlanEditTarget } from "@/lib/workouts/plan-day"
 
 import { DailyGradeBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { weekTraining } from "~/features/hub/areas/grade/model"
-import { round, trainingDayStyle, tw, VACATION, VACATION_TONE } from "~/features/hub/areas/grade/palette"
+import { CARDIO, round, trainingDayStyle, tw, VACATION, VACATION_TONE } from "~/features/hub/areas/grade/palette"
 import {
   Arrive,
   MemberAvatar,
@@ -409,7 +409,7 @@ function DayActivityList({
       key: "plannedCardio",
       node: (
         <>
-          <Activity size={sp(4)} color={alpha(tw.teal300, 0.6)} strokeWidth={2} style={styles.lineIcon} />
+          <Activity size={sp(4)} color={alpha(CARDIO.fill, 0.6)} strokeWidth={2} style={styles.lineIcon} />
           <T v="sm" c={fg(0.85)} style={styles.lineText}>
             Cardio · Planned · {entry.plannedCardioMinutes} min
           </T>
@@ -425,7 +425,7 @@ function DayActivityList({
       key: "cardio" + i,
       node: (
         <>
-          <Activity size={sp(4)} color={tw.teal300} strokeWidth={2} style={styles.lineIcon} />
+          <Activity size={sp(4)} color={CARDIO.fill} strokeWidth={2} style={styles.lineIcon} />
           <View style={styles.cardioLine}>
             <T v="sm" c={fg(0.85)}>
               {session.name} · {details.minutes}
@@ -547,7 +547,7 @@ function MiniWeek({
       <FeedLeaveRow style={styles.tiles} accessibilityLabel={`${member.name}’s last seven days`}>
         {week.map((day, index) => {
           const away = isOnVacation(member.vacations, day)
-          const tone = away ? VACATION_TONE : trainingDayStyle(training[index].workouts, training[index].cardioMinutes)
+          const tone = away ? VACATION_TONE : trainingDayStyle(training[index].workouts, training[index].cardioMinutes, days[day]?.[member.id]?.steps)
           const grade = away ? undefined : grades[index]
           const date = parseDayKey(day)
           return (

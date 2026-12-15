@@ -48,7 +48,7 @@ import {
 } from "@/lib/grid-progress"
 
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
-import { round, tw } from "~/features/hub/areas/grade/palette"
+import { CARDIO, round, tw } from "~/features/hub/areas/grade/palette"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { Sheet } from "~/ui/Sheet"
@@ -58,7 +58,7 @@ import { kellySlab } from "~/ui/Text"
 /** Point components in bar order; colours follow the member card's tracker icons. */
 const POINT_PARTS: { key: keyof typeof GRADE_POINT_WEIGHTS; label: string; icon: LucideIcon; color: string }[] = [
   { key: "workout", label: "Workout", icon: Dumbbell, color: tw.amber300 },
-  { key: "cardio", label: "Cardio", icon: Activity, color: tw.teal300 },
+  { key: "cardio", label: "Cardio", icon: Activity, color: CARDIO.fill },
   { key: "steps", label: "Steps", icon: Footprints, color: tw.sky300 },
   { key: "sleep", label: "Sleep", icon: Moon, color: tw.indigo300 },
   { key: "water", label: "Water", icon: Droplets, color: tw.blue400 },
@@ -114,7 +114,7 @@ export function GradeRulesInfo() {
 function GradeRules() {
   const workout = <Token icon={Dumbbell} color={tw.amber300} label="workout" />
   const cardio = (minutes: number) => (
-    <Token icon={Activity} color={tw.teal300} value={`${minutes}m`} label={`${minutes}+ minutes of cardio`} />
+    <Token icon={Activity} color={CARDIO.fill} value={`${minutes}m`} label={`${minutes}+ minutes of cardio`} />
   )
   const stepGoal = <Token icon={Footprints} color={tw.sky300} value="goal" label="step goal hit" />
   const workoutSteps = (
@@ -126,7 +126,7 @@ function GradeRules() {
     />
   )
   const noWorkout = <Token icon={Dumbbell} color={tw.amber300} label="no workout" crossed />
-  const noCardio = <Token icon={Activity} color={tw.teal300} label="no cardio" crossed />
+  const noCardio = <Token icon={Activity} color={CARDIO.fill} label="no cardio" crossed />
 
   return (
     <>
@@ -186,13 +186,13 @@ function GradeRules() {
             accessible
             accessibilityLabel={`Cardio minutes weighted by heart rate: harder sessions count more. Easy times ${HR_EASY}, hard times ${HR_HARD}`}
           >
-            <Activity size={ICON} color={tw.teal300} strokeWidth={2} />
+            <Activity size={ICON} color={CARDIO.fill} strokeWidth={2} />
             <HeartPulse size={ICON} color={tw.rose300} strokeWidth={2} />
             <T size={px(10)} c={colors.mutedForeground}>
               easy ×{HR_EASY}
             </T>
             <LinearGradient
-              colors={[alpha(tw.teal300, 0.4), tw.teal300, tw.rose400]}
+              colors={[alpha(CARDIO.fill, 0.4), CARDIO.fill, tw.rose400]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={styles.effort}
