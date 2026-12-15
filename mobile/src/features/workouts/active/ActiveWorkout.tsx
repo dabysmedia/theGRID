@@ -52,8 +52,8 @@ import {
   Timer,
   Trash2,
 } from "lucide-react-native"
-import { useEffect, useId, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
-import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react"
+import { BackHandler, Image, Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import Animated, {
   Easing,
   interpolateColor,
@@ -65,7 +65,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
 import { apiJson } from "~/api/client"
 import { isBlankWorkout, markBlankWorkout } from "~/features/workouts/liveWorkout"
@@ -158,7 +157,6 @@ export type ActiveWorkoutProps = {
   trainingSplit: TrainingSplit
 }
 
-const AMBER_100 = "#fef3c7"
 const AMBER_400 = "#fbbf24"
 const RED_400 = "#f87171"
 const RED_300 = "#fca5a5"
@@ -213,7 +211,6 @@ function LiveWorkout({
   const { activeDate } = useActiveDate()
   const insets = useSafeAreaInsets()
   const windowSize = useWindowDimensions()
-  const glowId = useId()
 
   // Settings → App experience: keep the screen on between sets, and whether taps buzz.
   const [appPrefs] = useState(() => readAppPreferences(userId))
@@ -1056,24 +1053,13 @@ function LiveWorkout({
   }
 
   const styleDefinition = TRAINING_STYLE_DEFINITIONS[trainingStyle]
-  const classic = trainingStyle === "classic"
   const focuses = trainingSplitFocuses(trainingSplit)
-  const iconColor = mutedFg(0.6)
+  const iconColor = "#c3cbcf"
   const rowIconColor = mutedFg(0.7)
 
   return (
     <View ref={rootRef} style={styles.root} onLayout={measureFrame}>
-      <View style={styles.glow} pointerEvents="none">
-        <Svg width="100%" height="100%">
-          <Defs>
-            <RadialGradient id={glowId} cx="20%" cy="0%" rx="75%" ry="90%" fx="20%" fy="0%">
-              <Stop offset="0" stopColor="rgb(196, 214, 50)" stopOpacity={0.1} />
-              <Stop offset="0.72" stopColor="rgb(196, 214, 50)" stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${glowId})`} />
-        </Svg>
-      </View>
+      <Image source={require("../../../../assets/workout-contours.png")} style={styles.contours} accessible={false} pointerEvents="none" />
 
       <View style={[styles.header, { paddingTop: Math.max(rem(0.9), topInset + rem(0.35)) }]}>
         <View style={styles.headerRow}>
@@ -1095,22 +1081,18 @@ function LiveWorkout({
           >
             <View style={styles.liveRow}>
               <StatusDot />
-              <T v="hudMicro" c={primary(0.8)}>
+              <T v="hudMicro" size={10} c="#cdd858">
                 Live
               </T>
-              <View style={[styles.styleChip, { backgroundColor: classic ? alpha(colors.amber, 0.08) : primary(0.08) }]}>
-                <T numberOfLines={1} style={[styles.styleChipText, { color: classic ? alpha(AMBER_100, 0.7) : primary(0.75) }]}>
-                  {styleDefinition.shortLabel}
-                </T>
-              </View>
+              <T numberOfLines={1} style={styles.styleChipText}>{styleDefinition.shortLabel}</T>
             </View>
-            <T size={rem(1.3)} w="semibold" numberOfLines={1} accessibilityRole="header" style={styles.sessionName}>
+            <T size={22} w="bold" c="#f3f5f5" numberOfLines={1} accessibilityRole="header" style={styles.sessionName}>
               {session.name?.trim() || "Workout"}
             </T>
           </Press>
           <View style={styles.elapsed}>
             <ElapsedText startedAt={session.startedAt} />
-            <T v="hudMicro" c={mutedFg(0.45)} style={styles.elapsedLabel}>
+            <T v="hudMicro" size={9} c="#889097" style={styles.elapsedLabel}>
               Elapsed
             </T>
           </View>
@@ -1147,14 +1129,13 @@ function LiveWorkout({
               </View>
             </LayoutAnimationConfig>
             <View style={styles.progressCaption}>
-              <T size={px(11)} tabular c={mutedFg(0.6)}>
+              <T size={13} tabular c="#a3abb2">
                 {queue.completedSets}/{queue.totalSets} sets · {queue.completedMovements}/{queue.movementTotal} done
               </T>
               <View style={styles.progressVolume}>
-                <T size={px(11)} tabular c={mutedFg(0.6)}>
-                  {formatVolumeLb(loggedVol)} lb
+                <T size={13} tabular c="#a3abb2">
+                  {formatVolumeLb(loggedVol)} lb lifted
                 </T>
-                <ChevronRight size={sp(3.5)} color={mutedFg(0.36)} strokeWidth={2} />
               </View>
             </View>
           </Press>
@@ -1235,18 +1216,28 @@ function LiveWorkout({
 
             <View style={styles.cardHead}>
               <View style={styles.cardTitle}>
-                <T v="hudMicro" c={mutedFg(0.55)}>
-                  Exercise {displayedIndex + 1} of {exercises.length}
-                  {isDeferred ? <T v="hudMicro" c={alpha(AMBER_400, 0.9)}>{" · back from skip"}</T> : null}
-                </T>
-                <T size={rem(1.7)} w="semibold" accessibilityRole="header" style={styles.exerciseName}>
+                <View style={styles.exerciseIndex}>
+                  <T v="hudMicro" size={11} c="#a3abb2" style={styles.shrink}>
+                    Exercise {displayedIndex + 1} / {exercises.length}
+                    {isDeferred ? <T v="hudMicro" c={alpha(AMBER_400, 0.9)}>{" · back from skip"}</T> : null}
+                  </T>
+                  <Press
+                    onPress={() => setExerciseMenuOpen(true)}
+                    pressedScale={0.95}
+                    style={styles.moreButton}
+                    accessibilityLabel={`More options for ${ex.name}`}
+                  >
+                    <Ellipsis size={sp(5)} color={iconColor} strokeWidth={2} />
+                  </Press>
+                </View>
+                <T size={windowSize.width < 375 ? 29 : 33} w="bold" c="#f3f5f5" accessibilityRole="header" style={styles.exerciseName}>
                   {ex.name}
                 </T>
                 <View style={styles.chips}>
-                  {ex.primaryMuscles?.slice(0, 3).map((m) => (
+                  {ex.primaryMuscles?.slice(0, 3).map((m, index) => (
                     <View key={m.code} style={styles.muscleChip}>
-                      <T size={px(11)} w="medium" c={mutedFg(0.75)}>
-                        {m.name}
+                      <T size={14} w="medium" c="#a3abb2">
+                        {index > 0 ? "·  " : ""}{m.name}
                       </T>
                     </View>
                   ))}
@@ -1254,7 +1245,8 @@ function LiveWorkout({
                     <Press
                       onPress={() => setMachinePickerExId(ex.id)}
                       pressedScale={0.98}
-                      style={[styles.machineChip, ex.machineId ? styles.machineChipSet : styles.machineChipEmpty]}
+                      style={styles.machineChip}
+                      hitSlop={6}
                       accessibilityLabel={
                         ex.machineId
                           ? `Change machine — currently ${machineLabel(ex.machineId, ex.machineName) ?? "selected"}`
@@ -1270,8 +1262,8 @@ function LiveWorkout({
                         </>
                       ) : (
                         <>
-                          <Plus size={sp(3)} color={mutedFg(0.6)} strokeWidth={2} />
-                          <T size={px(11)} w="semibold" c={mutedFg(0.6)}>
+                          {ex.primaryMuscles?.length ? <T size={14} c="#a3abb2">·</T> : null}
+                          <T size={14} w="medium" c="#a3abb2">
                             Machine
                           </T>
                         </>
@@ -1285,35 +1277,33 @@ function LiveWorkout({
                   <Press
                     onPress={() => skipExercise(ex.id)}
                     pressedScale={0.95}
-                    style={styles.iconButton}
+                    style={styles.actionPill}
+                    hitSlop={4}
                     accessibilityLabel={`Skip ${ex.name} for now`}
                   >
-                    <SkipForward size={rem(1.15)} color={iconColor} strokeWidth={2} />
+                    <SkipForward size={17} color={iconColor} strokeWidth={2} />
+                    <T size={13} w="medium" c="#dce0e1">Skip</T>
                   </Press>
                 ) : null}
                 <Press
                   onPress={() => openSwap(ex.id)}
                   pressedScale={0.95}
-                  style={styles.iconButton}
-                  accessibilityLabel={`Swap ${ex.name} for another exercise`}
+                  style={styles.actionPill}
+                  hitSlop={4}
+                  accessibilityLabel={`Replace ${ex.name} with another exercise`}
                 >
-                  <ArrowLeftRight size={rem(1.15)} color={iconColor} strokeWidth={2} />
+                  <ArrowLeftRight size={17} color={iconColor} strokeWidth={2} />
+                  <T size={13} w="medium" c="#dce0e1">Replace</T>
                 </Press>
                 <Press
                   onPress={() => openPlateCalculator(ex)}
                   pressedScale={0.95}
-                  style={styles.iconButton}
+                  style={styles.plates}
+                  hitSlop={4}
                   accessibilityLabel="Plate calculator"
                 >
-                  <BarbellIcon size={rem(1.15)} color={iconColor} />
-                </Press>
-                <Press
-                  onPress={() => setExerciseMenuOpen(true)}
-                  pressedScale={0.95}
-                  style={styles.iconButton}
-                  accessibilityLabel={`More options for ${ex.name}`}
-                >
-                  <Ellipsis size={sp(5)} color={iconColor} strokeWidth={2} />
+                  <BarbellIcon size={17} color={iconColor} />
+                  <T size={13} w="medium" c="#dce0e1">Plates</T>
                 </Press>
               </View>
             </View>
@@ -1364,18 +1354,11 @@ function LiveWorkout({
                   {/* Glides down or up as sets are added and removed above it. */}
                   <Animated.View layout={layout.smooth}>
                     <Press onPress={() => addSet(ex.id)} pressedScale={0.99} style={styles.addSet}>
-                      <Plus size={sp(4)} color={mutedFg(0.65)} strokeWidth={2} />
-                      <T size={ui(13)} w="semibold" c={mutedFg(0.65)}>
+                      <Plus size={17} color="#a3abb2" strokeWidth={2} />
+                      <T size={15} w="medium" c="#c8cfd2">
                         Add set
                       </T>
                     </Press>
-                    {ex.sets.length > 1 ? (
-                      <Animated.View entering={enter.fade} exiting={exit.fade}>
-                        <T size={px(11)} c={mutedFg(0.35)} style={styles.hint}>
-                          Swipe a set left to remove it · tap the set number to change its type
-                        </T>
-                      </Animated.View>
-                    ) : null}
 
                     <Swap swapKey={exComplete && summaryEditExId === ex.id}>
                       {exComplete && summaryEditExId === ex.id ? (
@@ -1389,7 +1372,6 @@ function LiveWorkout({
                         <Coach
                           key={ex.id}
                           exercise={ex}
-                          setCount={ex.sets.length}
                           sessions={previousSessions}
                           sessionId={session.id}
                           trainingStyle={trainingStyle}
@@ -1408,10 +1390,10 @@ function LiveWorkout({
                         style={styles.upNext}
                       >
                         <View style={styles.upNextText}>
-                          <T v="hudMicro" c={mutedFg(0.45)}>
+                          <T v="hudMicro" size={11} c="#a3abb2">
                             Up next
                           </T>
-                          <T size={ui(14)} w="medium" c={fg(0.8)} numberOfLines={1} style={styles.upNextName}>
+                          <T size={21} w="semibold" c="#d5dade" numberOfLines={1} style={styles.upNextName}>
                             {queue.next.name}
                           </T>
                         </View>
@@ -1634,6 +1616,9 @@ function LiveWorkout({
       <AwSheet open={exerciseMenuOpen && ex != null} onClose={closeExerciseMenu} title={ex?.name ?? "Exercise"}>
         {ex ? (
           <View>
+            <T size={13} c="#a3abb2" style={styles.setTip}>
+              Tap a set number to change its type. Swipe left to remove a set.
+            </T>
             <SheetRow
               icon={<Calculator size={sp(5)} color={rowIconColor} strokeWidth={2} />}
               label="Plate calculator"
@@ -1653,7 +1638,7 @@ function LiveWorkout({
             />
             <SheetRow
               icon={<ArrowLeftRight size={sp(5)} color={rowIconColor} strokeWidth={2} />}
-              label="Swap exercise"
+              label="Replace exercise"
               onPress={() => {
                 closeExerciseMenu()
                 openSwap(ex.id)
@@ -1820,7 +1805,7 @@ function LiveWorkout({
 function ElapsedText({ startedAt }: { startedAt: string }) {
   const elapsed = useElapsedSeconds(startedAt)
   return (
-    <T size={rem(1.75)} w="bold" tabular c={colors.primary} style={styles.elapsedTime}>
+    <T size={25} w="semibold" tabular c="#f3f5f5" style={styles.elapsedTime} numberOfLines={1} adjustsFontSizeToFit>
       {formatTimer(elapsed)}
     </T>
   )
@@ -1969,7 +1954,7 @@ function ConfirmEnd({
   )
 }
 
-const SEGMENT_HEIGHT = sp(1.5)
+const SEGMENT_HEIGHT = 3
 const SEGMENT_IDLE = white(0.08)
 const SEGMENT_SHOWN = white(0.14)
 const PRESET_PLAIN: Tint = { background: primary(0), border: white(0.09) }
@@ -1977,51 +1962,27 @@ const PRESET_SELECTED: Tint = { background: primary(0.1), border: primary(0.25) 
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SURFACE, overflow: "hidden" },
-  glow: { position: "absolute", left: 0, right: 0, top: 0, height: sp(56) },
-  header: { paddingHorizontal: sp(5), paddingBottom: sp(3) },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
+  contours: { position: "absolute", top: 0, left: 0, width: 300, height: 140 },
+  header: { paddingHorizontal: 22, paddingBottom: 15 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   headerTitle: { flex: 1, minWidth: 0 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: sp(2) },
-  styleChip: { flexShrink: 1, borderRadius: radius.full, paddingHorizontal: sp(2), paddingVertical: sp(0.5) },
-  styleChipText: {
-    fontSize: px(9),
-    lineHeight: px(9) * 1.5,
-    fontFamily: "Geist_600SemiBold",
-    letterSpacing: px(9) * 0.12,
-    textTransform: "uppercase",
-  },
-  sessionName: { marginTop: sp(1), lineHeight: rem(1.3) * 1.25, letterSpacing: rem(1.3) * -0.025 },
-  elapsed: { alignItems: "flex-end" },
-  elapsedTime: { lineHeight: rem(1.75) * 1.02 },
-  elapsedLabel: { marginTop: sp(1) },
-  backButton: {
-    width: sp(10),
-    height: sp(10),
-    marginLeft: -sp(1.5),
-    marginRight: -sp(1),
-    borderRadius: radius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  optionsButton: {
-    width: sp(11),
-    height: sp(11),
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: white(0.09),
-    backgroundColor: white(0.03),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  progress: { marginTop: sp(4) },
-  segments: { flexDirection: "row", gap: sp(1), height: sp(1.5) * 1.35, alignItems: "center" },
+  styleChipText: { flexShrink: 1, fontSize: 10, lineHeight: 15, color: "#a3abb2", fontFamily: "Geist_600SemiBold", letterSpacing: 1.2, textTransform: "uppercase" },
+  sessionName: { marginTop: 2, lineHeight: 27, letterSpacing: -0.85 },
+  elapsed: { alignItems: "flex-end", maxWidth: "37%" },
+  elapsedTime: { lineHeight: 28, letterSpacing: -0.9 },
+  elapsedLabel: { marginTop: 1 },
+  backButton: { width: 44, height: 44, marginLeft: -15, marginRight: -10, alignItems: "center", justifyContent: "center" },
+  optionsButton: { width: 44, height: 44, marginRight: -7, alignItems: "center", justifyContent: "center" },
+  progress: { marginTop: 16 },
+  segments: { flexDirection: "row", gap: 6, height: 4, alignItems: "center" },
   segmentSlot: { flex: 1 },
   segment: { height: SEGMENT_HEIGHT, borderRadius: radius.full, backgroundColor: SEGMENT_IDLE, overflow: "hidden" },
-  segmentFill: { height: "100%", borderRadius: radius.full, backgroundColor: colors.primary },
-  progressCaption: { marginTop: sp(2) - (sp(1.5) * 0.35) / 2, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  segmentFill: { height: "100%", borderRadius: radius.full, backgroundColor: "#e3ed19" },
+  progressCaption: { marginTop: 8, flexWrap: "wrap", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   progressVolume: { flexDirection: "row", alignItems: "center", gap: sp(1) },
   scroll: { flex: 1, borderTopWidth: 1, borderTopColor: white(0.05) },
-  content: { flexGrow: 1, paddingHorizontal: sp(5), paddingTop: sp(5) },
+  content: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 15 },
   actionError: { marginBottom: sp(4), textAlign: "center" },
   quietAction: {
     alignSelf: "center",
@@ -2043,39 +2004,24 @@ const styles = StyleSheet.create({
   },
   offQueueBack: { minHeight: sp(9), flexShrink: 1, flexDirection: "row", alignItems: "center", gap: sp(1) },
   shrink: { flexShrink: 1 },
-  cardHead: { flexDirection: "row", alignItems: "flex-start", gap: sp(2) },
-  cardTitle: { flex: 1, minWidth: 0 },
-  exerciseName: { marginTop: sp(1.5), lineHeight: rem(1.7) * 1.08, letterSpacing: rem(1.7) * -0.025 },
-  chips: { marginTop: sp(2.5), flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: sp(1.5) },
-  muscleChip: { borderRadius: radius.full, backgroundColor: white(0.05), paddingHorizontal: sp(2.5), paddingVertical: sp(1) },
-  machineChip: {
-    maxWidth: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(1.5),
-    borderRadius: radius.full,
-    paddingVertical: sp(1),
-    paddingRight: sp(2.5),
-  },
-  machineChipSet: { backgroundColor: white(0.07), paddingLeft: sp(1) },
-  machineChipEmpty: { borderWidth: 1, borderStyle: "dashed", borderColor: white(0.15), paddingLeft: sp(2) },
-  cardActions: { flexDirection: "row", alignItems: "center", marginRight: -sp(2) },
-  iconButton: { width: sp(11), height: sp(11), borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  setTip: { paddingVertical: 10 },
+  cardHead: { gap: 11 },
+  cardTitle: { minWidth: 0 },
+  exerciseIndex: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 25 },
+  moreButton: { width: 44, height: 44, marginVertical: -10, marginRight: -8, alignItems: "center", justifyContent: "center" },
+  exerciseName: { marginTop: 5, lineHeight: 39, letterSpacing: -1.4 },
+  chips: { marginTop: 3, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 9 },
+  muscleChip: { paddingVertical: 3 },
+  machineChip: { maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 9, minHeight: 30 },
+  cardActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingVertical: 4 },
+  actionPill: { flexDirection: "row", gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: white(0.11), backgroundColor: "#111519", alignItems: "center" },
+  plates: { marginLeft: "auto", minHeight: 36, flexDirection: "row", gap: 7, alignItems: "center" },
   summary: { marginTop: sp(4) },
-  table: { marginTop: sp(5) },
+  table: { marginTop: 21, marginHorizontal: -6 },
   addSet: {
-    marginTop: sp(2),
-    height: sp(12),
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: sp(2),
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: white(0.1),
+    minHeight: 54, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 8, borderTopWidth: 1, borderTopColor: white(0.1),
   },
-  hint: { marginTop: sp(2), textAlign: "center" },
   doneEditing: {
     marginTop: sp(5),
     height: sp(12),
@@ -2098,7 +2044,7 @@ const styles = StyleSheet.create({
     paddingTop: sp(4),
   },
   upNextText: { flex: 1, minWidth: 0 },
-  upNextName: { marginTop: sp(0.5) },
+  upNextName: { marginTop: 4, letterSpacing: -0.6 },
   allDone: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: sp(10) },
   allDoneBadge: {
     width: sp(20),

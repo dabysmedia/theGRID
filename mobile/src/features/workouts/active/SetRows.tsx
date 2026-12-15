@@ -55,25 +55,16 @@ const AMBER_400 = "#fbbf24"
 const TRAY = alpha(colors.destructive, 0.15)
 const TRAY_ARMED = alpha(colors.destructive, 0.35)
 const FLASH_FROM = alpha(colors.primary, 0.26)
-const FLASH_TO = alpha(colors.primary, 0.07)
+const FLASH_TO = alpha(colors.primary, 0)
 const SPRING_BACK = { duration: 200, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System }
 const ROW_IDLE: Tint = { background: SURFACE, border: lime(0) }
-const ROW_ACTIVE: Tint = { background: "#0c1015", border: lime(0.22) }
-const CHECK_IDLE: Tint = { background: "rgba(0, 0, 0, 0)", border: white(0.12) }
-const CHECK_ACTIVE: Tint = { background: "rgba(0, 0, 0, 0)", border: primary(0.4) }
+const ROW_ACTIVE: Tint = { background: "#14191a", border: "#50572d" }
 const FLAG_OFF: Tint = { background: alpha(AMBER_400, 0), border: white(0.08) }
 const FLAG_TECHNIQUE: Tint = { background: alpha(AMBER_400, 0.15), border: alpha(AMBER_400, 0.4) }
 const FLAG_PAIN: Tint = { background: alpha(ROSE_500, 0.15), border: alpha(ROSE_500, 0.4) }
 
-/**
- * Column widths. The web's grid (2.75rem, 5.5rem, 4.75rem, 3.25rem around a flexible "Last") leaves that
- * column 12px on a phone, so "Last" reads as one clipped digit. The entry columns are a little narrower here
- * so last time's weight and reps fit beside them.
- */
-const COL_SET = rem(2.25)
-const COL_WEIGHT = rem(4.5)
-const COL_REPS = rem(3.6)
-const COL_CHECK = rem(2.75)
+// Keep header, input and completed values aligned as the phone width changes.
+const columns = { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 } as const
 
 /** A mounted number field. */
 export type NumberInput = ComponentRef<typeof TextInput>
@@ -139,7 +130,7 @@ export function SetTable({
         <T style={[styles.headText, styles.colLast]}>Last</T>
         <T style={[styles.headText, styles.colWeight]}>lb</T>
         <T style={[styles.headText, styles.colReps]}>Reps</T>
-        <View style={styles.colCheck} />
+        <T style={[styles.headText, styles.colCheck]}>Log</T>
       </View>
       {/* Rows already here when the movement appears do not animate in; sets added later do. */}
       <LayoutAnimationConfig skipEntering>
@@ -291,6 +282,7 @@ function SwipeRow({ enabled, onRemove, children }: { enabled: boolean; onRemove:
 
 /** A weight or reps field. Holds its own text while focused, so "12." is not eaten on the way to "12.5". */
 function NumberCell({
+  active,
   value,
   decimal,
   ghost,
@@ -301,6 +293,7 @@ function NumberCell({
   onSubmit,
   register,
 }: {
+  active: boolean
   value: number | null
   decimal: boolean
   ghost: boolean
@@ -349,13 +342,15 @@ function NumberCell({
       selectTextOnFocus
       maxLength={7}
       placeholder="—"
-      placeholderTextColor={mutedFg(0.45)}
+      placeholderTextColor="#828b91"
       selectionColor={colors.primary}
       inputAccessoryViewID={Platform.OS === "ios" ? ACCESSORY_ID : undefined}
       accessibilityLabel={label}
       maxFontSizeMultiplier={1.25}
       style={[
         styles.input,
+        active && styles.inputActive,
+        String(draft ?? value ?? "").length > 4 && styles.longInput,
         ghost && !focused ? styles.inputGhost : null,
         focused ? styles.inputFocused : null,
       ]}
@@ -398,14 +393,25 @@ function EditRow({
   const checkOn = useToggle(active, 200)
   const checkOnIcon = useAnimatedStyle(() => ({ opacity: checkOn.value }))
   return (
-    <Animated.View style={[styles.row, surface]}>
+    <Animated.View style={[styles.row, active && styles.currentRow, surface]}>
+      {active && (
+        <LinearGradient
+          pointerEvents="none"
+          colors={["#1c2118", "#14191a", "#14191a", "#202513"]}
+          locations={[0, 0.38, 0.74, 1]}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+          style={styles.rowLight}
+        />
+      )}
+      {active && <View pointerEvents="none" style={styles.marker} />}
       {restFlash ? <RestDonePulse /> : null}
       <Press
         onPress={onCycleType}
         style={[styles.colSet, styles.setButton]}
+        hitSlop={3}
         accessibilityLabel={`Set ${set.setNumber}, ${set.type}. Tap to change type`}
       >
-        <T size={ui(15)} w="bold" tabular c={SET_TYPE_LABELS[set.type].color}>
+        <T size={17} w="semibold" tabular c={active && set.type === "working" ? "#e3ed19" : SET_TYPE_LABELS[set.type].color}>
           {setLabelOf(set)}
         </T>
       </Press>
@@ -420,12 +426,13 @@ function EditRow({
             : "No previous set"
         }
       >
-        <T size={ui(13)} tabular c={mutedFg(0.55)} numberOfLines={1}>
+        <T size={14} tabular c="#a3abb2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
           {prevSet ? `${prevSet.weight ?? "—"} × ${prevSet.reps ?? "—"}` : "—"}
         </T>
       </Press>
       <View style={styles.colWeight}>
         <NumberCell
+          active={active}
           value={set.weight}
           decimal
           ghost={ghost}
@@ -438,6 +445,7 @@ function EditRow({
       </View>
       <View style={styles.colReps}>
         <NumberCell
+          active={active}
           value={set.reps}
           decimal={false}
           ghost={ghost}
@@ -459,10 +467,18 @@ function EditRow({
           accessibilityLabel={`Log set ${set.setNumber}`}
           accessibilityState={{ disabled: empty, checked: false }}
         >
-          <TintLayer on={active} off={CHECK_IDLE} onTint={CHECK_ACTIVE} radius={radius.xl} duration={200} />
-          <Check size={sp(5)} color={mutedFg(0.35)} strokeWidth={2.75} />
-          <Animated.View style={[styles.checkOn, checkOnIcon]}>
-            <Check size={sp(5)} color={primary(0.85)} strokeWidth={2.75} />
+          <Check size={21} color="#50585e" strokeWidth={2.2} />
+          <Animated.View pointerEvents="none" style={[styles.checkOn, checkOnIcon]}>
+            <LinearGradient colors={["#f6ffb4", "#bbd14a", "#718126", "#baca51"]} style={styles.rim}>
+              <LinearGradient
+                colors={["#758348", "#3e4921", "#2a3315", "#495221"]}
+                locations={[0, 0.24, 0.62, 1]}
+                start={{ x: 0.15, y: 0 }} end={{ x: 0.8, y: 1 }}
+                style={styles.glass}
+              >
+                <Check size={23} color="#ecff54" strokeWidth={2.8} />
+              </LinearGradient>
+            </LinearGradient>
           </Animated.View>
         </Press>
       </View>
@@ -526,51 +542,46 @@ function LoggedRow({
 
   return (
     <Animated.View style={[styles.logged, row]}>
-      {/* The wash settles at a faint tint, and fades out (rather than blinking off) once another set is logged. */}
-      {justLogged ? (
-        <Animated.View pointerEvents="none" exiting={exit.fade} style={[styles.loggedWash, wash]} />
-      ) : null}
-      <View style={styles.loggedSet}>
-        <T size={ui(15)} w="bold" tabular c={colors.primary}>
-          {setLabelOf(set)}
+      {justLogged ? <Animated.View pointerEvents="none" exiting={exit.fade} style={[styles.loggedWash, wash]} /> : null}
+      <View style={styles.loggedValues}>
+        <T size={17} w="semibold" tabular c="#9aa3aa" style={[styles.colSet, styles.loggedNumber]}>{setLabelOf(set)}</T>
+        <T size={14} tabular c="#929ba2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.colLast}>
+          {prevSet ? `${prevSet.weight ?? "—"} × ${prevSet.reps ?? "—"}` : "—"}
         </T>
+        <T size={17} tabular c="#a3abb2" numberOfLines={1} adjustsFontSizeToFit style={[styles.colWeight, styles.loggedNumber]}>
+          {set.weight ?? "BW"}
+        </T>
+        <T size={17} tabular c="#a3abb2" style={[styles.colReps, styles.loggedNumber]}>{set.reps ?? "—"}</T>
+        <Animated.View style={[styles.colCheck, check]}>
+          <Press
+            onPress={onUndo}
+            feedback="light"
+            pressedScale={0.9}
+            style={styles.checkDone}
+            accessibilityLabel={`Undo set ${set.setNumber}`}
+            accessibilityState={{ checked: true }}
+          >
+            <Check size={22} color="#a9b988" strokeWidth={2.2} />
+          </Press>
+        </Animated.View>
       </View>
-      <View style={styles.loggedBody}>
-        <T size={ui(17)} w="semibold" tabular numberOfLines={1} style={styles.loggedLoad}>
-          {loadLabelOf(set)}
-        </T>
-        {effort ? (
-          <View style={[styles.effortChip, { backgroundColor: failure ? alpha(ROSE_500, 0.12) : primary(0.1) }]}>
-            <T size={px(11)} w="bold" tabular c={failure ? ROSE_300 : primary(0.9)}>
-              {effort}
-            </T>
-          </View>
-        ) : null}
-        {set.techniqueFlag ? (
-          <TriangleAlert size={sp(3.5)} color={alpha(AMBER_400, 0.9)} strokeWidth={2} accessibilityLabel="Form slipped" />
-        ) : null}
-        {set.painFlag ? (
-          <HeartPulse size={sp(3.5)} color={alpha(ROSE_400, 0.9)} strokeWidth={2} accessibilityLabel="Pain" />
-        ) : null}
-      </View>
-      {prevSet ? (
-        <T size={px(11)} tabular c={mutedFg(0.4)} numberOfLines={1} style={styles.loggedLast}>
-          last {prevSet.weight ?? "—"}×{prevSet.reps ?? "—"}
-        </T>
+      {effort || set.techniqueFlag || set.painFlag ? (
+        <View style={styles.loggedFlags}>
+          {effort ? (
+            <View style={[styles.effortChip, { backgroundColor: failure ? alpha(ROSE_500, 0.12) : primary(0.1) }]}>
+              <T size={px(11)} w="bold" tabular c={failure ? ROSE_300 : primary(0.9)}>
+                {effort}
+              </T>
+            </View>
+          ) : null}
+          {set.techniqueFlag ? (
+            <TriangleAlert size={sp(3.5)} color={alpha(AMBER_400, 0.9)} strokeWidth={2} accessibilityLabel="Form slipped" />
+          ) : null}
+          {set.painFlag ? (
+            <HeartPulse size={sp(3.5)} color={alpha(ROSE_400, 0.9)} strokeWidth={2} accessibilityLabel="Pain" />
+          ) : null}
+        </View>
       ) : null}
-      <Animated.View style={check}>
-        <Press
-          onPress={onUndo}
-          feedback="light"
-          pressedScale={0.9}
-          style={styles.checkDone}
-          accessibilityLabel={`Undo set ${set.setNumber}`}
-          accessibilityState={{ checked: true }}
-        >
-          <LinearGradient colors={[primary(0.2), primary(0.06)]} style={styles.checkFill} />
-          <Check size={sp(5)} color={colors.primary} strokeWidth={2.75} />
-        </Press>
-      </Animated.View>
     </Animated.View>
   )
 }
@@ -667,22 +678,22 @@ function EffortRow({
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: sp(1.5), paddingHorizontal: sp(1.5), paddingBottom: sp(1.5) },
+  head: { ...columns, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: white(0.1) },
   headText: {
-    fontSize: px(10),
-    lineHeight: px(10) * 1.5,
+    fontSize: 11,
+    lineHeight: 16,
     fontFamily: fontFamily.semibold,
-    letterSpacing: px(10) * 0.12,
+    letterSpacing: 1.1,
     textTransform: "uppercase",
-    color: mutedFg(0.45),
+    color: "#929ba2",
     textAlign: "center",
   },
-  colSet: { width: COL_SET },
+  colSet: { width: 38 },
   colLast: { flex: 1, minWidth: 0, textAlign: "left", paddingLeft: sp(1) },
-  colWeight: { width: COL_WEIGHT },
-  colReps: { width: COL_REPS },
-  colCheck: { width: COL_CHECK, alignItems: "center" },
-  rows: { gap: sp(1) },
+  colWeight: { width: "20%" },
+  colReps: { width: "19%" },
+  colCheck: { width: 48, alignItems: "center" },
+  rows: { gap: 2 },
   swipe: { borderRadius: radius["2xl"], overflow: "hidden" },
   tray: {
     position: "absolute",
@@ -696,70 +707,36 @@ const styles = StyleSheet.create({
     paddingRight: sp(5),
   },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(1.5),
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: "transparent",
-    backgroundColor: SURFACE,
-    padding: sp(1.5) - 1,
+    ...columns, paddingHorizontal: 7, minHeight: 60, borderRadius: 19,
+    borderWidth: 1, borderColor: "transparent", backgroundColor: SURFACE,
   },
+  currentRow: { minHeight: 68 },
+  rowLight: { ...absoluteFill, borderRadius: 18 },
+  marker: { position: "absolute", left: 3, width: 2.5, height: 22, borderRadius: 2, backgroundColor: "#e3ed19" },
   pulse: { ...absoluteFill, borderRadius: radius["2xl"], borderWidth: 2, borderColor: colors.primary },
-  setButton: { height: sp(11), alignItems: "center", justifyContent: "center", borderRadius: radius.xl },
-  lastButton: { height: sp(11), justifyContent: "center", borderRadius: radius.xl, paddingHorizontal: sp(1) },
+  setButton: { height: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.xl },
+  lastButton: { height: 44, justifyContent: "center", borderRadius: radius.xl, paddingHorizontal: sp(1) },
   input: {
-    height: sp(12),
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.035),
-    paddingHorizontal: sp(1),
-    paddingVertical: 0,
-    textAlign: "center",
-    fontSize: ui(17),
-    fontFamily: fontFamily.semibold,
-    fontVariant: ["tabular-nums"],
-    color: colors.foreground,
+    height: 44, borderRadius: 13, borderWidth: 1, borderColor: white(0.06), backgroundColor: "#101418",
+    paddingHorizontal: 2, paddingVertical: 0, textAlign: "center", fontSize: 20, fontFamily: fontFamily.medium,
+    fontVariant: ["tabular-nums"], color: "#c8cfd2",
   },
-  inputGhost: { borderStyle: "dashed", borderColor: white(0.12), backgroundColor: "transparent", color: mutedFg(0.5) },
+  inputActive: { backgroundColor: "#090d0f", borderColor: white(0.15), color: "#f3f5f5", fontFamily: fontFamily.semibold },
+  longInput: { fontSize: 14 },
+  inputGhost: { borderStyle: "dashed", borderColor: white(0.12), backgroundColor: "transparent", color: "#a3abb2" },
   inputFocused: { borderColor: primary(0.5), backgroundColor: primary(0.06) },
-  checkOn: { ...absoluteFill, alignItems: "center", justifyContent: "center" },
-  check: {
-    width: sp(11),
-    height: sp(11),
-    borderRadius: radius.xl,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logged: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(1.5),
-    borderRadius: radius["2xl"],
-    backgroundColor: "#0b0f0a",
-    padding: sp(1.5),
-    overflow: "hidden",
-  },
+  check: { width: 44, height: 44, borderRadius: 13, borderWidth: 1, borderColor: "#343b40", alignItems: "center", justifyContent: "center" },
+  checkOn: { position: "absolute", width: 48, height: 46, borderRadius: 15, boxShadow: "0 0 15px rgba(221,247,53,0.13)" },
+  rim: { flex: 1, padding: 1, borderRadius: 15 },
+  glass: { flex: 1, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  logged: { borderRadius: 18, backgroundColor: SURFACE, overflow: "hidden" },
+  loggedValues: { ...columns, minHeight: 54 },
   loggedWash: { ...absoluteFill },
-  loggedSet: { width: sp(11), height: sp(11), alignItems: "center", justifyContent: "center" },
-  loggedBody: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(2) },
-  loggedLoad: { flexShrink: 0 },
-  loggedLast: { flexShrink: 1, minWidth: 0 },
+  loggedNumber: { textAlign: "center" },
+  loggedFlags: { marginTop: -6, paddingBottom: 6, paddingLeft: 58, flexDirection: "row", alignItems: "center", gap: 8 },
   effortChip: { borderRadius: radius.full, paddingHorizontal: sp(2), paddingVertical: sp(0.5) },
   choiceLabel: { lineHeight: ui(15) },
-  checkDone: {
-    marginLeft: sp(1),
-    width: sp(11),
-    height: sp(11),
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: primary(0.35),
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  checkFill: { ...absoluteFill },
+  checkDone: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   effort: {
     borderRadius: radius["2xl"],
     borderWidth: 1,

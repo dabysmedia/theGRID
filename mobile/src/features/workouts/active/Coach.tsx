@@ -23,7 +23,6 @@ import {
   type PoSession,
 } from "@/lib/workouts/progressive-overload"
 import { progressionOverridesForStyle, TRAINING_STYLE_DEFINITIONS, type TrainingStyle } from "@/lib/workouts/training-style"
-import { LinearGradient } from "expo-linear-gradient"
 import { ChevronDown, CircleHelp, TrendingUp } from "lucide-react-native"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
@@ -58,7 +57,6 @@ type CoachContext = {
 }
 
 export type CoachProps = CoachContext & {
-  setCount: number
   onApplyToNextSet: (weight: number | null, reps: number | null, auto?: boolean) => void
   onAddOptionalSet: (weight: number | null, reps: number | null) => void
   /** Open the "why" dialog, which the live workout draws over itself. */
@@ -138,7 +136,6 @@ export function Coach({
   sessions,
   sessionId,
   trainingStyle,
-  setCount,
   onApplyToNextSet,
   onAddOptionalSet,
   onOpenWhy,
@@ -176,82 +173,38 @@ export function Coach({
   if (disabled) return null
 
   const apply = rec.apply
-  const contextLine = rec.basedOn || rec.sourceLabel || rec.goal
-  const setComparisons = compareCompletedSets({
-    exercise: exercise as PoExercise,
-    sessions: sessions as unknown as PoSession[],
-    excludeSessionId: sessionId,
-  })
   const tone = STATUS_TONES[rec.status]
 
   return (
     <View style={styles.strip} accessibilityLabel="Progressive overload coach">
-      <LinearGradient
-        colors={["transparent", primary(0.35), "transparent"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={styles.hairline}
-      />
       <View style={styles.head}>
         <View style={styles.headTitle}>
-          <TrendingUp size={sp(3.5)} color={primary(0.8)} strokeWidth={2} />
-          <T v="xs" w="semibold" numberOfLines={1} accessibilityRole="header" style={styles.shrink}>
+          <TrendingUp size={20} color="#b5bd8c" strokeWidth={2} />
+          <T size={14} w="medium" c="#bdc5c9" numberOfLines={1} accessibilityRole="header" style={styles.shrink}>
             {trainingStyle === "classic" ? "Classic overload" : "Progress & next step"}
           </T>
-          <View style={[styles.status, { borderColor: tone.border, backgroundColor: tone.background }]}>
-            <T size={px(10)} w="semibold" c={tone.text}>
-              {COACH_STATUS_LABELS[rec.status]}
-            </T>
-          </View>
+          {rec.status === "back-off" || rec.status === "new-best" ? (
+            <View style={[styles.status, { borderColor: tone.border, backgroundColor: tone.background }]}>
+              <T size={px(10)} w="semibold" c={tone.text}>
+                {COACH_STATUS_LABELS[rec.status]}
+              </T>
+            </View>
+          ) : null}
         </View>
         <Press onPress={onOpenWhy} style={styles.help} hitSlop={8} accessibilityLabel="Why this recommendation?">
-          <CircleHelp size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
+          <CircleHelp size={20} color={colors.mutedForeground} strokeWidth={2} />
         </Press>
       </View>
-
-      {setComparisons.length > 0 ? (
-        <Animated.View entering={enter.fade} exiting={exit.fade} accessibilityLabel="Progress by set">
-          <T size={px(11)} c={colors.mutedForeground} style={styles.compareLabel}>
-            Compared with the same set last time
-          </T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.compareRow}>
-            <LayoutAnimationConfig skipEntering>
-              {setComparisons.map((comparison) => {
-                const chip =
-                  comparison.outcome === "progressed"
-                    ? { border: alpha(EMERALD_500, 0.35), background: alpha(EMERALD_500, 0.1), text: EMERALD_400 }
-                    : comparison.outcome === "adjust"
-                      ? { border: alpha(AMBER_500, 0.35), background: alpha(AMBER_500, 0.1), text: AMBER_400 }
-                      : { border: white(0.1), background: white(0.025), text: colors.mutedForeground }
-                return (
-                  <Animated.View
-                    key={comparison.setNumber}
-                    entering={enter.fade}
-                    style={[styles.compareChip, { borderColor: chip.border, backgroundColor: chip.background }]}
-                  >
-                    <T size={px(11)} w="semibold" tabular c={chip.text}>
-                      Set {comparison.setNumber}: {comparison.label}
-                    </T>
-                  </Animated.View>
-                )
-              })}
-            </LayoutAnimationConfig>
-          </ScrollView>
-        </Animated.View>
-      ) : null}
 
       <Swap swapKey={`${rec.kind}:${rec.headline}`}>
         {/* The strip's own spacing, kept inside the swap. */}
         <View style={styles.recommendationBlock}>
-          <T v="xs" w="semibold" c={colors.primary}>
-            {rec.kind === "next-set" ? "Do this next" : "Start here today"}
-          </T>
           <View style={styles.recommendation}>
             <View style={styles.recommendationText}>
-              <T v={setCount <= 3 ? "2xl" : "xl"} w="bold" style={setCount <= 3 ? styles.headline : styles.headlineSmall}>
+              <T size={25} w="semibold" c="#f3f5f5" style={styles.headline}>
                 {rec.headline}
               </T>
-              <T size={px(11)} c={colors.mutedForeground} style={styles.detail}>
+              <T size={14} c="#a3abb2" style={styles.detail}>
                 {formatCoachDetail(rec, prefs.effortScale)}
               </T>
             </View>
@@ -263,15 +216,6 @@ export function Coach({
               </View>
             ) : null}
           </View>
-
-          {contextLine ? (
-            <T size={px(11)} c={colors.mutedForeground} style={styles.why}>
-              <T size={px(11)} w="semibold" c={fg(0.85)}>
-                Why:{" "}
-              </T>
-              {contextLine}
-            </T>
-          ) : null}
         </View>
       </Swap>
 
@@ -287,12 +231,6 @@ export function Coach({
             {apply.label}
           </T>
         </Press>
-      ) : apply ? (
-        <View style={styles.ready}>
-          <T size={px(11)} w="medium" c={colors.primary}>
-            Ready to log: this target is already filled into your next set.
-          </T>
-        </View>
       ) : null}
     </View>
   )
@@ -320,6 +258,11 @@ export function CoachWhy({
   const [showSettings, setShowSettings] = useState(false)
   const { prefs, override, rec } = useRecommendation({ exercise, sessions, sessionId, trainingStyle })
 
+  const setComparisons = compareCompletedSets({
+    exercise: exercise as PoExercise,
+    sessions: sessions as unknown as PoSession[],
+    excludeSessionId: sessionId,
+  })
   const sourceName = rec.sourceExerciseKey || exercise.name
   // Same movement: only this machine's history, unless the estimate came from another machine.
   const machineScoped =
@@ -379,6 +322,37 @@ export function CoachWhy({
           <T size={px(11)} c={colors.mutedForeground} style={styles.mode}>
             {modeContext}
           </T>
+
+          {setComparisons.length > 0 ? (
+            <Animated.View entering={enter.fade} exiting={exit.fade} accessibilityLabel="Progress by set">
+              <T size={px(11)} c={colors.mutedForeground} style={styles.compareLabel}>
+                Compared with the same set last time
+              </T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.compareRow}>
+                <LayoutAnimationConfig skipEntering>
+                  {setComparisons.map((comparison) => {
+                    const chip =
+                      comparison.outcome === "progressed"
+                        ? { border: alpha(EMERALD_500, 0.35), background: alpha(EMERALD_500, 0.1), text: EMERALD_400 }
+                        : comparison.outcome === "adjust"
+                          ? { border: alpha(AMBER_500, 0.35), background: alpha(AMBER_500, 0.1), text: AMBER_400 }
+                          : { border: white(0.1), background: white(0.025), text: colors.mutedForeground }
+                    return (
+                      <Animated.View
+                        key={comparison.setNumber}
+                        entering={enter.fade}
+                        style={[styles.compareChip, { borderColor: chip.border, backgroundColor: chip.background }]}
+                      >
+                        <T size={px(11)} w="semibold" tabular c={chip.text}>
+                          Set {comparison.setNumber}: {comparison.label}
+                        </T>
+                      </Animated.View>
+                    )
+                  })}
+                </LayoutAnimationConfig>
+              </ScrollView>
+            </Animated.View>
+          ) : null}
 
           {history.length > 0 ? (
             <View style={[cardSurface, styles.disclosure]}>
@@ -523,8 +497,7 @@ function Setting({ label, children }: { label: string; children: ReactNode }) {
 const DISCLOSURE_MS = 340
 
 const styles = StyleSheet.create({
-  strip: { marginTop: sp(6), gap: sp(2), borderTopWidth: 1, borderTopColor: white(0.06), paddingTop: sp(5) },
-  hairline: { position: "absolute", left: sp(8), right: sp(8), top: -1, height: 1 },
+  strip: { gap: 8, borderTopWidth: 1, borderTopColor: white(0.1), paddingTop: 12 },
   shrink: { flexShrink: 1 },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(2) },
   headTitle: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(1.5) },
@@ -536,10 +509,10 @@ const styles = StyleSheet.create({
   recommendationBlock: { gap: sp(2) },
   recommendation: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: sp(3) },
   recommendationText: { flex: 1, minWidth: 0 },
-  headline: { lineHeight: sp(6) * 1.1 },
-  headlineSmall: { lineHeight: sp(5) * 1.1 },
+  headline: { lineHeight: 31, letterSpacing: -0.85 },
   detail: { marginTop: sp(1) },
   delta: {
+    maxWidth: "36%",
     marginBottom: sp(0.5),
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -548,16 +521,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(2.5),
     paddingVertical: sp(1),
   },
-  why: { lineHeight: px(11) * 1.375 },
   applyButton: { height: sp(10), alignItems: "center", justifyContent: "center", borderRadius: radius.lg },
-  ready: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: primary(0.2),
-    backgroundColor: primary(0.07),
-    paddingHorizontal: sp(2.5),
-    paddingVertical: sp(1.5),
-  },
   whyScroll: { flexShrink: 1 },
   whyHeader: { gap: sp(1), paddingLeft: sp(4), paddingRight: sp(12), paddingTop: sp(4), paddingBottom: sp(3) },
   whyBody: { gap: sp(2.5), paddingHorizontal: sp(4), paddingBottom: sp(4) },
