@@ -77,6 +77,49 @@ export async function swappingSessionCookie<T>(step: () => Promise<T>): Promise<
   }
 }
 
+/*
+ * Why the phone could not reach the server, in the system's own words: no connection, a name it
+ * cannot find (a network or ad blocker filtering the domain), a certificate it will not trust (an
+ * out-of-date iOS), or no answer. `fetch` only ever says "Network request failed"; React Native's
+ * XMLHttpRequest keeps the system's reason as the response text, so a small request to
+ * `/api/build` asks for it. Failures that land together share one question, and its answer holds
+ * for a few seconds, so a screenful of failed requests sends one, not one each.
+ */
+const REASON_TTL_MS = 5_000
+const REASON_TIMEOUT_MS = 10_000
+let reasonAsked: { answeredAt: number | null; answer: Promise<string | null> } | null = null
+
+function whyUnreachable(base: string): Promise<string | null> {
+  if (Platform.OS === "web") return Promise.resolve(null) // a browser never says why
+  if (reasonAsked && (reasonAsked.answeredAt === null || Date.now() - reasonAsked.answeredAt < REASON_TTL_MS)) {
+    return reasonAsked.answer
+  }
+  const answer = new Promise<string | null>((resolve) => {
+    const xhr = new XMLHttpRequest()
+    xhr.timeout = REASON_TIMEOUT_MS
+    // It got through this time: the failure was a blip, with nothing more to say.
+    xhr.onload = () => resolve(null)
+    xhr.onerror = () => {
+      const text = typeof xhr.responseText === "string" ? xhr.responseText.trim() : ""
+      resolve(text ? text.slice(0, 240) : null)
+    }
+    xhr.ontimeout = () => resolve("The server did not answer in time.")
+    try {
+      xhr.open("GET", `${base}/api/build?_=${Date.now()}`)
+      xhr.setRequestHeader("x-grid-client", "ios")
+      xhr.send()
+    } catch {
+      resolve(null)
+    }
+  })
+  const asked: { answeredAt: number | null; answer: Promise<string | null> } = { answeredAt: null, answer }
+  void answer.then(() => {
+    asked.answeredAt = Date.now()
+  })
+  reasonAsked = asked
+  return answer
+}
+
 /** Answers that are 401 for a reason other than the session ending (a wrong password). */
 const NOT_A_SESSION_401 = new Set(["/api/auth/login"])
 
@@ -98,8 +141,11 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   let response: Response
   try {
     response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: "include" })
-  } catch {
-    throw new ApiError(`Could not reach the server at ${API_URL}.`, 0)
+  } catch (error) {
+    // A request the caller called off is not the server being out of reach.
+    if (init?.signal?.aborted) throw error
+    const reason = await whyUnreachable(API_URL)
+    throw new ApiError(`Could not reach the server at ${API_URL}.${reason ? ` ${reason}` : ""}`, 0)
   }
   if (
     response.status === 401 &&
