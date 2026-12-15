@@ -8,9 +8,17 @@
  * it names no one. While the PIN picker lasts, a pill at the foot ("Sign in with your PIN") opens
  * it. Every refusal shows the server's own sentence.
  *
+ * With Sign in with Apple on (and on an iPhone), Apple's button sits under the form. It only finds
+ * an account that linked its Apple ID in Settings; it never creates or merges one.
+ *
  * Signing in sets the session cookie; the profile is then read back through it, which takes the
  * app to the hub (and a brand-new profile from sign-up into plan setup, which opens on its own).
  */
+import {
+  AppleAuthenticationButton,
+  AppleAuthenticationButtonStyle,
+  AppleAuthenticationButtonType,
+} from "expo-apple-authentication"
 import { ChevronLeft, KeyRound, Ticket, UserPlus } from "lucide-react-native"
 import { useRef, useState, type ComponentRef } from "react"
 import { StyleSheet, View, type TextInput } from "react-native"
@@ -18,12 +26,14 @@ import { StyleSheet, View, type TextInput } from "react-native"
 import {
   forgotPassword,
   login,
+  loginWithApple,
   resetPassword,
   startClaimWithCode,
   startSignup,
   verifyCode,
 } from "~/api/auth"
 import { swappingSessionCookie } from "~/api/client"
+import { appleProof, useAppleSignInAvailable } from "~/features/auth/apple"
 import { authCode, authMessage } from "~/features/auth/errors"
 import { StartField } from "~/features/auth/fields"
 import { StartSpacer } from "~/features/auth/StartFrame"
@@ -40,7 +50,7 @@ import {
 } from "~/features/auth/startKit"
 import { useAuthConfig } from "~/session/AuthConfig"
 import { useSession } from "~/session/SessionContext"
-import { sp } from "~/theme"
+import { radius, sp } from "~/theme"
 import { Button } from "~/ui/Button"
 import { T } from "~/ui/Text"
 
@@ -91,6 +101,9 @@ export function AccountStart({
   const [busy, setBusy] = useState(false)
   const [lineNote, setLineNote] = useState(note ?? "")
 
+  const appleReady = useAppleSignInAvailable()
+  const showApple = flags.appleLogin && appleReady
+
   const passwordRef = useRef<InputRef>(null)
   const secondRef = useRef<InputRef>(null)
   const thirdRef = useRef<InputRef>(null)
@@ -116,7 +129,7 @@ export function AccountStart({
       setError(authMessage(caught))
       const codeOf = authCode(caught)
       setErrorCode(codeOf)
-      if (codeOf === "accounts-off" || codeOf === "signup-off") void reload()
+      if (codeOf === "accounts-off" || codeOf === "signup-off" || codeOf === "apple-off") void reload()
     } finally {
       setBusy(false)
     }
@@ -125,6 +138,15 @@ export function AccountStart({
   const signIn = () =>
     attempt(async () => {
       await login(email.trim(), password)
+      await completeSignIn()
+    })
+
+  const signInWithApple = () =>
+    attempt(async () => {
+      const proof = await appleProof()
+      // Closed Apple's sheet: nothing happened.
+      if (!proof) return
+      await loginWithApple(proof)
       await completeSignIn()
     })
 
@@ -263,6 +285,15 @@ export function AccountStart({
             </View>
             {errorLine}
             {primary("Sign in", "Signing in…", () => void signIn(), !email.trim() || !password)}
+            {showApple ? (
+              <AppleAuthenticationButton
+                buttonType={AppleAuthenticationButtonType.SIGN_IN}
+                buttonStyle={AppleAuthenticationButtonStyle.WHITE}
+                cornerRadius={radius.xl}
+                style={styles.apple}
+                onPress={() => void signInWithApple()}
+              />
+            ) : null}
           </StartCard>
           <StartOption
             icon={Ticket}
@@ -517,6 +548,8 @@ export function AccountStart({
 
 const styles = StyleSheet.create({
   primary: { marginTop: sp(1) },
+  /** Apple's own button, the primary button's height. */
+  apple: { height: sp(12), width: "100%" },
   /** "Forgot password?" tucks in under the password field. */
   passwordBlock: { gap: sp(0.5), marginBottom: -sp(2) },
 })

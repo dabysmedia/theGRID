@@ -48,3 +48,9 @@ prisma/dev.db-journal
 prisma/dev.db-shm
 prisma/dev.db-wal
 prisma/demo.db*
+
+# user uploads live on the server volume, never in git
+/public/uploads/**
+!/public/uploads/avatars/
+!/public/uploads/avatars/.gitkeep
+/prisma/uploads/

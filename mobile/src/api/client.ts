@@ -52,6 +52,11 @@ export function setActiveUserId(id: string | null): void {
   activeUserId = id
 }
 
+/** The profile requests are sent for (null while signed out). */
+export function getActiveUserId(): string | null {
+  return activeUserId
+}
+
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler
 }

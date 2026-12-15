@@ -2,7 +2,7 @@
   "expo": {
     "name": "theGRID",
     "slug": "thegrid",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "thegrid",
@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.carlosrodriguez.thegrid.dev",
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -40,6 +41,15 @@
         {
           "photosPermission": "theGRID uses your photos for meal photos, your profile photo and routine covers.",
           "cameraPermission": "theGRID uses the camera to scan food barcodes and photograph meals."
+        }
+      ],
+      "expo-apple-authentication",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "theGRID reads your steps, workouts, sleep, weight and heart rate from Apple Health to fill in your days. It never writes to Apple Health.",
+          "NSHealthUpdateUsageDescription": false,
+          "background": false
         }
       ]
     ],

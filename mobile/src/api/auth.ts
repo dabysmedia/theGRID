@@ -17,10 +17,12 @@ export type AuthFlags = {
   accountLogin: boolean
   /** Strangers can create accounts. */
   publicSignup: boolean
+  /** Sign in with Apple, for accounts that linked it (never creates one). Absent on older servers. */
+  appleLogin: boolean
 }
 
 /** Today's flags, and what the app assumes of a server that predates accounts. */
-export const DEFAULT_FLAGS: AuthFlags = { legacyPinLogin: true, accountLogin: false, publicSignup: false }
+export const DEFAULT_FLAGS: AuthFlags = { legacyPinLogin: true, accountLogin: false, publicSignup: false, appleLogin: false }
 
 /** `GET /api/auth/me`. */
 export type AccountStatus = {
@@ -50,7 +52,7 @@ function post<T>(path: string, body?: unknown): Promise<T> {
   })
 }
 
-function isFlags(value: unknown): value is AuthFlags {
+function isFlags(value: unknown): value is Omit<AuthFlags, "appleLogin"> & { appleLogin?: unknown } {
   if (!value || typeof value !== "object") return false
   const v = value as Record<string, unknown>
   return typeof v.legacyPinLogin === "boolean" && typeof v.accountLogin === "boolean" && typeof v.publicSignup === "boolean"
@@ -64,7 +66,14 @@ function isFlags(value: unknown): value is AuthFlags {
 export async function fetchAuthFlags(): Promise<AuthFlags> {
   try {
     const data = await apiJson<unknown>(`/api/auth/config?_=${Date.now()}`)
-    if (isFlags(data)) return { ...data, publicSignup: data.accountLogin && data.publicSignup }
+    if (isFlags(data)) {
+      return {
+        legacyPinLogin: data.legacyPinLogin,
+        accountLogin: data.accountLogin,
+        publicSignup: data.accountLogin && data.publicSignup,
+        appleLogin: data.accountLogin && data.appleLogin === true,
+      }
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return DEFAULT_FLAGS
     throw error
@@ -122,7 +131,37 @@ export function logoutEverywhere(): Promise<{ success: true; signedOut: number }
   return post("/api/auth/logout-all")
 }
 
-/** Deletes the profile and everything in it. A password for an account, the PIN for a profile without one. */
-export function deleteAccount(proof: { password: string } | { pin: string }): Promise<{ success: true; deleted: true }> {
+/**
+ * Deletes the profile and everything in it. A password for an account, Apple's fresh sign-in for an
+ * account that only has Apple (its link is revoked with Apple too), the PIN for a profile without one.
+ */
+export function deleteAccount(
+  proof: { password: string } | { pin: string } | { identityToken: string; nonce: string },
+): Promise<{ success: true; deleted: true }> {
   return post("/api/auth/delete", proof)
+}
+
+/* ── Sign in with Apple ─────────────────────────────────────────────────── */
+
+/** What Apple's sheet hands back, with the server's nonce it was asked for. */
+export type AppleProof = { identityToken: string; authorizationCode?: string; nonce: string }
+
+/** A one-time value for Apple's sheet (it comes back inside Apple's token). */
+export function appleNonce(): Promise<{ nonce: string }> {
+  return apiJson<{ nonce: string }>(`/api/auth/apple/nonce?_=${Date.now()}`)
+}
+
+/** Signs in to the account this Apple ID is linked to. Never creates or merges one. */
+export function loginWithApple(proof: AppleProof): Promise<SignedIn> {
+  return post("/api/auth/apple/login", proof)
+}
+
+/** Links this Apple ID to the signed-in account; answers with the account as it is now. */
+export function linkApple(proof: AppleProof): Promise<AccountStatus> {
+  return post("/api/auth/apple/link", proof)
+}
+
+/** Unlinks Apple (revoked with Apple too). Refused when it is the account's only way in. */
+export function unlinkApple(): Promise<AccountStatus> {
+  return apiJson<AccountStatus>("/api/auth/apple/link", { method: "DELETE" })
 }

@@ -28,7 +28,12 @@ type AuthConfigValue = {
 const AuthConfigContext = createContext<AuthConfigValue | null>(null)
 
 function sameFlags(a: AuthFlags, b: AuthFlags): boolean {
-  return a.legacyPinLogin === b.legacyPinLogin && a.accountLogin === b.accountLogin && a.publicSignup === b.publicSignup
+  return (
+    a.legacyPinLogin === b.legacyPinLogin &&
+    a.accountLogin === b.accountLogin &&
+    a.publicSignup === b.publicSignup &&
+    a.appleLogin === b.appleLogin
+  )
 }
 
 function parseStored(raw: string | null): AuthFlags | null {
@@ -38,7 +43,13 @@ function parseStored(raw: string | null): AuthFlags | null {
     if (typeof v.legacyPinLogin !== "boolean" || typeof v.accountLogin !== "boolean" || typeof v.publicSignup !== "boolean") {
       return null
     }
-    return { legacyPinLogin: v.legacyPinLogin, accountLogin: v.accountLogin, publicSignup: v.publicSignup }
+    return {
+      legacyPinLogin: v.legacyPinLogin,
+      accountLogin: v.accountLogin,
+      publicSignup: v.publicSignup,
+      // Stored by a build from before Sign in with Apple: off until the server says otherwise.
+      appleLogin: v.accountLogin && v.appleLogin === true,
+    }
   } catch {
     return null
   }
@@ -70,7 +81,10 @@ export function AuthConfigProvider({ children }: { children: ReactNode }) {
       const next = { ...flagsRef.current, ...patch }
       // The same safety rules the server applies.
       if (!next.legacyPinLogin && !next.accountLogin) next.accountLogin = true
-      if (!next.accountLogin) next.publicSignup = false
+      if (!next.accountLogin) {
+        next.publicSignup = false
+        next.appleLogin = false
+      }
       keep(next)
     },
     [keep],
