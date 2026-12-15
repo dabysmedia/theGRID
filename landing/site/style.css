@@ -1,0 +1,87 @@
+* { box-sizing: border-box }
+:root { color-scheme: dark; --lime: #e3ed19; --border: 1px solid #ffffff21; font-family: 'Helvetica Neue', Arial, sans-serif; color: #f7f8f6; background: #080a0b }
+body { margin: auto; width: min(84%, 1180px); min-height: 100svh; display: flex; flex-direction: column; overflow-x: clip }
+a { color: inherit; text-decoration: none }
+a:hover, .actions a, article a { color: var(--lime) }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--lime); outline-offset: 5px }
+header, footer, nav, .brand, .actions { display: flex; align-items: center; justify-content: space-between }
+header { padding: 26px 0; font-size: 15px; position: relative; z-index: 1 }
+.brand { font-size: 27px; letter-spacing: -1.6px; font-weight: 500 }
+.brand img { border-radius: 25%; margin-right: 10px; border: var(--border) }
+nav { gap: 32px }
+.join, .actions button { border: var(--border); background: #ffffff09; border-radius: 40px; color: inherit }
+.join { padding: 12px 19px }
+.join span, .actions a span { margin-left: 5px; color: var(--lime); font-size: 18px }
+.hero { flex: 1; display: grid; grid-template-columns: 54% 46%; align-items: center; padding: 32px 0 38px; isolation: isolate; position: relative }
+.hero::before, #terrain { position: absolute; z-index: -1; width: 100vw; left: calc(50% - 50vw); pointer-events: none }
+.hero::before { content: ''; inset-block: -110px 0; background: radial-gradient(ellipse 38% 55% at 76% 48%, #c8dc242e, transparent), radial-gradient(ellipse 60% 80% at 76% 48%, #6c8b251a, transparent) }
+#terrain { height: 100%; top: 0; mask-image: linear-gradient(90deg,#0004, transparent 26%,#0001 35%, black 69%),linear-gradient(black 50%, transparent 100%); mask-composite: intersect }
+#motion { background: none; border: none; color: inherit; font: inherit; cursor: pointer; margin-left: 16px }
+#motion:hover { color: var(--lime) }
+.eyebrow { font: bold 12px 'Courier New', monospace; letter-spacing: .14em; text-transform: uppercase }
+.eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--lime) }
+.eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 13px #caff42aa }
+h1 { font-size: clamp(78px, 10vw, 142px); letter-spacing: -.063em; line-height: .91; margin: .22em 0 .29em -.05em }
+em { font-style: normal; color: var(--lime) }
+h2 { font-size: clamp(22px, 2.2vw, 32px); letter-spacing: -.045em; margin: 0 }
+p { color: #aeb3b6; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.55; letter-spacing: -.015em }
+.copy p { max-width: 440px; margin: 14px 0 34px }
+.actions { justify-content: start; gap: 26px; font-size: 15px; font-weight: bold; flex-wrap: wrap }
+.actions button { display: flex; align-items: center; gap: 10px; padding: 10px 17px; border-radius: 14px; text-align: left; font: 11px Arial; background: #161819; color: #e5e6e7 }
+.actions strong { display: block; font-size: 22px; letter-spacing: -.04em; line-height: 1.1 }
+.actions a:hover, article a:hover { text-decoration: underline }
+.tour { justify-self: center }
+.phone { font-size: clamp(9px, min(1vw, 1.12vh), 11.5px); width: 29em; padding: .98em; border-radius: 4.75em; background: linear-gradient(125deg,#aaa,#242628 12%,#676969 31%,#111 49%,#666 84%,#222); box-shadow: inset 0 0 0 .15em #92938b, inset 0 0 0 .35em #282928, inset 0 0 0 .87em #010202, 0 32px 65px #000b, 0 0 70px #cafa2614; position: relative }
+.phone::before, .phone::after { content: ''; position: absolute; background: #575952; height: 4em; width: .28em; left: -.25em; top: 13em; border-radius: .3em; box-shadow: 0 5em #575952 }
+.phone::after { left: 100%; height: 6em; top: 18em; box-shadow: none }
+.display { position: relative; aspect-ratio: 440 / 956; border-radius: 3.8em; overflow: hidden; background: radial-gradient(ellipse 75% 20% at 50% 0, #1b1d0e, #0b0e10); padding-top: .85em }
+.island { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); top: 1.42em; width: 7.25em; height: 2.15em; border-radius: 2em; background: #000; display: flex; align-items: center; justify-content: end; padding-right: .66em; pointer-events: none }
+.island::after { content: ''; width: .75em; height: .75em; border-radius: 50%; background: radial-gradient(circle at 65% 35%, #222945, #070a12 55%, #10121a) }
+#capture { position: relative; aspect-ratio: 660 / 1434; overflow: hidden; background: url(grade.webp) center / cover; pointer-events: none; mask-image: linear-gradient(transparent, black .55em) }
+#capture video { display: block; width: 100%; height: 100% }
+#capture video::-webkit-media-controls { display: none !important }
+#capture video::-webkit-media-controls-start-playback-button { display: none !important }
+#capture.fallback { background: #0b0e10 }
+#capture.fallback video { display: none }
+#capture.fallback::before { content: ''; position: absolute; inset: 0 0 auto; aspect-ratio: 660 / 7025; background: url(scroll.webp) top / 100% auto no-repeat; animation: dashboard-scroll 17s ease-in-out infinite paused }
+#capture.fallback.running::before { animation-play-state: running }
+#capture.fallback::after { content: ''; position: absolute; inset: 0 0 auto; height: 6%; background: url(grade.webp) top / 100% auto }
+@keyframes dashboard-scroll {
+  0% { transform: translateY(0); opacity: 0 }
+  2%, 9% { transform: translateY(0); opacity: 1 }
+  23%, 28% { transform: translateY(-20.71%) }
+  41%, 46% { transform: translateY(-37.15%) }
+  59%, 64% { transform: translateY(-54.23%) }
+  74%, 78% { transform: translateY(-66.19%) }
+  90%, 96% { transform: translateY(-79.59%); opacity: 1 }
+  100% { transform: translateY(-79.59%); opacity: 0 }
+}
+footer { padding: 25px 0; border-top: var(--border); font-size: 14px; color: #a9acae }
+article { max-width: 710px; margin: 55px auto 80px; flex: 1 }
+article h1 { font-size: clamp(44px,7vw,82px); line-height: 1.05; margin-bottom: .5em }
+article h2 { margin-top: 1.4em }
+article p { font-size: 18px }
+article aside { color: var(--lime); padding: 18px; border: 1px solid #c8ef3240; border-radius: 14px; background: #c8ef320a; line-height: 1.45 }
+@media (max-width: 1000px) {
+  body { width: 90% }
+  .copy p { max-width: 95% }
+  .actions { gap: 16px; font-size: 14px }
+}
+@media (max-width: 760px) {
+  header { padding: 18px 0; font-size: 13px }
+  .brand { font-size: 23px }
+  .brand img { width: 32px; height: 32px; margin-right: 6px }
+  .join { padding: 9px 12px }
+  header nav a:first-child { display: none }
+  .hero { grid-template-columns: 100%; gap: 48px; padding-top: 46px }
+  .copy { text-align: center }
+  h1 { font-size: min(20vw,110px); margin: .25em 0 .42em }
+  .copy p { margin: 14px auto 26px; max-width: 420px }
+  .actions { justify-content: center; flex-direction: column-reverse; gap: 23px }
+  .actions a { font-size: 16px }
+  .hero::before { background: radial-gradient(ellipse 75% 35% at 50% 72%, #a0da262e, transparent) }
+  #terrain { mask-image: linear-gradient(transparent, #0007 13%, #0002 24%, #0001 31%, black 46%, black 85%, transparent), linear-gradient(90deg, black, #0005 32% 68%, black) }
+  .phone { font-size: min(2.6vw,11px) }
+  footer { flex-direction: column-reverse; gap: 20px; font-size: 13px }
+  nav { gap: 20px }
+}
