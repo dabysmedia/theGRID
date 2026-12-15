@@ -58,8 +58,12 @@ export async function createUserSession(
       lastUsedAt: method === "pin" ? null : new Date(now),
     },
   })
-  const cookieExpiresAt = method === "pin" ? expiresAt : new Date(now + ACCOUNT_COOKIE_MS)
-  return { token, expiresAt, cookieExpiresAt }
+  return { token, expiresAt, cookieExpiresAt: sessionCookieExpiry({ method, expiresAt }, now) }
+}
+
+/** When the cookie carrying a session expires: with a PIN session, long after an account one. */
+export function sessionCookieExpiry(session: { method: SessionMethod; expiresAt: Date }, now = Date.now()): Date {
+  return session.method === "pin" ? session.expiresAt : new Date(now + ACCOUNT_COOKIE_MS)
 }
 
 /**
