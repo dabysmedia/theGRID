@@ -37,6 +37,7 @@ import {
   type SavedFoodCategory,
 } from "@/lib/calories/saved-food-category"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
+import { fatsecretRefOfFood, fatsecretRefOfRow, fatsecretRequestFields } from "@/lib/calories/log-food"
 import type {
   CatalogFoodResult,
   PortionSelection,
@@ -263,6 +264,7 @@ export function useLogFoodDialog({
           ? entry.portionUnit
           : "serving",
         oneOff: entry.oneOff === true,
+        fatsecret: fatsecretRefOfRow(entry),
       })),
     )
     setPostMealError(null)
@@ -341,6 +343,7 @@ export function useLogFoodDialog({
       portionAmount: fields.portionAmount,
       portionUnit: fields.portionUnit,
       oneOff: fields.oneOff,
+      fatsecret: fields.fatsecret,
     }
   }
 
@@ -403,6 +406,7 @@ export function useLogFoodDialog({
         imageUrl: food.image_url ?? null,
         portionAmount: portion.amount,
         portionUnit: portion.unit,
+        fatsecret: fatsecretRefOfFood(food, portion.multiplier),
       })
     )
   }
@@ -573,6 +577,7 @@ export function useLogFoodDialog({
         savedMealId: meal.id,
         portionAmount: portion.amount,
         portionUnit: portion.unit,
+        fatsecret: fatsecretRefOfRow(meal, portion.multiplier),
       })
     )
     setFlashSavedMealId(meal.id)
@@ -608,6 +613,7 @@ export function useLogFoodDialog({
         imageUrl: food.imageUrl,
         portionAmount: portion.amount,
         portionUnit: portion.unit,
+        fatsecret: fatsecretRefOfRow(food, portion.multiplier),
       }),
     )
   }
@@ -627,6 +633,7 @@ export function useLogFoodDialog({
         recipeId: recipe.id,
         portionAmount: ingredient.portionAmount,
         portionUnit: ingredient.portionUnit,
+        fatsecret: fatsecretRefOfRow(ingredient),
       }),
     )
     setDraftMealItems((current) => [...current, ...nextItems])
@@ -731,6 +738,7 @@ export function useLogFoodDialog({
               : item.quantity,
           portionUnit: item.portionUnit ?? "serving",
           oneOff: item.oneOff === true,
+          ...fatsecretRequestFields(item.fatsecret, item.quantity),
         }
       })
       const response = await apiFetch("/api/calories", {
@@ -831,6 +839,7 @@ export function useLogFoodDialog({
               : item.quantity,
           portionUnit: item.portionUnit ?? "serving",
           imageUrl: item.imageUrl ?? null,
+          ...fatsecretRequestFields(item.fatsecret, item.quantity),
         }
       })
       const response = await apiFetch("/api/recipes", {
@@ -1027,6 +1036,7 @@ export function useLogFoodDialog({
         servingAmount: 1,
         servingUnit: "serving",
         servingWeightG: food.serving_size_g,
+        ...fatsecretRequestFields(fatsecretRefOfFood(food)),
       }),
     })
     if (!res.ok) return false

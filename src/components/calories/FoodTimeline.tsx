@@ -4,6 +4,7 @@
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react"
 import { Loader2, Pencil, Plus, Utensils } from "lucide-react"
 import { FoodFallbackIcon } from "@/components/calories/FoodFallbackIcon"
+import { FatSecretAttribution, showsFatSecret } from "@/components/calories/FatSecretAttribution"
 import type { CalorieEntry } from "@/lib/calories/log-food"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import { formatFoodPortion } from "@/lib/calories/measurements"
@@ -530,6 +531,10 @@ export function FoodTimeline({
           )
         })}
       </ol>
+      {/* FatSecret's terms: their food data always shows with their attribution. */}
+      {showsFatSecret([...entries, ...Object.values(suggestions).flatMap((list) => list ?? [])]) ? (
+        <FatSecretAttribution className="pl-6 pt-2" />
+      ) : null}
     </div>
   )
 }

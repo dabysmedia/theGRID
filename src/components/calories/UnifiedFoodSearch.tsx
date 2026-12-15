@@ -18,6 +18,7 @@ import {
   Utensils,
 } from "lucide-react"
 import { PortionMacros } from "./PortionMacros"
+import { FatSecretAttribution, showsFatSecret } from "@/components/calories/FatSecretAttribution"
 import { apiFetch } from "@/lib/api-fetch"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
@@ -225,7 +226,8 @@ export function UnifiedFoodSearch({
     try {
       const parameter = barcode ? "barcode" : "q"
       const response = await apiFetch(
-        `/api/food-search?${parameter}=${encodeURIComponent(trimmed)}`,
+        // fs=1: this client sends FatSecret's ids back when it logs, so FatSecret results may come too.
+        `/api/food-search?${parameter}=${encodeURIComponent(trimmed)}&fs=1`,
       )
       const data = await response.json()
       if (requestId !== requestRef.current) return
@@ -547,6 +549,7 @@ export function UnifiedFoodSearch({
           {selectedBasis.weightG ? ` 1 ${measurementUnitLabel(selectedBasis.unit === "piece" ? "piece" : "serving", 1)} = ${selectedBasis.weightG} g.` : ""}
         </p>
         <PortionMacros calories={scaled(selectedBasis.calories)} protein={scaled(selectedBasis.protein)} carbs={scaled(selectedBasis.carbs)} fat={scaled(selectedBasis.fat)} />
+        {showsFatSecret([selected.food]) ? <FatSecretAttribution className="mt-3 text-center" /> : null}
 
         <div className="food-portion-action">
         <Button
@@ -933,6 +936,15 @@ export function UnifiedFoodSearch({
               </div>
             ))}
           </ResultSection>
+        ) : null}
+
+        {showsFatSecret([
+          ...(showSearchShelves ? catalog : []),
+          ...(showSearchShelves && localQuery ? yourFoods.map((hit) => hit.food) : []),
+          ...(showSearchShelves && !localQuery ? [...picks, ...recent] : []),
+          ...(showLibrary ? matchingSaved : []),
+        ]) ? (
+          <FatSecretAttribution className="text-center" />
         ) : null}
 
         {nothingToShow ? (

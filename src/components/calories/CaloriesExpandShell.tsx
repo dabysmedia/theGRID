@@ -7,7 +7,12 @@ import type { EditingMeal } from "@/components/calories/useLogFoodDialog"
 import { totalsForEntries, type MacroTargets } from "@/components/calories/FoodTimeline"
 import { useActiveDate } from "@/context/DateContext"
 import { apiFetch } from "@/lib/api-fetch"
-import type { CalorieEntry, DraftMealItem } from "@/lib/calories/log-food"
+import {
+  fatsecretRefOfRow,
+  fatsecretRequestFields,
+  type CalorieEntry,
+  type DraftMealItem,
+} from "@/lib/calories/log-food"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import type { CalorieGoalMode } from "@/lib/calorie-goal-mode"
 import {
@@ -196,6 +201,7 @@ export function useFoodLog({ vacationBlocked }: { vacationBlocked?: boolean }) {
           imageUrl: food.imageUrl,
           portionAmount: food.portionAmount,
           portionUnit: food.portionUnit,
+          ...fatsecretRequestFields(fatsecretRefOfRow(food)),
         }),
       })
       if (res.ok) {
