@@ -57,6 +57,9 @@ model User {
   /// When the setup wizard was finished. Null = the wizard still has to run for this
   /// profile, which is also how profiles created before the wizard existed get it.
   onboardingCompletedAt DateTime?
+  /// How the week is planned: "guide" (the hub prompts until the week is planned) or "self"
+  /// (prompts wait quietly in the bell). Null = guide. See src/lib/week-plan.ts.
+  planMode             String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -75,6 +78,7 @@ model User {
   goals                   Goal[]
   longGoals               LongGoal[]
   habits                  Habit[]
+  vacationPeriods         VacationPeriod[]
   savedMeals              SavedMeal[]
   recipes                 Recipe[]
   alcoholEntries          AlcoholEntry[]
@@ -105,6 +109,8 @@ model User {
   communityInvitesSent    CommunityInvite[] @relation("CommunityInviter")
   account                 Account?
   authCodes               AuthCode[]
+  weekTemplate            WeekTemplate?
+  inboxDismissals         InboxDismissal[]
 }
 
 model AgentApiKey {
@@ -178,6 +184,8 @@ model PlannedCardio {
   /// Calendar day stored UTC-noon (parseYyyyMmDdToStoredDate), same as workout plans.
   date      DateTime
   minutes   Int
+  /// "before" | "after" the day's lift, or "separate". Null = not said (a session of its own).
+  placement String?
   userId    String?
   user      User?    @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
@@ -1096,4 +1104,52 @@ model CommunityInvite {
 
   @@unique([communityId, userId])
   @@index([userId])
+}
+
+/// The repeating week from the planning wizard ("Every week"): one per profile. Each new
+/// tracking period (calendar week, or work rotation of the same length) is filled in from it
+/// once, from the day it starts. See src/lib/week-plan.ts and src/lib/week-plan-server.ts.
+model WeekTemplate {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "calendar" (Mon–Sun) or "rotation". Only applies to periods of the same mode and length.
+  mode           String
+  length         Int
+  /// JSON: one WeekPlanSlot per period day (workouts and cardio).
+  slotsJson      String   @default("[]")
+  /// yyyy-MM-dd start of the latest period already filled in from this template.
+  appliedThrough String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Bell items a profile has put away or answered, e.g. "plan-week:2026-12-14" once that
+/// week is confirmed in the wizard or dismissed with "Not this week".
+model InboxDismissal {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, key])
+}
+
+/// One stretch of vacation mode: days from `startDate` up to (not including) `resumeDate`
+/// get no grade or XP and show as vacation (pink, palm tree) on calendars and crew cards.
+/// Kept after it ends so past trips stay marked. `User.vacationResumeDate` mirrors the
+/// open stretch. See src/lib/vacation-mode.ts and src/lib/vacation-server.ts.
+model VacationPeriod {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// yyyy-MM-dd tracking day, inclusive.
+  startDate  String
+  /// yyyy-MM-dd tracking day, exclusive: the first day back.
+  resumeDate String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, startDate])
 }

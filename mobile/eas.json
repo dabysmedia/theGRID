@@ -1,0 +1,37 @@
+{
+  "cli": {
+    "version": ">= 28.3.1",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      },
+      "channel": "development"
+    },
+    "production": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "env": {
+        "APP_VARIANT": "production",
+        "EXPO_PUBLIC_API_URL": "https://api.thegridfit.com"
+      },
+      "credentialsSource": "local",
+      "channel": "production"
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6847237241",
+        "appleTeamId": "H5RF328A4U",
+        "ascApiKeyPath": "C:/Users/carbh/.app-store/auth/AuthKey_S7UD7A747M.p8",
+        "ascApiKeyIssuerId": "b78965ee-d244-41a4-b984-c061d774afb4",
+        "ascApiKeyId": "S7UD7A747M"
+      }
+    }
+  }
+}

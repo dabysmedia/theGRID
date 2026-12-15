@@ -19,6 +19,8 @@ import {
   type TrackKey,
 } from "@/lib/grid-progress"
 import { PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
+import { isOnVacation } from "@/lib/vacation-mode"
+import { loadVacations } from "@/lib/vacation-server"
 
 const categories = ["calories", "steps", "sleep", "water", "cardio"] as const
 type Profile = { id: string; timeZone: string | null }
@@ -42,6 +44,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
     goals,
     calorieModes,
     users,
+    vacations,
   ] = await Promise.all([
     prisma.calorieEntry.groupBy({ by: ["userId", "date"], where, _sum: { calories: true } }),
     prisma.stepEntry.groupBy({ by: ["userId", "date", "source"], where, _sum: { count: true } }),
@@ -113,6 +116,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
     }),
     loadCalorieGoalModes(profiles.map((profile) => profile.id)),
     prisma.user.findMany({ where: { id: userId }, select: { id: true, birthDate: true } }),
+    loadVacations(profiles),
   ])
   const birthDates = new Map(users.map((user) => [user.id, user.birthDate]))
 
@@ -209,6 +213,9 @@ export async function loadProgression(profiles: Profile[], from: string, through
         ...goal,
         effectiveDate: localCalendarDayKey(goal.createdAt, log.timeZone),
       }))
+      // Vacation days are not graded: no score, XP, rank or grade, and never a broken streak.
+      const away = vacations.get(id) ?? []
+      for (const key of [...log.days.keys()]) if (isOnVacation(away, key)) log.days.delete(key)
       const calorieMode = calorieModes.get(id) ?? resolveCalorieGoalMode(null)
       const activeHabits = log.habits.filter((habit) => !habit.archived)
       if (log.habits.length) log.enabledTracks.push("habits")
@@ -238,7 +245,7 @@ export async function loadProgression(profiles: Profile[], from: string, through
         // No stored max-HR column on the profile yet, so this is 220 − age (or no weighting).
         return { ...targets, maxHeartRate: resolveGradeMaxHeartRate({ birthDate, date: day }) }
       }
-      return [id, { days: log.days, enabledTracks: log.enabledTracks, goalsOn }] as const
+      return [id, { days: log.days, enabledTracks: log.enabledTracks, goalsOn, vacations: away }] as const
     }),
   )
 }

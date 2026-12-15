@@ -15,7 +15,13 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user: { findUnique: mocks.userFindUnique, findMany: mocks.userFindMany } },
+  prisma: {
+    user: { findUnique: mocks.userFindUnique, findMany: mocks.userFindMany },
+    // The grade suggestion's week: no plans, routines or past sessions.
+    workoutSession: { findMany: async () => [] },
+    workoutTemplate: { findMany: async () => [] },
+    plannedCardio: { findFirst: async () => null },
+  },
 }))
 vi.mock("@/lib/current-user", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/current-user")>()),
@@ -118,7 +124,9 @@ for (const { label, now } of OVERNIGHT) {
       expect(response.status).toBe(200)
       const body = (await response.json()) as { day: string; suggestion: GradeSuggestion | null }
       expect(body.day).toBe(YESTERDAY)
-      expect(mocks.loadProgression).toHaveBeenCalledWith(expect.anything(), YESTERDAY, YESTERDAY)
+      // Loaded through the tracking day (from the start of its week, for the week's workouts).
+      expect(mocks.loadProgression).toHaveBeenCalledWith(expect.anything(), expect.any(String), YESTERDAY)
+      expect(mocks.loadProgression.mock.calls[0][1] <= YESTERDAY).toBe(true)
       expect(body.suggestion).not.toBeNull()
 
       // The panel's viewed day defaults to the tracking day, so the card it shows is

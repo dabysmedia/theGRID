@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest"
 import {
   gradeSuggestionLabel,
   nextGradeBand,
+  pickNextWorkout,
   suggestGradeBoost,
+  type SuggestionContext,
+  type SuggestionWeek,
+  type WorkoutPick,
 } from "@/lib/grade-suggestion"
+import { trainingSplitFocuses } from "@/lib/workouts/training-split"
 import {
   emptyDayValues,
   scoreDay,
@@ -265,5 +270,167 @@ describe("suggestGradeBoost", () => {
     const before = JSON.stringify(values)
     suggest(values)
     expect(JSON.stringify(values)).toBe(before)
+  })
+})
+
+const PUSH: WorkoutPick = { name: "Push Day", source: "routine", templateId: "t-push", sessionId: null }
+function week(partial: Partial<SuggestionWeek>): SuggestionWeek {
+  return { goal: 3, done: 0, plannedAhead: 0, plannedAheadDays: 0, daysLeft: 3, mode: "calendar", ...partial }
+}
+const withContext = (values: DayValues, context: SuggestionContext) =>
+  suggestGradeBoost(DATE, values, goals, tracks, { hour: 14, workout: PUSH, ...context })
+
+describe("suggestGradeBoost with the member's week", () => {
+  it("with the week's gym days covered by plans and today unplanned, never suggests the gym", () => {
+    // Dead day: a workout (45 min) is the cheapest lift on its own, and stays out once
+    // 2 done + 1 planned ahead cover a goal of 3.
+    const values = day({ steps: 1000 })
+    const suggestion = withContext(values, {
+      week: week({ done: 2, plannedAhead: 1, plannedAheadDays: 1, daysLeft: 2 }),
+    })!
+    expect(suggestion.kind).not.toBe("workout")
+    expect(gradeSuggestionLabel(suggestion)).not.toMatch(/Workout/)
+    expect(suggestion.reason).toBe("Gym days covered: 2 done, 1 planned")
+    expect(suggestion.alternative == null || !/Workout/.test(gradeSuggestionLabel(suggestion.alternative))).toBe(true)
+  })
+
+  it("with the weekly goal already hit, says so and offers steps or cardio", () => {
+    const suggestion = withContext(day({ steps: 1000 }), { week: week({ done: 3 }) })!
+    expect(["steps", "cardio"]).toContain(suggestion.kind)
+    expect(suggestion.reason).toBe("3 of 3 workouts done this week")
+  })
+
+  it("still suggests the workout when only a workout can reach the next band", () => {
+    // A from cardio alone: S needs the workout, budget or not.
+    const values = day({ cardioMinutes: 60, steps: 10000, calories: 1900 })
+    expect(gradeOf(values)).toBe("A")
+    const suggestion = withContext(values, { week: week({ done: 3 }) })!
+    expect(suggestion).toMatchObject({ kind: "workout", grade: "S" })
+  })
+
+  it("behind on the goal, recommends the next routine by name with the week's count", () => {
+    const suggestion = withContext(day({ steps: 1000 }), { week: week({ done: 1, daysLeft: 4 }) })!
+    expect(suggestion).toMatchObject({ kind: "workout", routine: PUSH })
+    expect(gradeSuggestionLabel(suggestion)).toBe("Workout · Push Day")
+    expect(suggestion.reason).toBe("1 of 3 done this week")
+    expect(suggestion.alternative).toBeTruthy()
+  })
+
+  it("on the last open day to make the goal, the workout leads over a short walk", () => {
+    const values = day({ steps: 9000 })
+    // Without the week, 1,000 steps for B is the pick.
+    expect(suggest(values)).toMatchObject({ kind: "steps" })
+    const suggestion = withContext(values, { week: week({ done: 2, daysLeft: 0 }) })!
+    expect(suggestion).toMatchObject({ kind: "workout" })
+    expect(suggestion.reason).toBe("Needed for 3 this week")
+    expect(suggestion.alternative).toMatchObject({ kind: "steps", steps: 1000 })
+  })
+
+  it("leads with today's planned session, by its name", () => {
+    const planned: WorkoutPick = { name: "Legs", source: "planned", templateId: null, sessionId: "s1" }
+    const suggestion = withContext(day({ steps: 9000, plannedWorkouts: 1 }), {
+      week: week({ done: 2, daysLeft: 2 }),
+      workout: planned,
+    })!
+    expect(suggestion).toMatchObject({ kind: "workout", planned: true, routine: planned })
+    expect(gradeSuggestionLabel(suggestion)).toBe("Planned · Legs")
+    expect(suggestion.reason).toBe("Planned for today · 2 of 3 done this week")
+  })
+
+  it("a planned day still suggests the plan even when the budget is covered", () => {
+    const suggestion = withContext(day({ steps: 1000, plannedWorkouts: 1 }), {
+      week: week({ done: 2, plannedAhead: 1, plannedAheadDays: 1 }),
+    })!
+    expect(suggestion.kind).toBe("workout")
+  })
+
+  it("late at night a fresh gym trip loses to cardio", () => {
+    const values = day({ steps: 1000 })
+    const daytime = withContext(values, { week: week({ done: 1, daysLeft: 4 }) })!
+    expect(daytime.kind).toBe("workout")
+    const late = withContext(values, { hour: 22, week: week({ done: 1, daysLeft: 4 }) })!
+    expect(late.kind).not.toBe("workout")
+  })
+
+  it("never pushes a second session on a day already trained", () => {
+    const values = day({ workouts: 1, steps: 2000 })
+    const suggestion = withContext(values, { week: week({ done: 1, daysLeft: 0 }) })!
+    expect(suggestion).toMatchObject({ kind: "cardio", cardioMinutes: 15, grade: "A" })
+  })
+
+  it("cardio planned today is named as the reason", () => {
+    const values = day({ workouts: 1, steps: 2000 })
+    const suggestion = withContext(values, { plannedCardioMinutes: 30, week: week({ done: 1 }) })!
+    expect(suggestion).toMatchObject({ kind: "cardio", cardioMinutes: 15 })
+    expect(suggestion.reason).toBe("30 min cardio planned today")
+  })
+
+  it("without a context, behaves exactly as before (no alternative, no reason)", () => {
+    const suggestion = suggest(day({ steps: 9000 }))!
+    expect(suggestion.alternative).toBeUndefined()
+    expect(suggestion.reason).toBeUndefined()
+  })
+})
+
+describe("pickNextWorkout", () => {
+  const focuses = trainingSplitFocuses("upper_lower")
+  const routines = [
+    { id: "a", name: "Push Day" },
+    { id: "b", name: "Pull Day" },
+    { id: "c", name: "Leg Day" },
+  ]
+
+  it("today's plan wins", () => {
+    expect(
+      pickNextWorkout({
+        plannedToday: [{ id: "s1", name: "Pull Day", templateId: "b" }],
+        routines,
+        recent: [],
+        focuses,
+      }),
+    ).toEqual({ name: "Pull Day", source: "planned", templateId: "b", sessionId: "s1" })
+  })
+
+  it("picks the routine in rotation done longest ago", () => {
+    const pick = pickNextWorkout({
+      plannedToday: [],
+      routines,
+      recent: [
+        { name: "Push Day", date: "2026-12-04" },
+        { name: "pull day", date: "2026-12-02" },
+        { name: "Leg Day", date: "2026-12-03" },
+        { name: "Push Day", date: "2026-11-30" },
+      ],
+      focuses,
+    })
+    expect(pick).toMatchObject({ name: "Pull Day", source: "routine", templateId: "b" })
+  })
+
+  it("leaves out routines not done in the window", () => {
+    const pick = pickNextWorkout({
+      plannedToday: [],
+      routines,
+      recent: [
+        { name: "Push Day", date: "2026-12-04" },
+        { name: "Leg Day", date: "2026-12-03" },
+      ],
+      focuses,
+    })
+    expect(pick?.name).toBe("Leg Day")
+  })
+
+  it("follows the split when the member trains by focus", () => {
+    const pick = pickNextWorkout({
+      plannedToday: [],
+      routines,
+      recent: [{ name: "Upper workout", date: "2026-12-04" }],
+      focuses,
+    })
+    expect(pick).toMatchObject({ name: "Lower", source: "split" })
+  })
+
+  it("with no history, the first routine, else the first focus", () => {
+    expect(pickNextWorkout({ plannedToday: [], routines, recent: [], focuses })?.name).toBe("Push Day")
+    expect(pickNextWorkout({ plannedToday: [], routines: [], recent: [], focuses })?.name).toBe("Upper")
   })
 })

@@ -19,6 +19,7 @@ import {
   type CrewDayGrade,
 } from "@/lib/community"
 import { localCalendarDayKey } from "@/lib/steps-day"
+import { vacationDayCount } from "@/lib/vacation-mode"
 
 /**
  * Lightweight single-day version of the daily standings: each member's grade and rank for `day`,
@@ -151,9 +152,12 @@ export async function loadCommunityStandings(
     standings.levels[id] = levelFromXp(xp.allTime).level
     standings.accountXp[id] = xp.allTime
     standings.monthXp[id] = xp.month
+    // Vacation days don't count against the averages.
     const elapsedDays = Math.max(
       1,
-      (Date.parse(today) - Date.parse(averagesStart)) / 86_400_000 + 1,
+      (Date.parse(today) - Date.parse(averagesStart)) / 86_400_000 +
+        1 -
+        vacationDayCount(log.vacations, averagesStart, today),
     )
     const elapsedWeeks = Math.max(1, elapsedDays / 7)
     standings.accountAverages[id] = {

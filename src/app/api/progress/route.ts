@@ -10,6 +10,7 @@ import {
   TRACK_ORDER,
 } from "@/lib/grid-progress"
 import { loadProgression } from "@/lib/progression-data"
+import { isOnVacation } from "@/lib/vacation-mode"
 
 const headers = { "Cache-Control": "private, no-store" }
 
@@ -52,6 +53,7 @@ export async function GET(req: NextRequest) {
       days: log?.days ?? new Map(),
       goals: log?.goalsOn ?? DEFAULT_PROGRESS_GOALS,
       enabledTracks: log?.enabledTracks ?? TRACK_ORDER,
+      paused: (day) => isOnVacation(log?.vacations, day),
       workCycle: {
         enabled: user.workCycleEnabled,
         anchorDate: user.workCycleAnchorDate,

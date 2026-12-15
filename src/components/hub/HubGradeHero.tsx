@@ -38,6 +38,7 @@ import { useUser } from "@/context/UserContext"
 import { trainingTotals, type CommunityMember, type CommunityMonth } from "@/lib/community"
 import { plannedCardioText } from "@/lib/cardio-plan"
 import {
+  gradeSuggestionFamily,
   gradeSuggestionLabel,
   suggestionForMemberCard,
   type GradeSuggestion,
@@ -654,35 +655,44 @@ export function HubCrewPeek({ crewOpen, ...props }: CrewFeedProps) {
   )
 }
 
+/** What gets you the next grade, weighed against your week: the pick, why, and one more option. */
 function NextGradeRow({ suggestion }: { suggestion: GradeSuggestion }) {
   const label = gradeSuggestionLabel(suggestion)
-  const kind =
-    suggestion.kind !== "combo"
-      ? suggestion.kind
-      : suggestion.workout
-        ? "workout"
-        : suggestion.cardioMinutes > 0
-          ? "cardio"
-          : suggestion.steps > 0
-            ? "steps"
-            : "food"
+  const family = gradeSuggestionFamily(suggestion)
   const Icon =
-    kind === "steps" ? Footprints : kind === "cardio" ? Activity : kind === "food" ? Flame : Dumbbell
+    family === "steps" ? Footprints : family === "cardio" ? Activity : family === "food" ? Flame : Dumbbell
+  const alternative = suggestion.alternative ?? null
   return (
-    <div
-      className="mt-3 flex items-center gap-2.5 rounded-xl border border-dashed border-white/15 bg-black/15 px-3 py-2"
-      aria-label={`Next grade: ${label} gets you grade ${suggestion.grade}`}
-    >
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <p className="min-w-0 flex-1 text-xs leading-snug text-foreground/85">
-        <span className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          <Sparkles className="size-2.5" aria-hidden />
-          Next grade
-        </span>
-        {label}
-      </p>
-      <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <GradeLetterBadge grade={suggestion.grade} className="size-7 rounded-lg" letterClassName="text-base" />
+    <div className="mt-3 rounded-xl border border-dashed border-white/15 bg-black/15 px-3 py-2">
+      <div
+        className="flex items-center gap-2.5"
+        aria-label={
+          `Next grade: ${label} gets you grade ${suggestion.grade}` + (suggestion.reason ? `. ${suggestion.reason}` : "")
+        }
+      >
+        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <p className="min-w-0 flex-1 text-xs leading-snug text-foreground/85">
+          <span className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <Sparkles className="size-2.5" aria-hidden />
+            Next grade
+          </span>
+          {label}
+          {suggestion.reason && (
+            <span className="mt-0.5 block text-[11px] text-muted-foreground">{suggestion.reason}</span>
+          )}
+        </p>
+        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <GradeLetterBadge grade={suggestion.grade} className="size-7 rounded-lg" letterClassName="text-base" />
+      </div>
+      {alternative && (
+        <p
+          className="mt-2 flex items-center gap-1.5 border-t border-white/[0.06] pt-2 text-[11px] text-muted-foreground"
+          aria-label={`Or ${gradeSuggestionLabel(alternative)}, grade ${alternative.grade}`}
+        >
+          <span className="min-w-0 truncate">or {gradeSuggestionLabel(alternative)}</span>
+          <GradeLetterBadge grade={alternative.grade} />
+        </p>
+      )}
     </div>
   )
 }
