@@ -17,7 +17,7 @@
       "autoIncrement": true,
       "env": {
         "APP_VARIANT": "production",
-        "EXPO_PUBLIC_API_URL": "https://itslos.com"
+        "EXPO_PUBLIC_API_URL": "https://api.thegridfit.com"
       },
       "credentialsSource": "local",
       "channel": "production"

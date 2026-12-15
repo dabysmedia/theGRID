@@ -57,7 +57,7 @@
     "typecheck": "tsc --noEmit",
     "check:worklets": "node scripts/check-worklets.js",
     "lint": "expo lint",
-    "update:production": "eas update --channel production --environment production"
+    "update:production": "node scripts/publish-ota.mjs"
   },
   "private": true
 }

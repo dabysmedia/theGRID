@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { ApiError, setActiveUserId, setUnauthorizedHandler } from "~/api/client"
+import { carrySessionOver } from "~/api/handover"
 import { endSession, restoreSession, unlockProfile, type SessionUser } from "~/api/session"
 
 type SessionState =
@@ -41,6 +42,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const restore = useCallback(async () => {
     try {
+      // Once per phone after the server moved address: bring the session along first.
+      await carrySessionOver()
       const user = await restoreSession()
       apply(user)
       return user !== null
