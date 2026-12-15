@@ -48,7 +48,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "theGRID reads your steps, workouts, sleep, weight and heart rate from Apple Health to fill in your days. It never writes to Apple Health.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "theGRID never saves anything to Apple Health. It only reads your steps, workouts, sleep, weight and heart rate, and never asks to write.",
           "background": false
         }
       ]
