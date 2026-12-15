@@ -39,10 +39,12 @@ import { FEED_FAN_TUCK, feedFanStack } from "@/lib/hub-feed"
 import type { FoodLogStatus, SlotGroup, SuggestionMap } from "~/features/hub/areas/food/foodLog"
 import { FatSecretAttribution, showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import {
+  CARD_GRADIENT,
   FoodThumb,
   MACRO_COLOR,
   MacroPill,
   MacroRow,
+  mixOverFaintWhite,
   RED,
   ROUND,
   RoundIconButton,
@@ -59,19 +61,7 @@ import { T } from "~/ui/Text"
 
 /** The web's --feed-step / --feed-span for the three blocks' bars. */
 const STAGGER = { step: 0.14, span: 0.28 }
-/** `linear-gradient(180deg, oklch(0.19 0.014 258), oklch(0.15 0.012 258))`. */
-const CARD_GRADIENT = ["#10141a", "#080b10"] as const
 const EMPTY_DOT = "#2a323d"
-
-/** CSS `color-mix(in srgb, <hex> <pct>%, rgb(255 255 255 / 5%))`: a block's resting border. */
-function mixOverFaintWhite(hex: string, pct: number): string {
-  const h = hex.replace("#", "")
-  const share = pct / 100
-  const rest = (1 - share) * 0.05
-  const a = share + rest
-  const channel = (offset: number) => Math.round((share * parseInt(h.slice(offset, offset + 2), 16) + rest * 255) / a)
-  return `rgba(${channel(0)}, ${channel(2)}, ${channel(4)}, ${Math.round(a * 1000) / 1000})`
-}
 
 export function FoodTimeline({
   groups,

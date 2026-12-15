@@ -1,7 +1,9 @@
 /**
- * The meal as it is being built, pinned under the results: a one-line summary
- * that opens to every food (amount steppers, remove), and the button that
- * logs it. Port of `DialogFooter` / `MealTray` in LogFoodDialog.tsx.
+ * The meal as it is being built, pinned under the results in the card of the
+ * block it goes into (the food timeline's block, lit in its colour): a
+ * summary line that opens to every food (amount steppers, remove), the meal's
+ * macros, what the day comes to once it is logged, and the button that logs
+ * it. Port of `DialogFooter` / `MealTray` in LogFoodDialog.tsx.
  */
 import { ChevronDown, Minus, Plus, X } from "lucide-react-native"
 import { useState } from "react"
@@ -13,10 +15,24 @@ import Animated, {
 } from "react-native-reanimated"
 
 import { draftMealItemTotals, type DraftMealItem } from "@/lib/calories/log-food"
+import { MEAL_SLOT_ACCENT, type MealSlot } from "@/lib/calories/meal-slots"
 import { formatFoodPortion, isFoodMeasurementUnit, portionStep } from "@/lib/calories/measurements"
 
-import { FoodThumb, MACRO_COLOR, MacroPill, RED, ROUND, RoundIconButton, Tx } from "~/features/hub/areas/food/parts"
-import { FOOD_PRIMARY, SurfaceCard } from "~/features/foodlog/parts"
+import {
+  CalorieStatusMark,
+  FoodThumb,
+  MACRO_COLOR,
+  MacroPill,
+  MacroRow,
+  RED,
+  ROUND,
+  RoundIconButton,
+  Tx,
+  blockCardStyle,
+  type CalorieStatus,
+} from "~/features/hub/areas/food/parts"
+import { barGlideShort, GlideWidth } from "~/features/hub/areas/water/motion"
+import { FOOD_PRIMARY } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
 import { Grow, Reveal, Settle, TW_EASE, useHeld, useTween } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
@@ -28,15 +44,24 @@ import { easeOut, enter, exit, layout, useTimedValue } from "~/ui/motion"
 /** The footer's own `gap`, folded into the error line's reveal so a shut one takes no room. */
 const FOOTER_GAP = sp(2)
 
+/** The day before and after this meal, against its goal. */
+export type DayProjection = { before: number; after: number; target: number; status: CalorieStatus }
+
 export function MealTray({
   state,
   slotLabel,
+  slot,
+  projection,
   keyboardOpen,
   buildingRecipe,
   onBackToRecipe,
 }: {
   state: LogFoodState
   slotLabel: string
+  /** The block the meal goes into: the card takes its colour. */
+  slot: MealSlot
+  /** What the day comes to once the meal is logged; none while the day is unknown. */
+  projection: DayProjection | null
   /** Typing always leaves the results room: the list stays shut while the keyboard is up. */
   keyboardOpen: boolean
   /** Items being gathered belong to a recipe, not to today's log. */
@@ -56,6 +81,9 @@ export function MealTray({
   const error = useHeld(state.postMealError)
   // Foods already in the meal when the tray appears are simply there; any added after rise in.
   const [firstIds] = useState(() => new Set(items.map((item) => item.id)))
+  const accent = buildingRecipe ? FOOD_PRIMARY : MEAL_SLOT_ACCENT[slot]
+  const totals = state.draftTotals
+  const hasMacros = items.some((item) => item.unitProtein != null || item.unitCarbs != null || item.unitFat != null)
 
   return (
     <>
@@ -69,7 +97,7 @@ export function MealTray({
       </View>
       {/* The web's `fade-up` (10pt, 380ms) as the first food lands in the meal. */}
       <Settle y={10} duration={380} easing={easeOut}>
-        <SurfaceCard style={styles.tray}>
+        <View style={blockCardStyle(accent, true)}>
           <View style={styles.head}>
             <Press
               onPress={() => {
@@ -83,23 +111,31 @@ export function MealTray({
               style={styles.summary}
             >
               <Chevron open={showItems} />
-              <View style={styles.title}>
-                <Tx size={ui(13)} w="semibold" numberOfLines={1} style={styles.shrink}>
-                  {buildingRecipe ? "Recipe" : slotLabel}
-                </Tx>
-                <Tx size={px(11)} w="medium" c={colors.mutedForeground} accessibilityLiveRegion="polite">
-                  {items.length} {noun}
-                  {items.length === 1 ? "" : "s"}
-                </Tx>
+              <View style={styles.headText}>
+                <View style={styles.title}>
+                  <Tx size={px(10)} w="semibold" c={accent} numberOfLines={1} style={styles.slotTitle}>
+                    {(buildingRecipe ? "Recipe" : slotLabel).toUpperCase()}
+                  </Tx>
+                  <Tx size={px(10)} w="medium" c={mutedFg(0.6)} accessibilityLiveRegion="polite">
+                    {items.length} {noun}
+                    {items.length === 1 ? "" : "s"}
+                  </Tx>
+                </View>
+                {hasMacros ? (
+                  <MacroRow
+                    totals={{ calories: totals.calories, protein: totals.protein, fat: totals.fat, carbs: totals.carbs, hasMacros }}
+                    calories={false}
+                    style={styles.macros}
+                  />
+                ) : null}
               </View>
               {/* Glides aside as Clear comes in beside it. */}
-              <Animated.View layout={layout.smooth}>
-                <Tx size={ui(13)} w="bold" c={alpha(RED[200], 0.85)} tabular>
+              <Animated.View layout={layout.smooth} style={styles.total}>
+                <Tx size={rem(1.0625)} w="bold" c={alpha(RED[100], 0.92)} tabular>
                   {shownTotal}
-                  <Tx size={px(10)} w="medium" c={mutedFg(0.7)}>
-                    {" "}
-                    cal
-                  </Tx>
+                </Tx>
+                <Tx size={px(8)} w="semibold" c={mutedFg(0.5)} style={styles.calUnit}>
+                  CAL
                 </Tx>
               </Animated.View>
             </Press>
@@ -115,6 +151,9 @@ export function MealTray({
               ) : null}
             </LayoutAnimationConfig>
           </View>
+
+          {/* What the day comes to, right under the meal's total. */}
+          {projection && !buildingRecipe ? <DayLine projection={projection} accent={accent} /> : null}
 
           {/* Capped so a long meal never swallows the results above it. */}
           {/* `food-tray-reveal`; a food added or removed while it is open grows or folds it too. */}
@@ -153,7 +192,7 @@ export function MealTray({
               </Button>
             ) : (
               <Button
-                color={FOOD_PRIMARY}
+                color={accent}
                 size="lg"
                 loading={state.postingMeal}
                 disabled={blocked}
@@ -169,9 +208,49 @@ export function MealTray({
               </Button>
             )}
           </View>
-        </SurfaceCard>
+        </View>
       </Settle>
     </>
+  )
+}
+
+/**
+ * What the day comes to once the meal is logged: the timeline's bar with the
+ * day so far in grey and this meal in the block's colour, against the goal,
+ * and the hub's status for the day after it ("150 left", "90 over").
+ */
+function DayLine({ projection, accent }: { projection: DayProjection; accent: string }) {
+  const { before, after, target, status } = projection
+  const scale = Math.max(target, after, 1)
+  const shownAfter = Math.round(useTween(after, 300))
+  return (
+    <View
+      style={styles.day}
+      accessible
+      accessibilityLabel={`After this meal the day is at ${Math.round(after).toLocaleString()} of ${target.toLocaleString()} calories`}
+    >
+      <View style={styles.dayText}>
+        <Tx size={px(10)} c={mutedFg(0.6)} tabular>
+          Day after{" "}
+          <Tx size={px(10)} w="semibold" c={fg(0.85)} tabular>
+            {shownAfter.toLocaleString()}
+          </Tx>
+          {" / "}
+          {target.toLocaleString()}
+        </Tx>
+        <CalorieStatusMark status={status} />
+      </View>
+      <View style={styles.track}>
+        <GlideWidth percent={Math.min(100, (after / scale) * 100)} config={barGlideShort} style={styles.layer}>
+          <View style={[styles.fill, { backgroundColor: accent }]} />
+        </GlideWidth>
+        <GlideWidth percent={Math.min(100, (Math.max(0, before) / scale) * 100)} config={barGlideShort} style={styles.layer}>
+          <View style={[styles.fill, styles.dayFill]} />
+        </GlideWidth>
+        {/* The goal, when the day runs past it. */}
+        {after > target ? <View style={[styles.goal, { left: `${(target / scale) * 100}%` }]} /> : null}
+      </View>
+    </View>
   )
 }
 
@@ -306,10 +385,30 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   errorSlot: { marginBottom: -FOOTER_GAP },
   error: { textAlign: "center", marginBottom: FOOTER_GAP },
-  tray: { overflow: "hidden" },
-  head: { flexDirection: "row", alignItems: "center", gap: sp(2), paddingHorizontal: sp(3.5) },
-  summary: { flex: 1, minWidth: 0, minHeight: sp(11), flexDirection: "row", alignItems: "center", gap: sp(2) },
-  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: sp(1.5) },
+  head: { flexDirection: "row", alignItems: "center", gap: sp(2), paddingHorizontal: sp(3) },
+  summary: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: sp(12),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(2.5),
+    paddingVertical: sp(2),
+  },
+  headText: { flex: 1, minWidth: 0 },
+  title: { flexDirection: "row", alignItems: "baseline", gap: sp(2) },
+  slotTitle: { flexShrink: 1, letterSpacing: px(10) * 0.14 },
+  macros: { marginTop: sp(0.5) },
+  total: { alignItems: "flex-end" },
+  calUnit: { letterSpacing: px(8) * 0.12 },
+
+  day: { paddingHorizontal: sp(3), paddingBottom: sp(2.5), gap: sp(1.5) },
+  dayText: { flexDirection: "row", alignItems: "baseline", gap: sp(2) },
+  track: { height: sp(1), borderRadius: 9999, overflow: "hidden", backgroundColor: white(0.06) },
+  layer: { position: "absolute", left: 0, top: 0, bottom: 0 },
+  fill: { width: "100%", height: "100%", borderRadius: 9999 },
+  dayFill: { backgroundColor: fg(0.32) },
+  goal: { position: "absolute", top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.background },
   clear: { height: sp(9), justifyContent: "center", paddingHorizontal: sp(2.5), marginRight: -sp(2) },
 
   item: { paddingHorizontal: sp(3), paddingVertical: sp(2.5), borderTopWidth: 1, borderTopColor: white(0.05) },
@@ -337,5 +436,5 @@ const styles = StyleSheet.create({
   },
   remove: { marginLeft: "auto", width: sp(9), height: sp(9), alignItems: "center", justifyContent: "center" },
 
-  action: { padding: sp(2), borderTopWidth: 1, borderTopColor: white(0.1) },
+  action: { padding: sp(2), borderTopWidth: 1, borderTopColor: white(0.07) },
 })

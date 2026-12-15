@@ -1,27 +1,32 @@
 /**
  * Quick add: calories, a description and optional macros typed by hand, added
  * to the meal or kept in the library; also the form that edits one logged
- * food. Port of `ManualEntryPanel` in LogFoodDialog.tsx.
+ * food. The calories are the card's headline, in the food area's colour, and
+ * each macro is labelled in the hub's colour for it. Port of
+ * `ManualEntryPanel` in LogFoodDialog.tsx.
  */
-import { Camera, Check, ChevronRight, Plus, Save } from "lucide-react-native"
+import { Camera, Check, Plus, Save } from "lucide-react-native"
 import { useEffect, useRef, type ComponentRef } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
 
-import { FOOD_PRIMARY, GUTTER, LabeledInput, SurfaceCard, cleanDecimal } from "~/features/foodlog/parts"
+import { FOOD_COLOR, MACRO_COLOR, Tx, blockCardStyle } from "~/features/hub/areas/food/parts"
+import { FOOD_PRIMARY, FieldLabel, GUTTER, LabeledInput, LinkCard, cleanDecimal } from "~/features/foodlog/parts"
 import type { LogFoodState } from "~/features/foodlog/useLogFood"
 import { Reveal, useHeld } from "~/features/profile/motion"
-import { colors, mutedFg, px, radius, sp, ui, white } from "~/theme"
+import { colors, mutedFg, px, sp, ui } from "~/theme"
 import { Button } from "~/ui/Button"
-import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
 
 export function QuickAddPanel({
   state,
+  accent = FOOD_PRIMARY,
   active,
   onOpenPhoto,
   onAdded,
 }: {
   state: LogFoodState
+  /** The block the food goes into: the add button, a field being typed in. */
+  accent?: string
   /** Photo estimation only ever fills this form, so its entry lives here. */
   onOpenPhoto: () => void
   /** What was typed went into the meal. */
@@ -58,34 +63,21 @@ export function QuickAddPanel({
       showsVerticalScrollIndicator={false}
     >
       {!editing ? (
-        <SurfaceCard>
-          <Press
-            onPress={onOpenPhoto}
-            disabled={state.vacationBlocksLog}
-            pressedOpacity={0.7}
-            accessibilityLabel="Estimate from a photo. Fills the fields below for you"
-            style={styles.photo}
-          >
-            <View style={styles.photoChip}>
-              <Camera size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
-            </View>
-            <View style={styles.photoText}>
-              <T v="sm" w="medium">
-                Estimate from a photo
-              </T>
-              <T v="xs" c={colors.mutedForeground} style={styles.relaxed}>
-                Fills the fields below for you
-              </T>
-            </View>
-            <ChevronRight size={sp(4)} color={mutedFg(0.5)} strokeWidth={2} />
-          </Press>
-        </SurfaceCard>
+        <LinkCard
+          icon={Camera}
+          title="Estimate from a photo"
+          caption="Fills the fields below for you"
+          accent={null}
+          disabled={state.vacationBlocksLog}
+          onPress={onOpenPhoto}
+          accessibilityLabel="Estimate from a photo. Fills the fields below for you"
+        />
       ) : null}
 
-      <SurfaceCard style={styles.caloriesCard}>
-        <T v="xs" w="medium" c={colors.mutedForeground}>
-          Calories
-        </T>
+      <View style={[blockCardStyle(FOOD_COLOR, true), styles.caloriesCard]}>
+        <Tx size={px(10)} w="semibold" c={FOOD_COLOR} style={styles.caloriesTitle}>
+          CALORIES
+        </Tx>
         <TextInput
           value={state.calories}
           onChangeText={(text) => state.setCalories(text.replace(/[^0-9]/g, "").slice(0, 5))}
@@ -100,27 +92,20 @@ export function QuickAddPanel({
           accessibilityLabel="Calories"
           style={styles.calories}
         />
-        <T v="hudUnit" style={styles.center}>
-          cal
-        </T>
-      </SurfaceCard>
+      </View>
 
       <LabeledInput
         label="Food description"
         value={state.description}
         onChangeText={state.setDescription}
         placeholder="What did you eat?"
+        accent={accent}
         editable={!disabled}
         returnKeyType="done"
       />
 
       <View>
-        <T v="xs" w="medium" c={colors.mutedForeground}>
-          Macros{" "}
-          <T v="xs" c={mutedFg(0.7)}>
-            (optional)
-          </T>
-        </T>
+        <FieldLabel label="Macros" note="Optional" />
         <View style={styles.macros}>
           {(
             [
@@ -132,11 +117,13 @@ export function QuickAddPanel({
             <LabeledInput
               key={label}
               label={label}
+              labelColor={label === "Protein" ? MACRO_COLOR.protein : label === "Carbs" ? MACRO_COLOR.carbs : MACRO_COLOR.fat}
               suffix="g"
               value={value}
               onChangeText={(text) => setValue(cleanDecimal(text))}
               placeholder="0"
               keyboardType="decimal-pad"
+              accent={accent}
               editable={!disabled}
               style={styles.fill}
             />
@@ -159,7 +146,7 @@ export function QuickAddPanel({
             >
               {state.quickSaveBusy ? "Saving…" : state.quickFoodSaved ? "Saved" : "Save food"}
             </Button>
-            <Button color={FOOD_PRIMARY} size="lg" icon={Plus} disabled={disabled} onPress={() => void submit()} style={styles.fill}>
+            <Button color={accent} size="lg" icon={Plus} disabled={disabled} onPress={() => void submit()} style={styles.fill}>
               Add to meal
             </Button>
           </View>
@@ -185,36 +172,22 @@ const ACTIONS_GAP = sp(2)
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  center: { textAlign: "center" },
-  relaxed: { lineHeight: sp(3) * 1.625 },
   content: { paddingHorizontal: GUTTER, paddingVertical: sp(4), gap: CONTENT_GAP },
 
-  photo: { flexDirection: "row", alignItems: "center", gap: sp(2.5), paddingHorizontal: sp(3.5), paddingVertical: sp(3) },
-  photoChip: {
-    width: sp(8),
-    height: sp(8),
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.05),
-  },
-  photoText: { flex: 1, minWidth: 0 },
-
   caloriesCard: { padding: sp(4) },
+  caloriesTitle: { letterSpacing: px(10) * 0.14 },
   calories: {
     height: sp(16),
     padding: 0,
     textAlign: "center",
     color: colors.foreground,
     fontFamily: fontFamily.semibold,
-    fontSize: ui(16),
+    fontSize: ui(40),
     fontVariant: ["tabular-nums"],
     outlineWidth: 0,
   },
 
-  macros: { flexDirection: "row", gap: sp(2), marginTop: sp(2) },
+  macros: { flexDirection: "row", gap: sp(2), marginTop: sp(2.5) },
   actions: { gap: ACTIONS_GAP },
   hint: { lineHeight: px(11) * 1.625 },
   buttons: { flexDirection: "row", gap: sp(2) },

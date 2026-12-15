@@ -5,8 +5,9 @@
  * to the list it came from. The view itself is PortionView; this is the state
  * behind it (moved here from FoodBrowser, as the web's UnifiedFoodSearch keeps it).
  */
-import { Keyboard } from "react-native"
+import { Bookmark, Check, EyeOff, PencilLine, type LucideIcon } from "lucide-react-native"
 import { useState } from "react"
+import { ActivityIndicator, Keyboard, StyleSheet } from "react-native"
 
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import type { SavedMeal } from "@/lib/calories/log-food"
@@ -18,10 +19,14 @@ import {
   type FoodMeasurementUnit,
 } from "@/lib/calories/measurements"
 
+import { Tx } from "~/features/hub/areas/food/parts"
 import { FoodArtwork } from "~/features/foodlog/parts"
 import { showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import { PortionView, type PortionBasis } from "~/features/foodlog/PortionView"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
+import type { FoodActions } from "~/features/foodlog/useFoodActions"
+import { fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { Press } from "~/ui/Press"
 
 export type SelectedFood =
   | { kind: "catalog"; food: CatalogFoodResult }
@@ -133,10 +138,50 @@ export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded }:
   }
 }
 
-/** The portion view for whatever food is open; nothing while none is. */
-export function PortionPanel({ portion, slotLabel }: { portion: PortionState; slotLabel: string }) {
+/**
+ * The portion view for whatever food is open; nothing while none is. Under
+ * the food's name, what else can be done with it: a saved food is edited, a
+ * suggestion hidden from picks, a database food kept in the library (the
+ * actions that sat beside every row before).
+ */
+export function PortionPanel({
+  portion,
+  slotLabel,
+  accent,
+  actions,
+  onEditSaved,
+}: {
+  portion: PortionState
+  slotLabel: string
+  accent: string
+  actions: FoodActions
+  onEditSaved: (food: SavedMeal) => void
+}) {
   const { selected, basis } = portion
   if (!selected || !basis) return null
+  const action =
+    selected.kind === "saved" ? (
+      <FoodAction icon={PencilLine} label="Edit saved food" onPress={() => onEditSaved(selected.food)} />
+    ) : selected.kind === "frequent" ? (
+      <FoodAction
+        icon={EyeOff}
+        label="Hide from picks"
+        disabled={actions.suggestionBusy}
+        onPress={() => {
+          void actions.changeSuggestion(selected.food.name, true)
+          portion.close()
+        }}
+      />
+    ) : actions.savedIds.has(selected.food.food_id) ? (
+      <FoodAction icon={Check} label="In your library" disabled onPress={() => {}} />
+    ) : (
+      <FoodAction
+        icon={Bookmark}
+        label="Save to library"
+        busy={actions.savingId === selected.food.food_id}
+        onPress={() => void actions.saveCatalogFood(selected.food)}
+      />
+    )
   const image = selected.kind === "catalog" ? selected.food.image_url : selected.food.imageUrl
   return (
     <PortionView
@@ -159,9 +204,60 @@ export function PortionPanel({ portion, slotLabel }: { portion: PortionState; sl
       onCustomWeight={portion.setCustomWeight}
       multiplier={portion.multiplier}
       slotLabel={slotLabel}
+      accent={accent}
+      actions={action}
       attribution={showsFatSecret([selected.food])}
-      onBack={portion.close}
       onConfirm={portion.confirm}
     />
   )
 }
+
+/** A quiet pill under the food's name. */
+function FoodAction({
+  icon: Icon,
+  label,
+  onPress,
+  disabled,
+  busy,
+}: {
+  icon: LucideIcon
+  label: string
+  onPress: () => void
+  disabled?: boolean
+  busy?: boolean
+}) {
+  return (
+    <Press
+      onPress={onPress}
+      disabled={disabled || busy}
+      pressedOpacity={0.6}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      style={styles.action}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={mutedFg(0.6)} style={styles.spinner} />
+      ) : (
+        <Icon size={sp(3.5)} color={mutedFg(0.75)} strokeWidth={2} />
+      )}
+      <Tx size={px(11)} w="medium" c={fg(0.78)}>
+        {label}
+      </Tx>
+    </Press>
+  )
+}
+
+const styles = StyleSheet.create({
+  action: {
+    height: sp(8),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1.5),
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.04),
+    paddingHorizontal: sp(3),
+  },
+  spinner: { width: sp(3.5), height: sp(3.5), transform: [{ scale: 0.6 }] },
+})

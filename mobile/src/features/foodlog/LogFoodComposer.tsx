@@ -1,7 +1,11 @@
 /**
- * The log-food screen: three places to get a food (Search, Library, Quick
- * add) side by side, swiped between or picked from the tabs, with the meal
- * being built pinned underneath. A food's portion, the saved-food editor, the
+ * The log-food screen, drawn as the inside of the hub's Food area: its header
+ * is the area's (the icon tile, the day's calories and what is left), with the
+ * time block being logged into as a quiet line under the title (it was chosen
+ * on the hub, by the block's own add button), and below it three places to
+ * get a food (Search, Library, Quick add) side by side,
+ * swiped between or picked from the tabs, with the meal being built pinned
+ * underneath in a block card that says what the day comes to once it is logged. A food's portion, the saved-food editor, the
  * recipe builder and the capture views (barcode, photo, restaurant menus)
  * slide in over the whole screen, each swiped back from the left edge or
  * closed with the back control, onto the list that is still underneath. The
@@ -9,11 +13,12 @@
  * leaves it. Port of src/components/calories/LogFoodDialog.tsx; the web
  * presents it as a dialog, a phone as a screen of its own.
  */
-import { format } from "date-fns"
+import { format, isToday } from "date-fns"
 import { useNavigation } from "expo-router"
-import { Barcode, BookOpen, ChevronLeft, PencilLine, Search, X, type LucideIcon } from "lucide-react-native"
+import { BookOpen, ChevronLeft, PencilLine, ScanBarcode, Search, Utensils, X, type LucideIcon } from "lucide-react-native"
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentRef,
@@ -44,14 +49,24 @@ import Animated, {
 } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import type { DraftMealItem } from "@/lib/calories/log-food"
-import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, MEAL_SLOT_RANGE_LABEL } from "@/lib/calories/meal-slots"
+import { FALLBACK_CALORIE_GOAL_MODE, parseCalorieGoalMode } from "@/lib/calorie-goal-mode"
+import type { CalorieEntry, DraftMealItem } from "@/lib/calories/log-food"
+import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL } from "@/lib/calories/meal-slots"
+import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 
-import { Tx } from "~/features/hub/areas/food/parts"
-import { Reveal, TintSwap } from "~/features/profile/motion"
+import { useApi } from "~/data/query"
+import {
+  CalorieStatusMark,
+  FOOD_COLOR,
+  compactCalorieStatus,
+  type CalorieStatus,
+} from "~/features/hub/areas/food/parts"
+import { useDashboard } from "~/features/hub/data"
+import { FeedAreaTitle, FeedIconTile } from "~/features/hub/feed/Feed"
+import { TintSwap, useTween } from "~/features/profile/motion"
 import { FoodBrowser } from "~/features/foodlog/FoodBrowser"
 import { MealTray } from "~/features/foodlog/MealTray"
-import { FOOD_PRIMARY, GUTTER } from "~/features/foodlog/parts"
+import { FOOD_PRIMARY, GUTTER, RAISED, WEB_NO_OUTLINE, controlStyle } from "~/features/foodlog/parts"
 import { PortionPanel, usePortion } from "~/features/foodlog/portion"
 import { BarcodeScanner } from "~/features/foodlog/capture/BarcodeScanner"
 import { PhotoCalorieEstimator } from "~/features/foodlog/capture/PhotoCalorieEstimator"
@@ -66,9 +81,10 @@ import type {
   PhotoCalorieEstimatorProps,
   RestaurantMenuBrowserProps,
 } from "~/features/foodlog/types"
+import { useFoodActions } from "~/features/foodlog/useFoodActions"
 import { useLogFood } from "~/features/foodlog/useLogFood"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, fg, mutedFg, px, radius, sp, ui, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, radius, rem, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
@@ -92,7 +108,8 @@ const COMPOSER_TABS: ReadonlyArray<{ id: ComposerTab; label: string; icon: Lucid
 ]
 const pageOf = (tab: ComposerTab) => COMPOSER_TABS.findIndex((entry) => entry.id === tab)
 
-const displayDate = (day: string) => format(parseDayKey(day), "EEEE, MMMM d")
+/** The header says "Today", or the date in short: it shares the line with the block. */
+const displayDate = (day: string) => (isToday(parseDayKey(day)) ? "Today" : format(parseDayKey(day), "EEE, MMM d"))
 
 export function LogFoodComposer({
   request,
@@ -124,6 +141,11 @@ export function LogFoodComposer({
   const searchInputRef = useRef<SearchInput>(null)
   const libraryInputRef = useRef<SearchInput>(null)
 
+  const actions = useFoodActions({
+    onSuggestionsChanged: state.suggestionsChanged,
+    onSaveCatalog: state.handleSaveSearchFood,
+  })
+
   const portion = usePortion({
     onAddCatalog: state.handleFoodSelect,
     onAddSaved: state.handleUseSavedMeal,
@@ -136,6 +158,8 @@ export function LogFoodComposer({
   const editingSaved = state.editingSavedMealId != null
   const slot = state.mealSlot
   const slotLabel = MEAL_SLOT_LABEL[slot]
+  /** The block being logged into colours the screen: the + buttons, the tabs, a field being typed in. */
+  const accent = MEAL_SLOT_ACCENT[slot]
   const portionOpen = portion.selected != null
   /** Something has slid in over the pages: the back swipe belongs to it, not to the screen. */
   const covered = portionOpen || capture != null || editingSaved || recipeOpen
@@ -246,7 +270,22 @@ export function LogFoodComposer({
           ? `Edit ${slotLabel.toLowerCase()}`
           : "Add food"
   const editedDay = (state.editingEntry ?? state.editingMeal?.entries[0])?.date.split("T")[0]
-  const subtitle = editedDay ? `${displayDate(editedDay)} · ${slotLabel}` : displayDate(activeDate)
+  const dateLabel = displayDate(editedDay ?? activeDate)
+  // The day's figures are the hub's, for the day in view; a food from another day goes without them.
+  const day = useDayBudget(activeDate, !editedDay || editedDay === activeDate)
+  // What the day comes to once the meal is logged (an edited block's own foods count once).
+  const editedIds = new Set((state.editingMeal?.entries ?? []).map((entry) => entry.id))
+  const editedCalories = day
+    ? day.entries.filter((entry) => editedIds.has(entry.id)).reduce((sum, entry) => sum + entry.calories, 0)
+    : 0
+  const projection = day
+    ? {
+        before: day.consumed - editedCalories,
+        after: day.consumed - editedCalories + state.draftTotals.calories,
+        target: day.target,
+        status: compactCalorieStatus(day.consumed - editedCalories + state.draftTotals.calories, day.target, day.mode),
+      }
+    : null
 
   // The tray holds the meal; the recipe builder and the editors carry their own buttons.
   const showTray =
@@ -278,6 +317,8 @@ export function LogFoodComposer({
     <MealTray
       state={state}
       slotLabel={slotLabel}
+      slot={slot}
+      projection={projection}
       keyboardOpen={keyboardOpen}
       buildingRecipe={state.showRecipeCreator}
       onBackToRecipe={() => setRecipeOpen(true)}
@@ -306,17 +347,14 @@ export function LogFoodComposer({
     onAddFrequent: state.handleUseFrequentFood,
     // Ingredients drop into the tray below, where the meal is assembled.
     onAddRecipe: state.handleUseRecipe,
-    onSaveCatalog: state.handleSaveSearchFood,
-    onEditSaved: (food: Parameters<typeof state.openEditSavedMeal>[0]) => {
-      Keyboard.dismiss()
-      state.openEditSavedMeal(food)
-    },
     onOpenFood: portion.open,
+    actions,
   }
 
   const quickAdd = (
     <QuickAddPanel
       state={state}
+      accent={accent}
       active={editingEntry || (tab === "manual" && !covered)}
       onOpenPhoto={() => {
         Keyboard.dismiss()
@@ -338,18 +376,25 @@ export function LogFoodComposer({
           accessibilityLabel={covered ? "Back" : "Back to Overview"}
           hitSlop={8}
           pressedScale={0.94}
-          style={styles.back}
+          style={[styles.back, controlStyle()]}
         >
           <ChevronLeft size={sp(5)} color={fg(0.85)} strokeWidth={2.2} />
         </Press>
+        <FeedIconTile icon={Utensils} color={FOOD_COLOR} />
         <View style={styles.headerText}>
-          <T v="lg" w="semibold" numberOfLines={1} accessibilityRole="header">
-            {title}
-          </T>
-          <T v="xs" c={mutedFg(0.8)} numberOfLines={1}>
-            {subtitle}
-          </T>
+          <FeedAreaTitle color={FOOD_COLOR}>{title}</FeedAreaTitle>
+          {/* The block was picked on the hub; here it is only said, in its colour's dot. */}
+          <View style={styles.subtitle} accessible accessibilityLabel={`${slotLabel}, ${dateLabel}`}>
+            <View style={[styles.subtitleDot, { backgroundColor: accent }]} />
+            <T v="xs" w="medium" c={fg(0.72)} numberOfLines={1} style={styles.noShrink}>
+              {slotLabel}
+            </T>
+            <T v="xs" c={mutedFg(0.55)} numberOfLines={1} style={styles.shrink}>
+              · {dateLabel}
+            </T>
+          </View>
         </View>
+        {day ? <DayFigures consumed={day.consumed} status={compactCalorieStatus(day.consumed, day.target, day.mode)} /> : null}
       </View>
 
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -359,23 +404,9 @@ export function LogFoodComposer({
           ) : (
             <>
               <View style={styles.tabsHeader}>
-                {!keyboardOpen ? (
-                  <View
-                    style={styles.slotChip}
-                    accessible
-                    accessibilityLabel={`Logging into the ${slotLabel.toLowerCase()} block`}
-                  >
-                    <View style={[styles.slotDot, { backgroundColor: MEAL_SLOT_ACCENT[slot] }]} />
-                    <Tx size={px(10)} w="semibold" c={fg(0.75)} style={styles.slotChipText}>
-                      {slotLabel}
-                    </Tx>
-                    <Tx size={px(10)} c={mutedFg(0.5)} style={styles.slotChipText}>
-                      {MEAL_SLOT_RANGE_LABEL[slot]}
-                    </Tx>
-                  </View>
-                ) : null}
                 <ComposerTabs
                   value={tab}
+                  accent={accent}
                   position={pagePosition}
                   onChange={(id) => {
                     Keyboard.dismiss()
@@ -412,6 +443,7 @@ export function LogFoodComposer({
                     inputRef={searchInputRef}
                     query={searchQuery}
                     mode="search"
+                    accent={accent}
                     onQueryChange={setSearchQuery}
                     onScan={() => {
                       Keyboard.dismiss()
@@ -433,6 +465,7 @@ export function LogFoodComposer({
                         inputRef={libraryInputRef}
                         query={libraryQuery}
                         mode="library"
+                        accent={accent}
                         onQueryChange={setLibraryQuery}
                       />
                       <FoodBrowser
@@ -483,14 +516,75 @@ export function LogFoodComposer({
             />
           </SlideOver>
           <SlideOver open={portionOpen} onBack={portion.close}>
-            <PortionPanel portion={portion} slotLabel={slotLabel} />
+            <PortionPanel
+              portion={portion}
+              slotLabel={slotLabel}
+              accent={accent}
+              actions={actions}
+              onEditSaved={(food) => {
+                portion.close()
+                state.openEditSavedMeal(food)
+              }}
+            />
           </SlideOver>
         </View>
 
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {footer ? (
+          <View style={styles.footer}>
+            {/* The list fades into the tray rather than stopping at a line. */}
+            <View style={styles.footerFade} pointerEvents="none" />
+            {footer}
+          </View>
+        ) : null}
         {/* The home indicator's room, while the keyboard is not taking it. */}
         {!keyboardOpen ? <View style={{ height: insets.bottom }} /> : null}
       </KeyboardAvoidingView>
+    </View>
+  )
+}
+
+type DayBudget = {
+  entries: CalorieEntry[]
+  consumed: number
+  target: number
+  mode: ReturnType<typeof parseCalorieGoalMode> & {}
+}
+
+/**
+ * The day as the hub's Food area reads it: what is logged, and the goal and how
+ * it is read (cut, maintain, bulk). Shares the hub's
+ * queries, so it is there as soon as the screen is. Null until it loads, and
+ * for a day other than the one in view.
+ */
+function useDayBudget(day: string, enabled: boolean): DayBudget | null {
+  const { data, ready } = useDashboard()
+  const query = useApi<CalorieEntry[]>(enabled ? `/api/calories?date=${day}` : null)
+  const rows = Array.isArray(query.data) && !query.isPlaceholderData ? query.data : null
+  return useMemo(() => {
+    if (!enabled || !ready || !rows) return null
+    return {
+      entries: rows,
+      consumed: rows.reduce((sum, entry) => sum + entry.calories, 0),
+      target: data.calories.goal ?? TRACKING_TARGET_DEFAULTS.calories,
+      mode: parseCalorieGoalMode(data.calories.mode) ?? FALLBACK_CALORIE_GOAL_MODE,
+    }
+  }, [enabled, ready, rows, data.calories.goal, data.calories.mode])
+}
+
+/** The header's right end: the day's calories and, under them, what is left (the hub's status mark). */
+function DayFigures({ consumed, status }: { consumed: number; status: CalorieStatus }) {
+  const shown = Math.round(useTween(consumed, 400))
+  return (
+    <View style={styles.figures} accessible accessibilityLabel={`${Math.round(consumed).toLocaleString()} calories eaten today`}>
+      <View style={styles.eaten}>
+        <T v="lg" w="semibold" tabular style={styles.eatenNumber}>
+          {shown.toLocaleString()}
+        </T>
+        <T v="xs" c={colors.mutedForeground}>
+          cal
+        </T>
+      </View>
+      <CalorieStatusMark status={status} style={styles.figuresStatus} />
     </View>
   )
 }
@@ -564,16 +658,19 @@ function useKeyboardOpen(): boolean {
 const TAB_GAP = 2
 
 /**
- * The web's stretched `Segmented`: a tinted thumb under the chosen tab. Here
- * the thumb rides the pages under the finger as they are swiped, and the
- * label takes the accent once a page settles.
+ * The web's stretched `Segmented`: a flat track, and under the chosen tab the
+ * screen's one raised pane, riding the pages under the finger as they are
+ * swiped. The tab's icon takes the block's colour once a page settles.
  */
 function ComposerTabs({
   value,
+  accent,
   position,
   onChange,
 }: {
   value: ComposerTab
+  /** The block being logged into: the chosen tab's icon. */
+  accent: string
   /** Where the pages are, in pages (0 = Search), as they scroll. */
   position: SharedValue<number>
   onChange: (value: ComposerTab) => void
@@ -585,9 +682,9 @@ function ComposerTabs({
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)
 
   return (
-    <View style={styles.tabs} accessibilityRole="tablist" accessibilityLabel="Food logging method">
+    <View style={[styles.tabs, controlStyle()]} accessibilityRole="tablist" accessibilityLabel="Food logging method">
       <View style={styles.tabsInner} onLayout={onLayout}>
-        {width > 0 ? <Animated.View style={[styles.tabThumb, { width: tabWidth }, thumb]} /> : null}
+        {width > 0 ? <Animated.View style={[styles.tabThumb, RAISED, { width: tabWidth }, thumb]} /> : null}
         {COMPOSER_TABS.map(({ id, label, icon: Icon }) => {
           const selected = id === value
           return (
@@ -605,11 +702,10 @@ function ComposerTabs({
                 on={selected}
                 style={styles.tabLabel}
                 render={(active) => {
-                  const color = active ? FOOD_PRIMARY : colors.mutedForeground
                   return (
                     <>
-                      <Icon size={sp(3.5)} color={color} strokeWidth={2} />
-                      <T v="xs" w="medium" c={color} numberOfLines={1}>
+                      <Icon size={sp(3.5)} color={active ? accent : mutedFg(0.6)} strokeWidth={2} />
+                      <T v="xs" w={active ? "semibold" : "medium"} c={active ? fg(0.95) : mutedFg(0.7)} numberOfLines={1}>
                         {label}
                       </T>
                     </>
@@ -627,26 +723,35 @@ function ComposerTabs({
 /** The clear button fades in with the first letter typed. */
 const clearIn = FadeIn.duration(160).easing(ease)
 
-/** Search stays in normal flow above the independently scrolling results. */
+/**
+ * One flat bar: the glass, what you type, and at its end the way out (clear)
+ * or, on Search, the scanner behind a hairline. It stays in normal flow above
+ * the results, which scroll by themselves. While it has the cursor its edge
+ * and icon take the block's colour; nothing else about it moves.
+ */
 function FoodSearchBar({
   inputRef,
   query,
   mode,
+  accent,
   onQueryChange,
   onScan,
 }: {
   inputRef: RefObject<SearchInput | null>
   query: string
   mode: "search" | "library"
+  /** The colour the bar's edge takes while it has the cursor. */
+  accent: string
   onQueryChange: (value: string) => void
   /** Search has the scanner; the Library does not. */
   onScan?: () => void
 }) {
   const [focused, setFocused] = useState(false)
-  const placeholder = mode === "library" ? "Search your library" : "Search for a food"
+  const placeholder = mode === "library" ? "Search your library" : "Search foods and brands"
   return (
     <View style={styles.searchBar}>
-      <View style={styles.searchField}>
+      <View style={[styles.searchField, focused && { borderColor: alpha(accent, 0.45) }]}>
+        <Search size={sp(4)} color={focused ? accent : mutedFg(0.5)} strokeWidth={2} />
         <TextInput
           ref={inputRef}
           value={query}
@@ -654,48 +759,50 @@ function FoodSearchBar({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={placeholder}
-          placeholderTextColor={mutedFg(0.6)}
-          selectionColor={FOOD_PRIMARY}
+          placeholderTextColor={mutedFg(0.5)}
+          selectionColor={accent}
           keyboardAppearance="dark"
           returnKeyType="search"
           autoCorrect={false}
           autoCapitalize="none"
           maxFontSizeMultiplier={1.25}
           accessibilityLabel={placeholder}
-          style={[styles.searchInput, focused && styles.searchInputFocused]}
+          style={styles.searchInput}
         />
-        <View style={styles.searchIcon} pointerEvents="none">
-          <Search size={sp(4)} color={mutedFg(0.5)} strokeWidth={2} />
-        </View>
         {query ? (
-          <Animated.View entering={clearIn} exiting={exit.fade} style={styles.searchClear}>
+          <Animated.View entering={clearIn} exiting={exit.fade}>
             <Press
               onPress={() => {
                 onQueryChange("")
                 inputRef.current?.focus()
               }}
               accessibilityLabel="Clear search"
-              hitSlop={6}
-              style={styles.searchClearButton}
+              hitSlop={8}
+              style={styles.searchClear}
             >
-              <X size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+              <X size={sp(3)} color={fg(0.8)} strokeWidth={2.5} />
             </Press>
           </Animated.View>
         ) : null}
+        {onScan ? (
+          <>
+            <View style={styles.searchRule} />
+            <Press
+              onPress={() => {
+                haptic("light")
+                onScan()
+              }}
+              feedback={false}
+              pressedOpacity={0.6}
+              accessibilityLabel="Scan a barcode"
+              hitSlop={6}
+              style={styles.scan}
+            >
+              <ScanBarcode size={sp(5)} color={fg(0.7)} strokeWidth={1.8} />
+            </Press>
+          </>
+        ) : null}
       </View>
-      {onScan ? (
-      <Press
-        onPress={() => {
-          haptic("light")
-          onScan()
-        }}
-        feedback={false}
-        accessibilityLabel="Scan a barcode"
-        style={styles.scan}
-      >
-        <Barcode size={sp(5)} color={fg(0.75)} strokeWidth={2} />
-      </Press>
-      ) : null}
     </View>
   )
 }
@@ -706,86 +813,73 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: sp(3),
+    gap: sp(2.5),
     paddingLeft: sp(3),
     paddingRight: GUTTER,
     paddingTop: sp(2),
-    paddingBottom: sp(3),
-    borderBottomWidth: 1,
-    borderBottomColor: alpha(FOOD_PRIMARY, 0.25),
+    paddingBottom: sp(2.5),
   },
+  figures: { alignItems: "flex-end", flexShrink: 0 },
+  eaten: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  eatenNumber: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
+  figuresStatus: { marginLeft: 0, marginTop: -sp(0.5) },
   back: {
     width: sp(10),
     height: sp(10),
     borderRadius: 9999,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: white(0.05),
-    borderWidth: 1,
-    borderColor: white(0.08),
   },
-  headerText: { flex: 1, minWidth: 0, gap: sp(0.5) },
+  headerText: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  noShrink: { flexShrink: 0 },
+  subtitle: { flexDirection: "row", alignItems: "center", gap: sp(1.5), marginTop: sp(0.5) },
+  subtitleDot: { width: sp(1.5), height: sp(1.5), borderRadius: radius.full },
   // The box the slide-overs cover: everything between the header and the tray.
   body: { flex: 1, overflow: "hidden" },
   captureBody: { flex: 1, paddingHorizontal: GUTTER, paddingTop: sp(2) },
   footer: {
     paddingHorizontal: sp(5),
-    paddingTop: sp(3),
+    paddingTop: sp(2),
     paddingBottom: sp(3),
-    borderTopWidth: 1,
-    borderTopColor: white(0.07),
     gap: sp(2),
     backgroundColor: colors.background,
   },
-
-  tabsHeader: {
-    gap: sp(3),
-    paddingHorizontal: GUTTER,
-    paddingVertical: sp(3),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.07),
-  },
-  slotChip: {
-    alignSelf: "flex-start",
+  footerFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: -sp(6),
     height: sp(6),
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(1.5),
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.025),
-    paddingHorizontal: sp(2),
+    backgroundImage: `linear-gradient(180deg, ${alpha(colors.background, 0)}, ${colors.background})`,
   },
-  slotDot: { width: sp(1.5), height: sp(1.5), borderRadius: radius.full },
-  slotChipText: { letterSpacing: px(10) * 0.025 },
 
-  tabs: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: white(0.15),
-    backgroundColor: white(0.03),
-    padding: TAB_GAP,
+  // A little room above the tabs, so the edge of a view sliding over them never shows a sliver of them.
+  tabsHeader: {
+    paddingHorizontal: GUTTER,
+    paddingTop: sp(0.5),
+    paddingBottom: sp(1),
   },
+
+  tabs: { borderRadius: radius.full, padding: TAB_GAP + 1 },
   tabsInner: { flexDirection: "row", gap: TAB_GAP },
   tabThumb: {
     position: "absolute",
     left: 0,
     top: 0,
     bottom: 0,
-    borderRadius: radius.md,
-    backgroundColor: alpha(FOOD_PRIMARY, 0.1),
+    borderRadius: radius.full,
   },
   tabLabel: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1) },
   tab: {
     flex: 1,
     minWidth: 0,
-    minHeight: sp(10),
+    minHeight: sp(9),
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: sp(1),
-    borderRadius: radius.md,
+    borderRadius: radius.full,
     paddingHorizontal: sp(2),
   },
 
@@ -800,50 +894,43 @@ const styles = StyleSheet.create({
     paddingVertical: sp(2.5),
   },
 
-  searchBar: {
+  searchBar: { paddingHorizontal: GUTTER, paddingTop: sp(3) },
+  searchField: {
+    height: sp(12),
     flexDirection: "row",
     alignItems: "center",
-    gap: sp(2),
-    paddingHorizontal: GUTTER,
-    paddingVertical: sp(3),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.06),
-  },
-  searchField: { flex: 1, minWidth: 0, justifyContent: "center" },
-  searchInput: {
-    height: sp(11),
-    borderRadius: radius.lg,
+    gap: sp(2.5),
+    paddingLeft: sp(3.5),
+    borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: white(0.15),
-    backgroundColor: white(0.03),
+    borderColor: white(0.06),
+    backgroundColor: white(0.045),
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: "stretch",
+    backgroundColor: "transparent",
     paddingVertical: 0,
-    paddingLeft: sp(10),
-    paddingRight: sp(9),
+    paddingHorizontal: 0,
     color: colors.foreground,
     fontFamily: fontFamily.regular,
     fontSize: ui(16),
     outlineWidth: 0,
+    ...WEB_NO_OUTLINE,
   },
-  searchInputFocused: { borderColor: alpha(FOOD_PRIMARY, 0.5), backgroundColor: white(0.05) },
-  searchIcon: { position: "absolute", left: sp(3.5) },
-  searchClear: { position: "absolute", right: sp(1.5) },
-  searchClearButton: {
-    width: sp(8),
-    height: sp(8),
+  // The clear button: a small filled disc, iOS's own.
+  searchClear: {
+    width: sp(5),
+    height: sp(5),
+    marginRight: sp(3),
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.full,
+    backgroundColor: white(0.14),
   },
-  scan: {
-    width: sp(11),
-    height: sp(11),
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: white(0.15),
-    backgroundColor: white(0.03),
-  },
+  searchRule: { width: 1, height: sp(6), backgroundColor: white(0.08) },
+  scan: { width: sp(12), alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
 
   editButtons: { flexDirection: "row", gap: sp(2) },
 })

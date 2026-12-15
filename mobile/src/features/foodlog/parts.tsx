@@ -1,19 +1,39 @@
 /**
- * Pieces the log-food views share: the composer's red accent, a food's
- * picture, one food row, section headings, category chips and the form
- * input. Ports the small components at the bottom of UnifiedFoodSearch.tsx
- * (FoodRow, FoodArtwork, SectionHeading, CategoryChips) and the web's
- * `Input` / `surfaceCardClass` / `pillLinkClass` recipes as this dialog uses them.
+ * Pieces the log-food views share, drawn in the hub's food language so the
+ * screen reads as the inside of the Food area: the composer's red accent, the
+ * time-block card (ShelfCard, the timeline's dark card washed from its corner),
+ * one food (FoodRow, the timeline's entry row with a + at the end), the
+ * "tap to add" chips, category chips and the form inputs. Ports the small
+ * components at the bottom of UnifiedFoodSearch.tsx and the web's `Input` /
+ * `surfaceCardClass` / `pillLinkClass` recipes as this dialog uses them.
  */
 import { Image } from "expo-image"
-import { Plus, type LucideIcon } from "lucide-react-native"
-import type { ReactNode } from "react"
-import { ScrollView, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native"
+import { ChevronRight, Plus, type LucideIcon } from "lucide-react-native"
+import { useState, type ReactNode } from "react"
+import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native"
 
 import type { SavedFoodCategory } from "@/lib/calories/saved-food-category"
 
 import { foodEmojiForLabel, resolveFoodImage } from "~/features/hub/areas/food/foodLog"
-import { MACRO_COLOR, RED, Tx } from "~/features/hub/areas/food/parts"
+import {
+  MACRO_COLOR,
+  MacroPill,
+  RED,
+  ROUND,
+  Tx,
+  blockCardStyle,
+} from "~/features/hub/areas/food/parts"
 import { TintSwap, ToneLayer } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { Press } from "~/ui/Press"
@@ -21,10 +41,11 @@ import { T, fontFamily } from "~/ui/Text"
 
 /** The composer's `--primary`: inside the food sheet the accent is red, not the ladder yellow. */
 export const FOOD_PRIMARY = "#ff6467"
+/** The browser build's focus ring (`outline-style: auto` ignores a zero width); a phone draws none. */
+export const WEB_NO_OUTLINE = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as TextStyle
+
 /** Side padding of every view in the sheet, matching the sheet's own header. */
 export const GUTTER = sp(5)
-/** The badge behind a favorite's plus (the web's `bg-[#12161d]`). */
-const BADGE_SURFACE = "#12161d"
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10
@@ -32,7 +53,7 @@ function round1(value: number): number {
 
 /* ── Surfaces and small controls ────────────────────────────────────────── */
 
-/** The inset card (`surfaceCardClass`). */
+/** A flat container: hairline border and a faint fill, under the block cards in the order of things. */
 export function SurfaceCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, style]}>{children}</View>
 }
@@ -59,40 +80,116 @@ export function PillLink({
   )
 }
 
-/** The web's `Input` as the food sheet draws it (16px text, hairline border). */
-export function FoodInput({ style, ...input }: TextInputProps) {
+/* ── Surfaces: flat, cards, raised ──────────────────────────────────────── */
+
+/*
+ * Three levels, so the eye knows where to go. Controls (the tab track, a
+ * field, the stepper's buttons) are flat: a faint fill and a hairline. The
+ * block cards that hold the foods carry the colour and the light. Only two
+ * things are raised: the tab you are on and the + that logs a food.
+ */
+
+/** A flat control: a faint fill and a hairline, the hairline in `lit` while it has the cursor. */
+export function controlStyle(lit: string | null = null): ViewStyle {
+  return {
+    borderWidth: 1,
+    borderColor: lit ? alpha(lit, 0.45) : white(0.06),
+    backgroundColor: white(lit ? 0.055 : 0.04),
+  }
+}
+
+/** The one raised pane: under the tab you are on. */
+export const RAISED: ViewStyle = {
+  borderWidth: 1,
+  borderColor: white(0.13),
+  backgroundColor: "#171c24",
+  backgroundImage: `linear-gradient(180deg, ${white(0.09)}, ${white(0.02)})`,
+  boxShadow: `inset 0 1px 0 ${white(0.12)}, 0 2px 6px rgba(0, 0, 0, 0.45)`,
+}
+
+/**
+ * A flat text field, its edge drawn in `accent` while it has the cursor.
+ * `style` places and sizes the field; `children` sit over it (a unit at its end).
+ */
+export function FoodInput({
+  style,
+  accent = FOOD_PRIMARY,
+  children,
+  onFocus,
+  onBlur,
+  ...input
+}: Omit<TextInputProps, "style"> & { style?: StyleProp<ViewStyle>; accent?: string; children?: ReactNode }) {
+  const [focused, setFocused] = useState(false)
   return (
-    <TextInput
-      placeholderTextColor={mutedFg(0.6)}
-      selectionColor={FOOD_PRIMARY}
-      keyboardAppearance="dark"
-      maxFontSizeMultiplier={1.25}
-      {...input}
-      style={[styles.input, style]}
-    />
+    <View style={[styles.field, controlStyle(focused ? accent : null), style]}>
+      <TextInput
+        placeholderTextColor={mutedFg(0.55)}
+        selectionColor={accent}
+        keyboardAppearance="dark"
+        maxFontSizeMultiplier={1.25}
+        {...input}
+        onFocus={(event) => {
+          setFocused(true)
+          onFocus?.(event)
+        }}
+        onBlur={(event) => {
+          setFocused(false)
+          onBlur?.(event)
+        }}
+        style={styles.input}
+      />
+      {children}
+    </View>
   )
 }
 
-/** A label over an input (`text-xs font-medium text-muted-foreground`). */
+/** A field's name over it, in the cards' small capitals (a macro's in its colour). */
+export function FieldLabel({ label, color = mutedFg(0.6), note }: { label: string; color?: string; note?: string }) {
+  return (
+    <Tx size={px(10)} w="semibold" c={color} numberOfLines={1} style={styles.fieldLabel}>
+      {label.toUpperCase()}
+      {note ? (
+        <Tx size={px(10)} w="medium" c={mutedFg(0.4)}>
+          {"  "}
+          {note.toUpperCase()}
+        </Tx>
+      ) : null}
+    </Tx>
+  )
+}
+
+/** A label over a field. */
 export function LabeledInput({
   label,
+  labelColor,
   suffix,
+  accent,
   style,
   ...input
-}: TextInputProps & { label: string; suffix?: string; style?: StyleProp<ViewStyle> }) {
+}: Omit<TextInputProps, "style"> & {
+  label: string
+  labelColor?: string
+  suffix?: string
+  accent?: string
+  style?: StyleProp<ViewStyle>
+}) {
   return (
     <View style={style}>
-      <T v="xs" w="medium" c={colors.mutedForeground}>
-        {label}
-      </T>
-      <View style={styles.labeledWrap}>
-        <FoodInput accessibilityLabel={label} {...input} style={[styles.inputTall, suffix ? styles.inputSuffixed : null]} />
+      <FieldLabel label={label} color={labelColor} />
+      <FoodInput
+        accessibilityLabel={label}
+        accent={accent}
+        {...input}
+        style={[styles.inputTall, suffix ? styles.inputSuffixed : null]}
+      >
         {suffix ? (
-          <Tx size={px(11)} c={colors.mutedForeground} style={styles.suffix}>
-            {suffix}
-          </Tx>
+          <View style={styles.suffix} pointerEvents="none">
+            <Tx size={px(11)} c={mutedFg(0.5)}>
+              {suffix}
+            </Tx>
+          </View>
         ) : null}
-      </View>
+      </FoodInput>
     </View>
   )
 }
@@ -148,23 +245,105 @@ export function FoodArtwork({
   )
 }
 
-/** A favorite's artwork with the small plus badge on its corner. */
-export function FavoriteArtwork({ src, label }: { src: string | null; label: string }) {
+/* ── The block card ─────────────────────────────────────────────────────── */
+
+/**
+ * A shelf of foods in a time block's card (FoodTimeline's SlotBlock): the
+ * title in small capitals in the card's colour, a quiet caption or a control
+ * at the end of that line, and the foods under it. `accent` null is the same
+ * card in neutral; `strong` lights it as the timeline lights the block you
+ * are in.
+ */
+export function ShelfCard({
+  title,
+  caption,
+  accent,
+  strong = false,
+  icon: Icon,
+  trailing,
+  children,
+  style,
+}: {
+  title: string
+  caption?: string
+  accent: string | null
+  strong?: boolean
+  icon?: LucideIcon
+  trailing?: ReactNode
+  children?: ReactNode
+  style?: StyleProp<ViewStyle>
+}) {
+  const titleColor = accent ?? fg(0.7)
   return (
-    <View>
-      <FoodArtwork src={src} label={label} size="sm" />
-      <View style={styles.favoriteBadge}>
-        <Plus size={sp(3)} color={mutedFg(0.7)} strokeWidth={2} />
+    <View style={[blockCardStyle(accent, strong), styles.shelf, style]}>
+      <View style={styles.shelfHead}>
+        {Icon ? <Icon size={sp(3.5)} color={accent ? alpha(accent, 0.9) : mutedFg(0.6)} strokeWidth={2} /> : null}
+        <Tx size={px(10)} w="semibold" c={titleColor} accessibilityRole="header" numberOfLines={1} style={styles.shelfTitle}>
+          {title.toUpperCase()}
+        </Tx>
+        {trailing ??
+          (caption ? (
+            <Tx size={px(9)} c={mutedFg(0.5)} numberOfLines={1} style={styles.shelfCaption}>
+              {caption.toUpperCase()}
+            </Tx>
+          ) : null)}
       </View>
+      {children}
     </View>
+  )
+}
+
+/** A card that is one tappable line: an icon, a title and what it opens ("Restaurant menus ›"). */
+export function LinkCard({
+  icon: Icon,
+  title,
+  caption,
+  accent,
+  onPress,
+  disabled,
+  accessibilityLabel,
+}: {
+  icon: LucideIcon
+  title: string
+  caption?: string
+  accent: string | null
+  onPress: () => void
+  disabled?: boolean
+  accessibilityLabel?: string
+}) {
+  return (
+    <Press
+      onPress={onPress}
+      disabled={disabled}
+      pressedScale={0.985}
+      accessibilityLabel={accessibilityLabel ?? title}
+      style={[styles.link, controlStyle()]}
+    >
+      <View style={[styles.linkIcon, accent ? { borderColor: alpha(accent, 0.28), backgroundColor: alpha(accent, 0.1) } : null]}>
+        <Icon size={sp(4)} color={accent ?? mutedFg(0.8)} strokeWidth={2} />
+      </View>
+      <View style={styles.fill}>
+        <T v="sm" w="medium" c={fg(0.92)}>
+          {title}
+        </T>
+        {caption ? (
+          <Tx size={px(11)} c={mutedFg(0.65)} style={styles.linkCaption}>
+            {caption}
+          </Tx>
+        ) : null}
+      </View>
+      <ChevronRight size={sp(4)} color={mutedFg(0.5)} strokeWidth={2} />
+    </Press>
   )
 }
 
 /* ── One food ───────────────────────────────────────────────────────────── */
 
 /**
- * Tapping the body opens the portion editor; the + logs it at its usual
- * portion, so a repeat log is one tap and an unusual one is two.
+ * The timeline's food row with an add button at its end. Tapping the food
+ * opens its details (the portion, and what else can be done with it); the +
+ * logs it at its usual portion, so a repeat log is one tap and an unusual one
+ * is two.
  */
 export function FoodRow({
   name,
@@ -175,9 +354,9 @@ export function FoodRow({
   portion,
   image,
   recipe = false,
+  accent = FOOD_PRIMARY,
   onOpen,
   onAdd,
-  accessory,
 }: {
   name: string
   calories: number | null
@@ -187,10 +366,12 @@ export function FoodRow({
   portion: string | null
   image: string | null
   recipe?: boolean
+  /** The add button's colour: the block the food goes into. */
+  accent?: string
   onOpen: () => void
   onAdd: () => void
-  accessory?: ReactNode
 }) {
+  const hasMacros = protein != null || fat != null || carbs != null
   const summary = [
     calories != null ? `${Math.round(calories)} calories` : null,
     protein != null ? `${round1(protein)} grams protein` : null,
@@ -207,102 +388,130 @@ export function FoodRow({
         pressedOpacity={0.7}
         pressedScale={0.99}
         accessibilityLabel={`${name}. ${summary}`}
-        accessibilityHint={recipe ? "Adds every ingredient" : "Opens the portion"}
+        accessibilityHint={recipe ? "Adds every ingredient" : "Opens the food's details"}
         style={styles.rowMain}
       >
-        <FoodArtwork src={image} label={name} recipe={recipe} />
+        <FoodArtwork src={image} label={name} recipe={recipe} size="sm" />
         <View style={styles.rowText}>
-          <T v="sm" w="medium" c={fg(0.92)} numberOfLines={2} style={styles.rowName}>
+          <Tx size={ui(13)} w="medium" c={fg(0.92)} numberOfLines={2} style={styles.rowName}>
             {name}
-          </T>
+          </Tx>
           <View style={styles.rowMeta}>
-            {calories != null ? (
-              <Tx size={px(10)} w="semibold" c={alpha(RED[200], 0.85)} tabular>
-                {Math.round(calories)}
-              </Tx>
-            ) : null}
-            {protein != null ? (
-              <Tx size={px(10)} c={MACRO_COLOR.protein} tabular>
-                {round1(protein)}P
-              </Tx>
-            ) : null}
-            {fat != null ? (
-              <Tx size={px(10)} c={MACRO_COLOR.fat} tabular>
-                {round1(fat)}F
-              </Tx>
-            ) : null}
-            {carbs != null ? (
-              <Tx size={px(10)} c={MACRO_COLOR.carbs} tabular>
-                {round1(carbs)}C
-              </Tx>
-            ) : null}
+            {protein != null ? <MacroPill value={protein} letter="P" color={MACRO_COLOR.protein} /> : null}
+            {fat != null ? <MacroPill value={fat} letter="F" color={MACRO_COLOR.fat} /> : null}
+            {carbs != null ? <MacroPill value={carbs} letter="C" color={MACRO_COLOR.carbs} /> : null}
             {portion ? (
-              <Tx size={px(10)} c={mutedFg(0.5)} tabular numberOfLines={1} style={styles.shrink}>
-                · {portion}
+              <Tx size={px(10)} c={mutedFg(0.48)} tabular numberOfLines={1} style={styles.shrink}>
+                {hasMacros ? "· " : ""}
+                {portion}
               </Tx>
             ) : null}
           </View>
         </View>
+        {calories != null ? (
+          <View style={styles.rowCalories}>
+            <Tx size={ui(13)} w="semibold" c={alpha(RED[100], 0.9)} tabular>
+              {Math.round(calories).toLocaleString()}
+            </Tx>
+            <Tx size={px(8)} w="semibold" c={mutedFg(0.45)} style={styles.calUnit}>
+              CAL
+            </Tx>
+          </View>
+        ) : null}
       </Press>
-      {accessory}
-      <Press onPress={onAdd} feedback={false} accessibilityLabel={`Add ${name}`} hitSlop={4} pressedScale={0.9} style={styles.rowAdd}>
-        <Plus size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
-      </Press>
+      <AddButton accent={accent} label={`Add ${name}`} onPress={onAdd} />
     </View>
   )
 }
 
-/** The round icon button beside a row's + (edit, hide, save). */
-export function RowAccessory({
-  icon: Icon,
-  label,
-  onPress,
-  disabled,
-  tone = 0.7,
-  children,
-}: {
-  icon?: LucideIcon
-  label: string
-  onPress: () => void
-  disabled?: boolean
-  /** Opacity of the muted icon colour. */
-  tone?: number
-  children?: ReactNode
-}) {
+/** The + is raised, the one thing on a row meant to be pressed: lit from above, a shadow under it. */
+function addRaised(accent: string): ViewStyle {
+  return {
+    borderColor: alpha(accent, 0.4),
+    backgroundColor: alpha(accent, 0.12),
+    backgroundImage: `linear-gradient(180deg, ${alpha(accent, 0.2)}, ${alpha(accent, 0.06)})`,
+    boxShadow: `inset 0 1px 0 ${white(0.12)}, 0 2px 6px rgba(0, 0, 0, 0.45)`,
+  }
+}
+
+/** The round + that logs a food at its usual portion, tinted with the block it goes into. */
+export function AddButton({ accent, label, onPress }: { accent: string; label: string; onPress: () => void }) {
   return (
-    <Press onPress={onPress} disabled={disabled} accessibilityLabel={label} pressedOpacity={0.6} style={styles.accessory}>
-      {children ?? (Icon ? <Icon size={sp(4)} color={mutedFg(tone)} strokeWidth={2} /> : null)}
+    <Press
+      onPress={onPress}
+      feedback={false}
+      accessibilityLabel={label}
+      hitSlop={6}
+      pressedScale={0.88}
+      style={[styles.add, addRaised(accent)]}
+    >
+      <Plus size={sp(4)} color={accent} strokeWidth={2.25} />
     </Press>
   )
 }
 
-/* ── Section chrome ─────────────────────────────────────────────────────── */
-
-export function SectionHeading({
-  icon: Icon,
-  title,
-  caption,
-  trailing,
+/**
+ * Foods to add in one tap, as the timeline's "You usually eat" chips: a plus,
+ * the name and its calories, side by side in a strip that scrolls sideways.
+ */
+export function FoodChips({
+  foods,
+  pendingId,
+  onAdd,
 }: {
-  icon: LucideIcon
-  title: string
-  caption?: string
-  /** Replaces the caption (the Recipes shelf's "New" pill, a chevron). */
-  trailing?: ReactNode
+  foods: Array<{ id: string; name: string; calories: number }>
+  pendingId?: string | null
+  onAdd: (id: string) => void
 }) {
   return (
-    <View style={styles.heading}>
-      <Icon size={sp(3.5)} color={mutedFg(0.6)} strokeWidth={2} />
-      <T v="hudSubsection" c={fg(0.75)} accessibilityRole="header" style={styles.headingTitle}>
-        {title}
-      </T>
-      {trailing ??
-        (caption ? (
-          <Tx size={px(9)} c={mutedFg(0.45)}>
-            {caption}
-          </Tx>
-        ) : null)}
-    </View>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={styles.foodChipScroll}
+      contentContainerStyle={styles.foodChips}
+    >
+      {foods.map((food) => {
+        const pending = pendingId === food.id
+        return (
+          <Press
+            key={food.id}
+            disabled={pending}
+            onPress={() => onAdd(food.id)}
+            feedback="light"
+            hitSlop={{ top: 8, bottom: 8 }}
+            accessibilityLabel={`Add ${food.name}, ${Math.round(food.calories)} calories`}
+            style={styles.foodChip}
+          >
+            {pending ? (
+              <ActivityIndicator size="small" color={mutedFg(0.6)} style={styles.foodChipSpinner} />
+            ) : (
+              <Plus size={sp(3.5)} color={mutedFg(0.5)} strokeWidth={2} />
+            )}
+            <Tx size={px(11)} w="medium" c={fg(0.8)} numberOfLines={1} style={styles.foodChipName}>
+              {food.name}
+            </Tx>
+            <Tx size={px(10)} c={mutedFg(0.5)} tabular>
+              {Math.round(food.calories)}
+            </Tx>
+          </Press>
+        )
+      })}
+    </ScrollView>
+  )
+}
+
+/** A quiet line inside a shelf (an empty shelf's invitation, an error). */
+export function ShelfNote({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "error" }) {
+  return (
+    <Tx
+      size={px(11)}
+      c={tone === "error" ? colors.destructive : mutedFg(0.55)}
+      accessibilityRole={tone === "error" ? "alert" : undefined}
+      style={styles.shelfNote}
+    >
+      {children}
+    </Tx>
   )
 }
 
@@ -314,15 +523,19 @@ export function GroupLabel({ label }: { label: string }) {
   )
 }
 
+/** A shelf's filter: the chosen chip lit in the shelf's colour (raised glass on a neutral shelf). */
 export function CategoryChips({
   value,
   options,
+  accent = null,
   onChange,
 }: {
   value: "all" | SavedFoodCategory
   options: Array<{ id: SavedFoodCategory; label: string; count: number }>
+  accent?: string | null
   onChange: (next: "all" | SavedFoodCategory) => void
 }) {
+  const onTone = accent ? { borderColor: alpha(accent, 0.45), backgroundColor: alpha(accent, 0.14) } : CHIP_ACTIVE
   return (
     <ScrollView
       horizontal
@@ -331,11 +544,12 @@ export function CategoryChips({
       contentContainerStyle={styles.chips}
       style={styles.chipsScroll}
     >
-      <Chip active={value === "all"} onPress={() => onChange("all")} label="All" />
+      <Chip active={value === "all"} onTone={onTone} onPress={() => onChange("all")} label="All" />
       {options.map((option) => (
         <Chip
           key={option.id}
           active={value === option.id}
+          onTone={onTone}
           onPress={() => onChange(option.id)}
           label={option.label}
           count={option.count}
@@ -345,7 +559,19 @@ export function CategoryChips({
   )
 }
 
-function Chip({ active, onPress, label, count }: { active: boolean; onPress: () => void; label: string; count?: number }) {
+function Chip({
+  active,
+  onTone,
+  onPress,
+  label,
+  count,
+}: {
+  active: boolean
+  onTone: { borderColor: string; backgroundColor: string }
+  onPress: () => void
+  label: string
+  count?: number
+}) {
   return (
     <Press
       onPress={onPress}
@@ -354,12 +580,12 @@ function Chip({ active, onPress, label, count }: { active: boolean; onPress: () 
       style={styles.chip}
     >
       {/* `transition-colors`: the chosen chip's outline, fill and label fade over (150ms). */}
-      <ToneLayer on={active} off={CHIP_IDLE} onTone={CHIP_ACTIVE} radius={radius.full} duration={150} />
+      <ToneLayer on={active} off={CHIP_IDLE} onTone={onTone} radius={radius.full} duration={150} />
       <TintSwap
         on={active}
         duration={150}
         render={(selected) => (
-          <Tx size={px(11)} w="medium" c={selected ? colors.foreground : mutedFg(0.7)}>
+          <Tx size={px(11)} w="medium" c={selected ? fg(0.95) : mutedFg(0.7)}>
             {label}
             {count != null ? (
               <Tx size={px(11)} w="medium" c={mutedFg(0.5)} tabular>
@@ -374,15 +600,17 @@ function Chip({ active, onPress, label, count }: { active: boolean; onPress: () 
   )
 }
 
-const CHIP_ACTIVE = { borderColor: fg(0.3), backgroundColor: white(0.08) }
-const CHIP_IDLE = { borderColor: white(0.08), backgroundColor: white(0) }
+const CHIP_ACTIVE = { borderColor: white(0.2), backgroundColor: white(0.09) }
+const CHIP_IDLE = { borderColor: white(0.08), backgroundColor: white(0.025) }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   card: {
-    borderRadius: radius.xl,
+    overflow: "hidden",
+    borderRadius: ROUND["2xl"],
     borderWidth: 1,
-    borderColor: white(0.1),
+    borderColor: white(0.06),
     backgroundColor: white(0.025),
   },
   pillLink: {
@@ -397,23 +625,23 @@ const styles = StyleSheet.create({
   },
   pillLinkTall: { minHeight: sp(11) },
 
+  field: { height: sp(10), borderRadius: ROUND.lg, justifyContent: "center" },
   input: {
-    height: sp(10),
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: white(0.15),
-    backgroundColor: white(0.03),
+    flex: 1,
+    alignSelf: "stretch",
+    backgroundColor: "transparent",
     paddingVertical: 0,
     paddingHorizontal: sp(3),
     color: colors.foreground,
     fontFamily: fontFamily.regular,
     fontSize: ui(16),
     outlineWidth: 0,
+    ...WEB_NO_OUTLINE,
   },
-  inputTall: { height: sp(12) },
-  inputSuffixed: { paddingRight: sp(7) },
-  labeledWrap: { marginTop: sp(1.5), justifyContent: "center" },
-  suffix: { position: "absolute", right: sp(2.5) },
+  inputTall: { height: sp(12), marginTop: sp(1.5), borderRadius: ROUND.xl },
+  inputSuffixed: { paddingRight: sp(5) },
+  fieldLabel: { letterSpacing: px(10) * 0.14 },
+  suffix: { position: "absolute", right: sp(3), top: 0, bottom: 0, justifyContent: "center" },
 
   artworkImage: { backgroundColor: white(0.035) },
   artworkFallback: {
@@ -423,63 +651,72 @@ const styles = StyleSheet.create({
     borderColor: white(0.1),
     backgroundColor: white(0.025),
   },
-  favoriteBadge: {
-    position: "absolute",
-    right: -sp(1),
-    bottom: -sp(1),
-    width: sp(5),
-    height: sp(5),
-    borderRadius: radius.full,
+  shelf: { paddingHorizontal: sp(3), paddingTop: sp(2.5), paddingBottom: sp(1.5) },
+  shelfHead: { flexDirection: "row", alignItems: "center", gap: sp(1.5), minHeight: sp(6) },
+  shelfTitle: { flexShrink: 1, letterSpacing: px(10) * 0.14 },
+  shelfCaption: { marginLeft: "auto", flexShrink: 1, letterSpacing: px(9) * 0.05 },
+  shelfNote: { paddingHorizontal: sp(1.5), paddingTop: sp(1.5), paddingBottom: sp(2), lineHeight: px(11) * 1.625 },
+
+  link: { flexDirection: "row", alignItems: "center", gap: sp(3), borderRadius: ROUND.xl, paddingHorizontal: sp(3), paddingVertical: sp(3) },
+  linkIcon: {
+    width: sp(9),
+    height: sp(9),
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: BADGE_SURFACE,
+    borderRadius: ROUND.lg,
+    backgroundColor: white(0.05),
   },
+  linkCaption: { marginTop: sp(0.5) },
 
-  row: {
+  row: { flexDirection: "row", alignItems: "center", gap: sp(2) },
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: sp(2.5),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.05),
+    borderRadius: ROUND.lg,
+    paddingHorizontal: sp(1.5),
+    paddingVertical: sp(2),
   },
-  rowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(3), paddingVertical: sp(4) },
   rowText: { flex: 1, minWidth: 0 },
-  rowName: { lineHeight: rem(0.875) * 1.375 },
+  rowName: { lineHeight: ui(13) * 1.375 },
   rowMeta: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "baseline",
     columnGap: sp(2),
-    marginTop: sp(1),
+    rowGap: sp(0.5),
+    marginTop: sp(0.5),
   },
-  rowAdd: {
+  rowCalories: { alignItems: "flex-end" },
+  calUnit: { letterSpacing: px(8) * 0.12 },
+  add: {
     width: sp(9),
     height: sp(9),
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: white(0.09),
-  },
-  accessory: {
-    width: sp(11),
-    height: sp(11),
-    borderRadius: radius.full,
-    alignItems: "center",
-    justifyContent: "center",
   },
 
-  heading: {
+  foodChipScroll: { marginHorizontal: -sp(3) },
+  foodChips: { gap: sp(1.5), paddingHorizontal: sp(3), paddingTop: sp(1.5), paddingBottom: sp(2) },
+  foodChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: sp(2),
-    paddingBottom: sp(2),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.07),
+    gap: sp(1.5),
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.03),
+    paddingVertical: sp(1.5),
+    paddingLeft: sp(2),
+    paddingRight: sp(3),
   },
-  headingTitle: { flex: 1 },
+  foodChipSpinner: { width: sp(3.5), height: sp(3.5), transform: [{ scale: 0.6 }] },
+  foodChipName: { maxWidth: rem(10) },
+
   groupLabel: { paddingHorizontal: sp(1), paddingTop: sp(3), paddingBottom: sp(1), letterSpacing: px(10) * 0.14 },
 
   chipsScroll: { marginHorizontal: -sp(1) },

@@ -21,16 +21,11 @@
  * Motion: the calories eaten count to their new total after a log, and the
  * macro line grows in with the day's first food and settles to new totals.
  */
-import { ArrowDown, ArrowUp, Check, Utensils } from "lucide-react-native"
+import { Utensils } from "lucide-react-native"
 import { useCallback, useState } from "react"
 import { Platform, StyleSheet, View } from "react-native"
 
-import {
-  FALLBACK_CALORIE_GOAL_MODE,
-  isCalorieGoalHit,
-  parseCalorieGoalMode,
-  type CalorieGoalMode,
-} from "@/lib/calorie-goal-mode"
+import { FALLBACK_CALORIE_GOAL_MODE, parseCalorieGoalMode } from "@/lib/calorie-goal-mode"
 import { resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
 import type { WeekCalorieAverage } from "@/lib/calories/week-average"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
@@ -40,14 +35,22 @@ import { useLogSaved } from "~/data/query"
 import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditMealSheet"
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
 import { useFoodLog, type FoodLog, type SlotTotals } from "~/features/hub/areas/food/foodLog"
-import { FOOD_COLOR, MacroRow, ROUND, Tx } from "~/features/hub/areas/food/parts"
+import {
+  CalorieStatusMark,
+  compactCalorieStatus,
+  FOOD_COLOR,
+  MacroRow,
+  ROUND,
+  Tx,
+  type CalorieStatus,
+} from "~/features/hub/areas/food/parts"
 import { useCountTo } from "~/features/hub/areas/water/motion"
 import { useDashboard, type DashboardData } from "~/features/hub/data"
 import { FeedAreaTitle, FeedIconTile, FeedSection } from "~/features/hub/feed/Feed"
 import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
-import { alpha, colors, mutedFg, px, rem, sp, ui } from "~/theme"
+import { colors, mutedFg, px, rem, sp } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { T } from "~/ui/Text"
 /** iOS cannot present one sheet while another is still sliding away. */
@@ -217,56 +220,6 @@ function WeekAverage({ average }: { average: WeekCalorieAverage }) {
   )
 }
 
-type CalorieStatus = { amount: number | null; label: string; dir: "up" | "down" | "hit"; color: string }
-
-/** An arrow (above or below the target, or a tick on it), the amount and its word, in the status's colour. */
-function CalorieStatusMark({ status }: { status: CalorieStatus }) {
-  const Icon = status.dir === "up" ? ArrowUp : status.dir === "down" ? ArrowDown : Check
-  const amount = status.amount != null ? status.amount.toLocaleString() : null
-  return (
-    <View style={styles.status} accessible accessibilityLabel={amount ? `${amount} ${status.label}` : status.label}>
-      <View style={styles.statusIcon}>
-        <Icon size={STATUS_ICON} color={status.color} strokeWidth={2.75} />
-      </View>
-      {amount ? (
-        <Tx size={rem(0.8125)} w="semibold" c={status.color} tabular>
-          {amount}
-        </Tx>
-      ) : null}
-      <Tx size={px(10)} w="bold" c={alpha(status.color, 0.85)}>
-        {status.label}
-      </Tx>
-    </View>
-  )
-}
-
-const STATUS_ICON = rem(0.6875)
-
-/**
- * The web's day status line (calorieDayStatusLine), cut down to fit the
- * header's one line: "1,620 left", "520 over", "830 to go", "on target".
- * Green when the day is where the goal wants it, red past a cut's target,
- * amber while a bulk still has a way to go.
- */
-function compactCalorieStatus(consumed: number, target: number, mode: CalorieGoalMode): CalorieStatus {
-  const over = Math.max(0, Math.round(consumed - target))
-  const left = Math.max(0, Math.round(target - consumed))
-  if (mode === "bulk") {
-    if (consumed >= target) {
-      return over > 0
-        ? { amount: over, label: "over", dir: "up", color: colors.positive }
-        : { amount: null, label: "target hit", dir: "hit", color: colors.positive }
-    }
-    return { amount: left, label: "to go", dir: "down", color: colors.amber }
-  }
-  if (mode === "maintain" && isCalorieGoalHit(consumed, target, mode)) {
-    return { amount: null, label: "on target", dir: "hit", color: colors.positive }
-  }
-  return over > 0
-    ? { amount: over, label: "over", dir: "up", color: colors.negative }
-    : { amount: left, label: "left", dir: "down", color: colors.positive }
-}
-
 /* ── Detail: the day's timeline ─────────────────────────────────────── */
 
 function FoodDetail({
@@ -327,10 +280,6 @@ const styles = StyleSheet.create({
   macros: { columnGap: sp(2.5) },
   eaten: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   eatenNumber: { lineHeight: rem(1.5), letterSpacing: rem(1.125) * -0.025 },
-  // At the end of the first line.
-  status: { marginLeft: "auto", flexShrink: 0, flexDirection: "row", alignItems: "baseline", gap: sp(1) },
-  // A shape has no baseline, so it sits on the text's: nudged down to centre on the figures.
-  statusIcon: { transform: [{ translateY: ui(1.5) }] },
   weekAverage: { marginLeft: "auto", flexShrink: 1 },
 
   detail: { paddingHorizontal: sp(0.5) },

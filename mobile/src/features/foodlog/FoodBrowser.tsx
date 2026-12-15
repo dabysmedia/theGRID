@@ -1,10 +1,12 @@
 /**
  * Finding a food: the Search shelves (favorites, this block's picks, recents,
  * and, while typing, the user's own foods above the food database) and the
- * Library (saved foods by category, recipes, restaurant menus). Tapping a food
- * hands it to the log-food screen, which slides its portion in over everything
- * (see portion.tsx); the + adds it at its usual portion. Port of
- * src/components/calories/UnifiedFoodSearch.tsx; the results are one FlatList.
+ * Library (saved foods by category, recipes, restaurant menus). Each shelf is
+ * a card in the food timeline's language, its foods the timeline's rows.
+ * Tapping a food hands it to the log-food screen, which slides its details in
+ * over everything (see portion.tsx: the portion, and hiding, editing or saving
+ * the food); the + adds it at its usual portion. Port of
+ * src/components/calories/UnifiedFoodSearch.tsx; the shelves are one FlatList.
  * The screen mounts one browser per page (Search, Library), each with its own query.
  */
 import {
@@ -12,17 +14,16 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  ChevronRight,
-  EyeOff,
-  PencilLine,
+  Clock,
   Plus,
   Search,
+  Sparkles,
   Store,
   Utensils,
   type LucideIcon,
 } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, View } from "react-native"
+import { FlatList, ScrollView, StyleSheet, View } from "react-native"
 import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
@@ -36,7 +37,7 @@ import {
 } from "@/lib/calories/food-search-ranking"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import type { Recipe, SavedMeal } from "@/lib/calories/log-food"
-import { MEAL_SLOT_LABEL, type MealSlot } from "@/lib/calories/meal-slots"
+import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, type MealSlot } from "@/lib/calories/meal-slots"
 import {
   categoryFromSearchQuery,
   groupBySavedFoodCategory,
@@ -45,28 +46,29 @@ import {
 } from "@/lib/calories/saved-food-category"
 
 import { apiFetch } from "~/api/client"
-import { Tx } from "~/features/hub/areas/food/parts"
+import { FOOD_COLOR, MACRO_COLOR, Tx, blockCardStyle } from "~/features/hub/areas/food/parts"
 import {
   CategoryChips,
   FOOD_PRIMARY,
-  FavoriteArtwork,
-  FoodArtwork,
+  FoodChips,
   FoodRow,
   GUTTER,
   GroupLabel,
-  RowAccessory,
-  SectionHeading,
+  LinkCard,
+  ShelfCard,
+  ShelfNote,
 } from "~/features/foodlog/parts"
+import type { FoodActions } from "~/features/foodlog/useFoodActions"
 import { frequentUnit, nameOf, type SelectedFood } from "~/features/foodlog/portion"
 import { FatSecretAttribution, showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import { Pulse, Reveal, useHeld } from "~/features/profile/motion"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
-import { colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
+import { alpha, colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
 import { haptic } from "~/ui/haptics"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
-import { ease, easeGlide, enter, useTimedValue } from "~/ui/motion"
+import { ease, enter, useTimedValue } from "~/ui/motion"
 
 /** Which shelf of foods the composer is showing. */
 export type FoodBrowseMode = "search" | "library"
@@ -92,31 +94,39 @@ type FoodItem = {
   recipe?: boolean
   /** What the row opens and adds. */
   target: SelectedFood | { kind: "recipe"; recipe: Recipe }
-  accessory: "edit" | "hide" | "save" | null
 }
 
-/** One row of the results list. `gap` marks the first row of a shelf. */
-type BrowseItem =
-  | { type: "hiddenList"; key: string }
-  | {
-      type: "heading"
-      key: string
-      icon: LucideIcon
-      title: string
-      caption?: string
-      action?: "newRecipe" | "restaurants"
-      gap: boolean
-    }
+/** What a shelf's card holds, top to bottom. */
+type ShelfPart =
   | { type: "chips"; key: string; scope: "library" | "catalog"; options: CategoryOption[] }
   | { type: "group"; key: string; label: string }
-  | { type: "favorites"; key: string; gap: boolean }
   | { type: "note"; key: string; text: string }
   | { type: "skeleton"; key: string }
   | { type: "catalogError"; key: string; message: string }
+  | FoodItem
+
+type Shelf = {
+  type: "shelf"
+  key: string
+  icon: LucideIcon
+  title: string
+  caption?: string
+  /** The card's colour; null is a neutral card. */
+  accent: string | null
+  strong?: boolean
+  action?: "newRecipe"
+  parts: ShelfPart[]
+}
+
+/** One card of the list. */
+type BrowseItem =
+  | { type: "hiddenList"; key: string }
+  | { type: "favorites"; key: string }
+  | { type: "restaurants"; key: string }
   | { type: "empty"; key: string }
   | { type: "suggestions"; key: string; words: string[] }
   | { type: "attribution"; key: string }
-  | FoodItem
+  | Shelf
 
 function catalogCategoryOf(food: CatalogFoodResult): SavedFoodCategory {
   return inferSavedFoodCategory({
@@ -145,10 +155,9 @@ export function FoodBrowser({
   onAddSaved,
   onAddFrequent,
   onAddRecipe,
-  onSaveCatalog,
-  onEditSaved,
   onOpenFood,
   onQueryChange,
+  actions,
   added,
 }: {
   savedMeals: SavedMeal[]
@@ -171,10 +180,10 @@ export function FoodBrowser({
   onAddSaved: (food: SavedMeal, portion: PortionSelection) => void
   onAddFrequent: (food: FrequentFoodSuggestion, portion: PortionSelection) => void
   onAddRecipe: (recipe: Recipe) => void
-  onSaveCatalog: (food: CatalogFoodResult) => Promise<boolean>
-  onEditSaved: (food: SavedMeal) => void
-  /** A food was tapped: the screen opens its portion. */
+  /** A food was tapped: the screen opens its details. */
   onOpenFood: (food: SelectedFood) => void
+  /** Hiding and restoring suggestions, shared with the details view. */
+  actions: FoodActions
   /** The last food added from a portion view; a new id shows "… added to meal" again. */
   added: { name: string; id: number } | null
   /** Replaces the search text (a tapped autocomplete suggestion). Search page only. */
@@ -183,16 +192,11 @@ export function FoodBrowser({
   const [catalog, setCatalog] = useState<CatalogFoodResult[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [savingId, setSavingId] = useState<string | null>(null)
-  const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
   const [picks, setPicks] = useState<FrequentFoodSuggestion[]>([])
   const [recent, setRecent] = useState<FrequentFoodSuggestion[]>([])
   const [library, setLibrary] = useState<FrequentFoodSuggestion[]>([])
   const [hiddenFoods, setHiddenFoods] = useState<string[]>([])
   const [hiddenListOpen, setHiddenListOpen] = useState(false)
-  const [hiddenName, setHiddenName] = useState<string | null>(null)
-  const [suggestionBusy, setSuggestionBusy] = useState(false)
-  const [suggestionError, setSuggestionError] = useState<string | null>(null)
   const [addedName, setAddedName] = useState<string | null>(null)
   const [libraryCategory, setLibraryCategory] = useState<CategoryFilter>("all")
   // The database filter belongs to one search: typing something else shows everything again.
@@ -205,36 +209,18 @@ export function FoodBrowser({
 
   const catalogCategory = catalogFilter.query === query ? catalogFilter.value : "all"
   // Held so each feedback line folds away with its words still on it.
+  const { suggestionBusy, suggestionError, hiddenName, changeSuggestion } = actions
   const heldError = useHeld(suggestionError)
   const heldHidden = useHeld(hiddenName)
   const heldAdded = useHeld(addedName)
   const slotLabel = MEAL_SLOT_LABEL[mealSlot]
+  const slotAccent = MEAL_SLOT_ACCENT[mealSlot]
 
   useEffect(() => {
     if (!addedName) return
     const timer = setTimeout(() => setAddedName(null), 2200)
     return () => clearTimeout(timer)
   }, [addedName])
-
-  async function changeSuggestion(name: string, hidden: boolean) {
-    if (suggestionBusy) return
-    setSuggestionBusy(true)
-    setSuggestionError(null)
-    try {
-      const response = await apiFetch("/api/calories/frequent", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, hidden }),
-      })
-      if (!response.ok) throw new Error("failed")
-      setHiddenName(hidden ? name : null)
-      onSuggestionsChanged()
-    } catch {
-      setSuggestionError("Could not update picks. Please try again.")
-    } finally {
-      setSuggestionBusy(false)
-    }
-  }
 
   useEffect(() => {
     const requestId = ++frequentRequestRef.current
@@ -418,19 +404,6 @@ export function FoodBrowser({
     }
   }
 
-  async function saveCatalogFood(food: CatalogFoodResult) {
-    if (savingId) return
-    setSavingId(food.food_id)
-    try {
-      if (await onSaveCatalog(food)) {
-        haptic("success")
-        setSavedIds((current) => new Set(current).add(food.food_id))
-      }
-    } finally {
-      setSavingId(null)
-    }
-  }
-
   /* ── browse / results ─────────────────────────────────── */
 
   const restaurantCatalog = catalog.filter((food) => food.source === "restaurant")
@@ -458,7 +431,6 @@ export function FoodBrowser({
     portion: `${food.servingAmount} ${food.servingUnit}`,
     image: food.imageUrl,
     target: { kind: "saved", food },
-    accessory: "edit",
   })
   const frequentRow = (food: FrequentFoodSuggestion, key: string): FoodItem => ({
     type: "food",
@@ -471,7 +443,6 @@ export function FoodBrowser({
     portion: portionLabel(food),
     image: food.imageUrl,
     target: { kind: "frequent", food },
-    accessory: "hide",
   })
   const catalogRow = (food: CatalogFoodResult): FoodItem => ({
     type: "food",
@@ -484,32 +455,27 @@ export function FoodBrowser({
     portion: [food.brand_name, food.serving_description].filter(Boolean).join(" · "),
     image: food.image_url,
     target: { kind: "catalog", food },
-    accessory: "save",
   })
 
   const items: BrowseItem[] = []
-  let shelves = 0
-  const heading = (
+  const shelf = (
     key: string,
     icon: LucideIcon,
     title: string,
-    extra: { caption?: string; action?: "newRecipe" | "restaurants" } = {},
-  ) => {
-    items.push({ type: "heading", key, icon, title, gap: shelves > 0, ...extra })
-    shelves += 1
+    accent: string | null,
+    extra: { caption?: string; action?: "newRecipe"; strong?: boolean } = {},
+  ): ShelfPart[] => {
+    const parts: ShelfPart[] = []
+    items.push({ type: "shelf", key, icon, title, accent, parts, ...extra })
+    return parts
   }
 
-
   if (showLibrary) {
-    if (hiddenFoods.length > 0) {
-      items.push({ type: "hiddenList", key: "hidden-list" })
-      shelves += 1
-    }
     if (matchingSaved.length > 0) {
-      heading("saved", Bookmark, "Saved foods", { caption: `${visibleSaved.length}` })
+      const parts = shelf("saved", Bookmark, "Saved foods", FOOD_COLOR, { caption: `${visibleSaved.length}` })
       const grouped = savedCategoryOptions.length > 1
       if (grouped) {
-        items.push({
+        parts.push({
           type: "chips",
           key: "saved-chips",
           scope: "library",
@@ -517,20 +483,20 @@ export function FoodBrowser({
         })
       }
       for (const group of savedGroups) {
-        if (libraryCategory === "all" && grouped) items.push({ type: "group", key: `saved-group-${group.id}`, label: group.label })
-        for (const food of group.items) items.push(savedRow(food, `saved-${food.id}`))
+        if (libraryCategory === "all" && grouped) parts.push({ type: "group", key: `saved-group-${group.id}`, label: group.label })
+        for (const food of group.items) parts.push(savedRow(food, `saved-${food.id}`))
       }
     }
-    heading("recipes", BookOpen, "Recipes", { action: "newRecipe" })
+    const recipeParts = shelf("recipes", BookOpen, "Recipes", MACRO_COLOR.fat, { action: "newRecipe" })
     if (matchingRecipes.length === 0) {
-      items.push({
+      recipeParts.push({
         type: "note",
         key: "recipes-empty",
         text: "Build a recipe once — the ingredients, the photo, the totals — then log the whole thing in a tap.",
       })
     }
     for (const recipe of matchingRecipes) {
-      items.push({
+      recipeParts.push({
         type: "food",
         key: `recipe-${recipe.id}`,
         name: recipe.name,
@@ -542,10 +508,10 @@ export function FoodBrowser({
         image: recipe.imageUrl,
         recipe: true,
         target: { kind: "recipe", recipe },
-        accessory: null,
       })
     }
-    heading("restaurants", Store, "Restaurant menus", { action: "restaurants" })
+    items.push({ type: "restaurants", key: "restaurants" })
+    if (hiddenFoods.length > 0) items.push({ type: "hiddenList", key: "hidden-list" })
   }
 
   const suggestionWords =
@@ -555,47 +521,48 @@ export function FoodBrowser({
   if (suggestionWords.length > 0) items.push({ type: "suggestions", key: "suggestions", words: suggestionWords })
 
   if (showSearchShelves) {
-    if (!localQuery && favorites.length > 0) {
-      items.push({ type: "favorites", key: "favorites", gap: shelves > 0 })
-      shelves += 1
-    }
+    if (!localQuery && favorites.length > 0) items.push({ type: "favorites", key: "favorites" })
     // Searching: one ranked list of foods the user already eats.
     if (localQuery && yourFoods.length > 0) {
-      heading("yours", Utensils, "Your foods", { caption: `${yourFoods.length} saved or logged` })
+      const parts = shelf("yours", Utensils, "Your foods", FOOD_COLOR, { caption: `${yourFoods.length} saved or logged` })
       for (const hit of yourFoods) {
-        items.push(
+        parts.push(
           hit.kind === "saved"
             ? savedRow(hit.food, `yours-saved-${hit.food.id}`)
             : frequentRow(hit.food, `yours-log-${hit.food.id}`),
         )
       }
     }
-    // Idle: the block's regulars, then what was logged most recently.
+    // Idle: the block's regulars, lit like the block you are in, then what was logged most recently.
     if (!localQuery && picks.length > 0) {
-      heading("picks", Utensils, `${slotLabel} picks`, { caption: "Learned from your history" })
-      for (const food of picks) items.push(frequentRow(food, `pick-${food.id}`))
+      const parts = shelf("picks", Sparkles, `${slotLabel} picks`, slotAccent, {
+        caption: "From your history",
+        strong: true,
+      })
+      for (const food of picks) parts.push(frequentRow(food, `pick-${food.id}`))
     }
-    if (!localQuery && recent.length > 0) {
-      heading("recent", Utensils, "Recent", { caption: "Most recently logged" })
-      for (const food of recent) {
-        if (!picks.some((pick) => pick.id === food.id)) items.push(frequentRow(food, `recent-${food.id}`))
-      }
+    const recentOnly = recent.filter((food) => !picks.some((pick) => pick.id === food.id))
+    if (!localQuery && recentOnly.length > 0) {
+      const parts = shelf("recent", Clock, "Recent", null, { caption: "Last logged" })
+      for (const food of recentOnly) parts.push(frequentRow(food, `recent-${food.id}`))
     }
     if (restaurantCatalog.length > 0) {
-      heading("restaurant-matches", Store, "Restaurant menus", { caption: `${restaurantCatalog.length} matches` })
-      for (const food of restaurantCatalog) items.push(catalogRow(food))
+      const parts = shelf("restaurant-matches", Store, "Restaurant menus", null, {
+        caption: `${restaurantCatalog.length} matches`,
+      })
+      for (const food of restaurantCatalog) parts.push(catalogRow(food))
     }
     if (generalCatalog.length > 0 || loading || error) {
-      heading("database", Search, "Food database", {
+      const parts = shelf("database", Search, "Food database", null, {
         caption: loading ? "Searching…" : `${visibleCatalog.length} matches`,
       })
       if (loading && catalog.length === 0) {
-        for (const index of [0, 1, 2]) items.push({ type: "skeleton", key: `skeleton-${index}` })
+        for (const index of [0, 1, 2]) parts.push({ type: "skeleton", key: `skeleton-${index}` })
       }
-      if (error) items.push({ type: "catalogError", key: "catalog-error", message: error })
+      if (error) parts.push({ type: "catalogError", key: "catalog-error", message: error })
       const grouped = catalogCategoryOptions.length > 1
       if (grouped) {
-        items.push({
+        parts.push({
           type: "chips",
           key: "catalog-chips",
           scope: "catalog",
@@ -603,8 +570,8 @@ export function FoodBrowser({
         })
       }
       for (const group of catalogGroups) {
-        if (catalogCategory === "all" && grouped) items.push({ type: "group", key: `catalog-group-${group.id}`, label: group.label })
-        for (const food of group.items) items.push(catalogRow(food))
+        if (catalogCategory === "all" && grouped) parts.push({ type: "group", key: `catalog-group-${group.id}`, label: group.label })
+        for (const food of group.items) parts.push(catalogRow(food))
       }
     }
   }
@@ -622,57 +589,126 @@ export function FoodBrowser({
 
   // FatSecret's terms: their data never shows without "Powered by fatsecret".
   const shownFoods = items.flatMap((item): { source?: string; fatsecretFoodId?: string | null }[] =>
-    item.type !== "food" || item.target.kind === "recipe" ? [] : [item.target.food],
+    item.type !== "shelf"
+      ? []
+      : item.parts.flatMap((part) => (part.type !== "food" || part.target.kind === "recipe" ? [] : [part.target.food])),
   )
   if (suggestionWords.length > 0 || showsFatSecret(shownFoods)) items.push({ type: "attribution", key: "fatsecret" })
 
   function renderFood(item: FoodItem) {
     const { target, name, calories, protein, fat, carbs, portion, image, recipe } = item
-    const row = { name, calories, protein, fat, carbs, portion, image, recipe }
+    const row = { name, calories, protein, fat, carbs, portion, image, recipe, accent: slotAccent }
     if (target.kind === "recipe") {
       const add = () => {
         setAddedName(target.recipe.name)
         onAddRecipe(target.recipe)
       }
       return (
-        <Animated.View entering={rowIn}>
+        <Animated.View key={item.key} entering={rowIn}>
           <FoodRow {...row} onOpen={add} onAdd={add} />
         </Animated.View>
       )
     }
-    const accessory =
-      target.kind === "saved" ? (
-        <RowAccessory icon={PencilLine} label={`Edit ${target.food.name}`} onPress={() => onEditSaved(target.food)} />
-      ) : target.kind === "frequent" ? (
-        <RowAccessory
-          icon={EyeOff}
-          tone={0.5}
-          disabled={suggestionBusy}
-          label={`Hide ${target.food.name} from suggestions`}
-          onPress={() => void changeSuggestion(target.food.name, true)}
-        />
-      ) : (
-        <SaveCatalogButton
-          food={target.food}
-          saving={savingId === target.food.food_id}
-          saved={savedIds.has(target.food.food_id)}
-          onSave={(food) => void saveCatalogFood(food)}
-        />
-      )
     return (
-      <Animated.View entering={rowIn}>
-        <FoodRow {...row} onOpen={() => onOpenFood(target)} onAdd={() => addNow(target)} accessory={accessory} />
+      <Animated.View key={item.key} entering={rowIn}>
+        <FoodRow {...row} onOpen={() => onOpenFood(target)} onAdd={() => addNow(target)} />
       </Animated.View>
     )
   }
 
+  function renderPart(part: ShelfPart) {
+    switch (part.type) {
+      case "food":
+        return renderFood(part)
+      case "chips":
+        return part.scope === "library" ? (
+          <CategoryChips
+            key={part.key}
+            value={libraryCategory}
+            options={part.options}
+            accent={FOOD_COLOR}
+            onChange={setLibraryCategory}
+          />
+        ) : (
+          <CategoryChips
+            key={part.key}
+            value={catalogCategory}
+            options={part.options}
+            onChange={(value) => setCatalogFilter({ query, value })}
+          />
+        )
+      case "group":
+        return <GroupLabel key={part.key} label={part.label} />
+      case "note":
+        return <ShelfNote key={part.key}>{part.text}</ShelfNote>
+      case "catalogError":
+        return (
+          <ShelfNote key={part.key} tone="error">
+            {part.message}
+          </ShelfNote>
+        )
+      case "skeleton":
+        return (
+          <Pulse key={part.key} style={styles.skeleton}>
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.skeletonArt} />
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.skeletonLines}>
+              <View style={styles.skeletonName} />
+              <View style={styles.skeletonMeta} />
+            </View>
+          </Pulse>
+        )
+    }
+  }
+
   function renderItem({ item }: { item: BrowseItem }) {
     switch (item.type) {
-      case "food":
-        return renderFood(item)
+      case "shelf":
+        return (
+          <ShelfCard
+            icon={item.icon}
+            title={item.title}
+            caption={item.caption}
+            accent={item.accent}
+            strong={item.strong}
+            trailing={
+              item.action === "newRecipe" ? (
+                <Press onPress={onCreateRecipe} accessibilityLabel="New recipe" hitSlop={8} style={styles.newPill}>
+                  <Plus size={sp(3)} color={fg(0.75)} strokeWidth={2} />
+                  <T v="hudMicro" c={fg(0.75)}>
+                    New
+                  </T>
+                </Press>
+              ) : undefined
+            }
+          >
+            <View style={styles.shelfBody}>{item.parts.map(renderPart)}</View>
+          </ShelfCard>
+        )
+      case "favorites":
+        return (
+          <ShelfCard icon={Bookmark} title="Favorites" caption="Tap to add" accent={FOOD_COLOR}>
+            <FoodChips
+              foods={favorites.map((food) => ({ id: food.id, name: food.name, calories: food.calories }))}
+              onAdd={(id) => {
+                const food = favorites.find((candidate) => candidate.id === id)
+                if (food) addNow({ kind: "saved", food })
+              }}
+            />
+          </ShelfCard>
+        )
+      case "restaurants":
+        return (
+          <LinkCard
+            icon={Store}
+            title="Restaurant menus"
+            caption="Chains and their menus, with nutrition"
+            accent={null}
+            onPress={onOpenRestaurants}
+          />
+        )
       case "hiddenList":
         return (
-          <View style={styles.hiddenList}>
+          <View style={[blockCardStyle(null), styles.hiddenList]}>
             <Press
               onPress={() => setHiddenListOpen((open) => !open)}
               pressedOpacity={0.6}
@@ -709,91 +745,13 @@ export function FoodBrowser({
             </Collapse>
           </View>
         )
-      case "heading":
-        if (item.action === "restaurants") {
-          return (
-            <Press
-              onPress={onOpenRestaurants}
-              pressedOpacity={0.6}
-              accessibilityLabel="Restaurant menus"
-              style={item.gap && styles.shelfGap}
-            >
-              <SectionHeading
-                icon={item.icon}
-                title={item.title}
-                trailing={<ChevronRight size={sp(3.5)} color={mutedFg(0.5)} strokeWidth={2} />}
-              />
-            </Press>
-          )
-        }
-        return (
-          <View style={item.gap && styles.shelfGap}>
-            <SectionHeading
-              icon={item.icon}
-              title={item.title}
-              caption={item.caption}
-              trailing={
-                item.action === "newRecipe" ? (
-                  <Press onPress={onCreateRecipe} accessibilityLabel="New recipe" hitSlop={8} style={styles.newPill}>
-                    <Plus size={sp(3)} color={fg(0.75)} strokeWidth={2} />
-                    <T v="hudMicro" c={fg(0.75)}>
-                      New
-                    </T>
-                  </Press>
-                ) : undefined
-              }
-            />
-          </View>
-        )
-      case "chips":
-        return item.scope === "library" ? (
-          <CategoryChips value={libraryCategory} options={item.options} onChange={setLibraryCategory} />
-        ) : (
-          <CategoryChips
-            value={catalogCategory}
-            options={item.options}
-            onChange={(value) => setCatalogFilter({ query, value })}
-          />
-        )
-      case "group":
-        return <GroupLabel label={item.label} />
-      case "favorites":
-        return (
-          <View style={item.gap && styles.shelfGap}>
-            <SectionHeading icon={Bookmark} title="Favorites" caption="Tap to add" />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              style={styles.favoritesScroll}
-              contentContainerStyle={styles.favorites}
-            >
-              {favorites.map((food) => (
-                <Press
-                  key={food.id}
-                  onPress={() => addNow({ kind: "saved", food })}
-                  feedback={false}
-                  accessibilityLabel={`Add ${food.name}, ${Math.round(food.calories)} calories`}
-                  style={styles.favorite}
-                >
-                  <FavoriteArtwork src={food.imageUrl} label={food.name} />
-                  <Tx size={px(10)} w="medium" c={fg(0.8)} numberOfLines={2} style={styles.favoriteName}>
-                    {food.name}
-                  </Tx>
-                  <Tx size={px(9)} c={mutedFg(0.5)} tabular>
-                    {Math.round(food.calories)} cal
-                  </Tx>
-                </Press>
-              ))}
-            </ScrollView>
-          </View>
-        )
       case "suggestions":
         return (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            style={styles.suggestionsScroll}
             contentContainerStyle={styles.suggestions}
             accessibilityLabel="Suggested searches"
           >
@@ -818,28 +776,6 @@ export function FoodBrowser({
         )
       case "attribution":
         return <FatSecretAttribution />
-      case "note":
-        return (
-          <Tx size={px(11)} c={mutedFg(0.55)} style={styles.note}>
-            {item.text}
-          </Tx>
-        )
-      case "skeleton":
-        return (
-          <Pulse style={styles.skeleton}>
-            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.skeletonArt} />
-            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={styles.skeletonLines}>
-              <View style={styles.skeletonName} />
-              <View style={styles.skeletonMeta} />
-            </View>
-          </Pulse>
-        )
-      case "catalogError":
-        return (
-          <Tx size={px(11)} c={colors.destructive} accessibilityRole="alert" style={styles.catalogError}>
-            {item.message}
-          </Tx>
-        )
       case "empty":
         return (
           <View style={styles.empty}>
@@ -886,10 +822,16 @@ export function FoodBrowser({
         </View>
       </Reveal>
       <Reveal open={addedName != null}>
-        <View style={[styles.feedback, styles.added]} accessibilityLiveRegion="polite">
-          <Check size={sp(4)} color={FOOD_PRIMARY} strokeWidth={2} />
-          <T v="sm" c={FOOD_PRIMARY} numberOfLines={2} style={styles.fill}>
-            {heldAdded} added to meal
+        <View
+          style={[styles.feedback, styles.added, { borderColor: alpha(slotAccent, 0.3), backgroundColor: alpha(slotAccent, 0.08) }]}
+          accessibilityLiveRegion="polite"
+        >
+          <Check size={sp(4)} color={slotAccent} strokeWidth={2.25} />
+          <T v="sm" c={fg(0.9)} numberOfLines={2} style={styles.fill}>
+            {heldAdded}{" "}
+            <T v="sm" c={mutedFg(0.8)}>
+              added to {slotLabel.toLowerCase()}
+            </T>
           </T>
         </View>
       </Reveal>
@@ -903,6 +845,7 @@ export function FoodBrowser({
           data={items}
           keyExtractor={(item) => item.key}
           renderItem={renderItem}
+          ItemSeparatorComponent={ShelfGap}
           ListHeaderComponent={feedback}
           style={styles.fill}
           contentContainerStyle={styles.list}
@@ -931,46 +874,17 @@ function Chevron({ open }: { open: boolean }) {
   )
 }
 
-function SaveCatalogButton({
-  food,
-  saving,
-  saved,
-  onSave,
-}: {
-  food: CatalogFoodResult
-  saving: boolean
-  saved: boolean
-  onSave: (food: CatalogFoodResult) => void
-}) {
-  return (
-    <Press
-      onPress={() => onSave(food)}
-      disabled={saving || saved}
-      accessibilityLabel={saved ? `${food.food_name} saved` : `Save ${food.food_name}`}
-      pressedOpacity={0.6}
-      hitSlop={6}
-      style={styles.saveButton}
-    >
-      <LayoutAnimationConfig skipEntering>
-        <Animated.View key={saving ? "saving" : saved ? "saved" : "save"} entering={enter.fade} style={styles.saveIcon}>
-          {saving ? (
-            <ActivityIndicator size="small" color={mutedFg(0.6)} />
-          ) : saved ? (
-            <Check size={sp(3.5)} color={fg(0.7)} strokeWidth={2} />
-          ) : (
-            <Bookmark size={sp(3.5)} color={mutedFg(0.4)} strokeWidth={2} />
-          )}
-        </Animated.View>
-      </LayoutAnimationConfig>
-    </Press>
-  )
+/** The room between two cards. */
+function ShelfGap() {
+  return <View style={styles.gap} />
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   capitalize: { textTransform: "capitalize" },
-  list: { paddingHorizontal: GUTTER, paddingTop: sp(4), paddingBottom: sp(6) },
-  shelfGap: { marginTop: sp(5) },
+  list: { paddingHorizontal: GUTTER, paddingTop: sp(3), paddingBottom: sp(6) },
+  gap: { height: sp(3) },
+  shelfBody: { marginTop: sp(0.5) },
 
   feedback: { marginBottom: sp(3) },
   hiddenNote: {
@@ -982,10 +896,18 @@ const styles = StyleSheet.create({
     borderColor: white(0.1),
     paddingLeft: sp(3),
   },
-  added: { flexDirection: "row", alignItems: "center", gap: sp(2) },
+  added: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(2),
+    borderRadius: radius.full,
+    borderWidth: 1,
+    paddingHorizontal: sp(3),
+    paddingVertical: sp(2),
+  },
   textButton: { minHeight: sp(11), justifyContent: "center", paddingHorizontal: sp(3) },
 
-  hiddenList: { borderRadius: radius.xl, borderWidth: 1, borderColor: white(0.08), padding: sp(3) },
+  hiddenList: { paddingHorizontal: sp(3), paddingVertical: sp(1) },
   hiddenSummary: { flexDirection: "row", alignItems: "center", gap: sp(1.5), paddingVertical: sp(2) },
   hiddenCaption: { marginBottom: sp(2) },
   hiddenRow: {
@@ -997,6 +919,7 @@ const styles = StyleSheet.create({
   },
 
   newPill: {
+    marginLeft: "auto",
     height: sp(7),
     flexDirection: "row",
     alignItems: "center",
@@ -1006,38 +929,14 @@ const styles = StyleSheet.create({
     borderColor: white(0.1),
     backgroundColor: white(0.025),
     paddingHorizontal: sp(2.5),
-    marginVertical: -sp(1.5),
+    marginVertical: -sp(1),
   },
-  note: { paddingHorizontal: sp(1), paddingVertical: sp(4), lineHeight: px(11) * 1.625 },
 
-  favoritesScroll: { marginHorizontal: -sp(1) },
-  favorites: { gap: sp(2), paddingHorizontal: sp(1), paddingTop: sp(2.5), paddingBottom: sp(1) },
-  favorite: {
-    width: rem(5.5),
-    alignItems: "center",
-    gap: sp(1.5),
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.07),
-    backgroundColor: white(0.02),
-    paddingHorizontal: sp(2),
-    paddingVertical: sp(2.5),
-  },
-  favoriteName: { textAlign: "center", lineHeight: px(10) * 1.25 },
-
-  skeleton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(3),
-    paddingVertical: sp(2.5),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.05),
-  },
-  skeletonArt: { width: sp(11), height: sp(11), borderRadius: radius.xl, backgroundColor: white(0.05) },
+  skeleton: { flexDirection: "row", alignItems: "center", gap: sp(2.5), paddingHorizontal: sp(1.5), paddingVertical: sp(2) },
+  skeletonArt: { width: sp(9), height: sp(9), borderRadius: radius.xl, backgroundColor: white(0.05) },
   skeletonLines: { flex: 1, gap: sp(2) },
   skeletonName: { height: sp(3), width: "66%", borderRadius: 4, backgroundColor: white(0.07) },
   skeletonMeta: { height: sp(2), width: "33%", borderRadius: 4, backgroundColor: white(0.04) },
-  catalogError: { paddingVertical: sp(3) },
 
   empty: { alignItems: "center", paddingHorizontal: sp(5), paddingVertical: sp(12) },
   emptyIcon: {
@@ -1051,7 +950,9 @@ const styles = StyleSheet.create({
   emptyTitle: { marginTop: sp(3) },
   emptyBody: { marginTop: sp(1), maxWidth: rem(20), textAlign: "center", lineHeight: px(11) * 1.625 },
 
-  suggestions: { gap: sp(2), paddingBottom: sp(3) },
+  // Search-word suggestions: flat chips, like a shelf's filter, above the cards.
+  suggestionsScroll: { marginHorizontal: -GUTTER },
+  suggestions: { gap: sp(1.5), paddingHorizontal: GUTTER },
   suggestion: {
     height: sp(8),
     flexDirection: "row",
@@ -1059,10 +960,8 @@ const styles = StyleSheet.create({
     gap: sp(1.5),
     borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: white(0.1),
+    borderColor: white(0.08),
     backgroundColor: white(0.025),
     paddingHorizontal: sp(3),
   },
-  saveButton: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center", borderRadius: radius.lg },
-  saveIcon: { position: "absolute" },
 })

@@ -9,13 +9,15 @@
  * web swaps the numbers).
  */
 import { Image } from "expo-image"
-import type { LucideIcon } from "lucide-react-native"
+import { ArrowDown, ArrowUp, Check, type LucideIcon } from "lucide-react-native"
 import type { ComponentProps } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 
+import { isCalorieGoalHit, type CalorieGoalMode } from "@/lib/calorie-goal-mode"
+
 import { foodEmojiForLabel, resolveFoodImage, type MacroTargets, type SlotTotals } from "~/features/hub/areas/food/foodLog"
 import { Settle } from "~/features/hub/areas/water/motion"
-import { accents, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
+import { accents, alpha, colors, fg, mutedFg, px, rem, sp, ui, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 
@@ -209,7 +211,104 @@ export function RoundIconButton({
   )
 }
 
+/* ── The day's calorie status ─────────────────────────────────────────── */
+
+export type CalorieStatus = { amount: number | null; label: string; dir: "up" | "down" | "hit"; color: string }
+
+/** An arrow (above or below the target, or a tick on it), the amount and its word, in the status's colour. */
+export function CalorieStatusMark({ status, style }: { status: CalorieStatus; style?: StyleProp<ViewStyle> }) {
+  const Icon = status.dir === "up" ? ArrowUp : status.dir === "down" ? ArrowDown : Check
+  const amount = status.amount != null ? status.amount.toLocaleString() : null
+  return (
+    <View
+      style={[styles.status, style]}
+      accessible
+      accessibilityLabel={amount ? `${amount} ${status.label}` : status.label}
+    >
+      <View style={styles.statusIcon}>
+        <Icon size={STATUS_ICON} color={status.color} strokeWidth={2.75} />
+      </View>
+      {amount ? (
+        <Tx size={rem(0.8125)} w="semibold" c={status.color} tabular>
+          {amount}
+        </Tx>
+      ) : null}
+      <Tx size={px(10)} w="bold" c={alpha(status.color, 0.85)}>
+        {status.label}
+      </Tx>
+    </View>
+  )
+}
+
+const STATUS_ICON = rem(0.6875)
+
+/**
+ * The web's day status line (calorieDayStatusLine), cut down to fit one line:
+ * "1,620 left", "520 over", "830 to go", "on target". Green when the day is
+ * where the goal wants it, red past a cut's target, amber while a bulk still
+ * has a way to go.
+ */
+export function compactCalorieStatus(consumed: number, target: number, mode: CalorieGoalMode): CalorieStatus {
+  const over = Math.max(0, Math.round(consumed - target))
+  const left = Math.max(0, Math.round(target - consumed))
+  if (mode === "bulk") {
+    if (consumed >= target) {
+      return over > 0
+        ? { amount: over, label: "over", dir: "up", color: colors.positive }
+        : { amount: null, label: "target hit", dir: "hit", color: colors.positive }
+    }
+    return { amount: left, label: "to go", dir: "down", color: colors.amber }
+  }
+  if (mode === "maintain" && isCalorieGoalHit(consumed, target, mode)) {
+    return { amount: null, label: "on target", dir: "hit", color: colors.positive }
+  }
+  return over > 0
+    ? { amount: over, label: "over", dir: "up", color: colors.negative }
+    : { amount: left, label: "left", dir: "down", color: colors.positive }
+}
+
+/* ── The time block's card ──────────────────────────────────────────── */
+
+/** `linear-gradient(180deg, oklch(0.19 0.014 258), oklch(0.15 0.012 258))`: a block's solid dark card. */
+export const CARD_GRADIENT = ["#10141a", "#080b10"] as const
+
+/** CSS `color-mix(in srgb, <hex> <pct>%, rgb(255 255 255 / 5%))`: a block's resting border. */
+export function mixOverFaintWhite(hex: string, pct: number): string {
+  const h = hex.replace("#", "")
+  const share = pct / 100
+  const rest = (1 - share) * 0.05
+  const a = share + rest
+  const channel = (offset: number) => Math.round((share * parseInt(h.slice(offset, offset + 2), 16) + rest * 255) / a)
+  return `rgba(${channel(0)}, ${channel(2)}, ${channel(4)}, ${Math.round(a * 1000) / 1000})`
+}
+
+/**
+ * The look of a time block in the food timeline, for any card that should
+ * read as one: the solid dark card washed from its top left corner with a
+ * colour, a border mixed from that colour, and a hairline of light along the
+ * top. `strong` is the block being lived in (the timeline's Now). With no
+ * colour it is the same card, neutral.
+ */
+export function blockCardStyle(accent: string | null, strong = false): ViewStyle {
+  const wash = accent
+    ? `radial-gradient(120% 150% at 0% 0%, ${alpha(accent, strong ? 0.26 : 0.15)} 0%, ${alpha(accent, 0)} 64%), `
+    : `radial-gradient(120% 110% at 0% 0%, ${white(0.045)} 0%, ${white(0)} 60%), `
+  return {
+    overflow: "hidden",
+    borderRadius: ROUND.xl,
+    borderWidth: 1,
+    borderColor: accent ? (strong ? alpha(accent, 0.42) : mixOverFaintWhite(accent, 22)) : white(0.08),
+    backgroundColor: CARD_GRADIENT[1],
+    backgroundImage: `${wash}linear-gradient(180deg, ${CARD_GRADIENT[0]}, ${CARD_GRADIENT[1]})`,
+    boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.05)",
+  }
+}
+
 const styles = StyleSheet.create({
+  // At the end of a line of figures.
+  status: { marginLeft: "auto", flexShrink: 0, flexDirection: "row", alignItems: "baseline", gap: sp(1) },
+  // A shape has no baseline, so it sits on the text's: nudged down to centre on the figures.
+  statusIcon: { transform: [{ translateY: ui(1.5) }] },
   pill: { flexDirection: "row", alignItems: "baseline", gap: sp(1) },
   // `-ml-0.5`: the target hugs the amount it is read against.
   target: { marginLeft: -sp(0.5) },
