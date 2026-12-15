@@ -12,7 +12,7 @@ import { GET as getAuthConfig } from "@/app/api/auth/config/route"
 
 describe("auth flags", () => {
   it("defaults to today's behaviour: picker on, accounts and sign-up off", () => {
-    expect(authFlags({})).toEqual({ legacyPinLogin: true, accountLogin: false, publicSignup: false })
+    expect(authFlags({})).toEqual({ legacyPinLogin: true, accountLogin: false, publicSignup: false, appleLogin: false })
   })
 
   it("reads common spellings and keeps the default for anything else", () => {
@@ -30,11 +30,13 @@ describe("auth flags", () => {
       legacyPinLogin: true,
       accountLogin: false,
       publicSignup: false,
+      appleLogin: false,
     })
     expect(authFlags({ LEGACY_PIN_LOGIN: "0", ACCOUNT_LOGIN: "1" })).toEqual({
       legacyPinLogin: false,
       accountLogin: true,
       publicSignup: false,
+      appleLogin: false,
     })
   })
 
@@ -43,13 +45,20 @@ describe("auth flags", () => {
     expect(authFlags({ PUBLIC_SIGNUP: "1", ACCOUNT_LOGIN: "1" }).publicSignup).toBe(true)
   })
 
+  it("never opens Apple while account login is off", () => {
+    expect(authFlags({}).appleLogin).toBe(false)
+    expect(authFlags({ APPLE_LOGIN: "1" }).appleLogin).toBe(false)
+    expect(authFlags({ APPLE_LOGIN: "1", ACCOUNT_LOGIN: "1" }).appleLogin).toBe(true)
+    expect(authFlags({ ACCOUNT_LOGIN: "1" }).appleLogin).toBe(false)
+  })
+
   it("serves the flags uncached from /api/auth/config", async () => {
     vi.stubEnv("ACCOUNT_LOGIN", "")
     vi.stubEnv("PUBLIC_SIGNUP", "")
     vi.stubEnv("LEGACY_PIN_LOGIN", "")
     const res = getAuthConfig()
     expect(res.headers.get("cache-control")).toBe("no-store")
-    expect(await res.json()).toEqual({ legacyPinLogin: true, accountLogin: false, publicSignup: false })
+    expect(await res.json()).toEqual({ legacyPinLogin: true, accountLogin: false, publicSignup: false, appleLogin: false })
     vi.unstubAllEnvs()
   })
 })

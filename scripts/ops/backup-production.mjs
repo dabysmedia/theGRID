@@ -11,7 +11,8 @@
  *    only on Pro workspaces; on Hobby it reports that and goes on with the copy below.
  * 2. Over `railway ssh`: takes a consistent copy with SQLite's online backup
  *    (thegrid-snapshot.db), and alongside it the raw volume files (thegrid.db + -wal + -shm)
- *    as they were. Streams both down as one tar.gz.
+ *    as they were, and the key files kept next to the database (.env.garmin-key, .env.auth-key:
+ *    without them the tokens sealed in the database can't be read). Streams it all down as one tar.gz.
  * 3. Saves everything under ~/thegrid-backups/<yyyy-MM-dd>-<label>/, then proves it restores:
  *    opens a scratch copy of each with SQLite, runs integrity_check, counts every table's rows
  *    and checks the raw set and the snapshot agree. Writes manifest.json.
@@ -109,7 +110,8 @@ const remote = [
   `echo ${Buffer.from(remoteJs).toString("base64")} | base64 -d > /tmp/thegrid-backup.js`,
   "node /tmp/thegrid-backup.js 1>&2",
   "cd /",
-  "tar czf - data/thegrid.db data/thegrid.db-wal data/thegrid.db-shm tmp/thegrid-snapshot.db | base64 -w0",
+  // The key files only exist once a feature made them (Garmin connected, an Apple sign-in linked).
+  "tar czf - data/thegrid.db data/thegrid.db-wal data/thegrid.db-shm tmp/thegrid-snapshot.db $(ls data/.env.*-key 2>/dev/null) | base64 -w0",
   "echo",
   "rm -f /tmp/thegrid-backup.js /tmp/thegrid-snapshot.db",
 ].join(" && ")
@@ -150,6 +152,13 @@ for (const f of ["thegrid.db", "thegrid.db-wal", "thegrid.db-shm"]) {
   if (fs.existsSync(path.join(dir, "data", f))) fs.renameSync(path.join(dir, "data", f), path.join(dir, f))
 }
 fs.renameSync(path.join(dir, "tmp", "thegrid-snapshot.db"), path.join(dir, "thegrid-snapshot.db"))
+// Key files go to keys/, kept apart from the database copies; the manifest names them, never their contents.
+const keyFiles = fs.readdirSync(path.join(dir, "data")).filter((f) => /^\.env\..+-key$/.test(f))
+if (keyFiles.length) {
+  fs.mkdirSync(path.join(dir, "keys"), { mode: 0o700 })
+  for (const f of keyFiles) fs.renameSync(path.join(dir, "data", f), path.join(dir, "keys", f))
+}
+manifest.keyFiles = keyFiles.map((f) => ({ name: f, bytes: fs.statSync(path.join(dir, "keys", f)).size }))
 fs.rmdirSync(path.join(dir, "data"))
 fs.rmdirSync(path.join(dir, "tmp"))
 

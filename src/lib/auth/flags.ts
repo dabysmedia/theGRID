@@ -6,16 +6,19 @@
  *   Turning it off is the switch-over; turning it back on is the rollback.
  * - ACCOUNT_LOGIN (default off): email/Apple sign-in, claiming a profile, account settings.
  * - PUBLIC_SIGNUP (default off): strangers can create accounts. Needs ACCOUNT_LOGIN.
+ * - APPLE_LOGIN (default off): Sign in with Apple and linking an Apple ID in Settings, for
+ *   accounts that already exist (never a new account). Needs ACCOUNT_LOGIN.
  *
  * Safety rules, applied whatever the environment says:
  * - Both logins off would lock everyone out, so the picker stays on in that case.
- * - Sign-up never opens while account login is off.
+ * - Sign-up and Apple never open while account login is off.
  */
 
 export type AuthFlags = {
   legacyPinLogin: boolean
   accountLogin: boolean
   publicSignup: boolean
+  appleLogin: boolean
 }
 
 type Env = Record<string, string | undefined>
@@ -37,5 +40,6 @@ export function authFlags(env: Env = process.env): AuthFlags {
   let legacyPinLogin = readFlag(env.LEGACY_PIN_LOGIN, true)
   if (!legacyPinLogin && !accountLogin) legacyPinLogin = true
   const publicSignup = accountLogin && readFlag(env.PUBLIC_SIGNUP, false)
-  return { legacyPinLogin, accountLogin, publicSignup }
+  const appleLogin = accountLogin && readFlag(env.APPLE_LOGIN, false)
+  return { legacyPinLogin, accountLogin, publicSignup, appleLogin }
 }
