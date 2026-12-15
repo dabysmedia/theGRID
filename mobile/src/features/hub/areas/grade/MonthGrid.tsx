@@ -69,11 +69,14 @@ export function MonthNav({
   first,
   onChangeMonth,
   canGoNext,
+  canGoBack = true,
   leaveByRow = false,
 }: {
   first: Date
   onChangeMonth: (n: number) => void
   canGoNext: boolean
+  /** False while planning: no going back before this month. */
+  canGoBack?: boolean
   /** In the grade calendar: plays out as it reaches the top of the feed (the arrows slide off, the month fades). */
   leaveByRow?: boolean
 }) {
@@ -81,7 +84,12 @@ export function MonthNav({
     <Row leave={leaveByRow} style={styles.navRow}>
       <View style={styles.nav} accessibilityLabel="Month">
         <SlideLine {...MONTH_LINES}>
-          <Press onPress={() => onChangeMonth(-1)} accessibilityLabel="Previous month" style={styles.navButton}>
+          <Press
+            onPress={() => onChangeMonth(-1)}
+            disabled={!canGoBack}
+            accessibilityLabel="Previous month"
+            style={styles.navButton}
+          >
             <ChevronLeft size={sp(4)} color={colors.foreground} strokeWidth={2} />
           </Press>
         </SlideLine>

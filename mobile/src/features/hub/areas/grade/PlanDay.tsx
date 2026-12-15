@@ -60,6 +60,9 @@ export function PlanDay({
   const [cardio, setCardio] = useState<PlannedCardioRow | null>(null)
   const [templates, setTemplates] = useState<PlanRoutine[]>([])
   const [loading, setLoading] = useState(true)
+  /** The day the options on screen belong to: moving to another day keeps them up (not tappable)
+   *  until that day has loaded (taps wait for it), so the planner never empties or jumps between days. */
+  const [shownDate, setShownDate] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [error, setError] = useState("")
   const logSaved = useLogSaved()
@@ -80,6 +83,7 @@ export function PlanDay({
         if (!response.ok) throw new Error(data.error ?? "Could not load workout plans.")
         if (!cardioResponse.ok) throw new Error(cardioData.error ?? "Could not load planned cardio.")
         if (isStale()) return
+        setShownDate(date)
         setCardio(
           (Array.isArray(cardioData.plans) ? cardioData.plans : []).find(
             (plan) => utcCalendarDayKeyFromIso(plan.date) === date,
@@ -90,6 +94,7 @@ export function PlanDay({
         )
       } catch (loadError) {
         if (isStale()) return
+        setShownDate(date)
         setPlans([])
         setCardio(null)
         setError(loadError instanceof Error ? loadError.message : "Could not load workout plans.")
@@ -129,8 +134,10 @@ export function PlanDay({
   const focuses = trainingSplitFocuses(split)
   const splitLabel = TRAINING_SPLIT_DEFINITIONS[split].label
 
+  const current = shownDate === date
+
   async function choose(choice: PlanDayChoice, key: string) {
-    if (savingKey != null || !isPlannableDay(date, new Date(), timeZone)) return
+    if (savingKey != null || !current || !isPlannableDay(date, new Date(), timeZone)) return
     setSavingKey(key)
     setError("")
     try {
@@ -149,7 +156,7 @@ export function PlanDay({
   }
 
   async function chooseCardio(minutes: number | null) {
-    if (savingKey != null || !isPlannableDay(date, new Date(), timeZone)) return
+    if (savingKey != null || !current || !isPlannableDay(date, new Date(), timeZone)) return
     setSavingKey(minutes == null ? "cardio:clear" : "cardio:" + minutes)
     setError("")
     try {

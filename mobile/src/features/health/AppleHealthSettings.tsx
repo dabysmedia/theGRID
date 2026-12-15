@@ -108,6 +108,14 @@ function syncedMessage(status: AppleHealthStatus): Message {
   if (status.lastSyncError) {
     return { kind: "err", text: `Some of Apple Health couldn't be saved (${status.lastSyncError}). Try Sync now again.` }
   }
+  // Nothing was Apple Health's to bring: another connection has every metric.
+  if (parts.length === 0) {
+    const owned = ownedLine(status.ownership)
+    return {
+      kind: "ok",
+      text: `Apple Health is connected. ${owned ?? "Another connection already brings everything it reads."} Apple Health fills in anything a connection stops bringing.`,
+    }
+  }
   if (written === 0) {
     return {
       kind: "warn",
