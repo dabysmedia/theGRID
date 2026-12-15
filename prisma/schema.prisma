@@ -97,6 +97,7 @@ model User {
   garminConnection        GarminConnection?
   stravaConnection        StravaConnection?
   whoopConnection         WhoopConnection?
+  appleHealthConnection   AppleHealthConnection?
   vitalDailyEntries       VitalDailyEntry[]
   heartRateSamples        HeartRateSample[]
   communityMemberships    CommunityMember[]
@@ -554,6 +555,22 @@ model WhoopConnection {
 }
 
 /// One row per calendar day per user: heart-rate & recovery vitals synced from Google Health.
+/// Apple Health (HealthKit) through the iPhone app. Read-only: the app reads the phone's Health data
+/// and pushes it to /api/apple-health/sync; nothing is ever written back to Health. It fills only
+/// the metrics no direct connection (Garmin, Google Health, Whoop, Strava) covers on the profile,
+/// see src/lib/apple-health/policy.ts. Rows it writes carry source "apple-health".
+model AppleHealthConnection {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSyncAt      DateTime?
+  lastSyncError   String?
+  /// JSON: what the last sync imported per metric, after the dedupe rules (for Settings).
+  lastResultJson  String    @default("{}")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
 model VitalDailyEntry {
   id               String   @id @default(cuid())
   date             DateTime

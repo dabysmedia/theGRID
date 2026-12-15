@@ -1,3 +1,4 @@
+import { manualTakeover } from "@/lib/apple-health/manual"
 import "server-only"
 
 import { prisma } from "@/lib/prisma"
@@ -271,7 +272,11 @@ async function weightSet(args: Record<string, unknown>, ctx: ActContext | null) 
   const entry = existing
     ? await prisma.longGoalEntry.update({
         where: { id: existing.id },
-        data: { value: lbs, notes: args.notes != null ? notesOf(args.notes) : existing.notes },
+        data: {
+          value: lbs,
+          notes: args.notes != null ? notesOf(args.notes) : existing.notes,
+          ...manualTakeover(existing.source),
+        },
       })
     : await prisma.longGoalEntry.create({
         data: { goalId: goal.id, date: stored, value: lbs, notes: notesOf(args.notes) },

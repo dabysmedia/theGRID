@@ -14,6 +14,7 @@ import { getJournalUploadDir, resolveUploadFilePath } from "@/lib/uploads-path"
 import { safeJournalStoragePath } from "@/lib/journal-photo"
 import { getCoachUploadDirForUser } from "@/lib/coach/uploads"
 import { getFoodUploadDirForUser } from "@/lib/calories/food-uploads"
+import { confirmAppleForDeletion, revokeAppleForUser } from "@/lib/auth/apple-accounts"
 
 /**
  * Deletes a profile and everything it owns, at once and for good (App Review 5.1.1(v)).
@@ -41,7 +42,9 @@ async function userTables(): Promise<string[]> {
   return out
 }
 
-async function reauthenticate(userId: string, input: { password?: unknown; pin?: unknown }) {
+type DeleteInput = { password?: unknown; pin?: unknown; identityToken?: unknown; nonce?: unknown }
+
+async function reauthenticate(userId: string, input: DeleteInput) {
   await rateLimitHit(`delete:user:${userId}`, RATE_RULES.loginEmail).then((v) => {
     if (!v.allowed) throw new AuthError("Too many attempts. Try again later.", 429, "rate-limited", v.retryAfterMs)
   })
@@ -55,9 +58,12 @@ async function reauthenticate(userId: string, input: { password?: unknown; pin?:
     if (!(await verifyPassword(password, user.account.passwordHash)).ok) {
       throw new AuthError("Your password is wrong.", 403, "wrong-password")
     }
+  } else if (user.account?.appleSub) {
+    // Apple-only accounts confirm with a fresh Apple sign-in, same Apple ID.
+    if (!input.identityToken) throw new AuthError("Sign in with Apple again to delete this account.", 400, "reauth-apple")
+    await confirmAppleForDeletion(user.account.appleSub, { identityToken: input.identityToken, nonce: input.nonce })
   } else if (user.account) {
-    // Apple-only accounts confirm with Apple (phase 2).
-    throw new AuthError("Sign in with Apple again to delete this account.", 400, "reauth-apple")
+    throw new AuthError("Sign in again to delete this account.", 400, "reauth")
   } else {
     // A profile nobody has claimed yet: its PIN, the only thing it has.
     const pin = typeof input.pin === "string" ? input.pin : ""
@@ -75,8 +81,11 @@ function unlinkQuietly(file: string | null | undefined) {
   }
 }
 
-export async function deleteAccount(userId: string, input: { password?: unknown; pin?: unknown }) {
+export async function deleteAccount(userId: string, input: DeleteInput) {
   const { email } = await reauthenticate(userId, input)
+
+  // 0. Apple: revoke the token first, while the account row still holds it (App Review 5.1.1(v)).
+  await revokeAppleForUser(userId)
 
   // 1. Communities: leaving hands organizer to the longest-standing member, and removes a
   //    community (and its image) that would be left empty.

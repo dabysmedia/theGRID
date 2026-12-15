@@ -1,3 +1,4 @@
+import { manualTakeover } from "@/lib/apple-health/manual"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/units"
@@ -127,7 +128,8 @@ export async function POST(req: NextRequest) {
     if (existing) {
       const updated = await prisma.longGoalEntry.update({
         where: { id: existing.id },
-        data: { value },
+        // Editing a weigh-in Apple Health filed makes it yours: the sync never overwrites it.
+        data: { value, ...manualTakeover(existing.source) },
       })
       await considerBodyweightRecordLow(goal.id, value, targetDay)
       return NextResponse.json(updated)
