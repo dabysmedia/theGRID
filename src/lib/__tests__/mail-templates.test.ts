@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest"
+import { transactionalEmail } from "@/lib/mail/transactional"
+
+describe("transactional previews", () => {
+  it.each(["verify", "reset"] as const)("keeps the %s code intact and out of the subject", async kind => {
+    const message = await transactionalEmail({ kind, code: "012345" })
+    expect(message.subject).not.toContain("012345")
+    expect(message.html).toContain(">012345<")
+    expect(message.text).toContain("\n\n012345\n\n")
+    expect(message.html).not.toContain("<a ")
+    expect(message.text).toContain("15 minutes")
+  })
+
+  it("addresses only support, with a plain-text reply address and UTC request time", async () => {
+    const message = await transactionalEmail({
+      kind: "waitlist", email: "alex+test@example.com", requestedAt: "2026-12-14T23:22:48-05:00",
+    })
+    expect(message.to).toEqual(["support@thegridfit.com"])
+    expect(message.reply_to).toBe("alex+test@example.com")
+    for (const part of [message.html, message.text]) {
+      expect(part).toContain("alex+test@example.com")
+      expect(part).toContain("2026-12-15 04:22:48")
+    }
+  })
+
+  it.each(["welcome", "deleted"] as const)("includes the %s notice in both parts", async kind => {
+    const message = await transactionalEmail({ kind })
+    const title = kind === "welcome" ? "Earn your day." : "Account deleted."
+    expect(message.html.replace(/<[^>]+>/g, "")).toContain(title)
+    expect(message.text).toContain(title)
+  })
+})
+
+describe("account emails use the designed templates", () => {
+  it("maps each code purpose to its template, with the code in both parts", async () => {
+    const { codeEmail } = await import("@/lib/auth/emails")
+    const signup = await codeEmail("signup", "a@x.com", "482913")
+    const claim = await codeEmail("claim-email", "a@x.com", "482913")
+    const reset = await codeEmail("reset-password", "a@x.com", "482913")
+    expect(signup.subject).toBe("Your theGRID verification code")
+    expect(signup.html).toContain("finish creating your account")
+    expect(claim.html).toContain("link this email to your profile")
+    expect(reset.subject).toBe("Your theGRID password reset code")
+    for (const mail of [signup, claim, reset]) {
+      expect(mail.to).toBe("a@x.com")
+      expect(mail.html).toContain(">482913<")
+      expect(mail.html).toContain("cid:thegrid-logo")
+      expect(mail.inline?.map((i) => i.contentId)).toEqual(["thegrid-logo", mail === reset ? "thegrid-reset" : "thegrid-verify"])
+      expect(mail.text).toContain("\n\n482913\n\n")
+    }
+  })
+
+  it("renders welcome and account-deleted from the templates", async () => {
+    const { welcomeEmail, accountDeletedEmail } = await import("@/lib/auth/emails")
+    expect((await welcomeEmail("a@x.com")).html).toContain("cid:thegrid-welcome")
+    const deleted = await accountDeletedEmail("a@x.com")
+    expect(deleted.subject).toBe("Your theGRID account was deleted")
+    expect(deleted.html).toContain("cid:thegrid-deleted")
+    expect(deleted.inline?.every((i) => i.content.length > 1000)).toBe(true)
+  })
+})
+
+describe("inline images reach Resend", () => {
+  it("sends each inline image as an attachment with its content_id", async () => {
+    const { sendMail } = await import("@/lib/mail/send")
+    const { welcomeEmail } = await import("@/lib/auth/emails")
+    const calls: RequestInit[] = []
+    const fetch = (async (_url: string, init: RequestInit) => {
+      calls.push(init)
+      return new Response(JSON.stringify({ id: "msg_1" }), { status: 200 })
+    }) as unknown as typeof globalThis.fetch
+    await sendMail(await welcomeEmail("a@x.com"), {
+      env: { RESEND_API_KEY: "re_key", MAIL_FROM: "theGRID <login@thegridfit.com>" },
+      fetch,
+      log: () => {},
+    })
+    const body = JSON.parse(calls[0].body as string)
+    expect(body.attachments.map((a: { filename: string; content_id: string }) => [a.filename, a.content_id])).toEqual([
+      ["logo.png", "thegrid-logo"],
+      ["welcome.png", "thegrid-welcome"],
+    ])
+    expect(body.html).toContain('src="cid:thegrid-welcome"')
+  })
+})

@@ -140,6 +140,6 @@ export async function deleteAccount(userId: string, input: DeleteInput) {
       console.error(`[delete-account] could not remove ${label} uploads`, err)
     }
   }
-  if (email) await sendMail(accountDeletedEmail(email))
+  if (email) await sendMail(await accountDeletedEmail(email))
   return { tables: tables.length, files: files.size }
 }

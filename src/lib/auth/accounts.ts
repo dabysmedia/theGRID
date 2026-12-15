@@ -17,6 +17,7 @@ import {
   alreadyHaveAccountEmail,
   codeEmail,
   passwordChangedEmail,
+  welcomeEmail,
   type CodePurpose,
 } from "@/lib/auth/emails"
 import { sendMail } from "@/lib/mail/send"
@@ -120,7 +121,7 @@ async function sendEmailCode(
       expiresAt: new Date(now.getTime() + EMAIL_CODE_TTL_MS),
     },
   })
-  await sendMail(codeEmail(purpose, email, code))
+  await sendMail(await codeEmail(purpose, email, code))
 }
 
 /** For a taken address: same limits as a real code (no timing or count tells), a notice instead. */
@@ -370,6 +371,10 @@ export async function confirmEmailCode(input: { email: unknown; code: unknown })
     await joinAutoJoinCommunities(userId).catch((err) =>
       console.error("[auth signup] could not join auto-join communities", err),
     )
+    // The account exists either way; a mail hiccup must not turn a finished sign-up into an error.
+    await welcomeEmail(email)
+      .then(sendMail)
+      .catch((err) => console.error("[auth signup] could not send the welcome email", err))
     return { userId, created: true }
   }
 

@@ -60,8 +60,8 @@ describe("emails", () => {
     }
   })
 
-  it("keeps the code out of the subject line (lock-screen previews)", () => {
-    const mail = codeEmail("claim-email", "a@x.com", "482913")
+  it("keeps the code out of the subject line (lock-screen previews)", async () => {
+    const mail = await codeEmail("claim-email", "a@x.com", "482913")
     expect(mail.subject).not.toContain("482913")
     expect(mail.text).toContain("482913")
     expect(mail.html).toContain("482913")

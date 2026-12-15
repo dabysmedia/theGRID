@@ -15,6 +15,8 @@ export type MailMessage = {
   subject: string
   text: string
   html?: string
+  /** Images the HTML shows as `cid:<contentId>`; content is base64. */
+  inline?: { filename: string; contentId: string; content: string }[]
 }
 
 export type MailResult =
@@ -62,6 +64,15 @@ export async function sendMail(message: MailMessage, deps: MailDeps = {}): Promi
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
+        ...(message.inline?.length
+          ? {
+              attachments: message.inline.map((i) => ({
+                filename: i.filename,
+                content: i.content,
+                content_id: i.contentId,
+              })),
+            }
+          : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
