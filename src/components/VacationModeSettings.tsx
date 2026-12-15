@@ -27,7 +27,8 @@ export function VacationModeSettings() {
     setReturnDate(user.vacationResumeDate)
   }, [user?.vacationResumeDate])
 
-  const minDate = formatDate(new Date())
+  // The return date is the first day back, so the earliest is tomorrow.
+  const minDate = formatDate(new Date(Date.now() + 86_400_000))
 
   const save = useCallback(async () => {
     if (!user) return
@@ -37,7 +38,7 @@ export function VacationModeSettings() {
       return
     }
     if (s < minDate) {
-      setMessage("Return date cannot be in the past.")
+      setMessage("Pick a return date after today.")
       return
     }
     setBusy(true)

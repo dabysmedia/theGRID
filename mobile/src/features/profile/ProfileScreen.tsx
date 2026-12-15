@@ -18,6 +18,7 @@ import {
   Camera,
   ChartNoAxesColumnIncreasing,
   Dumbbell,
+  Palmtree,
   Target,
   Trophy,
   UserRound,
@@ -52,6 +53,13 @@ import { ProfileSwitcher } from "~/features/profile/ProfileSwitcher"
 import { ProgressTab } from "~/features/profile/ProgressTab"
 import { TrackingTargetSettings } from "~/features/profile/TargetSettings"
 import { TrainingSplitSettings, TrainingStyleSettings } from "~/features/profile/TrainingSettings"
+import {
+  VACATION_PATH,
+  VacationModeSettings,
+  vacationSummary,
+  type VacationState,
+} from "~/features/settings/VacationModeSettings"
+import { useApi } from "~/data/query"
 import {
   Disclosure,
   EASE,
@@ -207,6 +215,7 @@ function ProfileContent({
   const ranks = overview?.ranks
   const split = TRAINING_SPLIT_DEFINITIONS[normalizeTrainingSplit(user.trainingSplit)]
   const style = TRAINING_STYLE_DEFINITIONS[normalizeTrainingStyle(user.trainingStyle)]
+  const vacationLine = vacationSummary(useApi<VacationState>(VACATION_PATH).data)
   const accent = /^#[0-9a-f]{6}$/i.test(user.avatarColor) ? user.avatarColor : "#c4d632"
   const photoLabel = user.avatarUrl ? "Change profile photo" : "Add a profile photo"
 
@@ -357,6 +366,11 @@ function ProfileContent({
                   <TrainingSplitSettings />
                   <HudDivider />
                   <TrainingStyleSettings />
+                </Disclosure>
+              </Enter>
+              <Enter delay={STAGGER * 2.5}>
+                <Disclosure lazy title="Vacation mode" description={vacationLine} icon={Palmtree}>
+                  <VacationModeSettings heading={false} />
                 </Disclosure>
               </Enter>
               <Enter delay={STAGGER * 3}>

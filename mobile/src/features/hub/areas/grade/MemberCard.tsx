@@ -23,12 +23,21 @@ import { cardioLineDetails } from "@/lib/cardio"
 import { CARDIO_INTENSITY } from "@/lib/cardio-intensity"
 import type { CommunityActivity, CommunityMember, CommunityMonth } from "@/lib/community"
 import type { DailyGrade } from "@/lib/grid-progress"
+import { isOnVacation, vacationSpanOn } from "@/lib/vacation-mode"
 import type { TodayPlanEditTarget } from "@/lib/workouts/plan-day"
 
 import { DailyGradeBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { weekTraining } from "~/features/hub/areas/grade/model"
-import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
-import { Arrive, MemberAvatar, Slide, SlideLine, TrainingFill, useToggleTurn } from "~/features/hub/areas/grade/parts"
+import { round, trainingDayStyle, tw, VACATION, VACATION_TONE } from "~/features/hub/areas/grade/palette"
+import {
+  Arrive,
+  MemberAvatar,
+  Slide,
+  SlideLine,
+  TrainingFill,
+  useToggleTurn,
+  VacationMark,
+} from "~/features/hub/areas/grade/parts"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { FeedCardLight, FeedLeaveRow } from "~/features/hub/feed/Feed"
 import { STALE_SYNC_MS, syncedAgo, syncWearablesNow, useWearableSyncing } from "~/features/hub/wearableSync"
@@ -140,7 +149,20 @@ export function MemberCard({
   const turn = useToggleTurn(open)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }))
 
-  const rankBadge = result && (
+  // The viewed day is the last of `week`. On vacation there is no rank or grade, just a palm tree.
+  const away = vacationSpanOn(member.vacations, week[week.length - 1] ?? "")
+  const rankBadge = away ? (
+    <View
+      style={styles.vacationChip}
+      accessible
+      accessibilityLabel={`On vacation, back ${format(parseDayKey(away.until), "MMMM d")}`}
+    >
+      <VacationMark size={sp(4.5)} radius={px(5)} />
+      <T size={px(11)} w="medium" c={VACATION.soft}>
+        Vacation
+      </T>
+    </View>
+  ) : result && (
     <View style={styles.result}>
       <T size={rem(1)} w="semibold" c={colors.mutedForeground} tabular accessibilityLabel={`Daily rank ${result.rank}`}>
         #{result.rank}
@@ -176,7 +198,11 @@ export function MemberCard({
                   <ChevronRight size={sp(3.5)} color={open ? tw.teal200 : colors.mutedForeground} strokeWidth={2} />
                 </Animated.View>
               </View>
-              {today && ownSync && wearable ? (
+              {away ? (
+                <T v="xs" c={VACATION.text} numberOfLines={1}>
+                  On vacation · back {format(parseDayKey(away.until), "MMM d")}
+                </T>
+              ) : today && ownSync && wearable ? (
                 <OwnWearableLine wearable={wearable} />
               ) : today ? (
                 <T v="xs" c={colors.mutedForeground}>
@@ -520,8 +546,9 @@ function MiniWeek({
       </FeedLeaveRow>
       <FeedLeaveRow style={styles.tiles} accessibilityLabel={`${member.name}’s last seven days`}>
         {week.map((day, index) => {
-          const tone = trainingDayStyle(training[index].workouts, training[index].cardioMinutes)
-          const grade = grades[index]
+          const away = isOnVacation(member.vacations, day)
+          const tone = away ? VACATION_TONE : trainingDayStyle(training[index].workouts, training[index].cardioMinutes)
+          const grade = away ? undefined : grades[index]
           const date = parseDayKey(day)
           return (
             <Pop key={day} index={index} {...WEEK} style={styles.tileSlot}>
@@ -538,6 +565,11 @@ function MiniWeek({
               {grade && (
                 <View style={styles.tileGrade} pointerEvents="none">
                   <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
+                </View>
+              )}
+              {away && (
+                <View style={styles.tileGrade} pointerEvents="none">
+                  <VacationMark />
                 </View>
               )}
             </Pop>
@@ -580,6 +612,16 @@ const styles = StyleSheet.create({
     borderRadius: round.lg,
     backgroundColor: white(0.035),
     paddingLeft: sp(1.5),
+  },
+  vacationChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1.5),
+    borderRadius: round.lg,
+    backgroundColor: alpha(VACATION.fill, 0.1),
+    paddingVertical: sp(1),
+    paddingLeft: sp(1),
+    paddingRight: sp(2),
   },
   day: { paddingTop: sp(3) },
   caps: { letterSpacing: px(10) * 0.025 },

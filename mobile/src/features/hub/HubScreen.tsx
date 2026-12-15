@@ -64,6 +64,8 @@ import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
 import { PHOTO_SPOT } from "~/features/hub/viewCard"
 import { syncWearablesNow } from "~/features/hub/wearableSync"
 import { HabitsMark, HabitsView } from "~/features/habits/HabitsView"
+import { InboxTray } from "~/features/inbox/InboxTray"
+import { inboxTray } from "~/features/inbox/tray"
 import { AvatarFlight } from "~/features/profile/AvatarFlight"
 import { CASCADE } from "~/features/profile/cascade"
 import { ProfileView } from "~/features/profile/ProfileScreen"
@@ -397,6 +399,11 @@ export function HubScreen() {
   const habits = useTimeline(habitsOn)
   // Leaving the hub altogether (signing out) leaves the next visit on the feed.
   useEffect(() => () => hubView.show("feed"), [])
+  // The bell's tray belongs to the page it dropped over: going anywhere else takes it up.
+  useEffect(() => {
+    inboxTray.close()
+  }, [view])
+  useEffect(() => () => inboxTray.close(), [])
 
   // Once a view is built, its motion starts with the tap itself (the timelines' effects only catch up);
   // one still to be built starts once its first frame is.
@@ -516,6 +523,8 @@ export function HubScreen() {
           onHabits={openHabits}
           onHabitsWidth={setHabitsWidth}
         />
+        {/* The bell's tray: its dim under the header, the tray itself over it. */}
+        <InboxTray />
       </View>
       {profileMounted && (
         <AvatarFlight

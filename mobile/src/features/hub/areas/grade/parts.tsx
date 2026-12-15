@@ -5,6 +5,7 @@
  * crew cards use (`.feed-slide`, `.feed-lines`).
  */
 import { Image } from "expo-image"
+import { Palmtree } from "lucide-react-native"
 import { useEffect, useState, type ReactNode } from "react"
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import Animated, {
@@ -19,7 +20,7 @@ import Animated, {
 import Svg, { Polygon } from "react-native-svg"
 
 import { API_URL } from "~/api/client"
-import { tw, type TrainingTone } from "~/features/hub/areas/grade/palette"
+import { tw, VACATION, type TrainingTone } from "~/features/hub/areas/grade/palette"
 import { useGrow, type Stagger } from "~/features/hub/feed/marks"
 import { alpha, colors, motion, rem, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
@@ -250,4 +251,29 @@ const styles = StyleSheet.create({
   initialText: { letterSpacing: rem(0.875) * -0.025 },
   fill: { ...absoluteFill },
   rule: { height: 1, backgroundColor: white(0.07) },
+  vacationMark: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: alpha(VACATION.fill, 0.32),
+    borderWidth: 1,
+    borderColor: alpha(VACATION.fill, 0.55),
+  },
 })
+
+/* ── Vacation ───────────────────────────────────────────────────────────── */
+
+/**
+ * The little palm tree a vacation day wears where its grade badge would sit (calendar
+ * cells, the crew's 7-day strip) and beside a member on vacation.
+ */
+export function VacationMark({ size = sp(3.5), radius = 4 }: { size?: number; radius?: number }) {
+  return (
+    <View
+      style={[styles.vacationMark, { width: size, height: size, borderRadius: radius }]}
+      accessible
+      accessibilityLabel="On vacation"
+    >
+      <Palmtree size={size * 0.72} color={VACATION.soft} strokeWidth={2.25} />
+    </View>
+  )
+}

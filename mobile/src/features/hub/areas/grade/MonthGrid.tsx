@@ -19,12 +19,22 @@ import {
 } from "@/lib/community"
 import { plannedCardioText } from "@/lib/cardio-plan"
 import type { DailyGrade } from "@/lib/grid-progress"
+import { isOnVacation } from "@/lib/vacation-mode"
 
 import { useApi } from "~/data/query"
 import { GradeCountBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import type { MonthGridDay } from "~/features/hub/areas/grade/model"
-import { round, trainingDayStyle, tw } from "~/features/hub/areas/grade/palette"
-import { Arrive, FadeLayer, Rule, SlideLine, TrainingFill, twEase, ValueChange } from "~/features/hub/areas/grade/parts"
+import { round, trainingDayStyle, tw, VACATION_TONE } from "~/features/hub/areas/grade/palette"
+import {
+  Arrive,
+  FadeLayer,
+  Rule,
+  SlideLine,
+  TrainingFill,
+  twEase,
+  VacationMark,
+  ValueChange,
+} from "~/features/hub/areas/grade/parts"
 import { FeedLeaveRow } from "~/features/hub/feed/Feed"
 import { Fade, Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey, useActiveDate, usePickedDate } from "~/state/ActiveDate"
@@ -120,6 +130,8 @@ export function MonthGrid({
   // Laid out a week to a row, so each week can play out on its own.
   const slots: (Date | null)[] = [...Array.from({ length: blanks }, () => null), ...dates]
   while (slots.length % 7) slots.push(null)
+  // The legend names vacation only in a month that has some.
+  const anyVacation = dates.some((date) => dayInfo(dayKeyOf(date)).vacation)
   const weeks: (Date | null)[][] = []
   for (let i = 0; i < slots.length; i += 7) weeks.push(slots.slice(i, i + 7))
   return (
@@ -141,9 +153,12 @@ export function MonthGrid({
               {week.map((date, column) => {
                 if (!date) return <View key={"blank" + column} style={COLUMN} />
                 const day = dayKeyOf(date)
-                const { entry, grade, planLabel, plannedCardio, tapToPlan } = dayInfo(day)
+                const info = dayInfo(day)
+                const { entry, planLabel, plannedCardio, tapToPlan, vacation } = info
+                // A vacation day is pink with a palm tree, never graded.
+                const grade = vacation ? undefined : info.grade
                 const { workouts, cardioMinutes } = trainingTotals([entry])
-                const tone = trainingDayStyle(workouts, cardioMinutes)
+                const tone = vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes)
                 const planText = [planLabel, plannedCardio != null ? plannedCardioText(plannedCardio) : null]
                   .filter(Boolean)
                   .join(" and ")
@@ -196,6 +211,11 @@ export function MonthGrid({
                           <GradeLetterBadge grade={grade} size={sp(3.5)} radius={px(4)} letter={px(8)} />
                         </View>
                       )}
+                      {vacation && (
+                        <View style={styles.cornerGrade} pointerEvents="none">
+                          <VacationMark />
+                        </View>
+                      )}
                     </Press>
                   </Pop>
                 )
@@ -216,6 +236,16 @@ export function MonthGrid({
               </T>
             </View>
           ))}
+          {anyVacation && (
+            <View style={styles.legendItem}>
+              <View style={styles.swatch}>
+                <TrainingFill tone={VACATION_TONE} />
+              </View>
+              <T size={px(11)} c={colors.mutedForeground}>
+                Vacation
+              </T>
+            </View>
+          )}
         </SlideLine>
       </Row>
     </>
@@ -296,9 +326,14 @@ export function MemberMonth({
         grade: data.grades[day],
         planLabel: plan?.label,
         plannedCardio: plan?.cardioMinutes ?? undefined,
+        vacation: isOnVacation(data.member.vacations, day),
       }
     }
-    return { entry: community?.days[day]?.[member.id], grade: community?.standings?.daily[day]?.[member.id]?.grade }
+    return {
+      entry: community?.days[day]?.[member.id],
+      grade: community?.standings?.daily[day]?.[member.id]?.grade,
+      vacation: isOnVacation(member.vacations, day),
+    }
   }
   return (
     <View style={styles.memberMonth}>

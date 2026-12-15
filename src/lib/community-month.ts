@@ -21,6 +21,8 @@ import {
   WEIGHT_TREND_WINDOW_DAYS,
 } from "@/lib/community-weight-privacy"
 import { isPlausibleWeighIn, PLAUSIBLE_WEIGH_IN_VALUE_WHERE } from "@/lib/entry-limits"
+import { vacationSpansWithin } from "@/lib/vacation-mode"
+import { loadVacations } from "@/lib/vacation-server"
 
 /**
  * Builds the Community payload for one calendar month (`month` is "yyyy-MM", already
@@ -185,6 +187,12 @@ export async function loadCommunityMonth(
   const included = (userId: string | null): userId is string =>
     userId != null && (!memberId || userId === memberId)
 
+  // A plan that didn't happen is the member's own business: once its day is over (in the
+  // member's own tracking day) nobody else sees it. Never a mark against anyone.
+  const memberToday = new Map(allProfiles.map((p) => [p.id, stepsDayKey(new Date(), p.timeZone)]))
+  const hiddenPastPlan = (userId: string, storedDate: Date) =>
+    userId !== viewerId && utcCalendarDayKeyFromIso(storedDate) < (memberToday.get(userId) ?? "")
+
   const days: CommunityMonth["days"] = {}
   function activity(userId: string, storedDate: Date): CommunityActivity {
     const day = utcCalendarDayKeyFromIso(storedDate)
@@ -211,6 +219,7 @@ export async function loadCommunityMonth(
   }
   for (const row of sessions) {
     if (!included(row.userId)) continue
+    if (row.status === "planned" && hiddenPastPlan(row.userId, row.date)) continue
     activity(row.userId, row.date).training.push({
       name: row.name,
       minutes: row.duration,
@@ -235,6 +244,7 @@ export async function loadCommunityMonth(
   }
   for (const row of cardioPlans) {
     if (!included(row.userId)) continue
+    if (hiddenPastPlan(row.userId, row.date)) continue
     activity(row.userId, row.date).plannedCardioMinutes = row.minutes
   }
   for (const row of runs) {
@@ -305,6 +315,7 @@ export async function loadCommunityMonth(
     for (const id of privateIds) trends.set(id, communityWeightTrend(byUser.get(id) ?? [], trendEnd))
   }
 
+  const vacations = await loadVacations(profiles)
   const data: CommunityMonth = {
     members: profiles.map(
       ({
@@ -365,6 +376,8 @@ export async function loadCommunityMonth(
                     }
                   : null,
           previousWeights: [...previousByDay.values()],
+          // Only the stretches this month's calendar and the 7-day strip can show.
+          vacations: vacationSpansWithin(vacations.get(id), addDaysToYmd(firstDay, -6), lastDay),
         }
       },
     ),

@@ -17,6 +17,7 @@ import Animated, { useAnimatedScrollHandler, type SharedValue } from "react-nati
 
 import { AccountSettings } from "~/features/auth/AccountSettings"
 import { Landed } from "~/features/hub/Flight"
+import { PlanModeSettings } from "~/features/inbox/InboxTray"
 import { CardWash, PHOTO_SPOT, VIEW_TOP, cardStyles } from "~/features/hub/viewCard"
 import { CASCADE, Cascade, ViewCascade } from "~/features/profile/cascade"
 import { leading, text } from "~/features/profile/ui"
@@ -28,7 +29,6 @@ import { GoogleHealthSettings, StravaSettings, WhoopSettings } from "~/features/
 import { GarminSettings } from "~/features/settings/GarminSettings"
 import { HubLayoutSettings } from "~/features/settings/HubLayoutSettings"
 import { Hairline, HudDivider, SectionCard, SectionHeading } from "~/features/settings/parts"
-import { VacationModeSettings } from "~/features/settings/VacationModeSettings"
 import { WorkCycleSettings } from "~/features/settings/WorkCycleSettings"
 import { useAuthFlags } from "~/session/AuthConfig"
 import { useUser } from "~/session/SessionContext"
@@ -113,7 +113,7 @@ function SettingsContent({
             {/* Below the fold: built a frame after the schedule. */}
             <Defer>
               <HudDivider />
-              <VacationModeSettings />
+              <PlanModeSettings />
             </Defer>
           </SectionCard>
 

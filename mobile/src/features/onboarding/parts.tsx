@@ -97,8 +97,9 @@ export function areaOf(color: string): Area {
 const AreaContext = createContext<Area>(areaOf(STEP_AREA.welcome.color))
 
 /** Each pane holds its own step's colour, so a leaving step fades out in the colour it had. */
-export function AreaProvider({ step, children }: { step: PaneKey; children: ReactNode }) {
-  return <AreaContext.Provider value={areaOf(paneArea(step).color)}>{children}</AreaContext.Provider>
+/** The step's area colour for everything inside, or `color` in its place. */
+export function AreaProvider({ step, color, children }: { step: PaneKey; color?: string; children: ReactNode }) {
+  return <AreaContext.Provider value={areaOf(color ?? paneArea(step).color)}>{children}</AreaContext.Provider>
 }
 
 export function useArea(): Area {
@@ -216,14 +217,24 @@ export function IconTile({ icon: Icon, size, quiet = false }: { icon: LucideIcon
 
 /**
  * The head of a step, set like a hub section header: the area's icon tile, the
- * question in the area's colour, and a supporting line underneath.
+ * question in the area's colour, and a supporting line underneath. `icon` stands in for the step's own.
  */
-export function StepHeading({ step, title, children }: { step: PaneKey; title: ReactNode; children?: ReactNode }) {
+export function StepHeading({
+  step,
+  title,
+  icon,
+  children,
+}: {
+  step: PaneKey
+  title: ReactNode
+  icon?: LucideIcon
+  children?: ReactNode
+}) {
   const { ink } = useArea()
   return (
     <View style={styles.heading}>
       <Animated.View entering={rise(0)} style={styles.headingRow}>
-        <IconTile icon={paneArea(step).icon} size={sp(11)} />
+        <IconTile icon={icon ?? paneArea(step).icon} size={sp(11)} />
         <T size={rem(1.375)} w="semibold" c={ink} style={styles.title} accessibilityRole="header">
           {title}
         </T>

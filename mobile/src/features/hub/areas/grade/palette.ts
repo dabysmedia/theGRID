@@ -88,3 +88,14 @@ export function trainingDayStyle(workouts: number, cardioMinutes: number): Train
   }
   return { label: "No training logged", fill: white(0.05), color: colors.mutedForeground, bold: false }
 }
+
+/** Vacation pink: a vacation day's cell, its palm tree and the hero's time-off card. */
+export const VACATION = { fill: "#f472b6", text: tw.pink300, soft: "#fbcfe8" } as const
+
+/** A vacation day's calendar cell: pink whatever was logged, and no grade. */
+export const VACATION_TONE: TrainingTone = {
+  label: "On vacation",
+  fill: alpha(VACATION.fill, 0.24),
+  color: VACATION.soft,
+  bold: true,
+}

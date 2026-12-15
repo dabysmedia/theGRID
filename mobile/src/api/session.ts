@@ -26,6 +26,8 @@ export type SessionUser = Profile & {
   trainingSplit?: string
   /** Null until plan setup is finished; undefined from a server that predates it. */
   onboardingCompletedAt?: string | null
+  /** "guide" (or null) prompts on the hub until the week is planned; "self" keeps prompts in the bell. */
+  planMode?: string | null
   /** ISO creation time; with onboardingCompletedAt, decides whether plan setup opens on its own. */
   createdAt?: string
 }

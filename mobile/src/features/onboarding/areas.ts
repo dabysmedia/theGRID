@@ -5,6 +5,7 @@
  */
 import {
   CalendarDays,
+  CalendarRange,
   Camera,
   Check,
   Crosshair,
@@ -55,16 +56,17 @@ export const STEP_AREA: Record<WizardStep, StepArea> = {
 export const PROGRESS_STEPS: WizardStep[] = WIZARD_STEPS.filter((step) => step !== "welcome" && step !== "done")
 
 /**
- * The app's own step, after the welcome, for a profile that has just been made with an account:
- * its photo. Not one of the shared wizard's steps (the web has no such step), so the wizard
- * shows it as a pane of its own around them.
+ * The app's own steps, not among the shared wizard's (the web has neither), which the wizard shows
+ * as panes of their own around them: after the welcome, for a profile just made with an account,
+ * its photo; and once the plan is saved, its first week (the weekly planning wizard's steps).
  */
-export type PaneKey = WizardStep | "photo"
+export type PaneKey = WizardStep | "photo" | "week"
 
 export const PHOTO_AREA: StepArea = { chapter: "Profile", color: ACCENT, icon: Camera }
+export const WEEK_AREA: StepArea = { chapter: "Your week", color: ACCENT, icon: CalendarRange }
 
 export function paneArea(pane: PaneKey): StepArea {
-  return pane === "photo" ? PHOTO_AREA : STEP_AREA[pane]
+  return pane === "photo" ? PHOTO_AREA : pane === "week" ? WEEK_AREA : STEP_AREA[pane]
 }
 
 export const AREA_COLOR = { accent: ACCENT, food: FOOD, body: BODY, move: MOVE } as const

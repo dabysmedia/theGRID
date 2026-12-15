@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { loadUserVacations } from "@/lib/vacation-server"
 import {
   clearUserSessionCookie,
   resolveSessionUserId,
@@ -21,6 +22,8 @@ const sessionUserSelect = {
   trainingSplit: true,
   protocolEnabled: true,
   onboardingCompletedAt: true,
+  // Guide me (null) or I'll plan myself: how loudly the hub asks for the week's plan.
+  planMode: true,
   // With onboardingCompletedAt, decides whether setup opens on its own (lib/onboarding/auto-prompt).
   createdAt: true,
 } as const
@@ -34,6 +37,8 @@ export async function GET(req: NextRequest) {
   try {
     const userId = await resolveSessionUserId(req)
     if (!userId) return NextResponse.json({ authenticated: false }, { status: 401 })
+    // A planned vacation that starts (or ends) today flips `vacationResumeDate` here.
+    await loadUserVacations(userId).catch((error) => console.error("[users/session] vacations", error))
     const user = await prisma.user.findUnique({ where: { id: userId }, select: sessionUserSelect })
     if (!user) return NextResponse.json({ authenticated: false }, { status: 401 })
     return NextResponse.json({ authenticated: true, user })

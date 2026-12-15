@@ -19,9 +19,14 @@
  * becomes "‹ PROFILE", the way back to the profile. Habits brings Habits in,
  * in place of the feed: its glyph flies off into Habits' card and the Habits
  * button steps back (it steps back for Settings too), the wordmark "‹ HUB".
+ *
+ * The bell, left of the avatar and the same size, drops the inbox's tray down
+ * over the page (InboxTray) and takes it up again. It counts what's waiting
+ * while the hub guides the week, and only shows a dot when you plan it
+ * yourself. It steps back with the Habits button.
  */
 import { LinearGradient as Fade } from "expo-linear-gradient"
-import { ListChecks, RotateCcw, Settings } from "lucide-react-native"
+import { Bell, ListChecks, RotateCcw, Settings } from "lucide-react-native"
 import { useId } from "react"
 import { Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native"
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated"
@@ -30,6 +35,8 @@ import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-na
 import { Avatar } from "~/components/Avatar"
 import type { Spot } from "~/features/hub/Flight"
 import type { HubView } from "~/features/hub/hubView"
+import { useInbox } from "~/features/inbox/data"
+import { inboxTray, useInboxTrayOpen } from "~/features/inbox/tray"
 import { HANDOFF } from "~/features/profile/cascade"
 import { useUser } from "~/session/SessionContext"
 import { parseDayKey, useActiveDate, usePickedDate } from "~/state/ActiveDate"
@@ -61,6 +68,8 @@ export const HUB_BAR = sp(14)
 /** The row's side padding, and the avatar's size: together they place the avatar (hubAvatarSpot). */
 const ROW_PAD = sp(5.5) + sp(0.5)
 const AVATAR = sp(10)
+/** The bell's circle: the avatar's size, just left of it. */
+const BELL = AVATAR
 /** Between the actions on the right of the row. */
 const ACTIONS_GAP = sp(1.5)
 /** The gear's and the Habits glyph's sizes, and the Habits button's side padding (it places the glyph). */
@@ -77,12 +86,17 @@ export function hubAvatarSpot(screenWidth: number, top: number): Spot {
   return { x: screenWidth - ROW_PAD - AVATAR, y: top + (HUB_BAR - AVATAR) / 2, size: AVATAR }
 }
 
+/** Where the bell's circle sits on screen: the inbox's tray drops from under it. */
+export function hubBellSpot(screenWidth: number, top: number): Spot {
+  return { x: screenWidth - ROW_PAD - AVATAR - ACTIONS_GAP - BELL, y: top + (HUB_BAR - BELL) / 2, size: BELL }
+}
+
 /**
  * Where the Habits button's glyph sits on screen, for the flight into Habits' card. The button sits just
- * left of the avatar's circle; `buttonWidth` is its measured width (its label sets it).
+ * left of the bell; `buttonWidth` is its measured width (its label sets it).
  */
 export function hubHabitsSpot(screenWidth: number, top: number, buttonWidth: number): Spot {
-  const right = screenWidth - ROW_PAD - AVATAR - ACTIONS_GAP
+  const right = screenWidth - ROW_PAD - AVATAR - ACTIONS_GAP - BELL - ACTIONS_GAP
   return { x: right - buttonWidth + 1 + HABITS_PAD, y: top + (HUB_BAR - HABITS_ICON) / 2, size: HABITS_ICON }
 }
 
@@ -294,6 +308,11 @@ export function HubHeader({
 
   const onFeed = view === "feed"
   const habitsAway = view === "habits" || view === "settings"
+  const inbox = useInbox()
+  const trayOpen = useInboxTrayOpen()
+  const waiting = inbox.loading || inbox.failed ? 0 : inbox.count
+  // Guide me counts; I'll plan myself only marks that something is there.
+  const badge = waiting === 0 ? null : inbox.planMode === "guide" ? (waiting > 9 ? "9+" : String(waiting)) : ""
   const circle =
     view === "settings"
       ? null
@@ -365,9 +384,47 @@ export function HubHeader({
                 <Animated.View style={habitsGlyphStyle}>
                   <HabitsGlyph />
                 </Animated.View>
-                <T v="xs" w="semibold" c="#fde68a">
-                  Habits
-                </T>
+                {/* Just the glyph while the day chip needs the room. */}
+                {isToday && (
+                  <T v="xs" w="semibold" c="#fde68a">
+                    Habits
+                  </T>
+                )}
+              </Press>
+            </Animated.View>
+          </Animated.View>
+          <Animated.View
+            layout={layout.smooth}
+            pointerEvents={habitsAway ? "none" : "auto"}
+            accessibilityElementsHidden={habitsAway}
+            importantForAccessibility={habitsAway ? "no-hide-descendants" : "auto"}
+          >
+            <Animated.View style={habitsStyle}>
+              <Press
+                onPress={inboxTray.toggle}
+                feedback="light"
+                accessibilityLabel={
+                  trayOpen ? "Close the inbox" : waiting === 0 ? "Inbox" : `Inbox, ${waiting} waiting`
+                }
+                accessibilityState={{ expanded: trayOpen }}
+                style={[styles.bell, trayOpen ? styles.bellOn : null]}
+                hitSlop={4}
+              >
+                <Bell size={GEAR_ICON} color={trayOpen ? colors.primary : colors.foreground} strokeWidth={2} />
+                {badge != null && (
+                  <Animated.View
+                    entering={enter.pop}
+                    exiting={exit.fade}
+                    style={badge === "" ? styles.dot : styles.badge}
+                    pointerEvents="none"
+                  >
+                    {badge === "" ? null : (
+                      <T size={px(9)} w="bold" c={colors.primaryForeground} tabular>
+                        {badge}
+                      </T>
+                    )}
+                  </Animated.View>
+                )}
               </Press>
             </Animated.View>
           </Animated.View>
@@ -430,6 +487,43 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(AMBER, 0.1),
   },
   slot: { width: AVATAR, height: AVATAR },
+  // The gear's circle, ringed in the accent while its tray is down.
+  bell: {
+    width: BELL,
+    height: BELL,
+    borderRadius: 9999,
+    borderWidth: 1,
+    borderColor: white(0.15),
+    backgroundColor: "#12161b",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bellOn: { borderColor: alpha(colors.primary, 0.6), backgroundColor: "#171b12" },
+  badge: {
+    position: "absolute",
+    top: -sp(0.5),
+    right: -sp(0.75),
+    minWidth: sp(4.25),
+    height: sp(4.25),
+    paddingHorizontal: sp(1),
+    borderRadius: 9999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primary,
+    borderWidth: 1.5,
+    borderColor: colors.background,
+  },
+  dot: {
+    position: "absolute",
+    top: sp(1.5),
+    right: sp(1.75),
+    width: sp(2),
+    height: sp(2),
+    borderRadius: 9999,
+    backgroundColor: colors.primary,
+    borderWidth: 1.5,
+    borderColor: "#12161b",
+  },
   avatar: {
     ...absoluteFill,
     borderRadius: 9999,

@@ -163,6 +163,8 @@ export type TodayProgress = {
   xp: number
   maxXp: number
   grade: DailyGrade | null
+  /** The day is a vacation day: no grade or XP, just time off. */
+  vacation?: true
   checkIn: boolean
   perfect: boolean
   fullLog: boolean
@@ -678,15 +680,22 @@ export function computeStreaks(
   asOf: string,
   isCurrent: boolean,
   qualifies: (day: DayScore) => boolean = (day) => day.checkIn,
+  /** Days that neither count nor break a streak (vacation); they have no score row. */
+  paused?: (date: string) => boolean,
 ): StreakSummary {
   const byDate = new Map(scores.map((s) => [s.date, s]))
   const today = byDate.get(asOf)
-  const grace = isCurrent && (!today || !qualifies(today))
+  const grace = isCurrent && !paused?.(asOf) && (!today || !qualifies(today))
   const start = grace ? addDaysYmdSafe(asOf, -1) : asOf
 
   let current = 0
   let cursor = start
+  let skipped = 0
   while (true) {
+    if (paused?.(cursor) && skipped++ < 2000) {
+      cursor = addDaysYmdSafe(cursor, -1)
+      continue
+    }
     const row = byDate.get(cursor)
     if (!row || !qualifies(row)) break
     current++
@@ -713,13 +722,23 @@ export function computeStreaks(
   }
 }
 
-export function trackStreak(scores: DayScore[], key: TrackKey, asOf: string): number {
+export function trackStreak(
+  scores: DayScore[],
+  key: TrackKey,
+  asOf: string,
+  paused?: (date: string) => boolean,
+): number {
   const byDate = new Map(scores.map((s) => [s.date, s]))
   let streak = 0
   let cursor = asOf
   const today = byDate.get(asOf)?.tracks.find((t) => t.key === key)
   if (!today?.logged) cursor = addDaysYmdSafe(asOf, -1)
+  let skipped = 0
   while (true) {
+    if (paused?.(cursor) && skipped++ < 2000) {
+      cursor = addDaysYmdSafe(cursor, -1)
+      continue
+    }
     const track = byDate.get(cursor)?.tracks.find((t) => t.key === key)
     if (!track?.logged) break
     streak++
@@ -847,6 +866,7 @@ export function summarizeTracks(
   enabled: TrackKey[],
   workCycle?: WorkCycleConfig,
   memberStart?: string,
+  paused?: (date: string) => boolean,
 ): TrackSummary[] {
   const from = addDaysYmdSafe(asOf, -29)
   // Same denominator as overall consistency: window days on or after the member's start.
@@ -866,7 +886,7 @@ export function summarizeTracks(
       color: meta.color,
       loggedDays,
       goalDays,
-      streak: trackStreak(scores, key, asOf),
+      streak: trackStreak(scores, key, asOf, paused),
       rate30,
       enabled: true,
     }
@@ -994,10 +1014,17 @@ export function assembleProgressSnapshot(input: {
    * it (and on or after `rangeStart`); omitted → `rangeStart`.
    */
   memberStart?: string
+  /**
+   * Vacation days: not scored at all (no grade, XP or consistency day), and streaks run
+   * straight over them. Their values should already be left out of `days`.
+   */
+  paused?: (date: string) => boolean
 }): ProgressSnapshot {
   const through = input.through ?? input.asOf
   const currentDay = input.currentDay ?? through
-  const keys = enumerateDaysInclusive(input.rangeStart, currentDay)
+  const paused = input.paused
+  const keys = enumerateDaysInclusive(input.rangeStart, currentDay).filter((date) => !paused?.(date))
+  const onVacation = paused?.(input.asOf) ?? false
   const goalsOn =
     typeof input.goals === "function" ? input.goals : () => input.goals as ProgressGoals
   const accountScores = keys.map((date) =>
@@ -1016,7 +1043,7 @@ export function assembleProgressSnapshot(input: {
     0,
   )
   const level = levelFromXp(totalXp)
-  const streak = computeStreaks(scores, input.asOf, input.isCurrent)
+  const streak = computeStreaks(scores, input.asOf, input.isCurrent, undefined, paused)
   const memberStart =
     input.memberStart && input.memberStart > input.rangeStart ? input.memberStart : input.rangeStart
   const consistency = rate30(scores, input.asOf, (row) => row.checkIn, memberStart)
@@ -1027,6 +1054,7 @@ export function assembleProgressSnapshot(input: {
     input.enabledTracks,
     input.workCycle,
     memberStart,
+    paused,
   )
   const heatmap = buildHeatmap(scores, input.asOf)
   const milestones = evaluateMilestones(
@@ -1043,12 +1071,13 @@ export function assembleProgressSnapshot(input: {
     isCurrent: input.isCurrent,
     level,
     streak,
-    goalStreak: computeStreaks(accountScores, currentDay, true, (score) => score.metDailyGoals),
+    goalStreak: computeStreaks(accountScores, currentDay, true, (score) => score.metDailyGoals, paused),
     consistency30,
     today: {
-      xp: today.xp,
+      xp: onVacation ? 0 : today.xp,
       maxXp: DAILY_MAX_XP,
-      grade: byDate.get(input.asOf)?.grade ?? null,
+      grade: onVacation ? null : (byDate.get(input.asOf)?.grade ?? null),
+      ...(onVacation ? { vacation: true as const } : {}),
       checkIn: today.checkIn,
       perfect: today.perfect,
       fullLog: today.fullLog,

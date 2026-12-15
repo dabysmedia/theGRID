@@ -4,37 +4,55 @@
  * grade calendar (week or month), which also plans future days. Port of
  * `HubGradeHero` in HubGradeHero.tsx and its FeedSection in WeeklyHero.tsx.
  */
-import { eachDayOfInterval, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns"
+import { addMonths, differenceInCalendarDays, format, startOfMonth } from "date-fns"
 import {
   Activity,
   ArrowRight,
   CalendarDays,
+  CalendarRange,
+  Check,
   ChevronDown,
   Dumbbell,
   Flame,
   Footprints,
+  Palmtree,
   Sparkles,
   Trophy,
 } from "lucide-react-native"
 import { useEffect, useState } from "react"
-import { StyleSheet, View } from "react-native"
-import Animated, { useAnimatedStyle } from "react-native-reanimated"
+import { Platform, StyleSheet, View } from "react-native"
+import Animated, {
+  FadeIn,
+  FadeInLeft,
+  FadeInRight,
+  FadeOut,
+  FadeOutLeft,
+  FadeOutRight,
+  LayoutAnimationConfig,
+  useAnimatedStyle,
+} from "react-native-reanimated"
 
 import { plannedCardioText } from "@/lib/cardio-plan"
 import { trainingTotals } from "@/lib/community"
-import { gradeSuggestionLabel, type GradeSuggestion } from "@/lib/grade-suggestion"
+import {
+  gradeSuggestionFamily,
+  gradeSuggestionLabel,
+  type GradeSuggestion,
+  type SuggestionFamily,
+} from "@/lib/grade-suggestion"
 import type { DailyGrade } from "@/lib/grid-progress"
+import { addDaysToYmd } from "@/lib/steps-day"
 import { canShiftMonthForward, shiftViewedMonth } from "@/lib/viewed-date"
 
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
-import { GradeEmblem } from "~/features/hub/areas/grade/GradeEmblem"
+import { EMBLEM_SIZE, GradeEmblem } from "~/features/hub/areas/grade/GradeEmblem"
 import { GradeRulesInfo } from "~/features/hub/areas/grade/GradeRules"
 import { useCommunitySwapStyle } from "~/features/communities/swap"
 import { Leaderboard } from "~/features/hub/areas/grade/Leaderboard"
 import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
-import { useGradeModel, type GradeModel } from "~/features/hub/areas/grade/model"
+import { useGradeModel, type GradeModel, type MonthGridDay } from "~/features/hub/areas/grade/model"
 import { MonthGrid, MonthNav } from "~/features/hub/areas/grade/MonthGrid"
-import { round, trainingDayStyle } from "~/features/hub/areas/grade/palette"
+import { round, trainingDayStyle, VACATION, VACATION_TONE } from "~/features/hub/areas/grade/palette"
 import {
   ColorLayer,
   cssEase,
@@ -44,17 +62,22 @@ import {
   TrainingFill,
   twEase,
   useToggleTurn,
+  VacationMark,
   ValueChange,
 } from "~/features/hub/areas/grade/parts"
-import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
 import { useNearbyDays } from "~/data/nearbyDays"
-import { FeedCardLight, FeedLeaveRow, FeedSection } from "~/features/hub/feed/Feed"
+import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
+import { planWeek, planWeekFrom, usePlanAhead, usePlanWeekRequests } from "~/features/plan/planWeek"
+import { FeedCardLight, FeedLeaveRow, FeedSection, useFeedScroll } from "~/features/hub/feed/Feed"
 import { LiveWorkoutSlot } from "~/features/hub/LiveWorkoutHero"
 import { Pop } from "~/features/hub/feed/marks"
 import { dayKeyOf, parseDayKey, usePickedDate } from "~/state/ActiveDate"
 import { alpha, colors, fg, px, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse } from "~/ui/Collapse"
+import { haptic } from "~/ui/haptics"
+import { ease, easeOut } from "~/ui/motion"
 import { Press } from "~/ui/Press"
+import { Swap } from "~/ui/Swap"
 import { T } from "~/features/hub/areas/grade/Text"
 
 const GRADE_LINE: Record<DailyGrade, string> = {
@@ -77,6 +100,9 @@ export function GradeArea() {
   useNearbyDays()
   // Your own month is the grade calendar's: your name in the hero opens it too.
   const [monthOpen, setMonthOpen] = useState(false)
+  // Plan ahead: the week shows the days ahead and a tapped day (today on) opens its planner.
+  const planAhead = usePlanAhead()
+  const editing = planAhead && model.activeDate >= model.today
   return (
     // The calendar is the area's detail. Its card stays put as it scrolls away,
     // and each row on it recedes as that row reaches the top of the feed, the
@@ -86,11 +112,11 @@ export function GradeArea() {
       style={styles.section}
       fold={false}
       leaveUnder
-      detail={<GradeCalendar model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />}
+      detail={<GradeCalendar model={model} planAhead={planAhead} editing={editing} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />}
     >
       {/* While a workout is live, it takes the grade's place at the top of the hub. */}
       <LiveWorkoutSlot>
-        <GradeHero model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
+        <GradeHero model={model} editing={editing} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
       </LiveWorkoutSlot>
     </FeedSection>
   )
@@ -100,10 +126,13 @@ export function GradeArea() {
 
 function GradeHero({
   model,
+  editing,
   monthOpen,
   onToggleMonth,
 }: {
   model: GradeModel
+  /** Plan-ahead mode, on a day that can still be planned: the day is being planned below. */
+  editing: boolean
   monthOpen: boolean
   onToggleMonth: () => void
 }) {
@@ -116,6 +145,8 @@ function GradeHero({
   const turn = useToggleTurn(boardOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   const chipText = tint(color, 55)
+  // A day ahead, just looked at: what is planned for it, nothing to change here.
+  const ahead = planning && !editing
 
   return (
     <View style={styles.hero}>
@@ -123,23 +154,41 @@ function GradeHero({
           fainter, the bottom right; the card's own light, brightest as it is read. */}
       <FeedCardLight radius={round["3xl"]} color={color} glow={0.17} under={0.07} reach={[1.2, 1.5]} />
       <View style={styles.heroRow}>
-        <GradeEmblem grade={grade} fraction={planning ? 0 : model.xp / Math.max(model.maxXp, 1)} color={color} />
+        {model.onVacation && !planning && !editing ? (
+          <VacationEmblem />
+        ) : (
+          <GradeEmblem grade={grade} fraction={planning || editing ? 0 : model.xp / Math.max(model.maxXp, 1)} color={color} />
+        )}
         <View style={styles.heroText}>
           <View style={styles.eyebrowRow}>
             <T v="hudMicro" numberOfLines={1} style={styles.eyebrow}>
-              {planning ? "Planning" : viewingToday ? "Today’s grade" : format(selected, "EEE, MMM d")}
+              {editing
+                ? "Planning"
+                : ahead
+                  ? `Ahead · ${format(selected, "EEE, MMM d")}`
+                  : model.onVacation
+                  ? viewingToday
+                    ? "On vacation"
+                    : `On vacation · ${format(selected, "EEE, MMM d")}`
+                  : viewingToday
+                    ? "Today’s grade"
+                    : format(selected, "EEE, MMM d")}
             </T>
-            {!planning && <GradeRulesInfo />}
+            {!planning && !editing && !model.onVacation && <GradeRulesInfo />}
           </View>
-          {planning ? (
+          {editing ? (
             <>
               <T v="lg" w="semibold" style={styles.planTitle}>
                 {format(selected, "EEEE, MMM d")}
               </T>
               <T v="xs" c={colors.mutedForeground} style={styles.planNote}>
-                Set up the workout and cardio for this day below.
+                Pick what you’re hitting below, then the next day. Save when you’re done.
               </T>
             </>
+          ) : ahead ? (
+            <PlannedDay info={model.dayInfo(model.activeDate)} />
+          ) : model.onVacation ? (
+            <TimeOff until={model.vacationUntil} viewingToday={viewingToday} />
           ) : (
             <>
               <View
@@ -209,8 +258,8 @@ function GradeHero({
         </Collapse>
       )}
 
-      {next && <NextGradeRow suggestion={next} />}
-      {!next && !planning && cue && (
+      {next && !editing && !model.onVacation && <NextGradeRow suggestion={next} />}
+      {!next && !planning && !editing && !model.onVacation && cue && (
         <View style={styles.block}>
           <Rule />
           <T v="xs" c={colors.mutedForeground} style={styles.cue}>
@@ -220,7 +269,7 @@ function GradeHero({
       )}
 
       {/* Your own day, as on your crew card but without a card of its own. */}
-      {!planning && (
+      {!planning && !editing && (
         <View style={styles.block}>
           <Rule />
           <View style={styles.own}>
@@ -266,40 +315,120 @@ function GradeHero({
   )
 }
 
-/** What gets you the next grade: the cheapest thing still to add today. */
+/** The hero's emblem on a vacation day: a palm tree on pink instead of a grade ring. */
+function VacationEmblem() {
+  return (
+    <View style={styles.vacationEmblem} accessible accessibilityLabel="On vacation">
+      <Palmtree size={rem(2.6)} color={VACATION.soft} strokeWidth={1.75} />
+    </View>
+  )
+}
+
+/**
+ * A vacation day in the hero: no grade or XP, just "enjoy it". Everything logged still
+ * shows below, as on any other day.
+ */
+function TimeOff({ until, viewingToday }: { until: string | null; viewingToday: boolean }) {
+  const back = until ? format(parseDayKey(until), "EEE, MMM d") : null
+  return (
+    <>
+      <T v="lg" w="semibold" c={VACATION.soft} style={styles.planTitle}>
+        {viewingToday ? "Enjoy your time off" : "Time off"}
+      </T>
+      <T v="xs" c={colors.mutedForeground} style={styles.planNote}>
+        {viewingToday
+          ? "No grade while you’re away. Everything you log still shows here."
+          : "A vacation day: no grade. What you logged still shows."}
+        {back && viewingToday ? ` Back on ${back}.` : ""}
+      </T>
+    </>
+  )
+}
+
+/**
+ * A day ahead, looked at outside plan-ahead mode: what's planned for it, outlined, or
+ * "Unplanned day". Read only; changing it is Plan ahead's job.
+ */
+function PlannedDay({ info }: { info: MonthGridDay }) {
+  const items = [
+    info.planLabel ? { key: "lift", Icon: Dumbbell, text: info.planLabel } : null,
+    info.plannedCardio != null ? { key: "cardio", Icon: Activity, text: plannedCardioText(info.plannedCardio) } : null,
+  ].filter((item) => item != null)
+  if (items.length === 0) {
+    return (
+      <T v="lg" w="semibold" c={colors.mutedForeground} style={styles.planTitle}>
+        Unplanned day
+      </T>
+    )
+  }
+  return (
+    <>
+      <T v="lg" w="semibold" style={styles.planTitle}>
+        Planned
+      </T>
+      <View style={styles.plannedList}>
+        {items.map(({ key, Icon, text }) => (
+          <View key={key} style={styles.plannedItem}>
+            <Icon size={sp(3.5)} color={fg(0.8)} strokeWidth={2} />
+            <T size={px(12)} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.plannedText}>
+              {text}
+            </T>
+          </View>
+        ))}
+      </View>
+    </>
+  )
+}
+
+const SUGGESTION_ICON: Record<SuggestionFamily, typeof Dumbbell> = {
+  workout: Dumbbell,
+  cardio: Activity,
+  steps: Footprints,
+  food: Flame,
+}
+
+/**
+ * What gets you the next grade, weighed against your week (see suggestGradeBoost): the
+ * pick and a second option of another kind (the why stays out: it was clutter). No Start here: starting lives in the
+ * Training area, and the grade only says what would move it.
+ */
 function NextGradeRow({ suggestion }: { suggestion: GradeSuggestion }) {
   const label = gradeSuggestionLabel(suggestion)
-  const kind =
-    suggestion.kind !== "combo"
-      ? suggestion.kind
-      : suggestion.workout
-        ? "workout"
-        : suggestion.cardioMinutes > 0
-          ? "cardio"
-          : suggestion.steps > 0
-            ? "steps"
-            : "food"
-  const Icon = kind === "steps" ? Footprints : kind === "cardio" ? Activity : kind === "food" ? Flame : Dumbbell
+  const Icon = SUGGESTION_ICON[gradeSuggestionFamily(suggestion)]
+  const alternative = suggestion.alternative ?? null
+  const altLabel = alternative ? gradeSuggestionLabel(alternative) : null
   return (
-    <View
-      style={styles.next}
-      accessible
-      accessibilityLabel={`Next grade: ${label} gets you grade ${suggestion.grade}`}
-    >
-      <Icon size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
-      <View style={styles.nextText}>
-        <View style={styles.nextEyebrow}>
-          <Sparkles size={sp(2.5)} color={colors.mutedForeground} strokeWidth={2} />
-          <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.nextCaps}>
-            NEXT GRADE
+    <View style={styles.next}>
+      <View
+        style={styles.nextMain}
+        accessible
+        accessibilityLabel={`Next grade: ${label} gets you grade ${suggestion.grade}`}
+      >
+        <Icon size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
+        <View style={styles.nextText}>
+          <View style={styles.nextEyebrow}>
+            <Sparkles size={sp(2.5)} color={colors.mutedForeground} strokeWidth={2} />
+            <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.nextCaps}>
+              NEXT GRADE
+            </T>
+          </View>
+          <T v="xs" c={fg(0.85)} style={styles.nextLabel}>
+            {label}
           </T>
         </View>
-        <T v="xs" c={fg(0.85)} style={styles.nextLabel}>
-          {label}
-        </T>
+        <ArrowRight size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+        <GradeLetterBadge grade={suggestion.grade} size={sp(7)} radius={round.lg} letter={rem(1)} />
       </View>
-      <ArrowRight size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
-      <GradeLetterBadge grade={suggestion.grade} size={sp(7)} radius={round.lg} letter={rem(1)} />
+      {alternative && altLabel ? (
+        <View style={styles.nextFoot}>
+          <View style={styles.nextAlt} accessible accessibilityLabel={`Or ${altLabel}, grade ${alternative.grade}`}>
+            <T size={px(11)} c={colors.mutedForeground} numberOfLines={1} style={styles.nextAltText}>
+              or {altLabel}
+            </T>
+            <GradeLetterBadge grade={alternative.grade} size={sp(5)} radius={round.md} letter={px(11)} />
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -308,30 +437,69 @@ function NextGradeRow({ suggestion }: { suggestion: GradeSuggestion }) {
 
 function GradeCalendar({
   model,
+  planAhead,
+  editing,
   monthOpen,
   onToggleMonth,
 }: {
   model: GradeModel
+  /** Plan-ahead mode: the week shows the days ahead, and Plan ahead reads Save. */
+  planAhead: boolean
+  /** A day from today on is picked in plan-ahead mode: its planner is open below. */
+  editing: boolean
   monthOpen: boolean
   onToggleMonth: () => void
 }) {
-  const { setActiveDate, today, planning, dayInfo } = model
+  const { setActiveDate, today, dayInfo } = model
   // The selection, the week and the month follow the tap at once; the days'
   // marks and the plan follow with the rest of the hub (see ActiveDateProvider).
   const picked = usePickedDate()
   const selected = parseDayKey(picked)
   const first = startOfMonth(selected)
+  // Planning ahead, the month steps forward a few months; otherwise never past this one.
+  const canGoNext = planAhead
+    ? first < addMonths(startOfMonth(parseDayKey(today)), MONTHS_AHEAD)
+    : canShiftMonthForward(picked, today)
   const changeMonth = (n: number) => {
-    if (n > 0 && !canShiftMonthForward(picked, today)) return
-    setActiveDate(shiftViewedMonth(picked, n, today))
+    if (n > 0 && !canGoNext) return
+    if (!planAhead) return setActiveDate(shiftViewedMonth(picked, n, today))
+    const target = shiftViewedMonth(picked, n, NO_LIMIT)
+    setActiveDate(target < today && target.slice(0, 7) === today.slice(0, 7) ? today : target)
   }
-  const weekDays = eachDayOfInterval({
-    start: startOfWeek(selected, { weekStartsOn: 1 }),
-    end: endOfWeek(selected, { weekStartsOn: 1 }),
-  })
+  const weekDays = shownWeek(picked, today, planAhead)
   const turn = useToggleTurn(monthOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
-  const planDate = useHeldPlanDate(planning, model.activeDate)
+  const planDate = useHeldPlanDate(editing, model.activeDate)
+
+  // Plan ahead (here, the bell's "Plan it" or settings): up to the calendar, on the first of
+  // the seven days asked about (from tomorrow, or the next week's first day) with nothing planned.
+  const requests = usePlanWeekRequests()
+  const { scrollToTop } = useFeedScroll()
+  const [answered, setAnswered] = useState(requests)
+  useEffect(() => {
+    if (requests === answered) return
+    setAnswered(requests)
+    const asked = planWeekFrom()
+    const start = asked != null && asked > today ? asked : addDaysToYmd(today, 1)
+    const ahead = Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index))
+    const open = ahead.find((day) => {
+      const info = dayInfo(day)
+      return !info.planLabel && info.plannedCardio == null && !info.vacation
+    })
+    setActiveDate(open ?? ahead[0]!)
+    scrollToTop()
+  }, [requests, answered, today, dayInfo, setActiveDate, scrollToTop])
+
+  const togglePlan = () => {
+    if (planAhead) {
+      // Every pick saved as it was made: Save closes the planner and brings the last seven days back.
+      haptic("success")
+      planWeek.close()
+      setActiveDate(today)
+    } else {
+      planWeek.open()
+    }
+  }
 
   return (
     <View style={styles.calendar}>
@@ -342,96 +510,156 @@ function GradeCalendar({
         <SlideLine {...CALENDAR_LINES} style={styles.calendarTitle}>
           <CalendarDays size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
           <T v="xs" w="medium" c={colors.mutedForeground} numberOfLines={1} style={styles.calendarTitleText}>
-            {monthOpen ? "Grade calendar" : format(selected, "MMMM yyyy")}
+            {monthOpen
+              ? planAhead
+                ? "Plan the month"
+                : "Grade calendar"
+              : planAhead
+                ? "Plan ahead"
+                : "Last 7 days"}
           </T>
         </SlideLine>
-        <SlideLine {...CALENDAR_LINES} from="right">
-        <Press
-          onPress={onToggleMonth}
-          accessibilityState={{ expanded: monthOpen }}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          style={styles.calendarToggle}
-        >
-          <T size={px(11)} w="medium" c={fg(0.85)}>
-            {monthOpen ? "Week" : "Month"}
-          </T>
-          <Animated.View style={chevron}>
-            <ChevronDown size={sp(3.5)} color={fg(0.85)} strokeWidth={2} />
-          </Animated.View>
-        </Press>
+        <SlideLine {...CALENDAR_LINES} from="right" style={styles.calendarActions}>
+          <Press
+            onPress={togglePlan}
+            accessibilityLabel={planAhead ? "Save the plan and go back to the last seven days" : "Plan ahead"}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={styles.calendarToggle}
+          >
+            <ColorLayer
+              bg={planAhead ? alpha(colors.primary, 0.16) : white(0.03)}
+              border={planAhead ? alpha(colors.primary, 0.5) : white(0.1)}
+              duration={240}
+              easing={cssEase}
+              style={styles.toggleFace}
+            />
+            <Swap swapKey={planAhead}>
+              {planAhead ? (
+                <View style={styles.planLabel}>
+                  <Check size={sp(3.5)} color={colors.primary} strokeWidth={2.4} />
+                  <T size={px(11)} w="semibold" c={colors.primary}>
+                    Save
+                  </T>
+                </View>
+              ) : (
+                <View style={styles.planLabel}>
+                  <CalendarRange size={sp(3.5)} color={fg(0.85)} strokeWidth={2} />
+                  <T size={px(11)} w="medium" c={fg(0.85)}>
+                    Plan ahead
+                  </T>
+                </View>
+              )}
+            </Swap>
+          </Press>
+          <Press
+            onPress={onToggleMonth}
+            accessibilityState={{ expanded: monthOpen }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={styles.calendarToggle}
+          >
+            <ColorLayer bg={white(0.03)} border={white(0.1)} style={styles.toggleFace} />
+            <T size={px(11)} w="medium" c={fg(0.85)}>
+              {monthOpen ? "Week" : "Month"}
+            </T>
+            <Animated.View style={chevron}>
+              <ChevronDown size={sp(3.5)} color={fg(0.85)} strokeWidth={2} />
+            </Animated.View>
+          </Press>
         </SlideLine>
       </FeedLeaveRow>
 
-      {/* This week. The corner grades hang over the cells: room for them inside the clip. */}
+      {/* The last seven days, or (planning) the next seven: the days give way to each other,
+          the old ones out one side as the new come in from the other. The corner grades hang
+          over the cells: room for them inside the clip. */}
       <Collapse open={!monthOpen} duration={420} style={styles.clip}>
-        <FeedLeaveRow style={styles.week} accessibilityLabel="This week">
-          {weekDays.map((date, index) => {
-            const day = dayKeyOf(date)
-            const info = dayInfo(day)
-            const { workouts, cardioMinutes } = trainingTotals([info.entry])
-            const tone = trainingDayStyle(workouts, cardioMinutes)
-            const planned = Boolean(info.planLabel) || info.plannedCardio != null
-            const planText = [info.planLabel, info.plannedCardio != null ? plannedCardioText(info.plannedCardio) : null]
-              .filter(Boolean)
-              .join(" and ")
-            const isSelected = day === picked
-            const isToday = day === today
-            return (
-              <Pop key={day} index={index} {...CALENDAR_DAYS} style={styles.weekSlot}>
-              <Press
-                onPress={() => setActiveDate(day)}
-                accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={
-                  format(date, "EEEE, MMMM d") +
-                  ", " +
-                  tone.label +
-                  (info.grade ? ", grade " + info.grade : "") +
-                  (planText ? ", planned " + planText : "") +
-                  (info.tapToPlan ? ", tap to plan" : "")
-                }
-                style={styles.weekDay}
-              >
-                <T
-                  size={px(10)}
-                  w={isToday ? "semibold" : "regular"}
-                  c={isToday ? colors.primary : colors.mutedForeground}
-                  style={styles.weekLetter}
+        <LayoutAnimationConfig skipEntering>
+          <FeedLeaveRow style={styles.week} accessibilityLabel={planAhead ? "The days ahead" : "The last seven days"}>
+            {weekDays.map((day, index) => {
+              const date = parseDayKey(day)
+              const info = dayInfo(day)
+              const { workouts, cardioMinutes } = trainingTotals([info.entry])
+              const tone = info.vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes)
+              const planned = Boolean(info.planLabel) || info.plannedCardio != null
+              const planText = [info.planLabel, info.plannedCardio != null ? plannedCardioText(info.plannedCardio) : null]
+                .filter(Boolean)
+                .join(" and ")
+              const isSelected = day === picked
+              const isToday = day === today
+              const future = day > today
+              return (
+                <Animated.View
+                  key={day}
+                  entering={tileIn(future, index)}
+                  exiting={tileOut(future, index)}
+                  style={styles.weekSlot}
                 >
-                  {format(date, "EEEEE")}
-                </T>
-                <View style={styles.weekCell}>
-                  <View style={styles.weekFace}>
-                    <TrainingFill tone={tone} />
-                    <T size={rem(0.875)} w={tone.bold ? "bold" : "regular"} c={tone.color ?? colors.foreground} tabular>
-                      {date.getDate()}
-                    </T>
-                    {planned && <View style={styles.plannedMark} />}
-                  </View>
-                  {/* The selected ring sits outside the face's clip so its glow shows, and eases in like the web's border colour. */}
-                  <FadeLayer on={isSelected} duration={300} easing={twEase} style={styles.selected} />
-                  {info.grade && (
-                    <View style={styles.weekGrade} pointerEvents="none">
-                      <GradeLetterBadge grade={info.grade} size={sp(4)} radius={px(5)} letter={px(9)} />
-                    </View>
-                  )}
-                </View>
-              </Press>
-              </Pop>
-            )
-          })}
-        </FeedLeaveRow>
+                  <Pop index={index} {...CALENDAR_DAYS}>
+                    <Press
+                      onPress={() => setActiveDate(day)}
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={
+                        format(date, "EEEE, MMMM d") +
+                        ", " +
+                        (future ? (planned ? "planned " + planText : "unplanned") : tone.label) +
+                        (info.grade ? ", grade " + info.grade : "") +
+                        (!future && planText ? ", planned " + planText : "") +
+                        (future && planAhead ? ", tap to plan" : "")
+                      }
+                      style={styles.weekDay}
+                    >
+                      <T
+                        size={px(10)}
+                        w={isToday ? "semibold" : "regular"}
+                        c={isToday ? colors.primary : colors.mutedForeground}
+                        style={styles.weekLetter}
+                      >
+                        {format(date, "EEEEE")}
+                      </T>
+                      <View style={styles.weekCell}>
+                        <View style={[styles.weekFace, future && planAhead && !planned && styles.openFace]}>
+                          <TrainingFill tone={tone} />
+                          <T
+                            size={rem(0.875)}
+                            w={tone.bold ? "bold" : "regular"}
+                            c={tone.color ?? colors.foreground}
+                            tabular
+                          >
+                            {date.getDate()}
+                          </T>
+                          {planned && <View style={styles.plannedMark} />}
+                        </View>
+                        {/* The selected ring sits outside the face's clip so its glow shows, and eases in like the web's border colour. */}
+                        <FadeLayer on={isSelected} duration={300} easing={twEase} style={styles.selected} />
+                        {info.grade && (
+                          <View style={styles.weekGrade} pointerEvents="none">
+                            <GradeLetterBadge grade={info.grade} size={sp(4)} radius={px(5)} letter={px(9)} />
+                          </View>
+                        )}
+                        {info.vacation && (
+                          <View style={styles.weekGrade} pointerEvents="none">
+                            <VacationMark size={sp(4)} radius={px(5)} />
+                          </View>
+                        )}
+                      </View>
+                    </Press>
+                  </Pop>
+                </Animated.View>
+              )
+            })}
+          </FeedLeaveRow>
+        </LayoutAnimationConfig>
       </Collapse>
 
-      {/* The month, in the same place. */}
+      {/* The month, in the same place. Planning ahead, any day from today on opens its planner. */}
       <Collapse open={monthOpen} lazy duration={520} style={styles.clip}>
         <View style={styles.month}>
-          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canShiftMonthForward(picked, today)} leaveByRow />
+          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canGoNext} leaveByRow />
           <MonthGrid first={first} activeDate={picked} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
         </View>
       </Collapse>
 
-      {/* A future day is selected: plan it here. */}
-      <Collapse open={planning} duration={520}>
+      {/* Plan ahead, on a day from today on: plan it here. Each pick saves as it's made. */}
+      <Collapse open={editing} duration={520}>
         {planDate != null && (
           <View style={styles.plan}>
             <Rule />
@@ -450,6 +678,50 @@ function GradeCalendar({
       </Collapse>
     </View>
   )
+}
+
+/** How far ahead the month steps while planning. */
+const MONTHS_AHEAD = 3
+/** shiftViewedMonth's cap, lifted: planning may land on any day ahead. */
+const NO_LIMIT = "9999-12-31"
+
+/**
+ * The seven days the week row shows. Normally the last seven, ending today (or, for a day
+ * picked further back, the seven that hold it); planning ahead, the seven from tomorrow (or
+ * the seven ahead that hold the picked day).
+ */
+function shownWeek(picked: string, today: string, planAhead: boolean): string[] {
+  const gap = (a: string, b: string) => differenceInCalendarDays(parseDayKey(a), parseDayKey(b))
+  if (planAhead) {
+    const tomorrow = addDaysToYmd(today, 1)
+    const start = addDaysToYmd(tomorrow, Math.max(0, Math.floor(gap(picked, tomorrow) / 7)) * 7)
+    return Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index))
+  }
+  const end = addDaysToYmd(today, -Math.max(0, Math.floor(gap(today, picked) / 7)) * 7)
+  return Array.from({ length: 7 }, (_, index) => addDaysToYmd(end, index - 6))
+}
+
+/**
+ * The days trading places: past days come and go on the left, days ahead on the right, so
+ * Plan ahead slides the week forward and Save slides it back, each day a beat after the last.
+ * (The browser build gets a plain fade: see the note on `enter` in ~/ui/motion.)
+ */
+const browser = Platform.OS === "web"
+function tileIn(future: boolean, index: number) {
+  const beat = future ? index : 6 - index
+  if (browser) return FadeIn.duration(260)
+  return (future ? FadeInRight : FadeInLeft)
+    .duration(380)
+    .delay(150 + beat * 40)
+    .easing(easeOut)
+}
+function tileOut(future: boolean, index: number) {
+  const beat = future ? 6 - index : index
+  if (browser) return FadeOut.duration(150)
+  return (future ? FadeOutRight : FadeOutLeft)
+    .duration(240)
+    .delay(beat * 25)
+    .easing(ease)
 }
 
 /**
@@ -486,6 +758,16 @@ const styles = StyleSheet.create({
   eyebrowRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(2) },
   eyebrow: { flexShrink: 1 },
   planTitle: { marginTop: sp(1), lineHeight: rem(1.125) * 1.25 },
+  vacationEmblem: {
+    width: EMBLEM_SIZE,
+    height: EMBLEM_SIZE,
+    borderRadius: EMBLEM_SIZE / 2,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: alpha(VACATION.fill, 0.12),
+    borderWidth: 2,
+    borderColor: alpha(VACATION.fill, 0.45),
+  },
   planNote: { marginTop: sp(1), lineHeight: rem(0.75) * 1.375 },
   xpRow: { flexDirection: "row", alignItems: "baseline", gap: sp(1.5), marginTop: sp(1) },
   xp: { lineHeight: rem(1.75), letterSpacing: rem(1.75) * -0.025 },
@@ -512,9 +794,7 @@ const styles = StyleSheet.create({
   unavailable: { lineHeight: rem(0.75) * 1.375 },
   skeleton: { height: sp(24), borderRadius: round.xl, backgroundColor: "rgba(46, 50, 57, 0.45)" },
   next: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(2.5),
+    gap: sp(2),
     marginTop: sp(3),
     borderRadius: round.xl,
     borderWidth: 1,
@@ -524,7 +804,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(3),
     paddingVertical: sp(2),
   },
+  nextMain: { flexDirection: "row", alignItems: "center", gap: sp(2.5) },
   nextText: { flex: 1, minWidth: 0 },
+  nextFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(2),
+    paddingTop: sp(2),
+    borderTopWidth: 1,
+    borderTopColor: white(0.06),
+  },
+  nextAlt: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(1.5) },
+  nextAltText: { flexShrink: 1 },
   nextEyebrow: { flexDirection: "row", alignItems: "center", gap: sp(1), marginBottom: sp(0.5) },
   nextCaps: { letterSpacing: px(10) * 0.025, lineHeight: px(10) * 1.375 },
   nextLabel: { lineHeight: rem(0.75) * 1.375 },
@@ -544,15 +835,14 @@ const styles = StyleSheet.create({
   },
   calendarTitle: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   calendarTitleText: { flexShrink: 1 },
+  calendarActions: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   calendarToggle: {
     minHeight: sp(8),
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: sp(1),
     borderRadius: round.lg,
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.03),
     paddingHorizontal: sp(2.5),
   },
   clip: { marginHorizontal: -sp(2) },
@@ -596,4 +886,21 @@ const styles = StyleSheet.create({
   month: { paddingHorizontal: sp(1.5) + sp(2), paddingTop: sp(1) },
   plan: { marginTop: sp(3) },
   planHeading: { paddingTop: sp(3), marginBottom: sp(2) },
+  toggleFace: { borderRadius: round.lg, borderWidth: 1 },
+  planLabel: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1) },
+  openFace: { borderWidth: 1, borderStyle: "dashed", borderColor: white(0.16) },
+  plannedList: { flexDirection: "row", flexWrap: "wrap", gap: sp(1.5), marginTop: sp(2) },
+  plannedItem: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1.5),
+    borderRadius: round.lg,
+    borderWidth: 1,
+    borderColor: white(0.18),
+    backgroundColor: white(0.03),
+    paddingHorizontal: sp(2.5),
+    paddingVertical: sp(1.5),
+  },
+  plannedText: { flexShrink: 1 },
 })

@@ -9,36 +9,15 @@
  *
  * A profile just made with an account also gets the app's photo step after the
  * welcome (./StepPhoto): a pane of the wizard's own, around the shared steps.
+ * Once the plan is saved, every run plans its first week (./StepWeek, the weekly
+ * planning wizard's steps), another pane of its own, before the last screen.
  */
 import MaskedViewClass from "@react-native-masked-view/masked-view"
 import { LinearGradient as Fade } from "expo-linear-gradient"
-import { ArrowRight, ChevronLeft, X } from "lucide-react-native"
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement } from "react"
-import {
-  BackHandler,
-  Keyboard,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-  type ViewProps,
-} from "react-native"
-import Animated, {
-  Easing,
-  ReduceMotion,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from "react-native-reanimated"
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ViewProps } from "react-native"
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import Svg, { Defs, LinearGradient, Rect, Stop, Text as SvgText } from "react-native-svg"
 
 import type { OnboardingPrefill } from "@/lib/onboarding/types"
 import {
@@ -53,35 +32,35 @@ import {
   type WizardDraft,
   type WizardStep,
 } from "@/lib/onboarding/wizard"
+import { normalizePlanMode, type PlanMode, type WeekPlanResponse } from "@/lib/week-plan"
 import { TRAINING_SPLIT_DEFINITIONS } from "@/lib/workouts/training-split"
 
-import { Avatar } from "~/components/Avatar"
-import { apiSend } from "~/data/query"
+import { apiSend, useApi, useLogSaved } from "~/data/query"
 import { PROGRESS_STEPS, paneArea, type PaneKey } from "~/features/onboarding/areas"
+import { Action, StillTopGrid, WIZARD_GUTTER, WizardHeader, WizardProgress, WizardRail } from "~/features/onboarding/chrome"
 import {
   AreaProvider,
-  Tick,
   WizardProvider,
   type SaveState,
   type WizardContextValue,
   type WizardMode,
 } from "~/features/onboarding/parts"
 import { PhotoStep } from "~/features/onboarding/StepPhoto"
+import { WeekPaneContext, WeekStep, type WeekPane } from "~/features/onboarding/StepWeek"
 import { PlanStep } from "~/features/onboarding/StepPlan"
 import { CommitStep, DoneStep } from "~/features/onboarding/StepsFinish"
 import { ActivityStep, BodyStep, PhaseStep, WeightStep } from "~/features/onboarding/StepsBody"
 import { DevicesStep, WelcomeStep } from "~/features/onboarding/StepsIntro"
 import { FrequencyStep, SplitStep, TrainingGoalStep } from "~/features/onboarding/StepsTraining"
 import { clearDraft, clearResume, markResume, writeDraft } from "~/features/onboarding/store"
+import { plannerAction, useWeekPlanner } from "~/features/plan/WeekPlanner"
 import { useAuthFlags } from "~/session/AuthConfig"
 import { useSession } from "~/session/SessionContext"
 import { dayKeyOf } from "~/state/ActiveDate"
-import { UI_SCALE, alpha, colors, fg, mutedFg, radius, rem, sp, tint, wash, white } from "~/theme"
-import { AppBackground, TopGrid } from "~/ui/AppBackground"
+import { colors, rem } from "~/theme"
+import { AppBackground } from "~/ui/AppBackground"
 import { absoluteFill } from "~/ui/layout"
-import { ease, enter, exit, useMotionReduced } from "~/ui/motion"
-import { Press } from "~/ui/Press"
-import { T, kellySlab } from "~/ui/Text"
+import { ease } from "~/ui/motion"
 
 const MaskedView = MaskedViewClass as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 
@@ -102,10 +81,7 @@ const PANE_OUT_SHIFT = 18
 const FADE_TOP = rem(0.75)
 const FADE_BOTTOM = rem(1)
 
-/** Header row height under the status bar, the hub's HUB_BAR. */
-const BAR = sp(14)
-/** The chrome's inset from the screen edge: the web card's 0.5rem plus its px-3. */
-const GUTTER = sp(5)
+const GUTTER = WIZARD_GUTTER
 
 const STEP_VIEWS: Record<WizardStep, () => ReactElement | null> = {
   welcome: WelcomeStep,
@@ -123,8 +99,9 @@ const STEP_VIEWS: Record<WizardStep, () => ReactElement | null> = {
 }
 
 const stepIndex = (step: WizardStep) => WIZARD_STEPS.indexOf(step)
-/** A pane's place in the order: the photo step sits between the welcome and the next step. */
-const paneIndex = (pane: PaneKey) => (pane === "photo" ? stepIndex("welcome") + 0.5 : stepIndex(pane))
+/** A pane's place in the order: the photo step sits between the welcome and the next step, the first week after the save. */
+const paneIndex = (pane: PaneKey) =>
+  pane === "photo" ? stepIndex("welcome") + 0.5 : pane === "week" ? stepIndex("commit") + 0.5 : stepIndex(pane)
 /** The step the photo step leads to. */
 const AFTER_PHOTO = WIZARD_STEPS[stepIndex("welcome") + 1]
 
@@ -161,6 +138,9 @@ export function OnboardingWizard({
   const [withPhoto] = useState(() => accountLogin && mode === "first" && !user?.avatarUrl)
   const [onPhoto, setOnPhoto] = useState(false)
   const onPhotoRef = useRef(false)
+  // The first week, once the plan is saved.
+  const [onWeek, setOnWeek] = useState(false)
+  const onWeekRef = useRef(false)
 
   const [draft, setDraft] = useState<WizardDraft>(() => {
     const restored = restoreDraft(initialDraft(prefill), storedDraft)
@@ -190,7 +170,7 @@ export function OnboardingWizard({
 
   const step = draft.step
   /** What the stage shows: the step, or the photo step in front of the welcome. */
-  const onStage: PaneKey = onPhoto ? "photo" : step
+  const onStage: PaneKey = onPhoto ? "photo" : onWeek ? "week" : step
   const plan = useMemo(() => derivePlan(draft, prefill), [draft, prefill])
 
   /* ── persistence: survives the app being closed, and a provider sign-in ── */
@@ -216,11 +196,13 @@ export function OnboardingWizard({
   }, [])
 
   const goTo = useCallback((target: WizardStep) => {
-    const from: PaneKey = onPhotoRef.current ? "photo" : draftRef.current.step
+    const from: PaneKey = onPhotoRef.current ? "photo" : onWeekRef.current ? "week" : draftRef.current.step
     if (from === target) return
     Keyboard.dismiss()
     onPhotoRef.current = false
     setOnPhoto(false)
+    onWeekRef.current = false
+    setOnWeek(false)
     draftRef.current = { ...draftRef.current, step: target }
     setTransition({ prev: from, dir: paneIndex(target) > paneIndex(from) ? 1 : -1 })
     setDraft((current) => ({ ...current, step: target }))
@@ -240,11 +222,41 @@ export function OnboardingWizard({
     }
   }, [])
 
+  /** The first week, from the saved plan. */
+  const goToWeek = useCallback(() => {
+    if (onWeekRef.current) return
+    const from = draftRef.current.step
+    onWeekRef.current = true
+    setOnWeek(true)
+    setTransition({ prev: from, dir: 1 })
+  }, [])
+
   useEffect(() => {
     if (!transition.prev) return
     const timer = setTimeout(() => setTransition((current) => ({ ...current, prev: null })), PANE_EXIT_MS)
     return () => clearTimeout(timer)
   }, [transition])
+
+  /* ── the first week ── */
+
+  const week = useApi<WeekPlanResponse>(onWeek ? "/api/week-plan" : null, { staleTime: 0 })
+  const logSaved = useLogSaved()
+  const [planMode, setPlanMode] = useState<PlanMode>(() => normalizePlanMode(user?.planMode))
+  const finishWeek = useCallback(async () => {
+    // How the hub asks is recorded either way (Guide me unless changed); a failure only leaves the default.
+    await apiSend("PATCH", "/api/user/plan-mode", { planMode }).catch(() => {})
+    void logSaved()
+    goTo("done")
+  }, [goTo, logSaved, planMode])
+  const planner = useWeekPlanner(week.data, () => void finishWeek(), "onboarding", { repeat: true })
+  const weekPane: WeekPane = {
+    planner,
+    error: week.data == null && week.error ? week.error.message || "Couldn’t load your week." : "",
+    retry: () => void week.refetch(),
+    planMode,
+    setPlanMode,
+    skip: () => void finishWeek(),
+  }
 
   const next = useCallback(() => {
     // The photo is optional: on from it whether or not one was chosen.
@@ -267,6 +279,11 @@ export function OnboardingWizard({
       goTo("welcome")
       return
     }
+    // The plan is saved: back only steps through the week's own steps.
+    if (onWeekRef.current) {
+      if (planner && planner.stepIndex > 0) planner.back()
+      return
+    }
     const current = draftRef.current.step
     if (current === "done" || saveStateRef.current === "saving" || saveStateRef.current === "saved") return
     if (withPhoto && current === AFTER_PHOTO) {
@@ -275,7 +292,7 @@ export function OnboardingWizard({
     }
     const previous = WIZARD_STEPS[stepIndex(current) - 1]
     if (previous) goTo(previous)
-  }, [goTo, goToPhoto, withPhoto])
+  }, [goTo, goToPhoto, planner, withPhoto])
 
   /* ── commit ── */
 
@@ -298,20 +315,23 @@ export function OnboardingWizard({
         saveStateRef.current = "saved"
         setSaveState("saved")
         onSaved()
-        savedTimer.current = setTimeout(() => goTo("done"), SAVED_HOLD_MS)
+        savedTimer.current = setTimeout(goToWeek, SAVED_HOLD_MS)
       } catch (caught) {
         saveStateRef.current = "error"
         setSaveError(caught instanceof Error ? caught.message : "Could not save your plan.")
         setSaveState("error")
       }
     })()
-  }, [goTo, onSaved, prefill, userId])
+  }, [goToWeek, onSaved, prefill, userId])
 
   /* ── chrome ── */
 
-  const dismissible = mode !== "first" && saveState !== "saving" && step !== "done"
+  // Not on the first week either: it has its own "Skip for now", and the plan is already saved.
+  const dismissible = mode !== "first" && saveState !== "saving" && step !== "done" && !onWeek
   const dismiss = useCallback(() => onClose("dismissed"), [onClose])
-  const canGoBack = onPhoto || (step !== "welcome" && step !== "done" && saveState !== "saving" && saveState !== "saved")
+  const canGoBack = onWeek
+    ? (planner?.stepIndex ?? 0) > 0
+    : onPhoto || (step !== "welcome" && step !== "done" && saveState !== "saving" && saveState !== "saved")
 
   // Android's back: a step back, then Not now; the screens underneath never see it while setup is up.
   useEffect(() => {
@@ -323,13 +343,18 @@ export function OnboardingWizard({
     return () => subscription.remove()
   }, [back, canGoBack, dismiss, dismissible])
 
-  const complete = onPhoto || isStepComplete(step, draft, prefill)
+  const complete = onWeek ? planner != null && !planner.saving : onPhoto || isStepComplete(step, draft, prefill)
   const anyWearable =
     prefill.wearables.googleHealth.connected || prefill.wearables.garmin.connected || prefill.wearables.others.length > 0
   const weightUnchanged = prefill.weight != null && Math.abs(prefill.weight.value - draft.weight) < 0.05
 
   const action: { label: string; onPress: () => void; hidden?: boolean } | null = (() => {
     if (onPhoto) return { label: user?.avatarUrl ? "Continue" : "Skip for now", onPress: next }
+    if (onWeek) {
+      if (!planner) return { label: "Continue", onPress: weekPane.skip, hidden: true }
+      const next = plannerAction(planner)
+      return { label: next.label, onPress: next.onPress }
+    }
     switch (step) {
       case "welcome":
         return { label: mode === "first" ? "Get started" : mode === "returning" ? "Tune my plan" : "Start", onPress: next }
@@ -352,7 +377,7 @@ export function OnboardingWizard({
 
   const area = paneArea(onStage)
   // The steps that count toward progress, the photo step first when there is one.
-  const progressSteps: PaneKey[] = withPhoto ? ["photo", ...PROGRESS_STEPS] : PROGRESS_STEPS
+  const progressSteps: PaneKey[] = [...(withPhoto ? (["photo"] as const) : []), ...PROGRESS_STEPS, "week"]
   // Position among the steps that count: 0 on the welcome, all of them on the last screen.
   const position = onStage === "done" ? progressSteps.length : progressSteps.indexOf(onStage) + 1
   const counter =
@@ -438,94 +463,38 @@ export function OnboardingWizard({
         ]}
       >
         {/* The hub's header row: wordmark, Not now, avatar. */}
-        <View style={styles.header}>
-          <View accessibilityRole="header" accessibilityLabel="THEGRID">
-            <Wordmark />
-          </View>
-          <View style={styles.headerEnd}>
-            {dismissible ? (
-              <Animated.View entering={enter.fade} exiting={exit.fade}>
-                <Press
-                  onPress={dismiss}
-                  feedback="light"
-                  hitSlop={6}
-                  accessibilityLabel={mode === "redo" ? "Close without saving" : "Not now"}
-                  style={styles.notNow}
-                >
-                  <T v="xs" w="semibold" c={colors.mutedForeground}>
-                    {mode === "redo" ? "Close" : "Not now"}
-                  </T>
-                  <X size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2.2} />
-                </Press>
-              </Animated.View>
-            ) : null}
-          </View>
-          {user ? (
-            <View style={styles.avatar} accessible accessibilityLabel={user.name}>
-              {user.avatarUrl ? (
-                <Avatar profile={user} size={sp(8)} />
-              ) : (
-                <T v="sm" w="bold">
-                  {user.name.charAt(0).toUpperCase()}
-                </T>
-              )}
-            </View>
-          ) : null}
-        </View>
+        <WizardHeader
+          close={
+            dismissible
+              ? {
+                  text: mode === "redo" ? "Close" : "Not now",
+                  label: mode === "redo" ? "Close without saving" : "Not now",
+                  onPress: dismiss,
+                }
+              : null
+          }
+          user={user}
+        />
 
         {/* The hub's rail: back chevron, status dot and where you are. */}
-        <View style={styles.rail}>
-          <Pressable
-            onPress={back}
-            disabled={!canGoBack}
-            accessibilityRole="button"
-            accessibilityLabel={canGoBack ? `Back. ${area.chapter}` : area.chapter}
-            accessibilityState={{ disabled: !canGoBack }}
-            hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
-            style={styles.railBack}
-          >
-            <BackChevron shown={canGoBack} />
-            <AreaDot color={area.color} />
-            <Tick value={area.chapter} style={styles.chapter}>
-              <T v="hudTitle" c={fg(0.85)} numberOfLines={1}>
-                {area.chapter}
-              </T>
-            </Tick>
-          </Pressable>
-          <Tick value={counter} style={styles.counter}>
-            <T v="hudLabel" tabular importantForAccessibility="no" accessibilityElementsHidden>
-              {counter}
-            </T>
-          </Tick>
-        </View>
+        <WizardRail chapter={area.chapter} counter={counter} color={area.color} canGoBack={canGoBack} onBack={back} />
 
-        <View
-          style={styles.progress}
-          accessibilityRole="progressbar"
-          accessibilityLabel="Setup progress"
-          accessibilityValue={{
-            min: 0,
-            max: progressSteps.length,
-            now: position,
-            text:
-              onStage === "welcome"
-                ? "Not started"
-                : onStage === "done"
-                  ? "Finished"
-                  : `Step ${position} of ${progressSteps.length}: ${area.chapter}`,
-          }}
-        >
-          {progressSteps.map((item, index) => (
-            <Segment
-              key={item}
-              color={paneArea(item).color}
-              on={index < position}
-              current={index === position - 1 && onStage !== "done"}
-            />
-          ))}
-        </View>
+        <WizardProgress
+          steps={progressSteps.map((item) => ({ key: item, color: paneArea(item).color }))}
+          position={position}
+          current={onStage !== "done"}
+          label="Setup progress"
+          valueText={
+            onStage === "welcome"
+              ? "Not started"
+              : onStage === "done"
+                ? "Finished"
+                : `Step ${position} of ${progressSteps.length}: ${area.chapter}`
+          }
+        />
 
         <WizardProvider value={context}>
+          <WeekPaneContext.Provider value={weekPane}>
           <View style={styles.stage} onLayout={onStageLayout}>
             {Platform.OS === "web" ? (
               stagePanes
@@ -544,6 +513,7 @@ export function OnboardingWizard({
               </MaskedView>
             )}
           </View>
+          </WeekPaneContext.Provider>
         </WizardProvider>
 
         <Action
@@ -561,105 +531,9 @@ export function OnboardingWizard({
 
 /* ─── pieces ─────────────────────────────────────────────── */
 
-/** THEGRID in Kelly Slab with the glass gradient and the accent underline, as in the hub header. */
-function Wordmark() {
-  const { width } = useWindowDimensions()
-  const size = width / UI_SCALE >= 430 ? rem(1.125) : rem(1)
-  const wordWidth = size * 4.75
-  const height = size * 1.45
-  return (
-    <Svg width={wordWidth} height={height}>
-      <Defs>
-        <LinearGradient id="obWordmark" x1="0" y1="0" x2="0.5" y2="1">
-          <Stop offset="0" stopColor="#f1f3f6" stopOpacity={0.96} />
-          <Stop offset="0.38" stopColor="#d2d53a" />
-          <Stop offset="1" stopColor="#a6adb8" stopOpacity={0.92} />
-        </LinearGradient>
-      </Defs>
-      <SvgText
-        x={0}
-        y={size * 0.98}
-        fontFamily={kellySlab}
-        fontSize={size}
-        fontWeight="600"
-        letterSpacing={size * -0.03}
-        fill="url(#obWordmark)"
-      >
-        THEGRID
-      </SvgText>
-      <Rect x={0} y={size * 1.2} width={wordWidth - size * 0.3} height={2} rx={1} fill={colors.primary} />
-    </Svg>
-  )
-}
-
-/** The hub's top grid at rest: setup never scrolls the page, so it stays whole. */
-function StillTopGrid() {
-  const still = useSharedValue(0)
-  return <TopGrid scrolled={still} />
-}
-
-const CHEVRON = sp(3.5)
-
-/** The rail's back chevron: folds away where there is nothing to go back to. */
-function BackChevron({ shown }: { shown: boolean }) {
-  const open = useSharedValue(shown ? 1 : 0)
-  useEffect(() => {
-    open.value = withTiming(shown ? 1 : 0, { duration: 300, easing: ease, reduceMotion: ReduceMotion.System })
-  }, [open, shown])
-  const style = useAnimatedStyle(() => ({ width: CHEVRON * open.value, opacity: open.value }))
-  return (
-    <Animated.View style={[styles.chevron, style]}>
-      <ChevronLeft size={CHEVRON} color={mutedFg(0.55)} strokeWidth={2.2} />
-    </Animated.View>
-  )
-}
-
-/** `.ob-dot`: the area's colour, glowing, breathing every 2.5s. */
-function AreaDot({ color }: { color: string }) {
-  const reduced = useMotionReduced()
-  const glow = useSharedValue(1)
-  useEffect(() => {
-    if (reduced) {
-      cancelAnimation(glow)
-      glow.value = 1
-      return
-    }
-    const half = { duration: 1250, easing: Easing.inOut(Easing.ease) }
-    glow.value = 0.55
-    glow.value = withRepeat(withSequence(withTiming(1, half), withTiming(0.55, half)), -1)
-    return () => cancelAnimation(glow)
-  }, [glow, reduced])
-  const style = useAnimatedStyle(() => ({ opacity: glow.value }))
-  return (
-    <Animated.View
-      style={[
-        styles.dot,
-        { backgroundColor: color, boxShadow: `0 0 12px ${wash(color, 55)}, 0 0 24px ${wash(color, 28)}` },
-        style,
-      ]}
-    />
-  )
-}
-
-/** One progress pill, filled in its step's colour; the current one glows. */
-function Segment({ color, on, current }: { color: string; on: boolean; current: boolean }) {
-  const fill = useSharedValue(on ? 1 : 0)
-  useEffect(() => {
-    fill.value = withTiming(on ? 1 : 0, { duration: 520, easing: ease, reduceMotion: ReduceMotion.System })
-  }, [fill, on])
-  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }))
-  return (
-    <View style={[styles.segment, current && { boxShadow: `0 0 10px -1px ${wash(color, 60)}` }]}>
-      <View style={styles.segmentTrack}>
-        <Animated.View style={[styles.segmentFill, { backgroundColor: color }, style]} />
-      </View>
-    </View>
-  )
-}
-
 /** One step's pane. The outgoing one stays a moment to slide out; the incoming one slides in. */
 function Pane({ step, active, dir }: { step: PaneKey; active: boolean; dir: 1 | -1 }) {
-  const StepView = step === "photo" ? PhotoStep : STEP_VIEWS[step]
+  const StepView = step === "photo" ? PhotoStep : step === "week" ? WeekStep : STEP_VIEWS[step]
   const opacity = useSharedValue(0)
   const shift = useSharedValue(PANE_IN_SHIFT * dir)
   useEffect(() => {
@@ -696,170 +570,14 @@ function Pane({ step, active, dir }: { step: PaneKey; active: boolean; dir: 1 | 
   )
 }
 
-/** `.ob-cta`: the step's action, tinted glass in the step's colour, with one pass of light when it becomes ready. */
-function Action({
-  label,
-  onPress,
-  hidden,
-  complete,
-  color,
-  arrow,
-}: {
-  label: string
-  onPress?: () => void
-  hidden: boolean
-  complete: boolean
-  color: string
-  arrow: boolean
-}) {
-  const reduced = useMotionReduced()
-  const ready = !hidden && complete
-  const ink = tint(color, 72)
-  const background = wash(color, 13)
-  const border = wash(color, 34)
-
-  // Press already dims a disabled button to half; this takes it the rest of the way to the web's .38.
-  const visible = useSharedValue(hidden ? 0 : ready ? 1 : 0.76)
-  useEffect(() => {
-    visible.value = withTiming(hidden ? 0 : ready ? 1 : 0.76, {
-      duration: hidden ? 300 : 220,
-      easing: Easing.ease,
-      reduceMotion: ReduceMotion.System,
-    })
-  }, [hidden, ready, visible])
-
-  // The area colour moves with the step (background and border, 180ms).
-  const tone = useSharedValue(background)
-  const edge = useSharedValue(border)
-  useEffect(() => {
-    tone.value = withTiming(background, { duration: 180, reduceMotion: ReduceMotion.System })
-    edge.value = withTiming(border, { duration: 180, reduceMotion: ReduceMotion.System })
-  }, [background, border, edge, tone])
-
-  const [width, setWidth] = useState(0)
-  const sheen = useSharedValue(-1.2)
-  useEffect(() => {
-    cancelAnimation(sheen)
-    sheen.value = -1.2
-    if (!ready || reduced) return
-    sheen.value = withDelay(200, withTiming(1.2, { duration: 900, easing: Easing.out(Easing.ease) }))
-  }, [ready, reduced, sheen])
-
-  const wrapStyle = useAnimatedStyle(() => ({ opacity: visible.value }))
-  const surface = useAnimatedStyle(() => ({ backgroundColor: tone.value, borderColor: edge.value }))
-  const sheenStyle = useAnimatedStyle(() => ({ transform: [{ translateX: sheen.value * width }] }))
-
-  return (
-    <Animated.View style={[styles.actionRow, wrapStyle]} pointerEvents={hidden ? "none" : "auto"}>
-      <Press
-        onPress={() => onPress?.()}
-        disabled={!ready}
-        feedback="light"
-        pressedScale={0.985}
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: !ready }}
-        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={hidden}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={styles.actionPress}
-      >
-        <Animated.View
-          style={[styles.action, { boxShadow: `inset 0 1px 0 ${white(0.07)}, 0 0 26px -10px ${wash(color, 70)}` }, surface]}
-        >
-          <View style={styles.actionClip} pointerEvents="none">
-            <Animated.View style={[styles.sheen, { width }, sheenStyle]} />
-          </View>
-          <Tick value={label}>
-            <T size={rem(0.9375)} w="semibold" c={ink} numberOfLines={1}>
-              {label}
-            </T>
-          </Tick>
-          {arrow ? <ArrowRight size={sp(4)} color={ink} strokeWidth={2.2} /> : null}
-        </Animated.View>
-      </Press>
-    </Animated.View>
-  )
-}
-
 const styles = StyleSheet.create({
   // Clipped: a pane sliding in from the side never reaches past the screen edge.
   root: { ...absoluteFill, zIndex: 140, overflow: "hidden", backgroundColor: colors.background },
   frame: { flex: 1, width: "100%", maxWidth: rem(32) + 2 * GUTTER, alignSelf: "center" },
-  header: {
-    height: BAR,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(2),
-    paddingHorizontal: sp(0.5),
-    marginBottom: sp(2),
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.07),
-  },
-  headerEnd: { flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "flex-end" },
-  notNow: {
-    minHeight: sp(9),
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(1.5),
-    paddingHorizontal: sp(2.5),
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.04),
-  },
-  avatar: {
-    width: sp(10),
-    height: sp(10),
-    borderRadius: 9999,
-    borderWidth: 1.5,
-    borderColor: alpha(colors.primary, 0.7),
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    backgroundColor: "#12161b",
-    boxShadow: `0 0 10px ${alpha(colors.primary, 0.22)}`,
-  },
-  rail: {
-    height: sp(7),
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(2),
-    paddingHorizontal: sp(0.5),
-    marginBottom: sp(1.5),
-  },
-  railBack: { flexShrink: 1, minWidth: 0, height: sp(7), flexDirection: "row", alignItems: "center", gap: sp(2) },
-  chevron: { height: CHEVRON, overflow: "hidden", alignItems: "flex-start" },
-  dot: { width: rem(0.5625), height: rem(0.5625), borderRadius: 9999 },
-  chapter: { flexShrink: 1, minWidth: 0 },
-  counter: { marginLeft: "auto" },
-  progress: { flexDirection: "row", gap: 3, paddingHorizontal: sp(0.5), marginBottom: sp(1) },
-  segment: { flex: 1, minWidth: 0, height: rem(0.3125), borderRadius: 999 },
-  segmentTrack: { flex: 1, overflow: "hidden", borderRadius: 999, backgroundColor: white(0.08) },
-  segmentFill: { flex: 1, borderRadius: 999, transformOrigin: "left" },
   // Full width, past the chrome's inset, so a card's glow is not cut at the gutter.
   stage: { flex: 1, minHeight: 0, marginHorizontal: -GUTTER },
   stageMask: { flex: 1 },
   pane: { ...absoluteFill },
   paneScroll: { flex: 1 },
   paneContent: { flexGrow: 1, paddingHorizontal: GUTTER },
-  actionRow: { paddingHorizontal: sp(0.5), paddingTop: sp(1.5) },
-  actionPress: { borderRadius: radius.xl * 1.25 },
-  action: {
-    minHeight: rem(3),
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: sp(2),
-    paddingHorizontal: sp(4),
-    borderRadius: radius.xl * 1.25,
-    borderWidth: 1,
-  },
-  actionClip: { ...absoluteFill, overflow: "hidden", borderRadius: radius.xl * 1.25 },
-  sheen: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    backgroundImage: "linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.16) 50%, transparent 62%)",
-  },
 })

@@ -10,6 +10,7 @@ import type { DailyGrade } from "@/lib/grid-progress"
 import { plannedDayLabel } from "@/lib/workouts/plan-day"
 import type { TrainingSplitFocus } from "@/lib/workouts/training-split"
 import type { MemberPrPlacement } from "@/lib/community-prs"
+import type { VacationSpan } from "@/lib/vacation-mode"
 
 export interface CommunityWeight {
   date: string
@@ -41,6 +42,11 @@ export interface CommunityMember {
   weightPrivate?: true
   /** 30-day weight change for a weight-private member; null with < 2 weigh-in days. */
   weightTrend?: CommunityWeightTrend | null
+  /**
+   * Vacation stretches touching the payload's days (see `VacationSpan`): those days show
+   * pink with a palm tree and carry no grade. Absent from older servers.
+   */
+  vacations?: VacationSpan[]
   wearable: {
     provider: "Garmin" | "Google Health" | "Strava" | "Whoop"
     lastSyncAt: string | null
