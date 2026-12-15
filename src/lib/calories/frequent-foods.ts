@@ -21,6 +21,10 @@ export interface FrequentFoodEntry {
   createdAt: Date
   /** Quick-add rows the user chose not to keep. They stay out of suggestions. */
   oneOff?: boolean
+  /** FatSecret link (ids only); re-logging the suggestion keeps it. */
+  fatsecretFoodId?: string | null
+  fatsecretServingId?: string | null
+  fatsecretServings?: number | null
 }
 
 export type MealFoodSuggestionKind = "frequent" | "recent"
@@ -40,6 +44,10 @@ export interface FrequentFoodSuggestion {
   kind: MealFoodSuggestionKind
   /** This food has been eaten in the block being suggested for. */
   sameSlot: boolean
+  /** Set when the latest log of this food came from FatSecret. */
+  fatsecretFoodId?: string | null
+  fatsecretServingId?: string | null
+  fatsecretServings?: number | null
 }
 
 interface GroupedFood {
@@ -82,6 +90,13 @@ function toSuggestion(
     carbs: latest.carbs,
     fat: latest.fat,
     imageUrl: latest.imageUrl,
+    ...(latest.fatsecretFoodId
+      ? {
+          fatsecretFoodId: latest.fatsecretFoodId,
+          fatsecretServingId: latest.fatsecretServingId ?? null,
+          fatsecretServings: latest.fatsecretServings ?? null,
+        }
+      : {}),
     portionAmount: latest.portionAmount && latest.portionAmount > 0 ? latest.portionAmount : 1,
     portionUnit: latest.portionUnit?.trim() || "serving",
     logCount: group.count,

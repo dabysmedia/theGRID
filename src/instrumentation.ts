@@ -11,4 +11,7 @@ export async function register() {
   startStravaScheduler()
   const { startWhoopScheduler } = await import("@/lib/whoop/scheduler")
   startWhoopScheduler()
+  // Re-requests FatSecret foods on logged rows before they turn 24 hours old (their terms).
+  const { startFatSecretScheduler } = await import("@/lib/fatsecret/scheduler")
+  startFatSecretScheduler()
 }

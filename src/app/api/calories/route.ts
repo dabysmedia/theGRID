@@ -12,6 +12,40 @@ import {
   type MealSlot,
 } from "@/lib/calories/meal-slots"
 import { validateCalorieEntry } from "@/lib/entry-limits"
+import {
+  keepLinkOnEdit,
+  NO_FATSECRET_LINK,
+  resolveFatSecretLinkFromBody,
+  type FatSecretLinkColumns,
+} from "@/lib/fatsecret/link-fields"
+
+/**
+ * A FatSecret food (the body carries `fatsecretFoodId` / `fatsecretServingId`
+ * / `fatsecretServings`): name and nutrition come from FatSecret itself and the
+ * row keeps the ids, so the refresh can re-request them (src/lib/fatsecret).
+ */
+async function withFatSecretValues<
+  T extends { description: string | null; calories: number; protein: number | null; carbs: number | null; fat: number | null },
+>(body: Record<string, unknown>, data: T): Promise<T & Partial<FatSecretLinkColumns>> {
+  const link = await resolveFatSecretLinkFromBody(body)
+  if (!link) return data
+  const n = link.nutrition
+  return {
+    ...data,
+    ...(n ? { description: n.description, calories: n.calories, protein: n.protein, carbs: n.carbs, fat: n.fat } : {}),
+    ...link.columns,
+  }
+}
+
+/** An update that carries no link keeps the row's link only when its name and numbers did not change. */
+function linkOnUpdate(
+  existing: Partial<FatSecretLinkColumns> & { description: string | null; calories: number; protein: number | null; carbs: number | null; fat: number | null },
+  next: { description: string | null; calories: number; protein: number | null; carbs: number | null; fat: number | null } & Partial<FatSecretLinkColumns>,
+): Partial<FatSecretLinkColumns> {
+  if (next.fatsecretFoodId !== undefined) return {}
+  if (!existing.fatsecretFoodId) return {}
+  return keepLinkOnEdit(existing, next) ? {} : NO_FATSECRET_LINK
+}
 
 /**
  * The timeline posts a `mealSlot`; older clients (and the saved-meal/recipe
@@ -91,7 +125,7 @@ async function calorieEntryData(body: Record<string, unknown>, userId: string) {
   if (calorieError) throw new UserError(calorieError, 400)
   const portionAmount = safeOptionalFloat(body.portionAmount)
 
-  return {
+  return withFatSecretValues(body, {
     date,
     mealType,
     mealSlot,
@@ -111,7 +145,7 @@ async function calorieEntryData(body: Record<string, unknown>, userId: string) {
       : null,
     ...(typeof body.oneOff === "boolean" ? { oneOff: body.oneOff } : {}),
     userId,
-  }
+  })
 }
 
 export async function POST(req: NextRequest) {
@@ -188,22 +222,26 @@ export async function PUT(req: NextRequest) {
         return NextResponse.json({ error: "Duplicate entry ids are not allowed." }, { status: 400 })
       }
 
-      if (touchedIds.length > 0) {
-        const ownedEntries = await prisma.calorieEntry.count({
-          where: { id: { in: touchedIds }, userId },
-        })
-        if (ownedEntries !== touchedIds.length) {
-          return NextResponse.json({ error: "One or more foods were not found." }, { status: 404 })
-        }
+      const existingRows =
+        touchedIds.length > 0
+          ? await prisma.calorieEntry.findMany({ where: { id: { in: touchedIds }, userId } })
+          : []
+      if (existingRows.length !== touchedIds.length) {
+        return NextResponse.json({ error: "One or more foods were not found." }, { status: 404 })
       }
+      const existingById = new Map(existingRows.map((row) => [row.id, row]))
 
       const data = await Promise.all(entries.map((entry) => calorieEntryData(entry, userId)))
       const saved = await prisma.$transaction(async (tx) => {
         const nextEntries = await Promise.all(
           entries.map((entry, index) => {
             const id = typeof entry.id === "string" ? entry.id.trim() : ""
-            return id
-              ? tx.calorieEntry.update({ where: { id }, data: data[index] })
+            const existing = id ? existingById.get(id) : undefined
+            return id && existing
+              ? tx.calorieEntry.update({
+                  where: { id },
+                  data: { ...data[index], ...linkOnUpdate(existing, data[index]) },
+                })
               : tx.calorieEntry.create({ data: data[index] })
           }),
         )
@@ -246,20 +284,25 @@ export async function PUT(req: NextRequest) {
     const existing = await prisma.calorieEntry.findFirst({ where: { id, userId } })
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
+    const values = await withFatSecretValues(body, {
+      description:
+        typeof body.description === "string" && body.description.trim() !== ""
+          ? body.description.trim()
+          : null,
+      calories,
+      protein: safeOptionalFloat(body.protein),
+      carbs: safeOptionalFloat(body.carbs),
+      fat: safeOptionalFloat(body.fat),
+    })
+
     const entry = await prisma.calorieEntry.update({
       where: { id },
       data: {
         date,
         mealType,
         mealSlot,
-        description:
-          typeof body.description === "string" && body.description.trim() !== ""
-            ? body.description.trim()
-            : null,
-        calories,
-        protein: safeOptionalFloat(body.protein),
-        carbs: safeOptionalFloat(body.carbs),
-        fat: safeOptionalFloat(body.fat),
+        ...values,
+        ...linkOnUpdate(existing, values),
         ...("imageUrl" in body
           ? { imageUrl: normalizeFoodImageUrl(body.imageUrl) }
           : {}),

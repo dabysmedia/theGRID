@@ -7,6 +7,7 @@ import {
   recipeNutritionTotals,
   type RecipeIngredientInput,
 } from "@/lib/calories/recipes"
+import { resolveFatSecretLinkFromBody, type FatSecretLinkColumns } from "@/lib/fatsecret/link-fields"
 
 const ALLOWED_MEAL_TAGS = new Set(["breakfast", "lunch", "dinner", "snack"])
 
@@ -23,7 +24,32 @@ function normalizeMealTags(body: Record<string, unknown>): string[] | null {
   return tags.length > 0 ? tags : null
 }
 
-function ingredientCreateData(items: RecipeIngredientInput[]) {
+type IngredientData = RecipeIngredientInput & Partial<FatSecretLinkColumns>
+
+/**
+ * Ingredients that came from FatSecret keep their ids; their names and
+ * numbers come from FatSecret and the refresh re-requests them (and the
+ * recipe's totals with them).
+ */
+async function withFatSecretIngredients(items: RecipeIngredientInput[], raw: unknown): Promise<IngredientData[]> {
+  const rawItems = Array.isArray(raw) ? raw : []
+  return Promise.all(
+    items.map(async (item, index) => {
+      const source = rawItems[index]
+      if (!source || typeof source !== "object") return item
+      const link = await resolveFatSecretLinkFromBody(source as Record<string, unknown>)
+      if (!link) return item
+      const n = link.nutrition
+      return {
+        ...item,
+        ...(n ? { name: n.description, calories: n.calories, protein: n.protein, carbs: n.carbs, fat: n.fat } : {}),
+        ...link.columns,
+      }
+    }),
+  )
+}
+
+function ingredientCreateData(items: IngredientData[]) {
   return items.map((item, sortOrder) => ({
     ...item,
     imageUrl: normalizeFoodImageUrl(item.imageUrl),
@@ -35,8 +61,9 @@ async function parseRecipeBody(req: NextRequest) {
   const body = (await req.json()) as Record<string, unknown>
   const name = typeof body.name === "string" ? body.name.trim() : ""
   const mealTags = normalizeMealTags(body)
-  const ingredients = parseRecipeIngredients(body.ingredients)
-  if (!name || name.length > 120 || !mealTags || !ingredients) return null
+  const parsedIngredients = parseRecipeIngredients(body.ingredients)
+  if (!name || name.length > 120 || !mealTags || !parsedIngredients) return null
+  const ingredients = await withFatSecretIngredients(parsedIngredients, body.ingredients)
   return {
     name,
     mealType: mealTags.join(","),

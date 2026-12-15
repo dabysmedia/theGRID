@@ -10,6 +10,11 @@ import { correctFoodSearchQuery } from "@/lib/calories/food-search-query"
 import { searchPreparedFoodCatalog } from "@/lib/calories/prepared-food-catalog"
 import { searchRestaurantMenus } from "@/lib/calories/restaurant-menu-catalog"
 import { searchStapleFoodCatalog } from "@/lib/calories/staple-food-catalog"
+import { resolveUserId } from "@/lib/current-user"
+import { FATSECRET_ATTRIBUTION } from "@/lib/fatsecret/attribution"
+import { findFatSecretBarcode, searchFatSecretFoods } from "@/lib/fatsecret/client"
+import { isFatSecretEnabled } from "@/lib/fatsecret/config"
+import { mapFatSecretFood, mapFatSecretFoods } from "@/lib/fatsecret/map"
 
 /** Avoid Next.js caching upstream food API responses (stale/empty in prod). */
 const fetchNoStore: RequestInit = { cache: "no-store" }
@@ -106,110 +111,32 @@ async function lookupOpenFoodFactsBarcode(barcode: string): Promise<FoodItem | n
 }
 
 /* ═══════════════════════════════════════════════════════
-   FatSecret – OAuth 2.0 Client Credentials
-   ═══════════════════════════════════════════════════════ */
+   FatSecret – only for clients that ask for it (`fs=1`)
+   ═══════════════════════════════════════════════════════
+   FatSecret results may be stored only as food_id + serving_id, so they go
+   only to clients that send those ids back when logging (the app and web
+   from this release on). Older clients and the agent API keep getting USDA,
+   Open Food Facts and the built-in catalogs, as before. */
 
-let cachedToken: string | null = null
-let tokenExpiry = 0
-
-async function getFatSecretToken(): Promise<string> {
-  if (cachedToken && Date.now() < tokenExpiry) return cachedToken
-
-  const clientId = process.env.FATSECRET_CLIENT_ID
-  const clientSecret = process.env.FATSECRET_CLIENT_SECRET
-  if (!clientId || !clientSecret) throw new Error("No FatSecret creds")
-
-  const res = await fetch("https://oauth.fatsecret.com/connect/token", {
-    ...fetchNoStore,
-    method: "POST",
-    headers: {
-      Authorization:
-        "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64"),
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials&scope=basic",
-  })
-
-  if (!res.ok) throw new Error(`Token failed: ${res.status}`)
-  const data = await res.json()
-  cachedToken = data.access_token
-  tokenExpiry = Date.now() + (data.expires_in - 60) * 1000
-  return cachedToken!
+async function wantsFatSecret(req: NextRequest): Promise<boolean> {
+  if (req.nextUrl.searchParams.get("fs") !== "1" || !isFatSecretEnabled()) return false
+  try {
+    // Signed-in profiles only: every call counts against FatSecret's daily quota.
+    await resolveUserId(req)
+    return true
+  } catch {
+    return false
+  }
 }
 
-function parseFatSecretDesc(desc: string) {
-  const out = { serving: "", serving_size_g: null as number | null, calories: null as number | null, fat: null as number | null, carbs: null as number | null, protein: null as number | null }
-  const parts = desc.split(" - ")
-  if (parts.length >= 2) {
-    out.serving = parts[0].trim()
-    const n = parts[1]
-    const cal = n.match(/Calories:\s*([\d.]+)/i)
-    const fat = n.match(/Fat:\s*([\d.]+)/i)
-    const carb = n.match(/Carbs:\s*([\d.]+)/i)
-    const prot = n.match(/Protein:\s*([\d.]+)/i)
-    if (cal) out.calories = parseFloat(cal[1])
-    if (fat) out.fat = parseFloat(fat[1])
-    if (carb) out.carbs = parseFloat(carb[1])
-    if (prot) out.protein = parseFloat(prot[1])
-
-    const gMatch = out.serving.match(/(\d+(?:\.\d+)?)\s*g\b/i)
-    if (gMatch) out.serving_size_g = parseFloat(gMatch[1])
-  }
-  return out
-}
-
-async function searchFatSecret(query: string): Promise<FoodItem[]> {
-  const token = await getFatSecretToken()
-
-  const res = await fetch("https://platform.fatsecret.com/rest/server.api", {
-    ...fetchNoStore,
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      method: "foods.search",
-      search_expression: query,
-      format: "json",
-      max_results: "15",
-    }).toString(),
-  })
-
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`FatSecret ${res.status}: ${text.slice(0, 200)}`)
-  }
-
-  const data = await res.json()
-
-  if (data?.error) throw new Error(`FatSecret error ${data.error.code}: ${data.error.message}`)
-
-  const rawFoods = data?.foods?.food
-  if (!rawFoods) return []
-
-  const foodList = Array.isArray(rawFoods) ? rawFoods : [rawFoods]
-  return foodList.map((f: Record<string, string>) => {
-    const parsed = parseFatSecretDesc(f.food_description ?? "")
-    return {
-      food_id: f.food_id,
-      food_name: f.food_name,
-      brand_name: f.brand_name ?? null,
-      food_type: f.food_type,
-      serving_description: parsed.serving || null,
-      serving_size_g: parsed.serving_size_g,
-      calories: parsed.calories,
-      protein: parsed.protein,
-      carbs: parsed.carbs,
-      fat: parsed.fat,
-      image_url: null,
-      source: "fatsecret" as const,
-    }
-  })
+function withAttribution<T extends { foods: FoodItem[] }>(body: T) {
+  return body.foods.some((food) => food.source === "fatsecret")
+    ? { ...body, attribution: FATSECRET_ATTRIBUTION }
+    : body
 }
 
 /* ═══════════════════════════════════════════════════════
-   USDA FoodData Central – fallback
+   USDA FoodData Central – fallback (permanent backbone with Open Food Facts)
    ═══════════════════════════════════════════════════════ */
 
 /** USDA FDC nutrient ids when `nutrientNumber` is missing (search/detail payloads vary). */
@@ -317,7 +244,8 @@ async function searchFDC(query: string): Promise<FoodItem[]> {
 }
 
 /* ═══════════════════════════════════════════════════════
-   Route handler — try FatSecret, fall back to USDA FDC
+   Route handler — built-in catalogs + Open Food Facts (+ FatSecret for
+   clients that ask), USDA FDC when nothing else matched
    ═══════════════════════════════════════════════════════ */
 
 export async function GET(req: NextRequest) {
@@ -327,6 +255,30 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         { foods: [], source: "openfoodfacts", error: "Enter a valid barcode number." },
         { status: 400 },
+      )
+    }
+
+    if (await wantsFatSecret(req)) {
+      const [fatSecret, openFoodFacts] = await Promise.allSettled([
+        findFatSecretBarcode(barcode),
+        lookupOpenFoodFactsBarcode(barcode),
+      ])
+      const fsFood =
+        fatSecret.status === "fulfilled" && fatSecret.value ? mapFatSecretFood(fatSecret.value) : null
+      if (fsFood) return NextResponse.json(withAttribution({ foods: [fsFood], source: "fatsecret" }))
+      if (openFoodFacts.status === "fulfilled" && openFoodFacts.value) {
+        return NextResponse.json({ foods: [openFoodFacts.value], source: "openfoodfacts" })
+      }
+      const failed = openFoodFacts.status === "rejected"
+      return NextResponse.json(
+        {
+          foods: [],
+          source: null,
+          error: failed
+            ? "Barcode lookup is temporarily unavailable."
+            : "That barcode is not in the food databases yet.",
+        },
+        { status: failed ? 502 : 404 },
       )
     }
 
@@ -367,20 +319,27 @@ export async function GET(req: NextRequest) {
   const { corrected, didCorrect } = correctFoodSearchQuery(query)
   const upstreamQuery = didCorrect ? corrected : query
   let openFoodFactsFailed = false
+  // Started alongside Open Food Facts; never rejects (failures come back empty).
+  const fatSecretFoods: Promise<FoodItem[]> = (await wantsFatSecret(req))
+    ? searchFatSecretFoods(upstreamQuery).then(mapFatSecretFoods)
+    : Promise.resolve([])
   try {
-    const foods = await searchOpenFoodFacts(upstreamQuery)
+    const [foods, fsFoods] = await Promise.all([searchOpenFoodFacts(upstreamQuery), fatSecretFoods])
     const mergedFoods = mergeFoodResults(
       query,
       preparedFoods,
       stapleFoods,
       restaurantFoods,
+      fsFoods,
       foods,
     )
     if (mergedFoods.length > 0) {
-      return NextResponse.json({
-        foods: mergedFoods,
-        source: resultSource(mergedFoods),
-      })
+      return NextResponse.json(
+        withAttribution({
+          foods: mergedFoods,
+          source: resultSource(mergedFoods),
+        }),
+      )
     }
   } catch (err) {
     openFoodFactsFailed = true
@@ -390,20 +349,23 @@ export async function GET(req: NextRequest) {
     )
   }
 
-  const builtInFoods = mergeFoodResults(query, preparedFoods, stapleFoods, restaurantFoods)
+  const builtInFoods = mergeFoodResults(
+    query,
+    preparedFoods,
+    stapleFoods,
+    restaurantFoods,
+    await fatSecretFoods,
+  )
   if (builtInFoods.length > 0) {
-    return NextResponse.json({
-      foods: builtInFoods,
-      source: resultSource(builtInFoods),
-    })
+    return NextResponse.json(
+      withAttribution({
+        foods: builtInFoods,
+        source: resultSource(builtInFoods),
+      }),
+    )
   }
 
-  const hasConfiguredFallback =
-    (Boolean(process.env.FATSECRET_CLIENT_ID?.trim()) &&
-      Boolean(process.env.FATSECRET_CLIENT_SECRET?.trim())) ||
-    Boolean(process.env.FDC_API_KEY?.trim())
-
-  if (hasConfiguredFallback) return searchConfiguredFallback(upstreamQuery, query)
+  if (process.env.FDC_API_KEY?.trim()) return searchConfiguredFallback(upstreamQuery, query)
 
   return NextResponse.json(
     {
@@ -417,50 +379,8 @@ export async function GET(req: NextRequest) {
   )
 }
 
+/** USDA FoodData Central: the fallback when nothing else matched (FDC_API_KEY is set). */
 async function searchConfiguredFallback(upstreamQuery: string, rankQuery = upstreamQuery) {
-  const hasFatSecret =
-    Boolean(process.env.FATSECRET_CLIENT_ID?.trim()) &&
-    Boolean(process.env.FATSECRET_CLIENT_SECRET?.trim())
-  const hasFdc = Boolean(process.env.FDC_API_KEY?.trim())
-
-  if (!hasFatSecret && !hasFdc) {
-    console.error(
-      "[food-search] No FATSECRET_* or FDC_API_KEY in server environment — set at least one in production."
-    )
-    return NextResponse.json({
-      foods: [],
-      source: null,
-      error:
-        "Food search is not configured on the server (add FDC_API_KEY or FatSecret credentials).",
-    })
-  }
-
-  // Try FatSecret first when credentials are present
-  if (hasFatSecret) {
-    try {
-      const foods = await searchFatSecret(upstreamQuery)
-      const rankedFoods = mergeFoodResults(rankQuery, foods)
-      if (rankedFoods.length > 0) {
-        return NextResponse.json({ foods: rankedFoods, source: "fatsecret" })
-      }
-    } catch (err) {
-      console.warn(
-        "FatSecret unavailable, falling back to USDA FDC:",
-        (err as Error).message
-      )
-    }
-  }
-
-  // USDA FoodData Central (fallback or primary when FatSecret is absent / empty)
-  if (!hasFdc) {
-    console.error("[food-search] FatSecret returned no results and FDC_API_KEY is not set.")
-    return NextResponse.json({
-      foods: [],
-      source: null,
-      error: "Food search unavailable (add FDC_API_KEY as a fallback on the server).",
-    })
-  }
-
   try {
     const foods = await searchFDC(upstreamQuery)
     return NextResponse.json({

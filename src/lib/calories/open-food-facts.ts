@@ -20,6 +20,9 @@ export interface FoodSearchItem {
   fat: number | null
   image_url: string | null
   source: FoodDataSource
+  /** FatSecret results only: the ids a logged row keeps (their terms allow nothing else). */
+  fatsecret_food_id?: string
+  fatsecret_serving_id?: string
 }
 
 export interface OpenFoodFactsProduct {

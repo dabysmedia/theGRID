@@ -9,6 +9,7 @@ import {
 } from "@/lib/calories/saved-food-category"
 import { normalizeFoodImageUrl } from "@/lib/calories/food-image"
 import { isFoodMeasurementUnit } from "@/lib/calories/measurements"
+import { keepLinkOnEdit, NO_FATSECRET_LINK, resolveFatSecretLinkFromBody } from "@/lib/fatsecret/link-fields"
 
 const ALLOWED_MEAL_TAGS = new Set(["breakfast", "lunch", "dinner", "snack"])
 
@@ -119,21 +120,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Valid calories are required." }, { status: 400 })
     }
     const mealType = tags.join(",")
+    // A FatSecret food keeps only its ids; name and numbers come from FatSecret
+    // and are re-requested by the refresh (src/lib/fatsecret/refresh.ts).
+    const link = await resolveFatSecretLinkFromBody(body)
+    const n = link?.nutrition
     const meal = await prisma.savedMeal.create({
       data: {
-        name,
+        name: n?.description ?? name,
         mealType,
         foodCategory: normalizeFoodCategory(body, { name, mealType, calories }),
-        calories,
-        protein: safeOptionalFloat(body.protein),
-        carbs: safeOptionalFloat(body.carbs),
-        fat: safeOptionalFloat(body.fat),
+        calories: n?.calories ?? calories,
+        protein: n ? n.protein : safeOptionalFloat(body.protein),
+        carbs: n ? n.carbs : safeOptionalFloat(body.carbs),
+        fat: n ? n.fat : safeOptionalFloat(body.fat),
         imageUrl: normalizeFoodImageUrl(body.imageUrl),
         servingAmount: safePositiveFloat(body.servingAmount, 1),
         servingUnit: isFoodMeasurementUnit(body.servingUnit)
           ? body.servingUnit
           : "serving",
-        servingWeightG: safeOptionalFloat(body.servingWeightG),
+        servingWeightG: n ? n.servingWeightG : safeOptionalFloat(body.servingWeightG),
+        ...(link?.columns ?? {}),
         userId,
       },
     })
@@ -179,16 +185,23 @@ export async function PUT(req: NextRequest) {
     }
 
     const mealType = tags.join(",")
+    const values = {
+      name,
+      calories,
+      protein: safeOptionalFloat(body.protein),
+      carbs: safeOptionalFloat(body.carbs),
+      fat: safeOptionalFloat(body.fat),
+    }
+    // Editing a FatSecret food without changing it (tags, photo, portion) keeps
+    // the link; changing its name or numbers makes it the user's own food.
+    const unlink = existing.fatsecretFoodId != null && !keepLinkOnEdit(existing, values)
     const meal = await prisma.savedMeal.update({
       where: { id },
       data: {
-        name,
+        ...values,
         mealType,
         foodCategory: normalizeFoodCategory(body, { name, mealType, calories }),
-        calories,
-        protein: safeOptionalFloat(body.protein),
-        carbs: safeOptionalFloat(body.carbs),
-        fat: safeOptionalFloat(body.fat),
+        ...(unlink ? NO_FATSECRET_LINK : {}),
         ...("imageUrl" in body
           ? { imageUrl: normalizeFoodImageUrl(body.imageUrl) }
           : {}),
