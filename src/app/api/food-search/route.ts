@@ -15,6 +15,7 @@ import { FATSECRET_ATTRIBUTION } from "@/lib/fatsecret/attribution"
 import { findFatSecretBarcode, searchFatSecretFoods } from "@/lib/fatsecret/client"
 import { isFatSecretEnabled } from "@/lib/fatsecret/config"
 import { mapFatSecretFood, mapFatSecretFoods } from "@/lib/fatsecret/map"
+import { isTrustedForFatSecret } from "@/lib/fatsecret/trusted-request"
 
 /** Avoid Next.js caching upstream food API responses (stale/empty in prod). */
 const fetchNoStore: RequestInit = { cache: "no-store" }
@@ -115,11 +116,14 @@ async function lookupOpenFoodFactsBarcode(barcode: string): Promise<FoodItem | n
    ═══════════════════════════════════════════════════════
    FatSecret results may be stored only as food_id + serving_id, so they go
    only to clients that send those ids back when logging (the app and web
-   from this release on). Older clients and the agent API keep getting USDA,
-   Open Food Facts and the built-in catalogs, as before. */
+   from this release on, and the agent API's food.search, which logs by id).
+   Older clients keep getting USDA, Open Food Facts and the built-in
+   catalogs, as before. */
 
 async function wantsFatSecret(req: NextRequest): Promise<boolean> {
   if (req.nextUrl.searchParams.get("fs") !== "1" || !isFatSecretEnabled()) return false
+  // The agent API's own request: its key or token was checked before the search ran.
+  if (isTrustedForFatSecret(req)) return true
   try {
     // Signed-in profiles only: every call counts against FatSecret's daily quota.
     await resolveUserId(req)

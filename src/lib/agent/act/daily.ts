@@ -22,6 +22,7 @@ import {
   str,
 } from "@/lib/agent/act/parse"
 import type { ActContext, ActFn } from "@/lib/agent/act/types"
+import { FATSECRET_ATTRIBUTION, fatSecretFieldsOf } from "@/lib/agent/act/fatsecret"
 import { isPlausibleWeighIn, PLAUSIBLE_WEIGH_IN_VALUE_WHERE, WEIGH_IN_MAX_LB, WEIGH_IN_MIN_LB } from "@/lib/entry-limits"
 
 function userOf(ctx: ActContext | null): ActContext {
@@ -93,6 +94,7 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
       select: {
         id: true, mealSlot: true, description: true, calories: true,
         protein: true, carbs: true, fat: true, portionAmount: true, portionUnit: true,
+        fatsecretFoodId: true, fatsecretServingId: true, fatsecretServings: true,
       },
     }),
     prisma.waterEntry.findMany({
@@ -184,8 +186,10 @@ export async function readDay(args: Record<string, unknown>, ctx: ActContext | n
         f: row.fat,
         amt: row.portionAmount,
         unit: row.portionUnit,
+        ...fatSecretFieldsOf(row),
       }),
     ),
+    ...(foods.some((row) => row.fatsecretFoodId) ? { attribution: FATSECRET_ATTRIBUTION } : {}),
     waterOz: Math.round(water.reduce((sum, row) => sum + row.amountOz, 0) * 10) / 10,
     water: water.map((row) => ({ id: row.id, oz: row.amountOz })),
     weight: weight ? { id: weight.id, lbs: weight.value } : null,

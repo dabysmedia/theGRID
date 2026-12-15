@@ -12,6 +12,7 @@ import {
 import { shouldIncludeHeartRateSamples, type AgentRange } from "@/lib/agent/ranges"
 import { resolveAgentTimezone } from "@/lib/agent/timezone"
 import { toAgentJson } from "@/lib/agent/serialize"
+import { FATSECRET_ATTRIBUTION } from "@/lib/fatsecret/attribution"
 import { mergeVitalRowsByDay } from "@/lib/vitals-merge"
 import { withoutWalkingCardio } from "@/lib/cardio"
 import { withPlausibleBodyweightEntries } from "@/lib/entry-limits"
@@ -35,6 +36,22 @@ export interface AgentProfileExport {
   periods: AgentPeriodRollups
   counts: Record<string, number>
   data: Record<string, unknown>
+  /** FatSecret's attribution, present when the export holds FatSecret foods. */
+  attribution?: typeof FATSECRET_ATTRIBUTION
+}
+
+type FatSecretLinked = { fatsecretFoodId?: string | null }
+
+/** FatSecret's attribution when any logged food, saved food or recipe ingredient came from FatSecret. */
+function fatSecretAttribution(rows: {
+  calorieEntries: FatSecretLinked[]
+  savedMeals: FatSecretLinked[]
+  recipes: { ingredients: FatSecretLinked[] }[]
+}): { attribution?: typeof FATSECRET_ATTRIBUTION } {
+  const linked = (list: FatSecretLinked[]) => list.some((row) => row.fatsecretFoodId)
+  return linked(rows.calorieEntries) || linked(rows.savedMeals) || rows.recipes.some((recipe) => linked(recipe.ingredients))
+    ? { attribution: FATSECRET_ATTRIBUTION }
+    : {}
 }
 
 /** Window of raw heart-rate buckets carried by the full profile export. */
@@ -283,11 +300,11 @@ async function loadAgentProfileData(userId: string, hrSampleWindow: HrSampleWind
   }
   counts.heartRateSamples = heartRateSampleTotal
 
-  return { user, agentTz, raw, data, counts }
+  return { user, agentTz, raw, data, counts, fatSecret: fatSecretAttribution({ calorieEntries, savedMeals, recipes }) }
 }
 
 export async function exportProfileForAgent(userId: string): Promise<AgentProfileExport> {
-  const { user, agentTz, raw, data, counts } = await loadAgentProfileData(
+  const { user, agentTz, raw, data, counts, fatSecret } = await loadAgentProfileData(
     userId,
     lastNDaysWindow(DEFAULT_HR_SAMPLE_DAYS)
   )
@@ -307,6 +324,7 @@ export async function exportProfileForAgent(userId: string): Promise<AgentProfil
     periods: toAgentJson(periods),
     counts,
     data: toAgentJson(data),
+    ...fatSecret,
   }
 }
 
@@ -320,6 +338,8 @@ export interface AgentRangeExport {
   counts: Record<string, number>
   /** True when raw heart-rate buckets were omitted because the window is long. */
   heartRateSamplesOmitted: boolean
+  /** FatSecret's attribution, present when the profile holds FatSecret foods. */
+  attribution?: typeof FATSECRET_ATTRIBUTION
 }
 
 /**
@@ -331,7 +351,7 @@ export async function exportRangeForAgent(
   range: AgentRange
 ): Promise<AgentRangeExport> {
   const includeHrSamples = shouldIncludeHeartRateSamples(range)
-  const { user, agentTz, raw, counts } = await loadAgentProfileData(
+  const { user, agentTz, raw, counts, fatSecret } = await loadAgentProfileData(
     userId,
     // Bound by the requested window, not "recent days", so an explicit past
     // span still returns its own heart-rate buckets.
@@ -351,5 +371,6 @@ export async function exportRangeForAgent(
     rollup: buildAgentRangeRollup(raw, user.timeZone, range),
     counts,
     heartRateSamplesOmitted: !includeHrSamples,
+    ...fatSecret,
   }
 }

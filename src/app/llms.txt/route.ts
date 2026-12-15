@@ -116,6 +116,9 @@ Every snapshot is complete for its window and covers everything the app tracks:
 reads and writes a chosen profile. \`GET ${base}/api/agent/act\` is the command
 card (no token, no profile data): food search, custom foods, recipes, food-log
 add/update/move/delete, and the same daily logs a person can change in the app.
+Food search includes FatSecret results (Powered by fatsecret Platform API,
+https://platform.fatsecret.com). Log those by \`food_id\` + \`serving_id\`, never
+by copying their numbers; the card explains how.
 
 \`user\` is the profile name or id, so an agent can tell profiles apart. The
 response echoes \`user.id\` and \`user.name\`. Example:

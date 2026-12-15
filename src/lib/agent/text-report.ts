@@ -31,6 +31,11 @@ export function buildRangeTextReport(
     ``,
   ]
 
+  if (snapshot.attribution) {
+    // FatSecret's attribution policy: shown wherever its food data is.
+    lines.push(`food data: ${snapshot.attribution.text} (${snapshot.attribution.url})`, ``)
+  }
+
   if (snapshot.heartRateSamplesOmitted) {
     lines.push(
       `note: raw 5-minute heart-rate buckets are omitted for windows longer than a`,
