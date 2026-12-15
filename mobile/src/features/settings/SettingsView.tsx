@@ -16,6 +16,7 @@ import { StyleSheet, View } from "react-native"
 import Animated, { useAnimatedScrollHandler, type SharedValue } from "react-native-reanimated"
 
 import { AccountSettings } from "~/features/auth/AccountSettings"
+import { AppleHealthSettings } from "~/features/health/AppleHealthSettings"
 import { Landed } from "~/features/hub/Flight"
 import { CardWash, PHOTO_SPOT, VIEW_TOP, cardStyles } from "~/features/hub/viewCard"
 import { CASCADE, Cascade, ViewCascade } from "~/features/profile/cascade"
@@ -151,6 +152,7 @@ function SettingsContent({
               />
               <HudDivider />
               <View style={styles.connections}>
+                <AppleHealthSettings />
                 <GoogleHealthSettings />
                 <Hairline />
                 <GarminSettings />

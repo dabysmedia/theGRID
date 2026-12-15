@@ -1,8 +1,8 @@
 /**
  * Syncing the reader's wearables now: from a pull down the hub, or the refresh
  * button by their own wearable line in the grade hero. The server pulls the
- * last few days from every connected service (POST /api/wearables/sync), then
- * every view reloads. One sync at a time; a second ask joins the one running.
+ * last few days from every connected service (POST /api/wearables/sync) while
+ * the phone sends its own Apple Health, where it does; then every view reloads. One sync at a time; a second ask joins the one running.
  *
  * A server without that route yet (it answers 404) gets the provider's own
  * sync route instead, picked by the label the crew payload gives the reader's
@@ -14,6 +14,7 @@ import { useSyncExternalStore } from "react"
 import type { CommunityMonth } from "@/lib/community"
 
 import { apiFetch } from "~/api/client"
+import { syncAppleHealthIfOn } from "~/features/health/appleHealth"
 
 /** Days a manual sync pulls: enough for last night's sleep and today's steps. */
 const SYNC_DAYS = 3
@@ -60,12 +61,16 @@ export function syncWearablesNow(client: QueryClient): Promise<void> {
   inFlight = (async () => {
     setSyncing(true)
     try {
-      const reply = await post("/api/wearables/sync", { days: SYNC_DAYS })
-      if (reply?.status === 404) {
-        const own = ownWearable(client)
-        const route = own ? OWN_ROUTE[own] : undefined
-        if (route) await post(route.path, route.body)
-      }
+      const wearables = (async () => {
+        const reply = await post("/api/wearables/sync", { days: SYNC_DAYS })
+        if (reply?.status === 404) {
+          const own = ownWearable(client)
+          const route = own ? OWN_ROUTE[own] : undefined
+          if (route) await post(route.path, route.body)
+        }
+      })()
+      // Apple Health is read on the phone itself, alongside, where this iPhone sends it.
+      await Promise.all([wearables, syncAppleHealthIfOn({ force: true })])
       await client.invalidateQueries({ queryKey: ["api"] })
     } finally {
       inFlight = null

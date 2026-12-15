@@ -1,15 +1,23 @@
 /**
  * Settings → Account (only while accounts are on): the email this profile signs in with, a new
- * password, signing out on every device, and deleting the account. A profile without an account
+ * password, linking Sign in with Apple (while it is on, on an iPhone), signing out on every device,
+ * and deleting the account (an account whose only way in is Apple confirms with Apple, and the
+ * deletion revokes the link with Apple too). A profile without an account
  * yet is offered "Secure your account" here, and can still be deleted (with its PIN): App Review
  * wants deletion inside the app for everyone who can sign in.
  */
-import { KeyRound, LogOut, ShieldCheck, Trash2 } from "lucide-react-native"
+import {
+  AppleAuthenticationButton,
+  AppleAuthenticationButtonStyle,
+  AppleAuthenticationButtonType,
+} from "expo-apple-authentication"
+import { KeyRound, Link2Off, LogOut, ShieldCheck, Trash2 } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
-import { changePassword, deleteAccount, logoutEverywhere } from "~/api/auth"
-import { useAccountStatus } from "~/features/auth/account"
+import { changePassword, deleteAccount, linkApple, logoutEverywhere, unlinkApple } from "~/api/auth"
+import { useAccountStatus, useReloadAccount } from "~/features/auth/account"
+import { appleProof, useAppleSignInAvailable } from "~/features/auth/apple"
 import { authMessage } from "~/features/auth/errors"
 import { FIELD_PROPS, digits } from "~/features/auth/fields"
 import { SecureAccountSheet } from "~/features/auth/SecureAccountSheet"
@@ -27,6 +35,10 @@ export function AccountSettings() {
   const { status, loading, failed } = useAccountStatus()
   const [secureOpen, setSecureOpen] = useState(false)
   const account = status?.account ?? null
+  const appleReady = useAppleSignInAvailable()
+  const appleOn = (status?.flags.appleLogin ?? false) && appleReady
+  // How deleting proves it's you: the password, Apple for an account with only Apple, the PIN without an account.
+  const deleteProof: DeleteProof = !account ? "pin" : account.hasPassword ? "password" : account.hasApple ? "apple" : "password"
 
   return (
     <View style={styles.stack}>
@@ -67,12 +79,19 @@ export function AccountSettings() {
         </>
       ) : null}
 
+      {account && (appleOn || account.hasApple) ? (
+        <>
+          <Hairline />
+          <AppleLink linked={account.hasApple} canLink={appleOn} />
+        </>
+      ) : null}
+
       {status ? (
         <>
           <Hairline />
           <SignOutEverywhere />
           <Hairline />
-          <DeleteAccount withPassword={account != null} />
+          <DeleteAccount proof={deleteProof} />
         </>
       ) : null}
 
@@ -167,6 +186,87 @@ function ChangePassword() {
   )
 }
 
+function AppleLink({ linked, canLink }: { linked: boolean; canLink: boolean }) {
+  const reloadAccount = useReloadAccount()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [done, setDone] = useState("")
+
+  async function link() {
+    if (busy) return
+    setBusy(true)
+    setError("")
+    setDone("")
+    try {
+      const proof = await appleProof()
+      if (!proof) return
+      await linkApple(proof)
+      haptic("success")
+      setDone("Apple is linked. You can sign in with Apple from now on.")
+      await reloadAccount()
+    } catch (caught) {
+      haptic("error")
+      setError(authMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function unlink() {
+    const sure = await confirmAction({
+      title: "Unlink Apple?",
+      message: "You can't sign in with Apple until you link it again. theGRID is removed from your Apple ID's apps too.",
+      confirmLabel: "Unlink",
+    })
+    if (!sure) return
+    setBusy(true)
+    setError("")
+    setDone("")
+    try {
+      await unlinkApple()
+      haptic("success")
+      setDone("Apple is unlinked.")
+      await reloadAccount()
+    } catch (caught) {
+      haptic("error")
+      setError(authMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <View style={styles.group}>
+      <View style={styles.titleRow}>
+        <View style={styles.grow}>
+          <BlockTitle>Sign in with Apple</BlockTitle>
+          <Small leading="snug">
+            {linked
+              ? "Linked: you can sign in with your Apple ID."
+              : "Link your Apple ID to sign in with it. Hide My Email works too; your account keeps its email."}
+          </Small>
+        </View>
+        {linked ? (
+          <Button variant="outline" size="sm" icon={Link2Off} onPress={() => void unlink()} loading={busy}>
+            Unlink
+          </Button>
+        ) : null}
+      </View>
+      {!linked && canLink ? (
+        <AppleAuthenticationButton
+          buttonType={AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={AppleAuthenticationButtonStyle.WHITE}
+          cornerRadius={radius.xl}
+          style={styles.appleButton}
+          onPress={() => void link()}
+        />
+      ) : null}
+      {error ? <Note kind="err">{error}</Note> : null}
+      {done ? <Note kind="ok">{done}</Note> : null}
+    </View>
+  )
+}
+
 function SignOutEverywhere() {
   const user = useUser()
   const { forget } = useSession()
@@ -209,7 +309,11 @@ function SignOutEverywhere() {
   )
 }
 
-function DeleteAccount({ withPassword }: { withPassword: boolean }) {
+type DeleteProof = "password" | "apple" | "pin"
+
+function DeleteAccount({ proof }: { proof: DeleteProof }) {
+  const withPassword = proof === "password"
+  const withApple = proof === "apple"
   const user = useUser()
   const { forget } = useSession()
   const [open, setOpen] = useState(false)
@@ -218,7 +322,7 @@ function DeleteAccount({ withPassword }: { withPassword: boolean }) {
   const [error, setError] = useState("")
 
   async function run() {
-    if (busy || !secret) return
+    if (busy || (!withApple && !secret)) return
     const sure = await confirmAction({
       title: `Delete ${user.name}?`,
       message: "Everything in this profile is deleted now, for good. This can't be undone.",
@@ -228,7 +332,17 @@ function DeleteAccount({ withPassword }: { withPassword: boolean }) {
     setBusy(true)
     setError("")
     try {
-      await deleteAccount(withPassword ? { password: secret } : { pin: secret })
+      if (withApple) {
+        // Apple's sheet once more proves it's you; the deletion then revokes the link with Apple.
+        const apple = await appleProof()
+        if (!apple) {
+          setBusy(false)
+          return
+        }
+        await deleteAccount({ identityToken: apple.identityToken, nonce: apple.nonce })
+      } else {
+        await deleteAccount(withPassword ? { password: secret } : { pin: secret })
+      }
       haptic("success")
       // Gone: back to the start screen.
       forget()
@@ -259,16 +373,22 @@ function DeleteAccount({ withPassword }: { withPassword: boolean }) {
           </T>
           <Small leading="relaxed" c={colors.foreground}>
             {user.name} is deleted right away with everything in it: food, weight, workouts, sleep, habits, journal
-            entries and photos, connections{withPassword ? " and the account itself" : ""}. Your crew will no longer see
-            you, and nothing can be recovered.
+            entries and photos, connections{proof !== "pin" ? " and the account itself" : ""}. Your crew will no longer
+            see you, and nothing can be recovered.
           </Small>
-          <Field
-            label={withPassword ? "Enter your password to confirm" : `Enter ${user.name}'s PIN to confirm`}
-            {...(withPassword ? FIELD_PROPS.password : FIELD_PROPS.pin)}
-            value={secret}
-            onChangeText={(value) => setSecret(withPassword ? value : digits(value))}
-            editable={!busy}
-          />
+          {withApple ? (
+            <Small leading="relaxed" c={colors.foreground}>
+              Apple asks you to confirm it&apos;s you, then theGRID is removed from your Apple ID too.
+            </Small>
+          ) : (
+            <Field
+              label={withPassword ? "Enter your password to confirm" : `Enter ${user.name}'s PIN to confirm`}
+              {...(withPassword ? FIELD_PROPS.password : FIELD_PROPS.pin)}
+              value={secret}
+              onChangeText={(value) => setSecret(withPassword ? value : digits(value))}
+              editable={!busy}
+            />
+          )}
           {error ? <Note kind="err">{error}</Note> : null}
           <View style={styles.actions}>
             <Button
@@ -290,9 +410,9 @@ function DeleteAccount({ withPassword }: { withPassword: boolean }) {
               icon={Trash2}
               onPress={() => void run()}
               loading={busy}
-              disabled={!secret}
+              disabled={!withApple && !secret}
             >
-              Delete for good
+              {withApple ? "Confirm with Apple" : "Delete for good"}
             </Button>
           </View>
         </View>
@@ -309,6 +429,8 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
   form: { gap: sp(3) },
   actions: { flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: sp(2), marginTop: sp(1) },
+  /** Apple's own button, a regular button's height. */
+  appleButton: { height: sp(11), width: "100%", marginTop: sp(1.5) },
   danger: {
     padding: sp(3.5),
     borderRadius: radius.xl,
