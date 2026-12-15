@@ -145,7 +145,9 @@ export async function verifyAppleJwt(token: string, config = appleConfig()): Pro
 export async function verifyAppleIdentity(input: { identityToken: unknown; nonce: unknown }): Promise<AppleIdentity> {
   if (typeof input.identityToken !== "string" || typeof input.nonce !== "string" || !input.nonce) throw invalid()
   const claims = await verifyAppleJwt(input.identityToken)
-  if (claims.nonce !== input.nonce) throw invalid()
+  // The app hands Apple the nonce as is, and Apple returns it as given. Its SHA-256 (hex) is accepted
+  // too, the form some Apple sign-in libraries send: either way it is ours, single-use and fresh.
+  if (claims.nonce !== input.nonce && claims.nonce !== digest(input.nonce)) throw invalid()
   if (!(await consumeAppleNonce(input.nonce))) throw invalid()
   if (typeof claims.sub !== "string" || !claims.sub) throw invalid()
   const truthy = (v: unknown) => v === true || v === "true"

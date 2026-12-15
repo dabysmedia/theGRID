@@ -1,6 +1,6 @@
 import { afterAll, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
-import { generateKeyPairSync, sign } from "node:crypto"
+import { createHash, generateKeyPairSync, sign } from "node:crypto"
 
 // Opt in with a freshly initialized scratch database, as for auth-flows.integration:
 //   DATABASE_PATH=/tmp/x.db npx prisma db push && AUTH_INTEGRATION=1 DATABASE_PATH=/tmp/x.db npx vitest run …
@@ -158,6 +158,16 @@ it.skipIf(!enabled)(
     expect(r.status).toBe(200)
     expect(r.json.user.id).toBe(ana.id)
     expect((await call(me.GET, { cookie: r.cookie! })).json.session.method).toBe("apple")
+
+    // A token carrying the nonce's SHA-256 (what some Apple sign-in libraries send) is ours too.
+    n = await nonce()
+    const hashed = createHash("sha256").update(n).digest("hex")
+    r = await call(login.POST, { body: { identityToken: appleToken({ sub: subAna, nonce: hashed }), nonce: n } })
+    expect(r.status).toBe(200)
+    // But never the hash in place of the nonce itself.
+    n = await nonce()
+    r = await call(login.POST, { body: { identityToken: appleToken({ sub: subAna, nonce: n }), nonce: createHash("sha256").update(n).digest("hex") } })
+    expect(r.json.code).toBe("apple-invalid")
 
     // Ben can't take Ana's Apple ID: no merge.
     n = await nonce()
