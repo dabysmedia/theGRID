@@ -37,6 +37,7 @@ import {
 import { FEED_FAN_TUCK, feedFanStack } from "@/lib/hub-feed"
 
 import type { FoodLogStatus, SlotGroup, SuggestionMap } from "~/features/hub/areas/food/foodLog"
+import { FatSecretAttribution, showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import {
   FoodThumb,
   MACRO_COLOR,
@@ -117,16 +118,25 @@ export function FoodTimeline({
           </Tx>
         </Press>
       ) : (
-        <TimelineBlocks
-          groups={groups}
-          currentSlot={currentSlot}
-          suggestions={suggestions}
-          quickAddPendingId={quickAddPendingId}
-          target={target}
-          onAdd={onAdd}
-          onEditBlock={onEditBlock}
-          onQuickAdd={onQuickAdd}
-        />
+        <View>
+          <TimelineBlocks
+            groups={groups}
+            currentSlot={currentSlot}
+            suggestions={suggestions}
+            quickAddPendingId={quickAddPendingId}
+            target={target}
+            onAdd={onAdd}
+            onEditBlock={onEditBlock}
+            onQuickAdd={onQuickAdd}
+          />
+          {/* FatSecret's terms: their food data always shows with their attribution. */}
+          {showsFatSecret([
+            ...groups.flatMap((group) => group.entries),
+            ...Object.values(suggestions).flatMap((list) => (Array.isArray(list) ? list : [])),
+          ]) ? (
+            <FatSecretAttribution align="left" />
+          ) : null}
+        </View>
       )}
     </Crossfade>
   )

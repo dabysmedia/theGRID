@@ -58,6 +58,7 @@ import {
   SectionHeading,
 } from "~/features/foodlog/parts"
 import { frequentUnit, nameOf, type SelectedFood } from "~/features/foodlog/portion"
+import { FatSecretAttribution, showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import { Pulse, Reveal, useHeld } from "~/features/profile/motion"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
 import { colors, fg, mutedFg, px, radius, rem, sp, white } from "~/theme"
@@ -113,6 +114,8 @@ type BrowseItem =
   | { type: "skeleton"; key: string }
   | { type: "catalogError"; key: string; message: string }
   | { type: "empty"; key: string }
+  | { type: "suggestions"; key: string; words: string[] }
+  | { type: "attribution"; key: string }
   | FoodItem
 
 function catalogCategoryOf(food: CatalogFoodResult): SavedFoodCategory {
@@ -145,6 +148,7 @@ export function FoodBrowser({
   onSaveCatalog,
   onEditSaved,
   onOpenFood,
+  onQueryChange,
   added,
 }: {
   savedMeals: SavedMeal[]
@@ -173,6 +177,8 @@ export function FoodBrowser({
   onOpenFood: (food: SelectedFood) => void
   /** The last food added from a portion view; a new id shows "… added to meal" again. */
   added: { name: string; id: number } | null
+  /** Replaces the search text (a tapped autocomplete suggestion). Search page only. */
+  onQueryChange?: (query: string) => void
 }) {
   const [catalog, setCatalog] = useState<CatalogFoodResult[]>([])
   const [loading, setLoading] = useState(false)
@@ -193,6 +199,9 @@ export function FoodBrowser({
   const [catalogFilter, setCatalogFilter] = useState<{ query: string; value: CategoryFilter }>({ query: "", value: "all" })
   const requestRef = useRef(0)
   const frequentRequestRef = useRef(0)
+  // FatSecret's search-as-you-type suggestions for the words being typed.
+  const [suggested, setSuggested] = useState<{ query: string; words: string[] }>({ query: "", words: [] })
+  const suggestRequestRef = useRef(0)
 
   const catalogCategory = catalogFilter.query === query ? catalogFilter.value : "all"
   // Held so each feedback line folds away with its words still on it.
@@ -258,7 +267,8 @@ export function FoodBrowser({
     setLoading(true)
     setError(null)
     try {
-      const response = await apiFetch(`/api/food-search?${barcode ? "barcode" : "q"}=${encodeURIComponent(trimmed)}`)
+      // fs=1: this client sends FatSecret's ids back when it logs, so FatSecret results may come too.
+      const response = await apiFetch(`/api/food-search?${barcode ? "barcode" : "q"}=${encodeURIComponent(trimmed)}&fs=1`)
       const data = (await response.json()) as { foods?: unknown; error?: unknown } | null
       if (requestId !== requestRef.current) return
       setCatalog(Array.isArray(data?.foods) ? (data.foods as CatalogFoodResult[]) : [])
@@ -294,6 +304,31 @@ export function FoodBrowser({
     const timeout = setTimeout(() => void searchRef.current(trimmed), 260)
     return () => clearTimeout(timeout)
   }, [mode, query])
+
+  // Suggestions follow the words being typed (search page only, never for a barcode).
+  useEffect(() => {
+    const trimmed = query.trim()
+    const requestId = ++suggestRequestRef.current
+    if (mode !== "search" || !onQueryChange || trimmed.length < 2 || trimmed.length > 40 || /^\d+$/.test(trimmed)) {
+      setSuggested({ query: "", words: [] })
+      return
+    }
+    const timeout = setTimeout(() => {
+      void apiFetch(`/api/food-search/autocomplete?q=${encodeURIComponent(trimmed)}`)
+        .then(async (response) => {
+          const data = (await response.json()) as { suggestions?: unknown } | null
+          if (requestId !== suggestRequestRef.current) return
+          const words = Array.isArray(data?.suggestions)
+            ? (data.suggestions as unknown[]).filter((word): word is string => typeof word === "string")
+            : []
+          setSuggested({ query: trimmed, words })
+        })
+        .catch(() => {
+          if (requestId === suggestRequestRef.current) setSuggested({ query: "", words: [] })
+        })
+    }, 180)
+    return () => clearTimeout(timeout)
+  }, [mode, query, onQueryChange])
 
   const scanId = barcodeScan?.id
   const scanCode = barcodeScan?.code
@@ -513,6 +548,12 @@ export function FoodBrowser({
     heading("restaurants", Store, "Restaurant menus", { action: "restaurants" })
   }
 
+  const suggestionWords =
+    showSearchShelves && suggested.query === localQuery
+      ? suggested.words.filter((word) => normalizeFoodSearchText(word) !== normalizeFoodSearchText(localQuery))
+      : []
+  if (suggestionWords.length > 0) items.push({ type: "suggestions", key: "suggestions", words: suggestionWords })
+
   if (showSearchShelves) {
     if (!localQuery && favorites.length > 0) {
       items.push({ type: "favorites", key: "favorites", gap: shelves > 0 })
@@ -578,6 +619,12 @@ export function FoodBrowser({
     matchingRecipes.length === 0 &&
     catalog.length === 0
   if (nothingToShow) items.push({ type: "empty", key: "empty" })
+
+  // FatSecret's terms: their data never shows without "Powered by fatsecret".
+  const shownFoods = items.flatMap((item): { source?: string; fatsecretFoodId?: string | null }[] =>
+    item.type !== "food" || item.target.kind === "recipe" ? [] : [item.target.food],
+  )
+  if (suggestionWords.length > 0 || showsFatSecret(shownFoods)) items.push({ type: "attribution", key: "fatsecret" })
 
   function renderFood(item: FoodItem) {
     const { target, name, calories, protein, fat, carbs, portion, image, recipe } = item
@@ -741,6 +788,36 @@ export function FoodBrowser({
             </ScrollView>
           </View>
         )
+      case "suggestions":
+        return (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.suggestions}
+            accessibilityLabel="Suggested searches"
+          >
+            {item.words.map((word) => (
+              <Press
+                key={word}
+                onPress={() => {
+                  haptic("light")
+                  onQueryChange?.(word)
+                }}
+                accessibilityLabel={`Search for ${word}`}
+                pressedOpacity={0.6}
+                style={styles.suggestion}
+              >
+                <Search size={sp(3)} color={mutedFg(0.5)} strokeWidth={2} />
+                <Tx size={px(11)} c={fg(0.8)} numberOfLines={1}>
+                  {word}
+                </Tx>
+              </Press>
+            ))}
+          </ScrollView>
+        )
+      case "attribution":
+        return <FatSecretAttribution />
       case "note":
         return (
           <Tx size={px(11)} c={mutedFg(0.55)} style={styles.note}>
@@ -974,6 +1051,18 @@ const styles = StyleSheet.create({
   emptyTitle: { marginTop: sp(3) },
   emptyBody: { marginTop: sp(1), maxWidth: rem(20), textAlign: "center", lineHeight: px(11) * 1.625 },
 
+  suggestions: { gap: sp(2), paddingBottom: sp(3) },
+  suggestion: {
+    height: sp(8),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: sp(1.5),
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: white(0.1),
+    backgroundColor: white(0.025),
+    paddingHorizontal: sp(3),
+  },
   saveButton: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center", borderRadius: radius.lg },
   saveIcon: { position: "absolute" },
 })

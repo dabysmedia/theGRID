@@ -15,7 +15,13 @@ import { useMemo, useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated"
 
-import { draftMealItemTotals, type CalorieEntry, type DraftMealItem } from "@/lib/calories/log-food"
+import {
+  draftMealItemTotals,
+  fatsecretRefOfRow,
+  fatsecretRequestFields,
+  type CalorieEntry,
+  type DraftMealItem,
+} from "@/lib/calories/log-food"
 import { formatFoodPortion, isFoodMeasurementUnit, portionStep } from "@/lib/calories/measurements"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, MEAL_SLOT_RANGE_LABEL, type MealSlot } from "@/lib/calories/meal-slots"
 
@@ -58,6 +64,7 @@ function draftFromMeal(meal: EditingMeal): DraftMealItem[] {
     portionAmount: entry.portionAmount ?? 1,
     portionUnit: isFoodMeasurementUnit(entry.portionUnit) ? entry.portionUnit : "serving",
     oneOff: entry.oneOff === true,
+    fatsecret: fatsecretRefOfRow(entry),
   }))
 }
 
@@ -115,6 +122,7 @@ export function EditMealSheet({
             item.portionAmount != null ? Math.round(item.portionAmount * item.quantity * 100) / 100 : item.quantity,
           portionUnit: item.portionUnit ?? "serving",
           oneOff: item.oneOff === true,
+          ...fatsecretRequestFields(item.fatsecret, item.quantity),
         }
       })
       const deleteIds = meal.entries

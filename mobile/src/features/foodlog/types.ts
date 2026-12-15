@@ -23,6 +23,9 @@ export interface CatalogFoodResult {
   fat: number | null
   image_url: string | null
   source?: "catalog" | "openfoodfacts" | "fatsecret" | "usda" | "restaurant"
+  /** FatSecret results only: the ids the logged row keeps (their terms allow nothing else). */
+  fatsecret_food_id?: string
+  fatsecret_serving_id?: string
 }
 
 /** The amount picked for a food; `multiplier` scales the food's own nutrition. */

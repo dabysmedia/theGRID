@@ -422,6 +422,7 @@ export function LogFoodComposer({
                     {...browserProps}
                     query={searchQuery}
                     mode="search"
+                    onQueryChange={setSearchQuery}
                     added={tab === "search" ? added : null}
                   />
                 </Page>

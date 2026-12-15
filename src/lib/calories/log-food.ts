@@ -1,5 +1,53 @@
 import type { MealSlot } from "@/lib/calories/meal-slots"
 
+/**
+ * A food that came from FatSecret. Its terms let a row keep only these ids, so
+ * every copy of the food (meal tray, log, library, recipe) carries the ref and
+ * sends it back; the server then takes the name and numbers from FatSecret.
+ * `servings` is how many FatSecret servings one unit of the item holds.
+ */
+export interface FatSecretRef {
+  foodId: string
+  servingId: string
+  servings: number
+}
+
+type FatSecretRow = {
+  fatsecretFoodId?: string | null
+  fatsecretServingId?: string | null
+  fatsecretServings?: number | null
+}
+
+/** The ref of a stored row (log entry, saved food, recipe ingredient, suggestion), scaled by a portion. */
+export function fatsecretRefOfRow(row: FatSecretRow, multiplier = 1): FatSecretRef | undefined {
+  if (!row.fatsecretFoodId || !row.fatsecretServingId || !row.fatsecretServings) return undefined
+  const servings = Math.round(row.fatsecretServings * multiplier * 1000) / 1000
+  return servings > 0 ? { foodId: row.fatsecretFoodId, servingId: row.fatsecretServingId, servings } : undefined
+}
+
+/** The ref of a search result, at a portion of its shown serving. */
+export function fatsecretRefOfFood(
+  food: { source?: string; fatsecret_food_id?: string; fatsecret_serving_id?: string },
+  multiplier = 1,
+): FatSecretRef | undefined {
+  if (food.source !== "fatsecret" || !food.fatsecret_food_id || !food.fatsecret_serving_id) return undefined
+  return fatsecretRefOfRow(
+    { fatsecretFoodId: food.fatsecret_food_id, fatsecretServingId: food.fatsecret_serving_id, fatsecretServings: 1 },
+    multiplier,
+  )
+}
+
+/** Request fields for a ref (empty without one), for `quantity` units of the item. */
+export function fatsecretRequestFields(ref: FatSecretRef | undefined, quantity = 1) {
+  if (!ref) return {}
+  const q = quantity > 0 ? quantity : 1
+  return {
+    fatsecretFoodId: ref.foodId,
+    fatsecretServingId: ref.servingId,
+    fatsecretServings: Math.round(ref.servings * q * 1000) / 1000,
+  }
+}
+
 export interface CalorieEntry {
   id: string
   date: string
@@ -19,6 +67,10 @@ export interface CalorieEntry {
   portionUnit: string | null
   /** Typed in Quick add and not saved to the library. */
   oneOff?: boolean
+  /** FatSecret link (ids only, see src/lib/fatsecret). The name and numbers are refreshed by the server. */
+  fatsecretFoodId?: string | null
+  fatsecretServingId?: string | null
+  fatsecretServings?: number | null
 }
 
 export interface SavedMeal {
@@ -36,6 +88,10 @@ export interface SavedMeal {
   servingUnit: import("@/lib/calories/measurements").FoodMeasurementUnit
   servingWeightG: number | null
   useCount: number
+  /** FatSecret link (ids only, see src/lib/fatsecret). The name and numbers are refreshed by the server. */
+  fatsecretFoodId?: string | null
+  fatsecretServingId?: string | null
+  fatsecretServings?: number | null
 }
 
 export interface RecipeIngredient {
@@ -49,6 +105,10 @@ export interface RecipeIngredient {
   portionUnit: import("@/lib/calories/measurements").FoodMeasurementUnit
   imageUrl: string | null
   sortOrder: number
+  /** FatSecret link (ids only, see src/lib/fatsecret). The name and numbers are refreshed by the server. */
+  fatsecretFoodId?: string | null
+  fatsecretServingId?: string | null
+  fatsecretServings?: number | null
 }
 
 export interface Recipe {
@@ -84,6 +144,8 @@ export interface DraftMealItem {
   portionUnit?: import("@/lib/calories/measurements").FoodMeasurementUnit
   /** True when this row should not become a reusable library food. */
   oneOff?: boolean
+  /** Set when the food came from FatSecret: sent back so the row keeps only ids. */
+  fatsecret?: FatSecretRef
 }
 
 export function draftMealItemTotals(item: DraftMealItem) {

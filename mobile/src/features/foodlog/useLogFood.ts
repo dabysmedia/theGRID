@@ -14,6 +14,9 @@ import { Platform } from "react-native"
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import {
   draftMealItemTotals,
+  fatsecretRefOfFood,
+  fatsecretRefOfRow,
+  fatsecretRequestFields,
   savedMealTagList,
   type DraftMealItem,
   type PendingSavedMealDelete,
@@ -231,6 +234,7 @@ export function useLogFood({
         imageUrl: food.image_url ?? null,
         portionAmount: portion.amount,
         portionUnit: portion.unit,
+        fatsecret: fatsecretRefOfFood(food, portion.multiplier),
       }),
     )
   }
@@ -361,6 +365,7 @@ export function useLogFood({
         savedMealId: meal.id,
         portionAmount: portion.amount,
         portionUnit: portion.unit,
+        fatsecret: fatsecretRefOfRow(meal, portion.multiplier),
       }),
     )
     void call(`/api/saved-meals?id=${meal.id}`, { method: "PATCH" })
@@ -381,6 +386,7 @@ export function useLogFood({
         imageUrl: food.imageUrl,
         portionAmount: portion.amount,
         portionUnit: portion.unit,
+        fatsecret: fatsecretRefOfRow(food, portion.multiplier),
       }),
     )
   }
@@ -401,6 +407,7 @@ export function useLogFood({
         recipeId: recipe.id,
         portionAmount: ingredient.portionAmount,
         portionUnit: ingredient.portionUnit,
+        fatsecret: fatsecretRefOfRow(ingredient),
       }),
     )
     setDraftMealItems((current) => [...current, ...nextItems])
@@ -493,6 +500,7 @@ export function useLogFood({
             item.portionAmount != null ? Math.round(item.portionAmount * item.quantity * 100) / 100 : item.quantity,
           portionUnit: item.portionUnit ?? "serving",
           oneOff: item.oneOff === true,
+          ...fatsecretRequestFields(item.fatsecret, item.quantity),
         }
       })
       const { ok, data } = await send(editingMeal ? "PUT" : "POST", "/api/calories", {
@@ -578,6 +586,7 @@ export function useLogFood({
           item.portionAmount != null ? Math.round(item.portionAmount * item.quantity * 100) / 100 : item.quantity,
         portionUnit: item.portionUnit ?? "serving",
         imageUrl: item.imageUrl ?? null,
+        ...fatsecretRequestFields(item.fatsecret, item.quantity),
       }))
       const { ok, data } = await send("POST", "/api/recipes", {
         name: recipeName.trim(),
@@ -684,6 +693,7 @@ export function useLogFood({
         servingAmount: 1,
         servingUnit: "serving",
         servingWeightG: food.serving_size_g,
+        ...fatsecretRequestFields(fatsecretRefOfFood(food)),
       })
       if (!ok) return false
       const saved = data as SavedMeal

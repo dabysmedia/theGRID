@@ -19,6 +19,7 @@ import {
 } from "@/lib/calories/measurements"
 
 import { FoodArtwork } from "~/features/foodlog/parts"
+import { showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import { PortionView, type PortionBasis } from "~/features/foodlog/PortionView"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
 
@@ -158,6 +159,7 @@ export function PortionPanel({ portion, slotLabel }: { portion: PortionState; sl
       onCustomWeight={portion.setCustomWeight}
       multiplier={portion.multiplier}
       slotLabel={slotLabel}
+      attribution={showsFatSecret([selected.food])}
       onBack={portion.close}
       onConfirm={portion.confirm}
     />

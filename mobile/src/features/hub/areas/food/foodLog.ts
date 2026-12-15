@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
+import { fatsecretRefOfRow, fatsecretRequestFields } from "@/lib/calories/log-food"
 import type { CalorieEntry } from "@/lib/calories/log-food"
 import { MEAL_SLOTS, currentMealSlot, resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
 
@@ -177,6 +178,7 @@ export function useFoodLog() {
           imageUrl: food.imageUrl,
           portionAmount: food.portionAmount,
           portionUnit: food.portionUnit,
+          ...fatsecretRequestFields(fatsecretRefOfRow(food)),
         })
         haptic("success")
         await logSaved()

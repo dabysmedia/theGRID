@@ -7,7 +7,7 @@
 import { useCallback, useState, type SetStateAction } from "react"
 
 import { isFoodMeasurementUnit } from "@/lib/calories/measurements"
-import type { DraftMealItem } from "@/lib/calories/log-food"
+import { fatsecretRefOfRow, type DraftMealItem } from "@/lib/calories/log-food"
 
 import type { FoodLogRequest } from "~/features/foodlog/types"
 
@@ -32,6 +32,7 @@ function initialDraft(request: FoodLogRequest, leftover: DraftMealItem[]): Draft
       portionAmount: entry.portionAmount ?? 1,
       portionUnit: isFoodMeasurementUnit(entry.portionUnit) ? entry.portionUnit : "serving",
       oneOff: entry.oneOff === true,
+      fatsecret: fatsecretRefOfRow(entry),
     }))
   }
   if (request.editingEntry) return []

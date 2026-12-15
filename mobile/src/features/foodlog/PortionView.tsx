@@ -19,6 +19,7 @@ import {
 
 import { MACRO_COLOR, Tx } from "~/features/hub/areas/food/parts"
 import { FOOD_PRIMARY, FoodInput, GUTTER, cleanDecimal } from "~/features/foodlog/parts"
+import { FatSecretAttribution } from "~/features/foodlog/FatSecretAttribution"
 import { TW_EASE, TintSwap, useTween } from "~/features/profile/motion"
 import { alpha, colors, mutedFg, px, radius, rem, sp, ui, white } from "~/theme"
 import { Button } from "~/ui/Button"
@@ -58,6 +59,7 @@ export function PortionView({
   slotLabel,
   onBack,
   onConfirm,
+  attribution = false,
 }: {
   name: string
   subtitle: string | null
@@ -76,6 +78,8 @@ export function PortionView({
   slotLabel: string
   onBack: () => void
   onConfirm: () => void
+  /** The food's data comes from FatSecret: show their attribution under the numbers. */
+  attribution?: boolean
 }) {
   const [weightOpen, setWeightOpen] = useState(false)
   const numericAmount = Number(amount)
@@ -218,6 +222,7 @@ export function PortionView({
           carbs={scaled(basis.carbs)}
           fat={scaled(basis.fat)}
         />
+        {attribution ? <FatSecretAttribution /> : null}
       </ScrollView>
 
       <View style={styles.action}>
