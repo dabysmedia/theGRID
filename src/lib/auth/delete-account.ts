@@ -13,6 +13,7 @@ import { removeCommunityImageFile } from "@/lib/communities/images"
 import { getJournalUploadDir, resolveUploadFilePath } from "@/lib/uploads-path"
 import { safeJournalStoragePath } from "@/lib/journal-photo"
 import { getCoachUploadDirForUser } from "@/lib/coach/uploads"
+import { getFoodUploadDirForUser } from "@/lib/calories/food-uploads"
 
 /**
  * Deletes a profile and everything it owns, at once and for good (App Review 5.1.1(v)).
@@ -119,10 +120,16 @@ export async function deleteAccount(userId: string, input: { password?: unknown;
 
   // 4. Files, after the rows are gone (a failure here leaves an orphan file, never orphan data).
   for (const file of files) unlinkQuietly(file)
-  try {
-    fs.rmSync(getCoachUploadDirForUser(userId), { recursive: true, force: true })
-  } catch (err) {
-    console.error("[delete-account] could not remove coach uploads", err)
+  // Per-profile folders: coach attachments, and food/meal/recipe photos (uploads/food/<userId>/).
+  for (const [label, dir] of [
+    ["coach", getCoachUploadDirForUser(userId)],
+    ["food", getFoodUploadDirForUser(userId)],
+  ] as const) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true })
+    } catch (err) {
+      console.error(`[delete-account] could not remove ${label} uploads`, err)
+    }
   }
   if (email) await sendMail(accountDeletedEmail(email))
   return { tables: tables.length, files: files.size }
