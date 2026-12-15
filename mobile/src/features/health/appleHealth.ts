@@ -13,20 +13,8 @@
  * on two phones doesn't get Health from both, and a profile that never turned it on gets nothing.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import {
-  AuthorizationRequestStatus,
-  WorkoutActivityType,
-  getRequestStatusForAuthorization,
-  isHealthDataAvailable,
-  queryCategorySamples,
-  queryQuantitySamples,
-  queryStatisticsCollectionForQuantity,
-  queryWorkoutSamples,
-  requestAuthorization,
-  type ObjectTypeIdentifier,
-  type QuantityTypeIdentifier,
-  type WorkoutProxyTyped,
-} from "@kingstinct/react-native-healthkit"
+import type * as HealthKitModule from "@kingstinct/react-native-healthkit"
+import type { ObjectTypeIdentifier, QuantityTypeIdentifier, WorkoutProxyTyped } from "@kingstinct/react-native-healthkit"
 import { addDays, format, subDays } from "date-fns"
 import { Platform } from "react-native"
 
@@ -68,13 +56,43 @@ const READ: ObjectTypeIdentifier[] = [
   "HKQuantityTypeIdentifierHeartRateVariabilitySDNN",
 ]
 
+/* ── The library ────────────────────────────────────────────────────────── */
+
+type HealthKit = typeof HealthKitModule
+let loaded: HealthKit | null | undefined
+
+/**
+ * HealthKit, loaded on first use. The library makes its native object as soon as it is imported,
+ * so a binary without it (a development build from before 0.2.0) would crash at launch. Loaded
+ * here instead, such a build just has no Apple Health.
+ */
+function healthKit(): HealthKit | null {
+  if (loaded !== undefined) return loaded
+  loaded = null
+  if (Platform.OS === "ios") {
+    try {
+      loaded = require("@kingstinct/react-native-healthkit") as HealthKit
+    } catch (error) {
+      console.warn("[apple-health] HealthKit isn't in this build", error)
+    }
+  }
+  return loaded
+}
+
+/** HealthKit, for code that runs only once it was found. */
+function hk(): HealthKit {
+  const kit = healthKit()
+  if (!kit) throw new Error("Apple Health isn't available in this build.")
+  return kit
+}
+
 /* ── Permission ─────────────────────────────────────────────────────────── */
 
 /** This device has Apple Health (an iPhone; never the web build). */
 export function appleHealthAvailable(): boolean {
   if (Platform.OS !== "ios") return false
   try {
-    return isHealthDataAvailable()
+    return healthKit()?.isHealthDataAvailable() ?? false
   } catch {
     return false
   }
@@ -83,7 +101,8 @@ export function appleHealthAvailable(): boolean {
 /** iOS will show its permission sheet: never asked yet, or the app now reads something new. */
 export async function appleHealthNeedsPermission(): Promise<boolean> {
   try {
-    return (await getRequestStatusForAuthorization({ toRead: READ })) !== AuthorizationRequestStatus.unnecessary
+    const kit = hk()
+    return (await kit.getRequestStatusForAuthorization({ toRead: READ })) !== kit.AuthorizationRequestStatus.unnecessary
   } catch {
     return true
   }
@@ -91,7 +110,7 @@ export async function appleHealthNeedsPermission(): Promise<boolean> {
 
 /** iOS's own sheet, read access only. Resolves once it closes; iOS never says what was chosen. */
 export async function askAppleHealthPermission(): Promise<void> {
-  await requestAuthorization({ toRead: READ })
+  await hk().requestAuthorization({ toRead: READ })
 }
 
 /* ── This phone sends for this profile ──────────────────────────────────── */
@@ -163,7 +182,7 @@ function metersOf(q: Quantity): number | null {
 async function readSteps(windowStart: string, now: Date): Promise<AppleHealthStepsDay[]> {
   const from = localTime(windowStart, BOUNDARY_HOUR)
   // Hour by hour, with Health's own merging of phone and watch (no step is counted twice).
-  const rows = await queryStatisticsCollectionForQuantity(
+  const rows = await hk().queryStatisticsCollectionForQuantity(
     "HKQuantityTypeIdentifierStepCount",
     ["cumulativeSum"],
     from,
@@ -191,7 +210,7 @@ async function readSteps(windowStart: string, now: Date): Promise<AppleHealthSte
 async function readSleep(windowStart: string, windowEnd: string, now: Date): Promise<AppleHealthSleepNight[]> {
   // From the evening before the first wake-up day of the window.
   const from = new Date(localTime(windowStart).getTime() - 12 * HOUR_MS)
-  const samples = await queryCategorySamples("HKCategoryTypeIdentifierSleepAnalysis", {
+  const samples = await hk().queryCategorySamples("HKCategoryTypeIdentifierSleepAnalysis", {
     limit: -1,
     ascending: true,
     filter: { date: { startDate: from, endDate: now } },
@@ -219,14 +238,14 @@ async function statistic(workout: WorkoutProxyTyped, type: QuantityTypeIdentifie
 
 async function readWorkouts(windowStart: string, now: Date): Promise<AppleHealthWorkout[]> {
   const from = localTime(windowStart, BOUNDARY_HOUR)
-  const workouts = await queryWorkoutSamples({
+  const workouts = await hk().queryWorkoutSamples({
     limit: -1,
     ascending: true,
     filter: { date: { startDate: from, endDate: now } },
   })
   const out: AppleHealthWorkout[] = []
   for (const workout of workouts) {
-    const activity = WorkoutActivityType[workout.workoutActivityType] ?? "other"
+    const activity = hk().WorkoutActivityType[workout.workoutActivityType] ?? "other"
     // Cardio only (the server's list): lifting and yoga are logged in theGRID itself, walks are steps.
     const cardio = cardioActivityForHealthKit(activity)
     if (!cardio) continue
@@ -261,7 +280,7 @@ async function readWorkouts(windowStart: string, now: Date): Promise<AppleHealth
 
 async function readWeight(windowStart: string, now: Date): Promise<AppleHealthWeight[]> {
   const from = localTime(windowStart)
-  const samples = await queryQuantitySamples("HKQuantityTypeIdentifierBodyMass", {
+  const samples = await hk().queryQuantitySamples("HKQuantityTypeIdentifierBodyMass", {
     limit: -1,
     ascending: true,
     unit: "kg",
@@ -287,9 +306,9 @@ async function readHeart(
   const from = localTime(windowStart)
   const range = { filter: { date: { startDate: from, endDate: now } } }
   const [resting, hrv, heart] = await Promise.all([
-    queryStatisticsCollectionForQuantity("HKQuantityTypeIdentifierRestingHeartRate", ["discreteAverage"], from, { day: 1 }, { ...range, unit: "count/min" }),
-    queryStatisticsCollectionForQuantity("HKQuantityTypeIdentifierHeartRateVariabilitySDNN", ["discreteAverage"], from, { day: 1 }, { ...range, unit: "ms" }),
-    queryStatisticsCollectionForQuantity(
+    hk().queryStatisticsCollectionForQuantity("HKQuantityTypeIdentifierRestingHeartRate", ["discreteAverage"], from, { day: 1 }, { ...range, unit: "count/min" }),
+    hk().queryStatisticsCollectionForQuantity("HKQuantityTypeIdentifierHeartRateVariabilitySDNN", ["discreteAverage"], from, { day: 1 }, { ...range, unit: "ms" }),
+    hk().queryStatisticsCollectionForQuantity(
       "HKQuantityTypeIdentifierHeartRate",
       ["discreteAverage", "discreteMin", "discreteMax"],
       from,
@@ -331,7 +350,7 @@ async function readHeart(
 
   const sampleFrom = localTime(shiftDay(windowEnd, -(SAMPLE_DAYS - 1)), BOUNDARY_HOUR)
   const start = sampleFrom < from ? from : sampleFrom
-  const buckets = await queryStatisticsCollectionForQuantity(
+  const buckets = await hk().queryStatisticsCollectionForQuantity(
     "HKQuantityTypeIdentifierHeartRate",
     ["discreteAverage"],
     start,
