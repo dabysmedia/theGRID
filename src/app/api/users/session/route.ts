@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { rememberTimeZone } from "@/lib/user-time-zone"
 import { loadUserVacations } from "@/lib/vacation-server"
 import {
   clearUserSessionCookie,
@@ -37,6 +38,9 @@ export async function GET(req: NextRequest) {
   try {
     const userId = await resolveSessionUserId(req)
     if (!userId) return NextResponse.json({ authenticated: false }, { status: 401 })
+    // The phone's time zone becomes the profile's, so the server's "today" is the member's.
+    const saved = await prisma.user.findUnique({ where: { id: userId }, select: { timeZone: true } })
+    if (saved) await rememberTimeZone(req, userId, saved.timeZone).catch((error) => console.error("[users/session] time zone", error))
     // A planned vacation that starts (or ends) today flips `vacationResumeDate` here.
     await loadUserVacations(userId).catch((error) => console.error("[users/session] vacations", error))
     const user = await prisma.user.findUnique({ where: { id: userId }, select: sessionUserSelect })

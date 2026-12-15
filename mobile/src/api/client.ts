@@ -125,6 +125,15 @@ function whyUnreachable(base: string): Promise<string | null> {
   return answer
 }
 
+/** The phone's IANA time zone ("America/New_York"), sent with every request. */
+const DEVICE_TIME_ZONE = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+})()
+
 /** Answers that are 401 for a reason other than the session ending (a wrong password). */
 const NOT_A_SESSION_401 = new Set(["/api/auth/login"])
 
@@ -141,6 +150,8 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   const headers = new Headers(init?.headers)
   if (activeUserId) headers.set("x-user-id", activeUserId)
   headers.set("x-grid-client", "ios")
+  // The server keeps the profile's time zone from this, so its "today" is the phone's.
+  if (DEVICE_TIME_ZONE) headers.set("x-time-zone", DEVICE_TIME_ZONE)
 
   const epoch = cookieEpoch
   let response: Response

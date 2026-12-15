@@ -75,6 +75,11 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   const sentAt = generation
   const headers = new Headers(init?.headers)
   if (userId) headers.set("x-user-id", userId)
+  // The server keeps the profile's time zone from this (src/lib/user-time-zone.ts).
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (zone) headers.set("x-time-zone", zone)
+  } catch {}
   const response = await fetch(input, { ...init, headers, credentials: "same-origin" })
   // Only a signed-in request whose session is still the current one can say it expired.
   if (response.status === 401 && userId && isSessionCurrent(sentAt) && getActiveUserId() === userId) {
