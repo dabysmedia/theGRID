@@ -8,8 +8,8 @@
  */
 import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
-import { HeartPulse, Link2, Link2Off, RefreshCw } from "lucide-react-native"
-import { useEffect, useState } from "react"
+import { HeartPulse, Link2, Link2Off, RefreshCw, X } from "lucide-react-native"
+import { useEffect, useRef, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import {
@@ -65,10 +65,10 @@ const COUNTED: Record<AppleHealthMetric, [one: string, many: string]> = {
 
 const HEALTH_SHARING = "Health app → Sharing → Apps → theGRID"
 
-/** Wait for a sheet to finish sliding away before iOS shows its own over the app. */
-const SHEET_AWAY_MS = 450
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** After the explainer is gone, a beat before iOS is asked to show its own sheet. */
+const SHEET_SETTLE_MS = 250
+/** If the explainer never reports it's gone, ask anyway after this long. */
+const SHEET_FALLBACK_MS = 1500
 
 function listOf(items: string[]): string {
   if (items.length <= 1) return items.join("")
@@ -132,6 +132,10 @@ function AppleHealthBlock() {
   const [explainerOpen, setExplainerOpen] = useState(false)
   const [busy, setBusy] = useState<"connect" | "sync" | "off" | null>(null)
   const [message, setMessage] = useState<Message | null>(null)
+  /** Where a connect or sync is: waiting on iOS's sheet, or reading Health and sending it. */
+  const [stage, setStage] = useState<"asking" | "reading" | null>(null)
+  const attempt = useRef(0)
+  const waitingForSheet = useRef(false)
   const shownMessage = useHeld(message)
 
   useEffect(() => {
@@ -167,37 +171,73 @@ function AppleHealthBlock() {
     await logSaved()
   }
 
-  const connect = async () => {
+  // iOS can't show its Health sheet while ours is still sliding away: it skips it and never
+  // answers. So Continue closes the explainer and the asking starts once it's gone (the
+  // Modal's onDismiss, with a fallback in case that never comes).
+  const startConnect = () => {
+    waitingForSheet.current = true
     setExplainerOpen(false)
     setBusy("connect")
     setMessage(null)
-    try {
-      await wait(SHEET_AWAY_MS)
-      if (await appleHealthNeedsPermission()) await askAppleHealthPermission()
-      const result = await syncAppleHealthNow(FULL_SYNC_DAYS, status?.ownership)
-      keep(result)
-      await setAppleHealthOnHere(user.id, true)
-      setHere(true)
-      await finish(result)
-    } catch (caught) {
-      fail(caught, "Apple Health couldn't be read. Try again.")
-    } finally {
-      setBusy(null)
-    }
+    setTimeout(() => {
+      if (!waitingForSheet.current) return
+      waitingForSheet.current = false
+      void connect()
+    }, SHEET_FALLBACK_MS)
+  }
+  const sheetGone = () => {
+    if (!waitingForSheet.current) return
+    waitingForSheet.current = false
+    setTimeout(() => void connect(), SHEET_SETTLE_MS)
   }
 
-  const syncNow = async () => {
-    setBusy("sync")
+  /** Asks iOS when it must, then reads and sends. A newer attempt (or Cancel) makes this one stale. */
+  const askThenSync = async (kind: "connect" | "sync") => {
+    const mine = ++attempt.current
+    const stale = () => attempt.current !== mine
+    setBusy(kind)
     setMessage(null)
     try {
-      // A new build may read something new: iOS asks for just that.
-      if (await appleHealthNeedsPermission()) await askAppleHealthPermission()
-      await finish(await syncAppleHealthNow(FULL_SYNC_DAYS, status?.ownership))
+      // A first connect, or a new build reading something new: iOS asks for just that.
+      if (await appleHealthNeedsPermission()) {
+        setStage("asking")
+        await askAppleHealthPermission()
+      }
+      if (stale()) return
+      setStage("reading")
+      const result = await syncAppleHealthNow(FULL_SYNC_DAYS, status?.ownership)
+      if (stale()) return
+      if (kind === "connect") {
+        keep(result)
+        await setAppleHealthOnHere(user.id, true)
+        setHere(true)
+      }
+      await finish(result)
     } catch (caught) {
-      fail(caught, "Sync failed. Try again.")
+      if (!stale()) fail(caught, kind === "connect" ? "Apple Health couldn't be read. Try again." : "Sync failed. Try again.")
     } finally {
-      setBusy(null)
+      if (!stale()) {
+        setBusy(null)
+        setStage(null)
+      }
     }
+  }
+  const connect = () => askThenSync("connect")
+  const syncNow = () => askThenSync("sync")
+
+  /** Stops waiting: whatever is still running is ignored when it ends. */
+  const cancel = () => {
+    attempt.current++
+    waitingForSheet.current = false
+    const asking = stage === "asking"
+    setBusy(null)
+    setStage(null)
+    setMessage({
+      kind: "warn",
+      text: asking
+        ? "Stopped. iOS didn't show its Apple Health sheet. Tap Connect Apple Health to try again."
+        : "Stopped. Nothing was changed.",
+    })
   }
 
   const turnOff = async () => {
@@ -276,11 +316,17 @@ function AppleHealthBlock() {
             </View>
             <View style={styles.actions}>
               <Button icon={RefreshCw} onPress={() => void syncNow()} disabled={busy != null} loading={busy === "sync"}>
-                Sync now
+                {busy === "sync" ? (stage === "asking" ? "Waiting for iOS…" : "Syncing…") : "Sync now"}
               </Button>
-              <Button variant="ghost" icon={Link2Off} onPress={() => void turnOff()} disabled={busy != null} loading={busy === "off"}>
-                Turn off
-              </Button>
+              {busy === "sync" ? (
+                <Button variant="ghost" icon={X} onPress={cancel}>
+                  Cancel
+                </Button>
+              ) : (
+                <Button variant="ghost" icon={Link2Off} onPress={() => void turnOff()} disabled={busy != null} loading={busy === "off"}>
+                  Turn off
+                </Button>
+              )}
             </View>
           </View>
         ) : (
@@ -294,8 +340,13 @@ function AppleHealthBlock() {
               disabled={busy != null}
               loading={busy === "connect"}
             >
-              {busy === "connect" ? "Reading Apple Health…" : "Connect Apple Health"}
+              {busy === "connect" ? (stage === "reading" ? "Reading Apple Health…" : "Waiting for iOS…") : "Connect Apple Health"}
             </Button>
+            {busy === "connect" ? (
+              <Button variant="ghost" icon={X} onPress={cancel}>
+                Cancel
+              </Button>
+            ) : null}
           </View>
         )}
       </Swap>
@@ -307,6 +358,7 @@ function AppleHealthBlock() {
       <Sheet
         open={explainerOpen}
         onClose={() => setExplainerOpen(false)}
+        onDismissed={sheetGone}
         title="Connect Apple Health"
         subtitle="Read-only: theGRID never writes to Health."
         accent={colors.primary}
@@ -315,7 +367,7 @@ function AppleHealthBlock() {
             <Button variant="ghost" onPress={() => setExplainerOpen(false)}>
               Not now
             </Button>
-            <Button variant="tinted" size="lg" onPress={() => void connect()} style={styles.continue}>
+            <Button variant="tinted" size="lg" onPress={startConnect} style={styles.continue}>
               Continue
             </Button>
           </View>
