@@ -62,7 +62,7 @@ export function RecipeCreator({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      <PillLink icon={ChevronLeft} label="Back to library" size="xs" onPress={onBack} />
+      <PillLink icon={ChevronLeft} label="Back to foods" size="xs" onPress={onBack} />
 
       <View>
         <T v="xs" w="medium" c={colors.mutedForeground}>

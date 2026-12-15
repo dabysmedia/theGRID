@@ -107,6 +107,24 @@ function toSuggestion(
 }
 
 /**
+ * The few picks the log-food screen leads with: the foods logged most often,
+ * those eaten in this block first, a tie going to the one eaten last.
+ */
+export function mostLoggedPicks(
+  picks: readonly FrequentFoodSuggestion[],
+  limit = 5,
+): FrequentFoodSuggestion[] {
+  return [...picks]
+    .sort(
+      (left, right) =>
+        Number(right.sameSlot) - Number(left.sameSlot) ||
+        right.logCount - left.logCount ||
+        Date.parse(right.lastLoggedAt) - Date.parse(left.lastLoggedAt),
+    )
+    .slice(0, Math.max(0, limit))
+}
+
+/**
  * Rank the foods this user actually eats in a given time block, so the timeline
  * and the search screen can offer them before anything is typed.
  *

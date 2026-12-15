@@ -2,7 +2,7 @@
  * Types of the log-food flow. The first three live in web component files
  * (food-search-types.ts, PhotoCalorieEstimator.tsx, useLogFoodDialog.ts), which
  * the app cannot import, so they are copied here. The rest is how the flow is
- * opened (the web's LogFoodDialog props) and what the three capture components
+ * opened (the web's LogFoodDialog props) and what the two capture components
  * built in `features/foodlog/capture/` are handed when they are mounted.
  */
 import type { CalorieEntry } from "@/lib/calories/log-food"
@@ -89,7 +89,7 @@ export function foodLogRequest(session: number, options: FoodLogOptions | undefi
   }
 }
 
-/* ── Hand-off: props of the three capture components ────────────────────── */
+/* ── Hand-off: props of the two capture components ──────────────────────── */
 
 /** `capture/BarcodeScanner`: fills the sheet's body; reads one barcode. */
 export type BarcodeScannerProps = {
@@ -107,12 +107,4 @@ export type PhotoCalorieEstimatorProps = {
   onUsePrefill: (prefill: PhotoEstimatePrefill) => void
   /** Vacation mode: nothing may be logged. */
   disabled?: boolean
-}
-
-/** `capture/RestaurantMenuBrowser`: fills the sheet's body above the meal tray. */
-export type RestaurantMenuBrowserProps = {
-  /** Leave the menus (back to the Library). */
-  onClose: () => void
-  /** A menu item at a chosen portion: it goes into the meal being built. */
-  onAdd: (food: CatalogFoodResult, portion: PortionSelection) => void
 }

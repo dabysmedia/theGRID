@@ -15,6 +15,13 @@ import { CallBudget, type FatSecretPurpose } from "@/lib/fatsecret/budget"
 import { fatSecretCredentials, fatSecretDailyCalls, isFatSecretEnabled } from "@/lib/fatsecret/config"
 import { gtin13Candidates } from "@/lib/fatsecret/barcode"
 import { asArray, type FatSecretFood } from "@/lib/fatsecret/map"
+import {
+  brandKey,
+  buildRestaurantMenu,
+  restaurantDirectory,
+  wantsNextMenuPage,
+  type RestaurantMenu,
+} from "@/lib/fatsecret/restaurants"
 import { TtlCache, termsKey } from "@/lib/fatsecret/ttl-cache"
 
 const TOKEN_URL = "https://oauth.fatsecret.com/connect/token"
@@ -26,6 +33,7 @@ export const FATSECRET_ENDPOINTS = {
   food: "/food/v5",
   autocomplete: "/food/autocomplete/v2",
   barcode: "/food/barcode/find-by-id/v3",
+  brands: "/brands/v2",
 } as const
 
 const TIMEOUT_MS = 6_000
@@ -81,6 +89,13 @@ const searchCache = new TtlCache<FatSecretFood[]>(6 * HOUR, 600)
 const autocompleteCache = new TtlCache<string[]>(12 * HOUR, 1500)
 const foodCache = new TtlCache<FatSecretFood | null>(6 * HOUR, 1500)
 const barcodeCache = new TtlCache<string | null>(6 * HOUR, 600)
+const RESTAURANTS_MAX_AGE = 12 * HOUR
+const restaurantsCache = new TtlCache<RestaurantDirectory>(RESTAURANTS_MAX_AGE, 2)
+const MENU_MAX_AGE = 6 * HOUR
+const menuCache = new TtlCache<RestaurantMenu>(MENU_MAX_AGE, 200)
+/** An answer that came back incomplete is kept only this long, then asked again. */
+const PARTIAL_MAX_AGE = 10 * 60 * 1000
+const ALL_CACHES = [searchCache, autocompleteCache, foodCache, barcodeCache, restaurantsCache, menuCache]
 
 let fetchImpl: Fetch = (...args) => fetch(...args)
 
@@ -88,7 +103,9 @@ let fetchImpl: Fetch = (...args) => fetch(...args)
 export function __setFatSecretFetchForTests(next: Fetch | null): void {
   fetchImpl = next ?? ((...args) => fetch(...args))
   delete globalForFatSecret.__thegridFatSecret
-  for (const cache of [searchCache, autocompleteCache, foodCache, barcodeCache]) cache.clear()
+  for (const cache of ALL_CACHES) cache.clear()
+  restaurantsInFlight = null
+  menusInFlight.clear()
 }
 
 function scopesFromToken(body: Record<string, unknown>, token: string): string[] {
@@ -314,9 +331,161 @@ export async function findFatSecretBarcode(rawCode: string): Promise<FatSecretFo
   return null
 }
 
+/* ── Restaurants ────────────────────────────────────────────────────────── */
+
+export interface RestaurantDirectory {
+  /** Every restaurant FatSecret lists, A–Z. */
+  restaurants: string[]
+  /** FatSecret's "most popular" restaurants (the big chains), A–Z. */
+  popular: string[]
+  /** False when some letters could not be fetched; the list is then retried soon. */
+  complete: boolean
+}
+
+/** "*" is FatSecret's bucket for names starting with a digit. */
+const RESTAURANT_LETTERS = ["*", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+const MENU_PAGE_SIZE = 50
+const MENU_MAX_PAGES = 6
+
+let restaurantsInFlight: Promise<RestaurantDirectory | null> | null = null
+const menusInFlight = new Map<string, Promise<RestaurantMenu | null>>()
+
+/** Keeps an incomplete answer for a few minutes only, so a failed letter or page is asked again soon. */
+function cacheFor<V>(cache: TtlCache<V>, maxAge: number, key: string, value: V, complete: boolean) {
+  cache.set(key, value, complete ? Date.now() : Date.now() - (maxAge - PARTIAL_MAX_AGE))
+}
+
+async function brandNames(startsWith: string | null): Promise<string[] | null> {
+  const params: Record<string, string> = { brand_type: "restaurant" }
+  if (startsWith) params.starts_with = startsWith
+  try {
+    const body = await call(FATSECRET_ENDPOINTS.brands, params, "restaurants")
+    if (!body) return null
+    const names = (body.food_brands as { food_brand?: unknown } | undefined)?.food_brand
+    return asArray(names as unknown[] | undefined).filter((name): name is string => typeof name === "string")
+  } catch (err) {
+    console.warn(`[fatsecret] restaurants ${startsWith ?? "popular"} failed:`, (err as Error).message)
+    return null
+  }
+}
+
+/** Runs `tasks` at most `limit` at a time, keeping their order. */
+async function pooled<T>(tasks: ReadonlyArray<() => Promise<T>>, limit: number): Promise<T[]> {
+  const out = new Array<T>(tasks.length)
+  let next = 0
+  const worker = async () => {
+    while (next < tasks.length) {
+      const index = next++
+      out[index] = await tasks[index]!()
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker))
+  return out
+}
+
+/**
+ * Every restaurant FatSecret has (28 calls: the popular list and one per
+ * letter), kept 12 hours. Null when FatSecret is off or nothing could be fetched.
+ */
+export async function getFatSecretRestaurants(): Promise<RestaurantDirectory | null> {
+  if (!isFatSecretEnabled()) return null
+  const cached = restaurantsCache.get("all")
+  if (cached) return cached.value
+  if (restaurantsInFlight) return restaurantsInFlight
+  restaurantsInFlight = (async () => {
+    const [popular, ...letters] = await pooled(
+      [() => brandNames(null), ...RESTAURANT_LETTERS.map((letter) => () => brandNames(letter))],
+      4,
+    )
+    const fetched = [popular, ...letters].filter((list): list is string[] => list != null)
+    if (fetched.length === 0) return null
+    const directory: RestaurantDirectory = {
+      restaurants: restaurantDirectory(fetched),
+      popular: restaurantDirectory([popular ?? []]),
+      complete: fetched.length === letters.length + 1,
+    }
+    cacheFor(restaurantsCache, RESTAURANTS_MAX_AGE, "all", directory, directory.complete)
+    return directory
+  })().finally(() => {
+    restaurantsInFlight = null
+  })
+  return restaurantsInFlight
+}
+
+/**
+ * A restaurant's menu: its branded foods from up to six pages of a brand
+ * search, kept 6 hours. Each item carries its default serving and the
+ * FatSecret ids, like a search result. Null when FatSecret is unavailable.
+ */
+export async function getFatSecretRestaurantMenu(restaurant: string): Promise<RestaurantMenu | null> {
+  const name = restaurant.trim().replace(/\s+/g, " ")
+  const key = brandKey(name)
+  if (!key || !isFatSecretEnabled()) return null
+  const cached = menuCache.get(key)
+  if (cached) return cached.value
+  const pending = menusInFlight.get(key)
+  if (pending) return pending
+
+  const run = (async () => {
+    const foods: FatSecretFood[] = []
+    let complete = true
+    for (let page = 0; ; page += 1) {
+      let pageFoods: FatSecretFood[]
+      try {
+        const body = await call(
+          FATSECRET_ENDPOINTS.search,
+          {
+            search_expression: name,
+            food_type: "brand",
+            max_results: String(MENU_PAGE_SIZE),
+            page_number: String(page),
+            include_sub_categories: "true",
+            flag_default_serving: "true",
+          },
+          "restaurants",
+        )
+        if (!body) {
+          if (page === 0) return null
+          complete = false
+          break
+        }
+        const results = (body.foods_search as { results?: { food?: FatSecretFood | FatSecretFood[] } } | undefined)
+          ?.results
+        pageFoods = asArray(results?.food)
+      } catch (err) {
+        console.warn("[fatsecret] restaurant menu failed:", (err as Error).message)
+        if (page === 0) return null
+        complete = false
+        break
+      }
+      const matches = pageFoods.filter((food) => typeof food.brand_name === "string" && brandKey(food.brand_name) === key)
+      foods.push(...matches)
+      for (const food of matches) {
+        const id = typeof food.food_id === "string" ? food.food_id : null
+        if (id && food.servings) foodCache.set(id, food)
+      }
+      const more = wantsNextMenuPage({
+        pagesFetched: page + 1,
+        maxPages: MENU_MAX_PAGES,
+        lastPageSize: pageFoods.length,
+        lastPageMatches: matches.length,
+        pageSize: MENU_PAGE_SIZE,
+      })
+      if (!more) break
+    }
+    const menu = buildRestaurantMenu(name, foods)
+    cacheFor(menuCache, MENU_MAX_AGE, key, menu, complete)
+    return menu
+  })().finally(() => {
+    menusInFlight.delete(key)
+  })
+  menusInFlight.set(key, run)
+  return run
+}
+
 /** Drops expired cache entries; the refresh scheduler calls this each run. */
 export function sweepFatSecretCaches(): void {
-  for (const cache of [searchCache, autocompleteCache, foodCache, barcodeCache]) cache.sweep()
+  for (const cache of ALL_CACHES) cache.sweep()
 }
 
 /** What the probe script and logs show. Never includes credentials or the token. */

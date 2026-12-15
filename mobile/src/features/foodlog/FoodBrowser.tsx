@@ -1,24 +1,23 @@
 /**
- * Finding a food: the Search shelves (favorites, this block's picks, recents,
- * and, while typing, the user's own foods above the food database) and the
- * Library (saved foods by category, recipes, restaurant menus). Each shelf is
- * a card in the food timeline's language, its foods the timeline's rows.
- * Tapping a food hands it to the log-food screen, which slides its details in
- * over everything (see portion.tsx: the portion, and hiding, editing or saving
- * the food); the + adds it at its usual portion. Port of
+ * Finding a food, the Search tab. Before typing: this block's few most-logged
+ * picks, the saved foods by category, then the recipes. While typing: the
+ * user's own foods (saved and logged, ranked together), matching recipes,
+ * then the food database. Each shelf is a card in the food timeline's
+ * language, its foods the timeline's rows. Tapping a food hands it to the
+ * log-food screen, which slides its details in over everything (see
+ * portion.tsx: the portion, and hiding, editing or saving the food); the +
+ * adds it at its usual portion. Port of
  * src/components/calories/UnifiedFoodSearch.tsx; the shelves are one FlatList.
- * The screen mounts one browser per page (Search, Library), each with its own query.
+ * Restaurants have their own tab (RestaurantsPage).
  */
 import {
   Bookmark,
   BookOpen,
   Check,
   ChevronDown,
-  Clock,
   Plus,
   Search,
   Sparkles,
-  Store,
   Utensils,
   type LucideIcon,
 } from "lucide-react-native"
@@ -35,7 +34,7 @@ import {
   normalizeFoodSearchText,
   rankByFoodSearch,
 } from "@/lib/calories/food-search-ranking"
-import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
+import { mostLoggedPicks, type FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
 import type { Recipe, SavedMeal } from "@/lib/calories/log-food"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL, type MealSlot } from "@/lib/calories/meal-slots"
 import {
@@ -50,11 +49,9 @@ import { FOOD_COLOR, MACRO_COLOR, Tx, blockCardStyle } from "~/features/hub/area
 import {
   CategoryChips,
   FOOD_PRIMARY,
-  FoodChips,
   FoodRow,
   GUTTER,
   GroupLabel,
-  LinkCard,
   ShelfCard,
   ShelfNote,
 } from "~/features/foodlog/parts"
@@ -70,8 +67,8 @@ import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
 import { ease, enter, useTimedValue } from "~/ui/motion"
 
-/** Which shelf of foods the composer is showing. */
-export type FoodBrowseMode = "search" | "library"
+/** How many of this block's picks lead the page. */
+const PICKS_SHOWN = 5
 
 /** A match from the user's own foods, ranked across history and saved foods. */
 type LocalHit =
@@ -121,8 +118,6 @@ type Shelf = {
 /** One card of the list. */
 type BrowseItem =
   | { type: "hiddenList"; key: string }
-  | { type: "favorites"; key: string }
-  | { type: "restaurants"; key: string }
   | { type: "empty"; key: string }
   | { type: "suggestions"; key: string; words: string[] }
   | { type: "attribution"; key: string }
@@ -145,11 +140,9 @@ export function FoodBrowser({
   recipes,
   mealSlot,
   query,
-  mode,
   barcodeScan,
   suggestionRevision,
   onSuggestionsChanged,
-  onOpenRestaurants,
   onCreateRecipe,
   onAddCatalog,
   onAddSaved,
@@ -166,15 +159,12 @@ export function FoodBrowser({
   mealSlot: MealSlot
   /** Search text, owned by the composer above the results. */
   query: string
-  mode: FoodBrowseMode
   /** A read barcode. Carries an id so scanning the same code twice still re-runs the lookup. */
   barcodeScan: { code: string; id: number } | null
   /** Changes when the suggestions should be read again. */
   suggestionRevision: number
   onSuggestionsChanged: () => void
-  /** Opens the restaurant menus from the Library's shelf. */
-  onOpenRestaurants: () => void
-  /** Opens the recipe builder from the Library's Recipes shelf. */
+  /** Opens the recipe builder from the Recipes shelf. */
   onCreateRecipe: () => void
   onAddCatalog: (food: CatalogFoodResult, portion: PortionSelection) => void
   onAddSaved: (food: SavedMeal, portion: PortionSelection) => void
@@ -186,14 +176,13 @@ export function FoodBrowser({
   actions: FoodActions
   /** The last food added from a portion view; a new id shows "… added to meal" again. */
   added: { name: string; id: number } | null
-  /** Replaces the search text (a tapped autocomplete suggestion). Search page only. */
+  /** Replaces the search text (a tapped autocomplete suggestion). */
   onQueryChange?: (query: string) => void
 }) {
   const [catalog, setCatalog] = useState<CatalogFoodResult[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [picks, setPicks] = useState<FrequentFoodSuggestion[]>([])
-  const [recent, setRecent] = useState<FrequentFoodSuggestion[]>([])
   const [library, setLibrary] = useState<FrequentFoodSuggestion[]>([])
   const [hiddenFoods, setHiddenFoods] = useState<string[]>([])
   const [hiddenListOpen, setHiddenListOpen] = useState(false)
@@ -231,14 +220,12 @@ export function FoodBrowser({
         if (requestId !== frequentRequestRef.current) return
         const ok = response.ok && data != null
         setHiddenFoods(ok ? (list(data.hiddenNames) as string[]) : [])
-        setPicks(ok ? (list(data.picks) as FrequentFoodSuggestion[]) : [])
-        setRecent(ok ? (list(data.recent) as FrequentFoodSuggestion[]) : [])
+        setPicks(ok ? mostLoggedPicks(list(data.picks) as FrequentFoodSuggestion[], PICKS_SHOWN) : [])
         setLibrary(ok ? (list(data.library) as FrequentFoodSuggestion[]) : [])
       })
       .catch(() => {
         if (requestId !== frequentRequestRef.current) return
         setPicks([])
-        setRecent([])
         setLibrary([])
       })
   }, [mealSlot, suggestionRevision])
@@ -278,7 +265,7 @@ export function FoodBrowser({
   // Typing searches the food database once it pauses, as on the web (260ms).
   useEffect(() => {
     const trimmed = query.trim()
-    if (trimmed.length < 2 || mode !== "search") {
+    if (trimmed.length < 2) {
       requestRef.current += 1
       setCatalog([])
       setLoading(false)
@@ -289,13 +276,13 @@ export function FoodBrowser({
     if (/^\d{4,18}$/.test(trimmed)) return
     const timeout = setTimeout(() => void searchRef.current(trimmed), 260)
     return () => clearTimeout(timeout)
-  }, [mode, query])
+  }, [query])
 
-  // Suggestions follow the words being typed (search page only, never for a barcode).
+  // Suggestions follow the words being typed (never for a barcode).
   useEffect(() => {
     const trimmed = query.trim()
     const requestId = ++suggestRequestRef.current
-    if (mode !== "search" || !onQueryChange || trimmed.length < 2 || trimmed.length > 40 || /^\d+$/.test(trimmed)) {
+    if (!onQueryChange || trimmed.length < 2 || trimmed.length > 40 || /^\d+$/.test(trimmed)) {
       setSuggested({ query: "", words: [] })
       return
     }
@@ -314,7 +301,7 @@ export function FoodBrowser({
         })
     }, 180)
     return () => clearTimeout(timeout)
-  }, [mode, query, onQueryChange])
+  }, [query, onQueryChange])
 
   const scanId = barcodeScan?.id
   const scanCode = barcodeScan?.code
@@ -406,7 +393,8 @@ export function FoodBrowser({
 
   /* ── browse / results ─────────────────────────────────── */
 
-  const restaurantCatalog = catalog.filter((food) => food.source === "restaurant")
+  // Restaurant menus come from FatSecret on the Restaurants tab; the built-in
+  // hand-made menus would only repeat (and disagree with) those here.
   const generalCatalog = catalog.filter((food) => food.source !== "restaurant")
   const catalogCategoryOptions = groupBySavedFoodCategory(generalCatalog, catalogCategoryOf)
   const visibleCatalog =
@@ -416,9 +404,6 @@ export function FoodBrowser({
   const visibleSaved =
     libraryCategory === "all" ? matchingSaved : matchingSaved.filter((food) => food.foodCategory === libraryCategory)
   const savedGroups = groupBySavedFoodCategory(visibleSaved, (food) => food.foodCategory)
-  const favorites = !localQuery ? matchingSaved.slice(0, 8) : []
-  const showLibrary = mode === "library"
-  const showSearchShelves = mode === "search"
 
   const savedRow = (food: SavedMeal, key: string): FoodItem => ({
     type: "food",
@@ -470,7 +455,34 @@ export function FoodBrowser({
     return parts
   }
 
-  if (showLibrary) {
+  const recipesShelf = (whenEmpty: string | null) => {
+    if (matchingRecipes.length === 0 && whenEmpty == null) return
+    const parts = shelf("recipes", BookOpen, "Recipes", MACRO_COLOR.fat, { action: "newRecipe" })
+    if (matchingRecipes.length === 0 && whenEmpty) parts.push({ type: "note", key: "recipes-empty", text: whenEmpty })
+    for (const recipe of matchingRecipes) {
+      parts.push({
+        type: "food",
+        key: `recipe-${recipe.id}`,
+        name: recipe.name,
+        calories: recipe.calories,
+        protein: recipe.protein,
+        fat: recipe.fat,
+        carbs: recipe.carbs,
+        portion: `${recipe.ingredients.length} ingredient${recipe.ingredients.length === 1 ? "" : "s"}`,
+        image: recipe.imageUrl,
+        recipe: true,
+        target: { kind: "recipe", recipe },
+      })
+    }
+  }
+
+  if (!localQuery) {
+    // Before typing: the block's few regulars, lit like the block you are in,
+    // then everything saved by category, then the recipes.
+    if (picks.length > 0) {
+      const parts = shelf("picks", Sparkles, `${slotLabel} picks`, slotAccent, { caption: "Most logged", strong: true })
+      for (const food of picks) parts.push(frequentRow(food, `pick-${food.id}`))
+    }
     if (matchingSaved.length > 0) {
       const parts = shelf("saved", Bookmark, "Saved foods", FOOD_COLOR, { caption: `${visibleSaved.length}` })
       const grouped = savedCategoryOptions.length > 1
@@ -487,43 +499,21 @@ export function FoodBrowser({
         for (const food of group.items) parts.push(savedRow(food, `saved-${food.id}`))
       }
     }
-    const recipeParts = shelf("recipes", BookOpen, "Recipes", MACRO_COLOR.fat, { action: "newRecipe" })
-    if (matchingRecipes.length === 0) {
-      recipeParts.push({
-        type: "note",
-        key: "recipes-empty",
-        text: "Build a recipe once — the ingredients, the photo, the totals — then log the whole thing in a tap.",
-      })
-    }
-    for (const recipe of matchingRecipes) {
-      recipeParts.push({
-        type: "food",
-        key: `recipe-${recipe.id}`,
-        name: recipe.name,
-        calories: recipe.calories,
-        protein: recipe.protein,
-        fat: recipe.fat,
-        carbs: recipe.carbs,
-        portion: `${recipe.ingredients.length} ingredient${recipe.ingredients.length === 1 ? "" : "s"}`,
-        image: recipe.imageUrl,
-        recipe: true,
-        target: { kind: "recipe", recipe },
-      })
-    }
-    items.push({ type: "restaurants", key: "restaurants" })
+    if (picks.length === 0 && matchingSaved.length === 0) items.push({ type: "empty", key: "empty" })
+    recipesShelf("Build a recipe once — the ingredients, the photo, the totals — then log the whole thing in a tap.")
     if (hiddenFoods.length > 0) items.push({ type: "hiddenList", key: "hidden-list" })
   }
 
   const suggestionWords =
-    showSearchShelves && suggested.query === localQuery
+    suggested.query === localQuery
       ? suggested.words.filter((word) => normalizeFoodSearchText(word) !== normalizeFoodSearchText(localQuery))
       : []
   if (suggestionWords.length > 0) items.push({ type: "suggestions", key: "suggestions", words: suggestionWords })
 
-  if (showSearchShelves) {
-    if (!localQuery && favorites.length > 0) items.push({ type: "favorites", key: "favorites" })
-    // Searching: one ranked list of foods the user already eats.
-    if (localQuery && yourFoods.length > 0) {
+  if (localQuery) {
+    // Searching: one ranked list of foods the user already eats, their
+    // recipes, then the food database.
+    if (yourFoods.length > 0) {
       const parts = shelf("yours", Utensils, "Your foods", FOOD_COLOR, { caption: `${yourFoods.length} saved or logged` })
       for (const hit of yourFoods) {
         parts.push(
@@ -533,25 +523,7 @@ export function FoodBrowser({
         )
       }
     }
-    // Idle: the block's regulars, lit like the block you are in, then what was logged most recently.
-    if (!localQuery && picks.length > 0) {
-      const parts = shelf("picks", Sparkles, `${slotLabel} picks`, slotAccent, {
-        caption: "From your history",
-        strong: true,
-      })
-      for (const food of picks) parts.push(frequentRow(food, `pick-${food.id}`))
-    }
-    const recentOnly = recent.filter((food) => !picks.some((pick) => pick.id === food.id))
-    if (!localQuery && recentOnly.length > 0) {
-      const parts = shelf("recent", Clock, "Recent", null, { caption: "Last logged" })
-      for (const food of recentOnly) parts.push(frequentRow(food, `recent-${food.id}`))
-    }
-    if (restaurantCatalog.length > 0) {
-      const parts = shelf("restaurant-matches", Store, "Restaurant menus", null, {
-        caption: `${restaurantCatalog.length} matches`,
-      })
-      for (const food of restaurantCatalog) parts.push(catalogRow(food))
-    }
+    recipesShelf(null)
     if (generalCatalog.length > 0 || loading || error) {
       const parts = shelf("database", Search, "Food database", null, {
         caption: loading ? "Searching…" : `${visibleCatalog.length} matches`,
@@ -574,18 +546,10 @@ export function FoodBrowser({
         for (const food of group.items) parts.push(catalogRow(food))
       }
     }
+    const nothingFound =
+      !loading && !error && yourFoods.length === 0 && matchingRecipes.length === 0 && generalCatalog.length === 0
+    if (nothingFound) items.push({ type: "empty", key: "empty" })
   }
-
-  const nothingToShow =
-    !loading &&
-    !showLibrary &&
-    yourFoods.length === 0 &&
-    picks.length === 0 &&
-    recent.length === 0 &&
-    matchingSaved.length === 0 &&
-    matchingRecipes.length === 0 &&
-    catalog.length === 0
-  if (nothingToShow) items.push({ type: "empty", key: "empty" })
 
   // FatSecret's terms: their data never shows without "Powered by fatsecret".
   const shownFoods = items.flatMap((item): { source?: string; fatsecretFoodId?: string | null }[] =>
@@ -683,28 +647,6 @@ export function FoodBrowser({
           >
             <View style={styles.shelfBody}>{item.parts.map(renderPart)}</View>
           </ShelfCard>
-        )
-      case "favorites":
-        return (
-          <ShelfCard icon={Bookmark} title="Favorites" caption="Tap to add" accent={FOOD_COLOR}>
-            <FoodChips
-              foods={favorites.map((food) => ({ id: food.id, name: food.name, calories: food.calories }))}
-              onAdd={(id) => {
-                const food = favorites.find((candidate) => candidate.id === id)
-                if (food) addNow({ kind: "saved", food })
-              }}
-            />
-          </ShelfCard>
-        )
-      case "restaurants":
-        return (
-          <LinkCard
-            icon={Store}
-            title="Restaurant menus"
-            caption="Chains and their menus, with nutrition"
-            accent={null}
-            onPress={onOpenRestaurants}
-          />
         )
       case "hiddenList":
         return (

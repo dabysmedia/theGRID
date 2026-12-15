@@ -3,17 +3,19 @@
  * server counts its own calls per UTC day and holds back lower-priority work
  * so a busy day never takes search itself down:
  *   - search, barcode and logging may use the whole budget;
+ *   - restaurant browsing (the directory and menus) stops at 90%;
  *   - autocomplete stops at 85%;
  *   - the background refresh stops at 70%.
  * After FatSecret itself says the limit is reached (error 11), nothing is sent
  * until the next UTC day. Counts are per process (one Railway container).
  */
-export type FatSecretPurpose = "search" | "barcode" | "food" | "autocomplete" | "refresh"
+export type FatSecretPurpose = "search" | "barcode" | "food" | "restaurants" | "autocomplete" | "refresh"
 
 const SHARE: Record<FatSecretPurpose, number> = {
   search: 1,
   barcode: 1,
   food: 1,
+  restaurants: 0.9,
   autocomplete: 0.85,
   refresh: 0.7,
 }

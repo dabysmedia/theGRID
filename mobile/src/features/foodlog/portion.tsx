@@ -1,7 +1,7 @@
 /**
  * A food's portion: which food was opened, how much of it, and what that
  * comes to. The log-food screen owns it, so the portion view can slide in over
- * the whole screen from either Search or the Library and be swiped away back
+ * the whole screen from Search or a restaurant's menu and be swiped away back
  * to the list it came from. The view itself is PortionView; this is the state
  * behind it (moved here from FoodBrowser, as the web's UnifiedFoodSearch keeps it).
  */
@@ -173,11 +173,11 @@ export function PortionPanel({
         }}
       />
     ) : actions.savedIds.has(selected.food.food_id) ? (
-      <FoodAction icon={Check} label="In your library" disabled onPress={() => {}} />
+      <FoodAction icon={Check} label="Saved" disabled onPress={() => {}} />
     ) : (
       <FoodAction
         icon={Bookmark}
-        label="Save to library"
+        label="Save food"
         busy={actions.savingId === selected.food.food_id}
         onPress={() => void actions.saveCatalogFood(selected.food)}
       />

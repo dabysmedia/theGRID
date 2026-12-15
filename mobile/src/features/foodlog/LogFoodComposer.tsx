@@ -3,11 +3,12 @@
  * is the area's (the icon tile, the day's calories and what is left), with the
  * time block being logged into as a quiet line under the title (it was chosen
  * on the hub, by the block's own add button), and below it three places to
- * get a food (Search, Library, Quick add) side by side,
+ * get a food (Search, Restaurants, Quick add) side by side,
  * swiped between or picked from the tabs, with the meal being built pinned
- * underneath in a block card that says what the day comes to once it is logged. A food's portion, the saved-food editor, the
- * recipe builder and the capture views (barcode, photo, restaurant menus)
- * slide in over the whole screen, each swiped back from the left edge or
+ * underneath in a block card that says what the day comes to once it is
+ * logged. A restaurant's menu, a food's portion, the saved-food editor, the
+ * recipe builder and the capture views (barcode, photo) slide in over the
+ * whole screen, each swiped back from the left edge or
  * closed with the back control, onto the list that is still underneath. The
  * screen itself is pushed like any other, so the back swipe from the edge
  * leaves it. Port of src/components/calories/LogFoodDialog.tsx; the web
@@ -15,7 +16,7 @@
  */
 import { format, isToday } from "date-fns"
 import { useNavigation } from "expo-router"
-import { BookOpen, ChevronLeft, PencilLine, ScanBarcode, Search, Utensils, X, type LucideIcon } from "lucide-react-native"
+import { ChevronLeft, PencilLine, ScanBarcode, Search, Store, Utensils, X, type LucideIcon } from "lucide-react-native"
 import {
   useEffect,
   useMemo,
@@ -70,17 +71,12 @@ import { FOOD_PRIMARY, GUTTER, RAISED, WEB_NO_OUTLINE, controlStyle } from "~/fe
 import { PortionPanel, usePortion } from "~/features/foodlog/portion"
 import { BarcodeScanner } from "~/features/foodlog/capture/BarcodeScanner"
 import { PhotoCalorieEstimator } from "~/features/foodlog/capture/PhotoCalorieEstimator"
-import { RestaurantMenuBrowser } from "~/features/foodlog/capture/RestaurantMenuBrowser"
 import { QuickAddPanel } from "~/features/foodlog/QuickAddPanel"
 import { RecipeCreator } from "~/features/foodlog/RecipeCreator"
+import { RestaurantGallery, RestaurantMenuView } from "~/features/foodlog/RestaurantsPage"
 import { SavedFoodEditor } from "~/features/foodlog/SavedFoodEditor"
 import { SlideOver } from "~/features/foodlog/SlideOver"
-import type {
-  BarcodeScannerProps,
-  FoodLogRequest,
-  PhotoCalorieEstimatorProps,
-  RestaurantMenuBrowserProps,
-} from "~/features/foodlog/types"
+import type { BarcodeScannerProps, FoodLogRequest, PhotoCalorieEstimatorProps } from "~/features/foodlog/types"
 import { useFoodActions } from "~/features/foodlog/useFoodActions"
 import { useLogFood } from "~/features/foodlog/useLogFood"
 import { parseDayKey, useActiveDate } from "~/state/ActiveDate"
@@ -92,18 +88,19 @@ import { T, fontFamily } from "~/ui/Text"
 import { ease, exit } from "~/ui/motion"
 
 type SearchInput = ComponentRef<typeof TextInput>
-type ComposerTab = "search" | "library" | "manual"
+type ComposerTab = "search" | "restaurants" | "manual"
 /** A view handed to one of the capture components. */
-type Capture = "barcode" | "photo" | "restaurant"
+type Capture = "barcode" | "photo"
 
 /**
- * Three places to get a food, and that is all. Scanning is a button in the
- * search area, photo estimation lives inside Quick add (it only ever fills
- * that form), and restaurant menus are a shelf in the Library.
+ * Three places to get a food, and that is all. Search holds the user's own
+ * foods and recipes as well as the database, and scanning is a button in its
+ * bar; restaurants (FatSecret's, menus and all) have a tab of their own; photo
+ * estimation lives inside Quick add (it only ever fills that form).
  */
 const COMPOSER_TABS: ReadonlyArray<{ id: ComposerTab; label: string; icon: LucideIcon }> = [
   { id: "search", label: "Search", icon: Search },
-  { id: "library", label: "Library", icon: BookOpen },
+  { id: "restaurants", label: "Restaurants", icon: Store },
   { id: "manual", label: "Quick add", icon: PencilLine },
 ]
 const pageOf = (tab: ComposerTab) => COMPOSER_TABS.findIndex((entry) => entry.id === tab)
@@ -134,12 +131,14 @@ export function LogFoodComposer({
   const [recipeOpen, setRecipeOpen] = useState(false)
   const [capture, setCapture] = useState<Capture | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
-  const [libraryQuery, setLibraryQuery] = useState("")
+  const [restaurantQuery, setRestaurantQuery] = useState("")
+  /** The restaurant whose menu is open, over the tabs. */
+  const [restaurant, setRestaurant] = useState<string | null>(null)
   const [barcodeScan, setBarcodeScan] = useState<{ code: string; id: number } | null>(null)
   const [added, setAdded] = useState<{ name: string; id: number } | null>(null)
   const keyboardOpen = useKeyboardOpen()
   const searchInputRef = useRef<SearchInput>(null)
-  const libraryInputRef = useRef<SearchInput>(null)
+  const restaurantInputRef = useRef<SearchInput>(null)
 
   const actions = useFoodActions({
     onSuggestionsChanged: state.suggestionsChanged,
@@ -161,8 +160,9 @@ export function LogFoodComposer({
   /** The block being logged into colours the screen: the + buttons, the tabs, a field being typed in. */
   const accent = MEAL_SLOT_ACCENT[slot]
   const portionOpen = portion.selected != null
+  const menuOpen = restaurant != null
   /** Something has slid in over the pages: the back swipe belongs to it, not to the screen. */
-  const covered = portionOpen || capture != null || editingSaved || recipeOpen
+  const covered = portionOpen || menuOpen || capture != null || editingSaved || recipeOpen
 
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !covered })
@@ -186,7 +186,7 @@ export function LogFoodComposer({
   const [pagerHeight, setPagerHeight] = useState(0)
   const scrollX = useSharedValue(0)
   const pagePosition = useDerivedValue(() => scrollX.value / Math.max(1, width))
-  // Library and Quick add mount a moment after the screen, so a swipe finds them ready.
+  // Restaurants and Quick add mount a moment after the screen, so a swipe finds them ready.
   const [warm, setWarm] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setWarm(true), 350)
@@ -221,7 +221,7 @@ export function LogFoodComposer({
     setDraftMealItems([])
     state.resetRecipeCreator()
     setRecipeOpen(false)
-    goTo("library", false)
+    goTo("search", false)
   }
 
   function leave() {
@@ -234,12 +234,13 @@ export function LogFoodComposer({
   function back() {
     if (portionOpen) portion.close()
     else if (capture != null) setCapture(null)
+    else if (menuOpen) setRestaurant(null)
     else if (editingSaved) state.cancelEditSavedMeal()
     else if (recipeOpen) closeRecipe()
     else leave()
   }
 
-  /* ── What the three capture components hand back ─────────────────────── */
+  /* ── What the capture components hand back ───────────────────────────── */
 
   /** BarcodeScanner `onDetected`: back to Search, with that code looked up. */
   const handleBarcodeDetected: BarcodeScannerProps["onDetected"] = (value) => {
@@ -255,14 +256,11 @@ export function LogFoodComposer({
     setCapture(null)
   }
 
-  /** RestaurantMenuBrowser `onAdd`: the menu item goes into the meal tray, like any search result. */
-  const handleRestaurantAdd: RestaurantMenuBrowserProps["onAdd"] = (food, portionChoice) => {
-    state.handleFoodSelect(food, portionChoice)
-  }
-
   const title = portionOpen
     ? "Food details"
-    : editingSaved
+    : menuOpen
+      ? restaurant
+      : editingSaved
       ? "Edit saved food"
       : editingEntry
         ? "Edit food"
@@ -332,10 +330,6 @@ export function LogFoodComposer({
     barcodeScan,
     suggestionRevision: state.suggestionRevision,
     onSuggestionsChanged: state.suggestionsChanged,
-    onOpenRestaurants: () => {
-      Keyboard.dismiss()
-      setCapture("restaurant")
-    },
     onCreateRecipe: () => {
       Keyboard.dismiss()
       setDraftMealItems([])
@@ -423,7 +417,7 @@ export function LogFoodComposer({
                 </View>
               ) : null}
 
-              {/* Search, Library and Quick add, side by side: swipe between them or pick a tab. */}
+              {/* Search, Restaurants and Quick add, side by side: swipe between them or pick a tab. */}
               <Animated.ScrollView
                 ref={pager}
                 horizontal
@@ -442,7 +436,6 @@ export function LogFoodComposer({
                   <FoodSearchBar
                     inputRef={searchInputRef}
                     query={searchQuery}
-                    mode="search"
                     accent={accent}
                     onQueryChange={setSearchQuery}
                     onScan={() => {
@@ -453,27 +446,28 @@ export function LogFoodComposer({
                   <FoodBrowser
                     {...browserProps}
                     query={searchQuery}
-                    mode="search"
                     onQueryChange={setSearchQuery}
-                    added={tab === "search" ? added : null}
+                    added={tab === "search" && !menuOpen ? added : null}
                   />
                 </Page>
                 <Page width={width} height={pagerHeight}>
-                  {warm || tab === "library" ? (
+                  {warm || tab === "restaurants" ? (
                     <>
                       <FoodSearchBar
-                        inputRef={libraryInputRef}
-                        query={libraryQuery}
-                        mode="library"
+                        inputRef={restaurantInputRef}
+                        query={restaurantQuery}
+                        placeholder="Search restaurants"
                         accent={accent}
-                        onQueryChange={setLibraryQuery}
+                        onQueryChange={setRestaurantQuery}
                       />
-                      <FoodBrowser
-                        {...browserProps}
-                        query={libraryQuery}
-                        mode="library"
-                        barcodeScan={null}
-                        added={tab === "library" ? added : null}
+                      <RestaurantGallery
+                        query={restaurantQuery}
+                        active={tab === "restaurants"}
+                        accent={accent}
+                        onOpen={(name) => {
+                          Keyboard.dismiss()
+                          setRestaurant(name)
+                        }}
                       />
                     </>
                   ) : null}
@@ -498,7 +492,7 @@ export function LogFoodComposer({
                 // The ingredients belonged to the recipe, not to today's log.
                 setDraftMealItems([])
                 setRecipeOpen(false)
-                goTo("library", false)
+                goTo("search", false)
               }}
             />
           </SlideOver>
@@ -511,9 +505,25 @@ export function LogFoodComposer({
               onClose={() => setCapture(null)}
               onDetected={handleBarcodeDetected}
               onUsePrefill={handlePhotoPrefill}
-              onAdd={handleRestaurantAdd}
               photoDisabled={state.vacationBlocksLog}
             />
+          </SlideOver>
+          <SlideOver open={menuOpen} onBack={() => setRestaurant(null)}>
+            {restaurant ? (
+              <RestaurantMenuView
+                key={restaurant}
+                restaurant={restaurant}
+                slotLabel={slotLabel}
+                accent={accent}
+                added={menuOpen ? added : null}
+                onOpenFood={(food) => {
+                  Keyboard.dismiss()
+                  portion.open({ kind: "catalog", food })
+                }}
+                // FatSecret's serving as listed; the portion view is for anything else.
+                onAdd={(food) => state.handleFoodSelect(food, { amount: 1, unit: "serving", multiplier: 1 })}
+              />
+            ) : null}
           </SlideOver>
           <SlideOver open={portionOpen} onBack={portion.close}>
             <PortionPanel
@@ -596,22 +606,20 @@ function Page({ width, height, children }: { width: number; height: number; chil
 
 /**
  * The capture component that is open. The scanner is an overlay, so it gets
- * the whole view; the photo estimator and the restaurant menus scroll by
- * themselves inside the screen's gutters.
+ * the whole view; the photo estimator scrolls by itself inside the screen's
+ * gutters.
  */
 function CaptureView({
   capture,
   onClose,
   onDetected,
   onUsePrefill,
-  onAdd,
   photoDisabled,
 }: {
   capture: Capture | null
   onClose: () => void
   onDetected: BarcodeScannerProps["onDetected"]
   onUsePrefill: PhotoCalorieEstimatorProps["onUsePrefill"]
-  onAdd: RestaurantMenuBrowserProps["onAdd"]
   photoDisabled: boolean
 }) {
   if (capture === "barcode") {
@@ -625,13 +633,6 @@ function CaptureView({
     return (
       <View style={styles.captureBody}>
         <PhotoCalorieEstimator onClose={onClose} onUsePrefill={onUsePrefill} disabled={photoDisabled} />
-      </View>
-    )
-  }
-  if (capture === "restaurant") {
-    return (
-      <View style={styles.captureBody}>
-        <RestaurantMenuBrowser onClose={onClose} onAdd={onAdd} />
       </View>
     )
   }
@@ -653,7 +654,7 @@ function useKeyboardOpen(): boolean {
   return open
 }
 
-/* ── Search / Library / Quick add ───────────────────────────────────────── */
+/* ── Search / Restaurants / Quick add ───────────────────────────────────── */
 
 const TAB_GAP = 2
 
@@ -732,22 +733,21 @@ const clearIn = FadeIn.duration(160).easing(ease)
 function FoodSearchBar({
   inputRef,
   query,
-  mode,
+  placeholder = "Search foods and brands",
   accent,
   onQueryChange,
   onScan,
 }: {
   inputRef: RefObject<SearchInput | null>
   query: string
-  mode: "search" | "library"
+  placeholder?: string
   /** The colour the bar's edge takes while it has the cursor. */
   accent: string
   onQueryChange: (value: string) => void
-  /** Search has the scanner; the Library does not. */
+  /** Search has the scanner; Restaurants does not. */
   onScan?: () => void
 }) {
   const [focused, setFocused] = useState(false)
-  const placeholder = mode === "library" ? "Search your library" : "Search foods and brands"
   return (
     <View style={styles.searchBar}>
       <View style={[styles.searchField, focused && { borderColor: alpha(accent, 0.45) }]}>
@@ -880,7 +880,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: sp(1),
     borderRadius: radius.full,
-    paddingHorizontal: sp(2),
+    // Tight sides: "Restaurants" has to fit a third of a 390-point screen.
+    paddingHorizontal: sp(0.5),
   },
 
   vacation: {

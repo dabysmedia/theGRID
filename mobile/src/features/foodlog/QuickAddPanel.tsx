@@ -134,7 +134,7 @@ export function QuickAddPanel({
       {!editing ? (
         <View style={styles.actions}>
           <T size={px(11)} c={mutedFg(0.6)} style={styles.hint}>
-            Add to meal logs this once. Save food keeps it in your library.
+            Add to meal logs this once. Save food keeps it with your saved foods.
           </T>
           <View style={styles.buttons}>
             <Button

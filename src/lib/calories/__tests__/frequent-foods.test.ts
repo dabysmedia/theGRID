@@ -3,8 +3,10 @@ import {
   frequentFoodsForSlot,
   loggedFoodLibrary,
   matchingFrequentFoods,
+  mostLoggedPicks,
   recentFoods,
   type FrequentFoodEntry,
+  type FrequentFoodSuggestion,
 } from "@/lib/calories/frequent-foods"
 
 function entry(
@@ -161,5 +163,38 @@ describe("loggedFoodLibrary", () => {
       entry(`m${i}`, "morning", `Food ${i}`, "2026-08-01T08:00:00Z"),
     )
     expect(loggedFoodLibrary(many, "morning", 10)).toHaveLength(10)
+  })
+})
+
+describe("mostLoggedPicks", () => {
+  const pick = (name: string, logCount: number, sameSlot: boolean, lastLoggedAt: string): FrequentFoodSuggestion => ({
+    id: name,
+    name,
+    calories: 100,
+    protein: null,
+    carbs: null,
+    fat: null,
+    imageUrl: null,
+    portionAmount: 1,
+    portionUnit: "serving",
+    logCount,
+    lastLoggedAt,
+    kind: "frequent",
+    sameSlot,
+  })
+
+  it("keeps the five most logged, this block's first, the latest winning a tie", () => {
+    const picks = [
+      pick("Yogurt", 3, true, "2026-08-01T08:00:00Z"),
+      pick("Protein Shake", 30, false, "2026-08-02T15:00:00Z"),
+      pick("Oatmeal", 12, true, "2026-08-01T08:00:00Z"),
+      pick("Banana", 7, true, "2026-07-01T08:00:00Z"),
+      pick("Coffee", 7, true, "2026-08-02T08:00:00Z"),
+      pick("Eggs", 9, true, "2026-08-01T08:00:00Z"),
+      pick("Toast", 1, true, "2026-08-03T08:00:00Z"),
+    ]
+    expect(mostLoggedPicks(picks).map((food) => food.name)).toEqual(["Oatmeal", "Eggs", "Coffee", "Banana", "Yogurt"])
+    expect(mostLoggedPicks(picks, 2)).toHaveLength(2)
+    expect(mostLoggedPicks([])).toEqual([])
   })
 })

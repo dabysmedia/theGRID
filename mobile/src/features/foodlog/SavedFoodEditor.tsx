@@ -117,7 +117,7 @@ export function SavedFoodEditor({ state }: { state: LogFoodState }) {
         {state.pendingSavedDelete ? (
           <View style={styles.confirm}>
             <T v="sm">
-              Delete “{state.pendingSavedDelete.name}” from your library? Previously logged meals will remain.
+              Delete “{state.pendingSavedDelete.name}” from your saved foods? Previously logged meals will remain.
             </T>
             <View style={styles.pair}>
               <Button
