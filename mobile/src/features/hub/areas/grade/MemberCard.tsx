@@ -26,6 +26,7 @@ import type { DailyGrade } from "@/lib/grid-progress"
 import { isOnVacation, vacationSpanOn } from "@/lib/vacation-mode"
 import type { TodayPlanEditTarget } from "@/lib/workouts/plan-day"
 
+import { inset, panel } from "~/features/hub/glass"
 import { DailyGradeBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { weekTraining } from "~/features/hub/areas/grade/model"
 import { CARDIO, round, trainingDayStyle, tw, VACATION, VACATION_TONE } from "~/features/hub/areas/grade/palette"
@@ -173,7 +174,9 @@ export function MemberCard({
 
   const body = (
     <View style={bare ? null : [styles.card, you && styles.cardYou]}>
-      {!bare && <FeedCardLight radius={round.xl} />}
+      {!bare && (
+        <FeedCardLight radius={round.xl} color={you ? tw.teal300 : undefined} glow={0.085} under={0.035} />
+      )}
       <Row leave={feedMotion} style={styles.header}>
         <Lead motion={feedMotion} style={styles.whoSlot}>
           <Press
@@ -219,7 +222,6 @@ export function MemberCard({
             </View>
           </Press>
         </Lead>
-        {today && ownSync && wearable ? <SyncNowButton provider={wearable.provider} /> : null}
         {rankBadge && (feedMotion ? <Pop>{rankBadge}</Pop> : rankBadge)}
       </Row>
 
@@ -291,8 +293,8 @@ function useMinuteNow(): number {
 
 /**
  * Your wearable and when it last synced, so a quiet sync shows for what it is
- * (amber once it is over two hours old or failing). SyncNowButton beside the
- * rank syncs it now, as pulling the hub down does.
+ * (amber once it is over two hours old or failing). SyncNowButton, next to the
+ * grade's (i) at the top of the hero, syncs it now, as pulling the hub down does.
  */
 function OwnWearableLine({ wearable }: { wearable: NonNullable<CommunityMember["wearable"]> }) {
   const syncing = useWearableSyncing()
@@ -314,7 +316,7 @@ function OwnWearableLine({ wearable }: { wearable: NonNullable<CommunityMember["
 }
 
 /** Syncs your wearables now; turns while a sync (this or a pull down the hub) runs. */
-function SyncNowButton({ provider }: { provider: string }) {
+export function SyncNowButton({ provider, style }: { provider: string; style?: StyleProp<ViewStyle> }) {
   const client = useQueryClient()
   const syncing = useWearableSyncing()
   return (
@@ -327,7 +329,7 @@ function SyncNowButton({ provider }: { provider: string }) {
       pressedScale={0.9}
       accessibilityLabel={`Sync ${provider} now`}
       accessibilityState={{ busy: syncing }}
-      style={styles.syncButton}
+      style={style ?? styles.syncButton}
     >
       <Spin spinning={syncing}>
         <RefreshCw size={sp(3.5)} color={syncing ? tw.teal200 : mutedFg(0.75)} strokeWidth={2.25} />
@@ -583,15 +585,13 @@ function MiniWeek({
 const styles = StyleSheet.create({
   card: {
     borderRadius: round.xl,
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.025),
+    ...panel,
     padding: sp(3),
   },
   // Level with the wearable line under the name.
   syncButton: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center", borderRadius: 9999, backgroundColor: white(0.035) },
-  // Your own row, in the crew's teal (the web's border-teal-300/35 bg-teal-300/[0.045]).
-  cardYou: { borderColor: alpha(tw.teal300, 0.35), backgroundColor: alpha(tw.teal300, 0.045) },
+  // Your own row, in the crew's teal.
+  cardYou: { borderColor: alpha(tw.teal300, 0.24), borderTopColor: alpha(tw.teal300, 0.36) },
   header: { flexDirection: "row", alignItems: "flex-start", gap: sp(2) },
   whoSlot: { flex: 1, minWidth: 0 },
   who: {
@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
     paddingRight: sp(2),
   },
   day: { paddingTop: sp(3) },
-  caps: { letterSpacing: px(10) * 0.025 },
+  caps: { fontSize: 10, letterSpacing: 1, color: "#99a4af" },
   lines: { gap: sp(1.5), marginTop: sp(3) },
   line: { flexDirection: "row", alignItems: "center", gap: sp(2) },
   lineIcon: { alignSelf: "flex-start", marginTop: sp(0.5) },
@@ -646,7 +646,7 @@ const styles = StyleSheet.create({
     borderRadius: round.lg,
     borderWidth: 1,
     borderColor: white(0.1),
-    backgroundColor: white(0.02),
+    ...inset,
     padding: sp(3),
   },
   editorNote: { lineHeight: px(11) * 1.375 },

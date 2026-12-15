@@ -32,6 +32,7 @@ import { addDaysToYmd } from "@/lib/steps-day"
 import { WEIGHT_COLOR, type WeightFeed } from "~/features/hub/areas/weight/data"
 import { dayLabel, signed, trim } from "~/features/hub/areas/weight/format"
 import { GoalWeightSheet } from "~/features/hub/areas/weight/LogWeightSheet"
+import { barSheen } from "~/features/hub/glass"
 import { FeedDetailCard, FeedOpenButton } from "~/features/hub/feed/Feed"
 import { DetailHeading, Fade, GrowX, Strong, useGrow, type Stagger } from "~/features/hub/feed/marks"
 import { RemoveEntryButton, useRemoveEntry } from "~/features/hub/RemoveEntryButton"
@@ -621,7 +622,7 @@ const styles = StyleSheet.create({
   zeroLine: { position: "absolute", left: 0, right: 0, borderTopWidth: 1, borderTopColor: white(0.15) },
   weekColumns: { ...absoluteFill, flexDirection: "row", gap: sp(2) },
   weekColumn: { flex: 1, height: "100%", alignItems: "center" },
-  weekBar: { position: "absolute", width: "100%", maxWidth: sp(10) },
+  weekBar: { ...barSheen, position: "absolute", width: "100%", maxWidth: sp(10) },
   weekBarDown: { borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md },
   weekBarUp: { borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
   weekValue: { position: "absolute", left: 0, right: 0, alignItems: "center" },

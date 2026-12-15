@@ -82,7 +82,7 @@ export function TrainingDetail({
                   {done ? (
                     <>
                       <LinearGradient
-                        colors={[LIME_DOT_TOP, LIME]}
+                        colors={["#fbffb1", LIME_DOT_TOP, LIME]}
                         start={{ x: 0.3, y: 0 }}
                         end={{ x: 0.7, y: 1 }}
                         style={styles.dotFill}
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dotDone: { borderColor: "transparent", boxShadow: "0 0 12px rgba(196, 214, 50, 0.35)" },
+  dotDone: { borderColor: "transparent", boxShadow: "0 0 13px rgba(196, 214, 50, 0.44)" },
   dotCurrent: { borderStyle: "dashed", borderColor: alpha(LIME, 0.8) },
   dotFuture: { borderColor: white(0.07) },
   dotPast: { borderColor: white(0.1) },
@@ -185,7 +185,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: white(0.08),
   },
-  segmentFill: { height: "100%", borderRadius: 9999, backgroundColor: LIME },
+  segmentFill: {
+    height: "100%",
+    borderRadius: 9999,
+    backgroundColor: LIME,
+    boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.32)",
+  },
   goalNote: { marginTop: sp(1.5) },
   planned: { marginTop: sp(3), gap: sp(1.5) },
   plan: {

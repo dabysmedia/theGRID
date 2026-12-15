@@ -14,14 +14,14 @@
  */
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import type { LucideIcon } from "lucide-react-native"
-import { Droplets, Dumbbell, Footprints, HeartPulse, Moon, Scale, Utensils, Zap } from "lucide-react-native"
+import { Droplets, Dumbbell, Footprints, HeartPulse, Hourglass, Moon, Scale, Utensils, Zap } from "lucide-react-native"
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
 import { useSession } from "~/session/SessionContext"
 import { accents } from "~/theme"
 
 /** The hub's movable areas, in the default order (most used first). */
-export const HUB_AREAS = ["food", "training", "steps", "sleep", "weight", "readiness", "cardio", "water"] as const
+export const HUB_AREAS = ["food", "training", "steps", "sleep", "weight", "readiness", "cardio", "water", "fasting"] as const
 export type HubArea = (typeof HUB_AREAS)[number]
 
 export const HUB_AREA_META: Record<HubArea, { title: string; caption: string; color: string; icon: LucideIcon }> = {
@@ -33,6 +33,7 @@ export const HUB_AREA_META: Record<HubArea, { title: string; caption: string; co
   readiness: { title: "Readiness", caption: "Heart rate, HRV and recovery", color: accents.heart, icon: HeartPulse },
   cardio: { title: "Cardio", caption: "Sessions and weekly minutes", color: accents.cardio, icon: Zap },
   water: { title: "Water", caption: "Ounces through the day", color: accents.water, icon: Droplets },
+  fasting: { title: "Fasting", caption: "Your ratio, counted down", color: accents.fasting, icon: Hourglass },
 }
 
 export type HubLayout = {

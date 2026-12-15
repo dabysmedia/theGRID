@@ -9,8 +9,9 @@ import type { ReactNode } from "react"
 import { StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from "react-native"
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated"
 
+import { inset } from "~/features/hub/glass"
 import { ExpandGlyph, useCardGlyph, useFeedProgress } from "~/features/hub/feed/Feed"
-import { colors, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
+import { colors, mutedFg, px, radius, sp, wash, white } from "~/theme"
 import { DashedLine } from "~/ui/DashedLine"
 import { T } from "~/ui/Text"
 
@@ -76,13 +77,13 @@ export function DetailHeading({ title, children }: { title: string; children?: R
   const glyph = useCardGlyph()
   const summary =
     children != null ? (
-      <T size={px(11)} c={colors.mutedForeground} tabular>
+      <T size={px(11)} c="#b5c0cb" tabular>
         {children}
       </T>
     ) : null
   return (
     <View style={styles.heading}>
-      <T v="hudMicro" numberOfLines={1} style={styles.headingTitle}>
+      <T v="hudMicro" numberOfLines={1} adjustsFontSizeToFit style={styles.headingTitle}>
         {title}
       </T>
       {glyph ? (
@@ -122,7 +123,7 @@ export function MiniStat({
 }) {
   return (
     <Rise index={index} step={0.05} span={0.1} style={styles.miniStat}>
-      <T v="hudMicro" numberOfLines={1}>
+      <T v="hudMicro" numberOfLines={1} adjustsFontSizeToFit style={styles.headingTitle}>
         {label}
       </T>
       <T v="sm" w="semibold" tabular numberOfLines={1} style={{ marginTop: sp(1) }}>
@@ -189,7 +190,7 @@ export function GoalLine({ bottom, label }: { bottom: DimensionValue; label: str
 
 const styles = StyleSheet.create({
   heading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: sp(3) },
-  headingTitle: { flexShrink: 1 },
+  headingTitle: { flexShrink: 1, fontSize: 10, lineHeight: 14, letterSpacing: 1, color: "#9ca7b2" },
   headingEnd: { flexDirection: "row", alignItems: "center", gap: sp(2) },
   miniStat: {
     flex: 1,
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingHorizontal: sp(2.5),
     paddingVertical: sp(2),
   },
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingVertical: sp(1),
     paddingLeft: sp(1),
     paddingRight: sp(2.5),

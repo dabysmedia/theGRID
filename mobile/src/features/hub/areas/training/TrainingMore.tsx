@@ -22,6 +22,7 @@ import { findTemplateForPlannedWorkout } from "@/lib/workouts/planned-workout-ma
 import { parseRoutineExercises, routinePreview, routineSetCount } from "@/lib/workouts/routine-browse"
 import { TRAINING_STYLE_DEFINITIONS, normalizeTrainingStyle } from "@/lib/workouts/training-style"
 
+import { panel } from "~/features/hub/glass"
 import { useApi } from "~/data/query"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
@@ -121,7 +122,6 @@ export function TrainingMore({
               disabled={handoff.startingId != null}
               onPress={() => handoff.run({ kind: "start", plannedSessionId: null })}
               accessibilityLabel={handoff.live ? "Resume workout" : "Start workout"}
-              style={styles.startButton}
             >
               {handoff.live ? "Resume workout" : "Start workout"}
             </CapsButton>
@@ -281,20 +281,14 @@ const styles = StyleSheet.create({
   cue: { flexDirection: "row", alignItems: "center", gap: sp(2), paddingHorizontal: sp(1) },
   cueIcon: { width: sp(8), height: sp(8), alignItems: "center", justifyContent: "center" },
   cueText: { flex: 1, minWidth: 0 },
-  startButton: {
-    borderColor: alpha(LIME_200, 0.3),
-    backgroundColor: alpha(LIME, 0.14),
-    boxShadow: "0 0 24px rgba(196, 214, 50, 0.06)",
-  },
 
   scheduled: {
     minHeight: rem(11.5),
     overflow: "hidden",
     borderRadius: rem(1),
-    borderWidth: 1,
+    ...panel,
     borderColor: alpha(LIME_300, 0.18),
     padding: sp(4),
-    boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 18px 48px rgba(0, 0, 0, 0.13)",
   },
   scheduledCover: { position: "absolute", top: 0, bottom: 0, right: 0, width: "48%", opacity: 0.35 },
   scheduledMark: {
@@ -349,9 +343,6 @@ const styles = StyleSheet.create({
   scheduledError: { marginTop: sp(2) },
   scheduledButton: {
     paddingHorizontal: sp(5),
-    borderColor: alpha(LIME_200, 0.25),
-    backgroundColor: alpha(LIME, 0.12),
-    boxShadow: "0 0 24px rgba(196, 214, 50, 0.045)",
   },
 
   routines: { borderTopWidth: 1, borderTopColor: alpha(LIME, 0.1), paddingTop: sp(1), paddingBottom: sp(3) },

@@ -67,6 +67,8 @@ export const accents = {
   water: "#22d3ee",
   crew: "#5eead4",
   heart: "#f43f5e",
+  /** Fasting: a dark burnt orange, close to Claude's clay (asked 2026-12-15). */
+  fasting: "#c96442",
 } as const
 
 export const radius = {

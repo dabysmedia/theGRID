@@ -12,6 +12,7 @@ import { useId, type ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 
+import { glassControl } from "~/features/hub/glass"
 import { Settle } from "~/features/hub/areas/water/motion"
 import type { TrackerTone } from "~/features/hub/areas/water/palette"
 import { FeedAreaTitle, FeedMoreToggle, type FeedMoreState } from "~/features/hub/feed/Feed"
@@ -90,7 +91,7 @@ export function TrackerHeader({
               feedback="light"
               accessibilityLabel={logLabel}
               hitSlop={6}
-              style={[styles.plus, { borderColor: alpha(tone.s200, 0.2), backgroundColor: alpha(tone.s400, 0.08) }]}
+              style={[styles.plus, glassControl(tone.color)]}
             >
               <Plus size={sp(4)} color={alpha(tone.s200, 0.85)} strokeWidth={2} />
             </Press>

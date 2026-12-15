@@ -22,7 +22,7 @@ import Animated, {
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from "react-native-svg"
 
 import { Settle } from "~/features/hub/areas/water/motion"
-import { colors, mutedFg, rem, sp } from "~/theme"
+import { colors, mutedFg, rem, sp, tint } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Swap } from "~/ui/Swap"
 
@@ -82,7 +82,7 @@ export function WorkoutGoalRing({
       >
         <Defs>
           <RadialGradient id={`${uid}glow`} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={color} stopOpacity={0.14} />
+            <Stop offset="0" stopColor={color} stopOpacity={0.21} />
             <Stop offset="0.45" stopColor={color} stopOpacity={0.07} />
             <Stop offset="1" stopColor={color} stopOpacity={0} />
           </RadialGradient>
@@ -93,7 +93,8 @@ export function WorkoutGoalRing({
       <Svg width={svgSize} height={svgSize} viewBox={`0 0 ${VIEW_BOX} ${VIEW_BOX}`} style={styles.rotated}>
         <Defs>
           <LinearGradient id={`${uid}arc`} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={color} stopOpacity={1} />
+            <Stop offset="0" stopColor={tint(color, 48)} />
+            <Stop offset="0.45" stopColor={color} />
             <Stop offset="1" stopColor={color} stopOpacity={0.85} />
           </LinearGradient>
         </Defs>

@@ -44,12 +44,13 @@ import type { DailyGrade } from "@/lib/grid-progress"
 import { addDaysToYmd } from "@/lib/steps-day"
 import { canShiftMonthForward, shiftViewedMonth } from "@/lib/viewed-date"
 
+import { glassControl, LIME_INK, panel } from "~/features/hub/glass"
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { EMBLEM_SIZE, GradeEmblem } from "~/features/hub/areas/grade/GradeEmblem"
 import { GradeRulesInfo } from "~/features/hub/areas/grade/GradeRules"
 import { useCommunitySwapStyle } from "~/features/communities/swap"
 import { Leaderboard } from "~/features/hub/areas/grade/Leaderboard"
-import { MemberCard } from "~/features/hub/areas/grade/MemberCard"
+import { MemberCard, SyncNowButton } from "~/features/hub/areas/grade/MemberCard"
 import { useGradeModel, type GradeModel, type MonthGridDay } from "~/features/hub/areas/grade/model"
 import { MonthGrid, MonthNav } from "~/features/hub/areas/grade/MonthGrid"
 import { round, trainingDayStyle, VACATION, VACATION_TONE } from "~/features/hub/areas/grade/palette"
@@ -148,7 +149,7 @@ function GradeHero({
     <View style={styles.hero}>
       {/* .hub-grade-hero: the grade's colour glows in from the top left corner and,
           fainter, the bottom right; the card's own light, brightest as it is read. */}
-      <FeedCardLight radius={round["3xl"]} color={color} glow={0.17} under={0.07} reach={[1.2, 1.5]} />
+      <FeedCardLight radius={round["3xl"]} color={color} glow={0.14} under={0.045} reach={[1.12, 0.94]} />
       <View style={styles.heroRow}>
         {model.onVacation && !planning ? (
           <VacationEmblem />
@@ -157,7 +158,7 @@ function GradeHero({
         )}
         <View style={styles.heroText}>
           <View style={styles.eyebrowRow}>
-            <T v="hudMicro" numberOfLines={1} style={styles.eyebrow}>
+            <T v="hudMicro" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.eyebrow}>
               {ahead
                 ? `Ahead · ${format(selected, "EEE, MMM d")}`
                 : model.onVacation
@@ -168,7 +169,13 @@ function GradeHero({
                     ? "Today’s grade"
                     : format(selected, "EEE, MMM d")}
             </T>
-            {!planning && !model.onVacation && <GradeRulesInfo />}
+            <View style={styles.heroTools}>
+              {/* Sync your wearable now, beside the (i): turns while any sync runs. */}
+              {viewingToday && !planning && me?.wearable ? (
+                <SyncNowButton provider={me.wearable.provider} style={styles.heroTool} />
+              ) : null}
+              {!planning && !model.onVacation && <GradeRulesInfo />}
+            </View>
           </View>
           {ahead ? (
             <PlannedDay info={model.dayInfo(model.activeDate)} />
@@ -184,15 +191,15 @@ function GradeHero({
                 }
               >
                 <ValueChange value={model.snapshotReady ? Math.round(model.xp) : "none"}>
-                  <T size={rem(1.75)} w="semibold" tabular style={styles.xp}>
+                  <T size={XP_SIZE} w="semibold" c="#f6f8fa" tabular style={styles.xp}>
                     {model.snapshotReady ? Math.round(model.xp) : "—"}
                   </T>
                 </ValueChange>
-                <T v="xs" c={colors.mutedForeground}>
+                <T size={14} w="medium" c="#afb9c4" numberOfLines={1} adjustsFontSizeToFit style={styles.xpUnit}>
                   / {model.maxXp} XP
                 </T>
               </View>
-              <T size={px(13)} w="medium" c={fg(0.85)} style={styles.gradeLine}>
+              <T size={13} w="medium" c="#e4e9ec" style={styles.gradeLine}>
                 {grade ? GRADE_LINE[grade] : "Log something to earn a grade."}
               </T>
               {hasBoard && (
@@ -201,7 +208,7 @@ function GradeHero({
                   accessibilityLabel={boardOpen ? "Hide the leaderboard" : "Show the leaderboard"}
                   accessibilityState={{ expanded: boardOpen }}
                   hitSlop={{ top: 6, bottom: 6 }}
-                  style={styles.rankChip}
+                  style={[styles.rankChip, glassControl(color)]}
                 >
                   {/* .hub-rank-chip: its wash and border ease over 200ms as the board opens and closes. */}
                   <ColorLayer
@@ -374,46 +381,51 @@ const SUGGESTION_ICON: Record<SuggestionFamily, typeof Dumbbell> = {
 
 /**
  * What gets you the next grade, weighed against your week (see suggestGradeBoost): the
- * pick and a second option of another kind (the why stays out: it was clutter). No Start here: starting lives in the
- * Training area, and the grade only says what would move it.
+ * pick and a second option of another kind, each on its own row with the grade it reaches,
+ * the one that gets you furthest first (the why stays out: it was clutter). No Start here:
+ * starting lives in the Training area, and the grade only says what would move it.
  */
 function NextGradeRow({ suggestion }: { suggestion: GradeSuggestion }) {
-  const label = gradeSuggestionLabel(suggestion)
-  const Icon = SUGGESTION_ICON[gradeSuggestionFamily(suggestion)]
-  const alternative = suggestion.alternative ?? null
-  const altLabel = alternative ? gradeSuggestionLabel(alternative) : null
+  const options = orderByReach([suggestion, suggestion.alternative ?? null])
   return (
     <View style={styles.next}>
-      <View
-        style={styles.nextMain}
-        accessible
-        accessibilityLabel={`Next grade: ${label} gets you grade ${suggestion.grade}`}
-      >
-        <Icon size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
-        <View style={styles.nextText}>
-          <View style={styles.nextEyebrow}>
-            <Sparkles size={sp(2.5)} color={colors.mutedForeground} strokeWidth={2} />
-            <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.nextCaps}>
-              NEXT GRADE
-            </T>
-          </View>
-          <T v="xs" c={fg(0.85)} style={styles.nextLabel}>
-            {label}
-          </T>
-        </View>
-        <ArrowRight size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
-        <GradeLetterBadge grade={suggestion.grade} size={sp(7)} radius={round.lg} letter={rem(1)} />
+      <View style={styles.nextEyebrow}>
+        <Sparkles size={sp(2.5)} color={colors.mutedForeground} strokeWidth={2} />
+        <T size={px(10)} w="semibold" c={colors.mutedForeground} style={styles.nextCaps}>
+          NEXT GRADE
+        </T>
       </View>
-      {alternative && altLabel ? (
-        <View style={styles.nextFoot}>
-          <View style={styles.nextAlt} accessible accessibilityLabel={`Or ${altLabel}, grade ${alternative.grade}`}>
-            <T size={px(11)} c={colors.mutedForeground} numberOfLines={1} style={styles.nextAltText}>
-              or {altLabel}
-            </T>
-            <GradeLetterBadge grade={alternative.grade} size={sp(5)} radius={round.md} letter={px(11)} />
-          </View>
-        </View>
-      ) : null}
+      {options.map((option, index) => (
+        <NextGradeOption key={index} option={option} divided={index > 0} />
+      ))}
+    </View>
+  )
+}
+
+const REACH: Record<DailyGrade, number> = { F: 0, C: 1, B: 2, A: 3, S: 4 }
+
+/** Highest grade first; at the same grade, the bigger effort (a lift before ten minutes of cardio) gets you further. */
+function orderByReach(options: (GradeSuggestion | null)[]): GradeSuggestion[] {
+  return options
+    .filter((option): option is GradeSuggestion => option != null)
+    .sort((a, b) => REACH[b.grade] - REACH[a.grade] || b.effortMinutes - a.effortMinutes)
+}
+
+function NextGradeOption({ option, divided }: { option: GradeSuggestion; divided: boolean }) {
+  const label = gradeSuggestionLabel(option)
+  const Icon = SUGGESTION_ICON[gradeSuggestionFamily(option)]
+  return (
+    <View
+      style={[styles.nextMain, divided && styles.nextDivided]}
+      accessible
+      accessibilityLabel={`${divided ? "Or " : "Next grade: "}${label} gets you grade ${option.grade}`}
+    >
+      <Icon size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
+      <T v="xs" c={fg(0.85)} style={[styles.nextText, styles.nextLabel]}>
+        {label}
+      </T>
+      <ArrowRight size={sp(3.5)} color={colors.mutedForeground} strokeWidth={2} />
+      <GradeLetterBadge grade={option.grade} size={sp(7)} radius={round.lg} letter={rem(1)} />
     </View>
   )
 }
@@ -754,6 +766,8 @@ function useHeldPlanDate(planning: boolean, day: string | null): string | null {
   return planning ? day : held
 }
 
+const XP_SIZE = Math.round(EMBLEM_SIZE * 0.365)
+
 const styles = StyleSheet.create({
   // The crew title sits as close to the calendar as the calendar does to the
   // grade card: the hero takes back the rest of the feed's gap.
@@ -761,15 +775,15 @@ const styles = StyleSheet.create({
   hero: {
     overflow: "hidden",
     borderRadius: round["3xl"],
-    borderWidth: 1,
-    borderColor: white(0.09),
-    backgroundColor: white(0.03),
+    ...panel,
     padding: sp(4),
   },
-  heroRow: { flexDirection: "row", alignItems: "center", gap: sp(4) },
+  heroRow: { flexDirection: "row", alignItems: "center", gap: EMBLEM_SIZE < 92 ? 10 : sp(4) },
   heroText: { flex: 1, minWidth: 0 },
   eyebrowRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(2) },
-  eyebrow: { flexShrink: 1 },
+  eyebrow: { flexShrink: 1, fontSize: 10, lineHeight: 14, letterSpacing: EMBLEM_SIZE < 92 ? 0.6 : 1.1, color: "#c4ccc2" },
+  heroTools: { flexDirection: "row", alignItems: "center" },
+  heroTool: { width: EMBLEM_SIZE < 92 ? 32 : 44, height: 44, borderRadius: round.lg, alignItems: "center", justifyContent: "center" },
   planTitle: { marginTop: sp(1), lineHeight: rem(1.125) * 1.25 },
   vacationEmblem: {
     width: EMBLEM_SIZE,
@@ -782,9 +796,10 @@ const styles = StyleSheet.create({
     borderColor: alpha(VACATION.fill, 0.45),
   },
   planNote: { marginTop: sp(1), lineHeight: rem(0.75) * 1.375 },
-  xpRow: { flexDirection: "row", alignItems: "baseline", gap: sp(1.5), marginTop: sp(1) },
-  xp: { lineHeight: rem(1.75), letterSpacing: rem(1.75) * -0.025 },
-  gradeLine: { marginTop: sp(1.5), lineHeight: px(13) * 1.375 },
+  xpRow: { flexDirection: "row", alignItems: "baseline", gap: sp(1.5) },
+  xp: { lineHeight: XP_SIZE * 1.12, letterSpacing: -XP_SIZE * 0.052 },
+  xpUnit: { flexShrink: 1 },
+  gradeLine: { marginTop: sp(1.5), lineHeight: 18 },
   rankChip: {
     alignSelf: "flex-start",
     maxWidth: "100%",
@@ -811,32 +826,20 @@ const styles = StyleSheet.create({
     marginTop: sp(3),
     borderRadius: round.xl,
     borderWidth: 1,
-    borderStyle: "dashed",
     borderColor: white(0.15),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    backgroundColor: "rgba(0, 0, 0, 0.20)",
     paddingHorizontal: sp(3),
     paddingVertical: sp(2),
   },
   nextMain: { flexDirection: "row", alignItems: "center", gap: sp(2.5) },
   nextText: { flex: 1, minWidth: 0 },
-  nextFoot: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(2),
-    paddingTop: sp(2),
-    borderTopWidth: 1,
-    borderTopColor: white(0.06),
-  },
-  nextAlt: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(1.5) },
-  nextAltText: { flexShrink: 1 },
-  nextEyebrow: { flexDirection: "row", alignItems: "center", gap: sp(1), marginBottom: sp(0.5) },
+  nextDivided: { paddingTop: sp(2), borderTopWidth: 1, borderTopColor: white(0.06) },
+  nextEyebrow: { flexDirection: "row", alignItems: "center", gap: sp(1), marginBottom: -sp(0.5) },
   nextCaps: { letterSpacing: px(10) * 0.025, lineHeight: px(10) * 1.375 },
   nextLabel: { lineHeight: rem(0.75) * 1.375 },
   calendar: {
     borderRadius: round["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.025),
+    ...panel,
     padding: sp(3),
   },
   calendarHead: {
@@ -855,7 +858,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: sp(1),
-    borderRadius: round.lg,
+    borderRadius: round.full,
     paddingHorizontal: sp(2.5),
   },
   clip: { marginHorizontal: -sp(2) },
@@ -876,8 +879,8 @@ const styles = StyleSheet.create({
   selected: {
     borderRadius: round.xl,
     borderWidth: 1,
-    borderColor: colors.primary,
-    boxShadow: `0 0 0 1px ${alpha(colors.primary, 0.6)}`,
+    borderColor: LIME_INK,
+    boxShadow: `0 0 0 1px ${alpha(LIME_INK, 0.6)}`,
   },
   plannedMark: {
     position: "absolute",
@@ -899,7 +902,7 @@ const styles = StyleSheet.create({
   month: { paddingHorizontal: sp(1.5) + sp(2), paddingTop: sp(1) },
   plan: { marginTop: sp(3) },
   planHeading: { paddingTop: sp(3), marginBottom: sp(2) },
-  toggleFace: { borderRadius: round.lg, borderWidth: 1 },
+  toggleFace: { ...glassControl("#a6b4c0"), borderRadius: round.full },
   planLabel: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1) },
   openFace: { borderWidth: 1, borderStyle: "dashed", borderColor: white(0.16) },
   plannedList: { flexDirection: "row", flexWrap: "wrap", gap: sp(1.5), marginTop: sp(2) },

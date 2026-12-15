@@ -33,9 +33,10 @@ import {
   type TrainingSplitFocus,
 } from "@/lib/workouts/training-split"
 
+import { glassControl } from "~/features/hub/glass"
 import { apiFetch } from "~/api/client"
 import { useLogSaved } from "~/data/query"
-import { CARDIO, round, tw } from "~/features/hub/areas/grade/palette"
+import { CARDIO, round } from "~/features/hub/areas/grade/palette"
 import { ColorLayer } from "~/features/hub/areas/grade/parts"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -450,7 +451,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(3),
     paddingVertical: sp(2),
   },
-  optionFace: { borderRadius: round["2xl"] },
+  optionFace: { ...glassControl("#8c9aaa"), borderRadius: round["2xl"] },
   clear: { alignSelf: "flex-start" },
   clearText: { letterSpacing: px(11) * 0.1 },
   cardio: { gap: sp(2) },
@@ -497,7 +498,7 @@ const styles = StyleSheet.create({
     borderRadius: round.xl,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: alpha(CARDIO.fill, 0.15),
+    ...glassControl(CARDIO.fill, true),
   },
   remove: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: sp(1) },
   error: {

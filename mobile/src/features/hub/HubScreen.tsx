@@ -45,6 +45,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { SecureAccountBanner } from "~/features/auth/SecureAccountBanner"
 import { CardioArea } from "~/features/hub/areas/cardio/CardioArea"
+import { FastingArea } from "~/features/hub/areas/fasting/FastingArea"
 import { FoodArea } from "~/features/hub/areas/food/FoodArea"
 import { CrewArea } from "~/features/hub/areas/grade/CrewArea"
 import { GradeArea } from "~/features/hub/areas/grade/GradeArea"
@@ -75,7 +76,7 @@ import { useAuthFlags } from "~/session/AuthConfig"
 import { useUser } from "~/session/SessionContext"
 import { IdleDateProvider } from "~/state/ActiveDate"
 import { colors, sp } from "~/theme"
-import { AppBackground, TopGrid } from "~/ui/AppBackground"
+import { HubBackground } from "~/features/hub/HubBackground"
 import { useArrival } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
 import { idleJobsWaiting, whenIdle } from "~/ui/idle"
@@ -91,6 +92,7 @@ const AREAS: Record<HubArea, () => React.ReactNode> = {
   readiness: HeartArea,
   cardio: CardioArea,
   water: WaterArea,
+  fasting: FastingArea,
 }
 
 /** Side gutter: the web hub card's inset plus its own padding on a phone. */
@@ -182,7 +184,7 @@ const HubFeed = memo(function HubFeed({ topInset, scrolled, toTopRef }: HubFeedP
       {/* The day as a grade and the crew come first, then the rings. Below
           them the areas the reader has kept, in their order (by default
           from most used to least: food, training, steps, sleep, weight,
-          readiness, cardio, water). */}
+          readiness, cardio, water, fasting). */}
       <GradeArea />
       <CrewArea />
       <RingsArea />
@@ -474,10 +476,8 @@ export function HubScreen() {
 
   return (
     <View style={styles.screen}>
-      <AppBackground />
+      <HubBackground scrolled={scrolled} />
       <View style={[styles.fill, { paddingLeft: insets.left, paddingRight: insets.right }]}>
-        {/* The full-width grid over the top of the page, gone as what is under the header scrolls. */}
-        <TopGrid scrolled={scrolled} />
         {/* Kept mounted while a view shows: hidden, untouchable and out of VoiceOver's way. */}
         <Animated.View
           style={[styles.fill, feedStyle]}

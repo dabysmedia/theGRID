@@ -47,6 +47,7 @@ import {
   type DailyGrade,
 } from "@/lib/grid-progress"
 
+import { inset } from "~/features/hub/glass"
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { CARDIO, round, tw } from "~/features/hub/areas/grade/palette"
 import { alpha, colors, fg, mutedFg, px, rem, sp, white } from "~/theme"
@@ -478,12 +479,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: round.lg,
     borderWidth: 1,
-    borderColor: "transparent",
-    backgroundColor: white(0.035),
+    borderColor: white(0.09),
+    ...inset,
     paddingHorizontal: sp(1),
     paddingVertical: sp(1.5),
   },
-  tileBonus: { borderStyle: "dashed", borderColor: alpha(tw.orange300, 0.5), backgroundColor: alpha(tw.orange400, 0.06) },
+  tileBonus: {
+    borderStyle: "dashed",
+    borderColor: alpha(tw.orange300, 0.5),
+    backgroundImage: `linear-gradient(145deg, ${alpha(tw.orange400, 0.13)}, ${alpha(tw.orange400, 0.03)})`,
+  },
   tileNumber: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: rem(1.125) * 1.25 },
   tileLabel: { lineHeight: px(10) },
   notes: {

@@ -19,6 +19,7 @@ import { CARDIO_INTENSITY, type CardioIntensityKey } from "@/lib/cardio-intensit
 import { shiftDayKey, type CardioSummary } from "@/lib/cardio-summary"
 import { parseLocalDate } from "@/lib/utils"
 
+import { inset } from "~/features/hub/glass"
 import type { CardioSession } from "~/features/hub/areas/cardio/data"
 import { rowIn } from "~/features/hub/areas/water/motion"
 import { AMBER_200, AMBER_300, CARDIO_TONE, ROSE, SLATE_400 } from "~/features/hub/areas/water/palette"
@@ -490,7 +491,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingVertical: sp(0.5),
     paddingLeft: sp(1),
     paddingRight: sp(2.5),
@@ -538,7 +539,7 @@ const styles = StyleSheet.create({
     borderRadius: rem(0.75),
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingLeft: sp(3),
     paddingRight: sp(1.5),
     paddingVertical: sp(2),

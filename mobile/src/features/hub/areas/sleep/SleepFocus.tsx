@@ -24,6 +24,7 @@ import Animated from "react-native-reanimated"
 import { displaySleepScore, storedSleepScore } from "@/lib/sleep-score"
 import { dailySleepDurationHours } from "@/lib/sleepDuration"
 
+import { inset } from "~/features/hub/glass"
 import { Pulse, Reveal } from "~/features/hub/areas/sleep/motion"
 import { HEART, HeartAsleep, Hypnogram, STAGE } from "~/features/hub/areas/sleep/NightCharts"
 import {
@@ -455,7 +456,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingVertical: sp(1),
     paddingLeft: sp(1),
     paddingRight: sp(2.5),

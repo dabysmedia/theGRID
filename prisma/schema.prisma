@@ -104,6 +104,8 @@ model User {
   notificationPreferences NotificationPreference[]
   notificationLogs        NotificationLog[]
   fastingProfile          FastingProfile?
+  fastingPlan             FastingPlan?
+  fastEntries             FastEntry[]
   googleHealthConnection  GoogleHealthConnection?
   garminConnection        GarminConnection?
   stravaConnection        StravaConnection?
@@ -1111,6 +1113,38 @@ model FastingProfile {
   /// Minutes from local midnight when the eating window opens (clock mode only).
   eatWindowStartMinutes Int      @default(720)
   updatedAt             DateTime @updatedAt
+}
+
+/// The hub's fasting tracker (2026-12-15): the profile's ratio and whether its schedule runs.
+/// The eating window is the rest of the 24 hours. See src/lib/fasting-cycle.ts.
+model FastingPlan {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hours of each 24 spent fasting (10–23); 24 minus this is the eating window.
+  fastHours Int      @default(16)
+  /// The schedule starts each next fast by itself as an eating window closes.
+  running   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+/// One fast. The schedule closes it at its goal and starts the next one as the eating window
+/// closes (src/lib/fasting-server.ts writes what it did); a tap can end, start, extend or move one.
+model FastEntry {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startedAt DateTime
+  /// Null while the fast is under way.
+  endedAt   DateTime?
+  /// The plan's fast hours when it began (or since the plan changed under it).
+  goalHours Int
+  /// Kept going past its goal: it runs until it is ended by hand.
+  extended  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, startedAt])
+  @@index([userId, endedAt])
 }
 
 /// A group whose members see each other's activity, standings and PR boards. Joining is

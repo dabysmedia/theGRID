@@ -636,6 +636,9 @@ function seedExtras(userId) {
 
   add("FastingProfile", { userId, mode: "clock", updatedAt: now })
 
+  // The hub's fasting tracker: 16:8, two weeks of fasts (a few short, a few kept going), the latest under way.
+  seedFasts(userId)
+
   const conversation = add("CoachConversation", { title: "Breaking a bench plateau", userId, createdAt: day(3), updatedAt: day(3) })
   const messages = [
     ["user", "My bench has been stuck for two weeks. What should I change?"],
@@ -646,6 +649,29 @@ function seedExtras(userId) {
   messages.forEach(([role, content], i) => {
     add("CoachMessage", { conversationId: conversation.id, role, content, userId, createdAt: new Date(at(3, 12).getTime() + i * 60_000) })
   })
+}
+
+/** Two weeks of a 16:8 schedule, as the hub's Fasting area keeps it; the last fast began last night. */
+export function seedFasts(userId, database) {
+  if (database) db = database
+  add("FastingPlan", { userId, fastHours: 16, running: true, updatedAt: now })
+  for (let ago = 14; ago >= 1; ago--) {
+    const start = at(ago, 20, int(0, 50))
+    if (ago === 1) {
+      add("FastEntry", { userId, startedAt: past(start), endedAt: null, goalHours: 16, extended: false, createdAt: start })
+      continue
+    }
+    if (chance(0.12)) continue
+    const hours = chance(0.2) ? between(12.5, 15.2) : between(16, 18.2)
+    add("FastEntry", {
+      userId,
+      startedAt: start,
+      endedAt: new Date(start.getTime() + hours * 3_600_000),
+      goalHours: 16,
+      extended: hours > 16.5 && chance(0.5),
+      createdAt: start,
+    })
+  }
 }
 
 export function seedDemoData() {

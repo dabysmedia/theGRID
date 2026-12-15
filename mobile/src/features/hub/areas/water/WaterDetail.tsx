@@ -36,6 +36,7 @@ import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg"
 import { parseLocalDate } from "@/lib/utils"
 import { WATER_LOG_PRESETS } from "@/lib/water"
 
+import { glassControl, inset } from "~/features/hub/glass"
 import { formatOunces, type WaterEntry, type WaterHistoryDay } from "~/features/hub/areas/water/data"
 import { useGlide } from "~/features/hub/areas/water/motion"
 import { WATER_TONE } from "~/features/hub/areas/water/palette"
@@ -495,9 +496,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: sp(1.5),
     borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: alpha(WATER_TONE.s200, 0.15),
-    backgroundColor: alpha(WATER_TONE.s400, 0.07),
+    ...glassControl(WATER_COLOR),
     paddingVertical: sp(1.5),
     paddingLeft: sp(2),
     paddingRight: sp(3),
@@ -513,7 +512,7 @@ const styles = StyleSheet.create({
     borderRadius: rem(0.75),
     borderWidth: 1,
     borderColor: white(0.06),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingVertical: sp(1),
     paddingLeft: sp(3),
     paddingRight: sp(1),

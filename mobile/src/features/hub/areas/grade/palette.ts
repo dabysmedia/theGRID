@@ -6,6 +6,7 @@
  */
 import type { DailyGrade } from "@/lib/grid-progress"
 
+import { LIME_INK } from "~/features/hub/glass"
 import { alpha, colors, rem, white } from "~/theme"
 
 export const tw = {
@@ -49,7 +50,7 @@ export const round = {
 
 /** One colour per grade, shared by the emblem ring, glow, hero wash and leaderboard bars. */
 export const GRADE_COLOR: Record<DailyGrade, string> = {
-  S: "#facc15",
+  S: LIME_INK,
   A: tw.emerald400,
   B: tw.sky400,
   C: tw.violet400,
@@ -58,9 +59,6 @@ export const GRADE_COLOR: Record<DailyGrade, string> = {
 
 /** The crew's colour (its header icon, toggle and member accents). */
 export const CREW_COLOR = tw.teal300
-
-/** The rainbow that runs round an S badge and the S ring. */
-export const S_RAINBOW = ["#f43f5e", "#f59e0b", "#facc15", "#22c55e", "#22d3ee", "#6366f1", "#d946ef", "#f43f5e"] as const
 
 /**
  * The day colours: what a day hit, each in its own colour (the calendar, the crew cards'

@@ -36,6 +36,7 @@ import {
 } from "@/lib/calories/meal-slots"
 import { FEED_FAN_TUCK, feedFanStack } from "@/lib/hub-feed"
 
+import { panel } from "~/features/hub/glass"
 import type { FoodLogStatus, SlotGroup, SuggestionMap } from "~/features/hub/areas/food/foodLog"
 import { FatSecretAttribution, showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import {
@@ -311,12 +312,11 @@ function SlotBlock({
           style={[styles.dot, { backgroundColor: filled || isCurrent ? accent : EMPTY_DOT }, isCurrent && styles.dotCurrent]}
         />
 
-        {/* A solid dark card washed from the corner with the block's own colour. */}
+        {/* Smoked glass washed from the corner with the block's own colour. */}
         <Animated.View
           layout={layout.smooth}
           style={[styles.card, { borderColor: isCurrent ? wash(accent, 42) : mixOverFaintWhite(accent, 22) }]}
         >
-          <LinearGradient colors={CARD_GRADIENT} style={StyleSheet.absoluteFill} pointerEvents="none" />
           <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
             <Defs>
               <RadialGradient
@@ -327,7 +327,7 @@ function SlotBlock({
                 gradientUnits="objectBoundingBox"
                 gradientTransform="scale(1.2 1.5)"
               >
-                <Stop offset="0" stopColor={accent} stopOpacity={isCurrent ? 0.26 : 0.15} />
+                <Stop offset="0" stopColor={accent} stopOpacity={isCurrent ? 0.19 : 0.14} />
                 <Stop offset="0.64" stopColor={accent} stopOpacity={0} />
               </RadialGradient>
             </Defs>
@@ -617,11 +617,10 @@ const styles = StyleSheet.create({
   dotCurrent: { boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.14)" },
   card: {
     overflow: "hidden",
+    ...panel,
     borderRadius: ROUND.xl,
-    borderWidth: 1,
     paddingHorizontal: sp(3),
     paddingVertical: sp(2.5),
-    boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.05)",
   },
   head: { flexDirection: "row", alignItems: "center", gap: sp(3) },
   headText: { flex: 1, minWidth: 0 },

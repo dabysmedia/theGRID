@@ -1,52 +1,31 @@
 /**
  * Grade chips: the "GRADE A" badge on a member's card, the letter-only chip
  * (calendar corners, leaderboard, next-grade row) and the count chip of a
- * month's spread. Port of DailyGradeBadge.tsx; an S wears the running rainbow
- * border of `.grade-badge-s` in globals.css.
+ * month's spread. All sizes share one tone per grade.
  */
-import { LinearGradient } from "expo-linear-gradient"
-import { useEffect, useState } from "react"
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native"
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated"
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 
 import type { DailyGrade } from "@/lib/grid-progress"
 
-import { S_RAINBOW, round, tw } from "~/features/hub/areas/grade/palette"
-import { alpha, colors, px, rem, sp } from "~/theme"
-import { absoluteFill } from "~/ui/layout"
+import { GRADE_COLOR, round, tw } from "~/features/hub/areas/grade/palette"
+import { alpha, px, rem, sp } from "~/theme"
 import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
-import { useMotionReduced } from "~/ui/motion"
 
 type Tone = { border: string; fill: string; text: string }
 
-const TONES: Record<Exclude<DailyGrade, "S">, Tone> = {
+const TONES: Record<DailyGrade, Tone> = {
+  S: { border: alpha(GRADE_COLOR.S, 0.39), fill: alpha(GRADE_COLOR.S, 0.105), text: "#f3fa87" },
   A: { border: alpha(tw.emerald300, 0.4), fill: alpha(tw.emerald400, 0.15), text: tw.emerald200 },
   B: { border: alpha(tw.sky300, 0.4), fill: alpha(tw.sky400, 0.15), text: tw.sky200 },
   C: { border: alpha(tw.violet300, 0.4), fill: alpha(tw.violet400, 0.15), text: tw.violet200 },
   F: { border: alpha(tw.rose300, 0.4), fill: alpha(tw.rose400, 0.15), text: tw.rose200 },
 }
 
-/** The dark fill inside an S badge's rainbow border (slate-900 at 82%). */
-const S_FILL = "rgba(15, 23, 42, 0.82)"
-const S_GLOW = "0 0 12px rgba(217, 70, 239, 0.28)"
-
 export function gradeTextColor(grade: DailyGrade): string {
-  return grade === "S" ? colors.white : TONES[grade].text
+  return TONES[grade].text
 }
 
-/**
- * The surface every grade chip sits on: a tinted, bordered box for A to F, the
- * rainbow border for S. The rainbow is one gradient twice the chip's width that
- * slides past once every three seconds.
- */
 function GradeSurface({
   grade,
   radius,
@@ -62,44 +41,10 @@ function GradeSurface({
   contentStyle?: StyleProp<ViewStyle>
   children: React.ReactNode
 }) {
-  if (grade !== "S") {
-    const tone = TONES[grade]
-    return (
-      <View style={[styles.surface, { borderRadius: radius, borderColor: tone.border, backgroundColor: tone.fill }, style]}>
-        <View style={[styles.content, contentStyle]}>{children}</View>
-      </View>
-    )
-  }
-  // The rainbow fills the chip; the dark fill sits one point inside it, so the
-  // rainbow shows as the border (and faintly through the fill, as on the web).
+  const tone = TONES[grade]
   return (
-    <View style={[styles.surface, styles.surfaceS, { borderRadius: radius }, style]}>
-      <Rainbow />
-      <View style={[styles.innerS, { borderRadius: Math.max(0, radius - 1) }]} />
+    <View style={[styles.surface, { borderRadius: radius, borderColor: tone.border, backgroundColor: tone.fill }, style]}>
       <View style={[styles.content, contentStyle]}>{children}</View>
-    </View>
-  )
-}
-
-function Rainbow() {
-  const reduced = useMotionReduced()
-  const [width, setWidth] = useState(0)
-  const shift = useSharedValue(0)
-  useEffect(() => {
-    if (reduced || !width) return
-    shift.value = 0
-    shift.value = withRepeat(withTiming(1, { duration: 3000, easing: Easing.linear }), -1, false)
-    return () => cancelAnimation(shift)
-  }, [reduced, width, shift])
-  // Two cycles side by side (each twice the chip's width): sliding one cycle is seamless.
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -shift.value * width * 2 }] }))
-  const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)
-  return (
-    <View style={styles.rainbowClip} onLayout={onLayout} pointerEvents="none">
-      <Animated.View style={[styles.rainbowTrack, slide]}>
-        <LinearGradient colors={S_RAINBOW} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.rainbowHalf} />
-        <LinearGradient colors={S_RAINBOW} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.rainbowHalf} />
-      </Animated.View>
     </View>
   )
 }
@@ -184,19 +129,14 @@ export function GradeCountBadge({
 
 const styles = StyleSheet.create({
   surface: { borderWidth: 1, overflow: "hidden" },
-  surfaceS: { borderWidth: 0, padding: 1, boxShadow: S_GLOW },
   // Sized by what it holds. Never `flexGrow` here: inside a scroll view Yoga
   // lets a growing child of an auto-sized chip take unlimited height (the
   // profile's grade badge ran off the bottom of the screen).
   content: { alignItems: "center", justifyContent: "center" },
   /** A chip with a set size: its content fills it, so the letter sits in the middle. */
   fixedContent: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  innerS: { ...absoluteFill, margin: 1, backgroundColor: S_FILL },
-  rainbowClip: { ...absoluteFill, overflow: "hidden" },
-  rainbowTrack: { position: "absolute", left: 0, top: 0, bottom: 0, width: "400%", flexDirection: "row" },
-  rainbowHalf: { flex: 1 },
   letter: { fontFamily: kellySlab, letterSpacing: 0, textAlign: "center" },
-  letterS: { textShadowColor: "rgba(255, 255, 255, 0.45)", textShadowRadius: 6 },
+  letterS: { textShadowColor: alpha(GRADE_COLOR.S, 0.25), textShadowRadius: 6 },
   center: { alignItems: "center", justifyContent: "center" },
   daily: { minWidth: sp(12) },
   dailyPad: { paddingHorizontal: sp(2), paddingVertical: sp(1) },

@@ -23,6 +23,7 @@ import Animated, {
 } from "react-native-reanimated"
 import Svg, { Path } from "react-native-svg"
 
+import { barSheen, glassControl, inset } from "~/features/hub/glass"
 import { parseDayKey } from "~/state/ActiveDate"
 import { colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
@@ -437,14 +438,14 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: rem(1),
     borderWidth: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.22)",
+    ...inset,
     padding: sp(3.5),
   },
   empty: {
     borderRadius: rem(1),
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
+    ...inset,
     padding: sp(3.5),
   },
   emptyText: { marginTop: sp(2), lineHeight: lh(px(12)) },
@@ -460,9 +461,7 @@ const styles = StyleSheet.create({
     width: sp(7),
     height: sp(7),
     borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.04),
+    ...glassControl("#a8b9c9"),
     alignItems: "center",
     justifyContent: "center",
   },
@@ -476,7 +475,7 @@ const styles = StyleSheet.create({
   usualLine: { position: "absolute", left: 0, right: 0, zIndex: 10 },
   marker: { position: "absolute", left: 0, top: 0, bottom: 0, width: 1 },
   bars: { ...absoluteFill, flexDirection: "row", alignItems: "flex-end", gap: 3 },
-  bar: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3, transformOrigin: "bottom" },
+  bar: { ...barSheen, flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3, transformOrigin: "bottom" },
   wipe: {
     position: "absolute",
     left: -LINE_PAD,

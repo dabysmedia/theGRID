@@ -5,7 +5,8 @@
  */
 import type { TextStyle, ViewStyle } from "react-native"
 
-import { accents, alpha, mutedFg, white } from "~/theme"
+import { glassControl } from "~/features/hub/glass"
+import { accents } from "~/theme"
 
 /** `#c4d632`: the area's accent. */
 export const LIME = accents.training
@@ -17,14 +18,14 @@ export const LIME_100 = "#f1f7a3"
 /** Top of the gradient on a done day's dot. */
 export const LIME_DOT_TOP = "#e3f06b"
 
-/** The web's `ACCENT_BUTTON` / `QUIET_BUTTON` class recipes. */
+/** The same finishes in the routines list and its full preview. */
 export const accentButton: { surface: ViewStyle; text: string } = {
-  surface: { borderColor: alpha(LIME_300, 0.3), backgroundColor: alpha(LIME, 0.12) },
+  surface: glassControl(LIME, true),
   text: LIME_150,
 }
 export const quietButton: { surface: ViewStyle; text: string } = {
-  surface: { borderColor: white(0.1), backgroundColor: white(0.035) },
-  text: mutedFg(0.85),
+  surface: glassControl("#a3b0bd"),
+  text: "#bbc6ce",
 }
 
 /** Uppercase, tracked button label (`text-[10px] font-semibold uppercase tracking-[0.13em]`). */

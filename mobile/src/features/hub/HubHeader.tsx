@@ -1,5 +1,5 @@
 /**
- * The hub's header: the THEGRID wordmark, the Habits shortcut and the profile
+ * The hub's header: theGRID wordmark, the Habits shortcut and the profile
  * avatar (the header block of WeeklyHero.tsx). It floats over the feed, which
  * scrolls up under it: clear while the feed is at the top; as the feed moves
  * under it, a thin, translucent blur comes in gradually over the first stretch
@@ -11,8 +11,7 @@
  * The avatar brings the profile in, in place of the feed (HubScreen), and the
  * header stays as it is through it. The avatar flies off into the profile's
  * card (AvatarFlight) and its circle becomes the settings gear; the wordmark
- * becomes the way back, "‹ HUB" in the same lettering, its underline drawing
- * in to fit. Both change back as the profile goes.
+ * becomes the way back, "‹ HUB" in the same lettering. Both change back as the profile goes.
  *
  * The gear brings Settings in, in place of the profile, the same way: the cog
  * flies off into Settings' card, leaving its circle empty, and the wordmark
@@ -26,12 +25,11 @@
  * yourself. It steps back with the Habits button.
  */
 import { LinearGradient as Fade } from "expo-linear-gradient"
-import { Bell, ListChecks, RotateCcw, Settings } from "lucide-react-native"
-import { useId } from "react"
-import { Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native"
+import { Bell, ChevronLeft, ListChecks, RotateCcw, Settings } from "lucide-react-native"
+import { Image, Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native"
 import Animated, { useAnimatedStyle, useDerivedValue, type SharedValue } from "react-native-reanimated"
-import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg"
 
+import { glassControl, LIME_INK } from "~/features/hub/glass"
 import { Avatar } from "~/components/Avatar"
 import type { Spot } from "~/features/hub/Flight"
 import type { HubView } from "~/features/hub/hubView"
@@ -40,19 +38,18 @@ import { inboxTray, useInboxTrayOpen } from "~/features/inbox/tray"
 import { HANDOFF } from "~/features/profile/cascade"
 import { useUser } from "~/session/SessionContext"
 import { parseDayKey, useActiveDate, usePickedDate } from "~/state/ActiveDate"
-import { alpha, colors, px, radius, rem, sp, UI_SCALE, white } from "~/theme"
+import { alpha, colors, px, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { enter, exit, layout } from "~/ui/motion"
 import { ProgressiveBlur } from "~/ui/ProgressiveBlur"
 import { Press } from "~/ui/Press"
-import { T, kellySlab } from "~/ui/Text"
+import { T } from "~/ui/Text"
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-const AMBER = "#fcd34d"
 /** Scroll over which the blur comes in. Worklets can only read numbers here, not call sp(). */
 const FROST = sp(30)
 /** How strong the blur gets: well short of full, so the feed still shows through as glass. */
-const BLUR_MAX = 48
+const BLUR_MAX = 64
 /** The blur runs on past the bar by this much, fading out, and is full down to this far above the bar's bottom. */
 const FEATHER_BELOW = sp(7)
 const FEATHER_ABOVE = sp(6)
@@ -60,8 +57,6 @@ const FEATHER_ABOVE = sp(6)
 const WORD_DRIFT = sp(2.5)
 /** Below this on a view's timeline its mark is home in the header (the flight hands over here, see cascade). */
 const HOME = HANDOFF.low
-/** "PROFILE" in Kelly Slab, in ems (as "HUB" is 1.95), for the underline under "‹ PROFILE". */
-const PROFILE_EM = 3.8
 
 /** Height of the header's row, below the status bar. */
 export const HUB_BAR = sp(14)
@@ -114,39 +109,19 @@ export function GearLook({ scale = 1 }: { scale?: number }) {
 
 /** The Habits button's glyph, scaled by `scale` (for its flight). */
 export function HabitsGlyph({ scale = 1 }: { scale?: number }) {
-  return <ListChecks size={HABITS_ICON * scale} color={AMBER} strokeWidth={2} />
+  return <ListChecks size={HABITS_ICON * scale} color={LIME_INK} strokeWidth={2} />
 }
 
 /** The Habits glyph's size: the flight starts from it. */
 export const HUB_HABITS_GLYPH = HABITS_ICON
 
-/** The wordmark's size: the web steps it down on narrower screens (18px from 430 of its own pixels, 16px below). */
-function useWordSize() {
-  const { width } = useWindowDimensions()
-  return width / UI_SCALE >= 430 ? rem(1.125) : rem(1)
-}
-
-/**
- * THEGRID in Kelly Slab with the glass gradient and the accent underline, or, while the profile or Habits
- * shows, "‹ HUB" in the same lettering, and while Settings shows, "‹ PROFILE". `away` runs from 0
- * (THEGRID) to 1 (HUB), `settings` on from there to 1 (PROFILE): the word fades over and the underline
- * draws in, or out, to the new word's width.
- */
-function Wordmark({ away, settings }: { away: SharedValue<number>; settings: SharedValue<number> }) {
-  const size = useWordSize()
-  const id = useId()
-  const wordWidth = size * 4.75
-  const height = size * 1.45
-  const baseline = size * 0.98
-  const lineFull = wordWidth - size * 0.3
-  // "‹ HUB": a drawn chevron, then the word.
-  const chevron = size * 0.5
-  const hubAt = chevron + size * 0.32
-  const lineShort = hubAt + size * 1.95
-  const lineLong = hubAt + size * PROFILE_EM
-  const shrink = lineShort / lineFull
-  const grow = lineLong / lineFull
-
+/** The logo yields space to the date chip and the actions on small devices. */
+function Wordmark({ away, settings, size, iconOnly }: {
+  away: SharedValue<number>
+  settings: SharedValue<number>
+  size: number
+  iconOnly: boolean
+}) {
   const oldWord = useAnimatedStyle(() => {
     const x = Math.min(1, Math.max(0, away.value / 0.45))
     return { opacity: 1 - x, transform: [{ translateX: -WORD_DRIFT * x }] }
@@ -166,65 +141,30 @@ function Wordmark({ away, settings }: { away: SharedValue<number>; settings: Sha
     const q = 1 - (1 - x) * (1 - x) * (1 - x)
     return { opacity: q, transform: [{ translateX: WORD_DRIFT * (1 - q) }] }
   })
-  const underline = useAnimatedStyle(() => {
-    const x = Math.min(1, Math.max(0, (away.value - 0.1) / 0.6))
-    const q = x * x * (3 - 2 * x)
-    const y = Math.min(1, Math.max(0, (settings.value - 0.1) / 0.6))
-    const r = y * y * (3 - 2 * y)
-    return { transform: [{ scaleX: 1 + (shrink - 1) * q + (grow - shrink) * r }] }
-  })
-  const word = (label: string) => (
-    <SvgText x={hubAt} y={baseline} fontFamily={kellySlab} fontSize={size} fontWeight="600" letterSpacing={size * -0.03} fill={fill}>
-      {label}
-    </SvgText>
-  )
-
-  const fill = `url(#${id})`
-  const gradient = (
-    <Defs>
-      <LinearGradient id={id} x1="0" y1="0" x2="0.5" y2="1">
-        <Stop offset="0" stopColor="#f1f3f6" stopOpacity={0.96} />
-        <Stop offset="0.38" stopColor="#d2d53a" />
-        <Stop offset="1" stopColor="#a6adb8" stopOpacity={0.92} />
-      </LinearGradient>
-    </Defs>
-  )
+  const text = { fontSize: size, lineHeight: size * 1.35, letterSpacing: -size * 0.06 }
   return (
-    <View style={{ width: wordWidth, height }}>
-      <Animated.View style={[absoluteFill, oldWord]}>
-        <Svg width={wordWidth} height={height}>
-          {gradient}
-          <SvgText x={0} y={baseline} fontFamily={kellySlab} fontSize={size} fontWeight="600" letterSpacing={size * -0.03} fill={fill}>
-            THEGRID
-          </SvgText>
-        </Svg>
+    <View style={styles.word} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[styles.brand, oldWord]}>
+        <View style={[styles.logo, { width: size * 1.5, height: size * 1.5 }]}>
+          <Image source={require("../../../assets/images/icon.png")} style={styles.logoArt} accessible={false} />
+        </View>
+        {!iconOnly && (
+          <T allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1} w="medium" c="#f6f8fa" style={[text, styles.wordText]}>
+            the<T allowFontScaling={false} w="extrabold" c="#f6f8fa" style={text}>GRID</T>
+          </T>
+        )}
       </Animated.View>
-      <Animated.View style={[absoluteFill, newWord]}>
-        <Svg width={wordWidth} height={height}>
-          {gradient}
-          <Path
-            d={`M ${chevron * 0.85} ${baseline - size * 0.74} L ${chevron * 0.2} ${baseline - size * 0.37} L ${chevron * 0.85} ${baseline}`}
-            stroke={fill}
-            strokeWidth={size * 0.14}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        </Svg>
-        <Animated.View style={[absoluteFill, hubWord]}>
-          <Svg width={wordWidth} height={height}>
-            {gradient}
-            {word("HUB")}
-          </Svg>
-        </Animated.View>
-        <Animated.View style={[absoluteFill, profileWord]}>
-          <Svg width={wordWidth} height={height}>
-            {gradient}
-            {word("PROFILE")}
-          </Svg>
-        </Animated.View>
+      <Animated.View style={[styles.brand, newWord]}>
+        <ChevronLeft size={size} color={LIME_INK} />
+        <View style={styles.back}>
+          <Animated.View style={[absoluteFill, hubWord]}>
+            <T w="bold" size={size * 0.8} allowFontScaling={false} numberOfLines={1}>HUB</T>
+          </Animated.View>
+          <Animated.View style={[absoluteFill, profileWord]}>
+            <T w="bold" size={size * 0.8} allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1}>PROFILE</T>
+          </Animated.View>
+        </View>
       </Animated.View>
-      <Animated.View style={[styles.underline, { top: size * 1.2, width: lineFull }, underline]} />
     </View>
   )
 }
@@ -271,6 +211,9 @@ export function HubHeader({
   const picked = usePickedDate()
   const isToday = picked === today
   const viewed = parseDayKey(picked)
+  const { width } = useWindowDimensions()
+  const compact = !isToday && width < 414
+  const wordSize = width < 360 || compact ? 17 : width < 400 ? 20 : 23
 
   // Clear at the top; the blur comes in on a smooth curve over the first stretch
   // of scroll, so it starts as a whisper and is only full once the feed is well under.
@@ -335,15 +278,16 @@ export function HubHeader({
         )}
         <Animated.View style={[absoluteFill, veil]}>
           <Fade
-            colors={[alpha(colors.background, 0.4), alpha(colors.background, 0.16), alpha(colors.background, 0)]}
-            locations={[0, 0.5, 1]}
+            colors={[alpha(colors.background, 0.95), alpha(colors.background, Platform.OS === "android" ? 0.94 : 0.76), alpha(colors.background, 0)]}
+            locations={[0, (height - FEATHER_ABOVE) / glassHeight, 1]}
             style={absoluteFill}
           />
         </Animated.View>
       </View>
 
-      <View style={styles.row}>
+      <View style={[styles.row, (width < 360 || compact) && styles.compactRow]}>
         <Press
+          style={styles.brandHit}
           onPress={onWordmark}
           feedback="light"
           accessibilityRole={onFeed ? "header" : "button"}
@@ -353,7 +297,7 @@ export function HubHeader({
           hitSlop={onFeed ? 8 : 12}
           pressedScale={0.97}
         >
-          <Wordmark away={away} settings={settings} />
+          <Wordmark away={away} settings={settings} size={wordSize} iconOnly={compact && width < 375} />
         </Press>
         <Animated.View style={styles.actions} layout={layout.smooth}>
           {/* Only shows when the grade calendar has moved the hub off today. */}
@@ -362,13 +306,13 @@ export function HubHeader({
               <Press
                 onPress={goToday}
                 accessibilityLabel={`Viewing ${viewed.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}. Back to today`}
-                style={styles.todayChip}
+                style={[styles.todayChip, compact && styles.compactDate]}
                 hitSlop={6}
               >
-                <T size={px(11)} w="semibold" c={colors.primary}>
+                <T size={compact ? 10 : px(11)} w="semibold" c={LIME_INK}>
                   {MONTHS[viewed.getMonth()]} {viewed.getDate()}
                 </T>
-                <RotateCcw size={sp(3)} color={colors.primary} strokeWidth={2.2} />
+                <RotateCcw size={sp(3)} color={LIME_INK} strokeWidth={2.2} />
               </Press>
             </Animated.View>
           )}
@@ -386,7 +330,7 @@ export function HubHeader({
                 </Animated.View>
                 {/* Just the glyph while the day chip needs the room. */}
                 {isToday && (
-                  <T v="xs" w="semibold" c="#fde68a">
+                  <T v="xs" w="semibold" c="#f6f8fa">
                     Habits
                   </T>
                 )}
@@ -473,7 +417,15 @@ const styles = StyleSheet.create({
     gap: sp(2),
     paddingHorizontal: ROW_PAD,
   },
-  underline: { position: "absolute", left: 0, height: 2, borderRadius: 1, backgroundColor: colors.primary, transformOrigin: "left" },
+  compactRow: { paddingLeft: 12, gap: 4 },
+  compactDate: { paddingHorizontal: 5, gap: 2 },
+  brandHit: { flexShrink: 1, width: 134, minWidth: 0 },
+  word: { height: AVATAR },
+  brand: { ...absoluteFill, flexDirection: "row", gap: 7, alignItems: "center" },
+  logo: { alignItems: "center", justifyContent: "center", overflow: "hidden", borderRadius: 10, borderWidth: 1, borderColor: white(0.12) },
+  logoArt: { width: "130%", height: "130%" },
+  wordText: { flexShrink: 1 },
+  back: { flex: 1, height: 26 },
   actions: { flexDirection: "row", alignItems: "center", gap: ACTIONS_GAP },
   habits: {
     minHeight: sp(9),
@@ -481,10 +433,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: sp(1.5),
     paddingHorizontal: HABITS_PAD,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: alpha(AMBER, 0.2),
-    backgroundColor: alpha(AMBER, 0.1),
+    borderRadius: radius.full,
+    ...glassControl("#b9c570"),
   },
   slot: { width: AVATAR, height: AVATAR },
   // The gear's circle, ringed in the accent while its tray is down.
@@ -492,13 +442,11 @@ const styles = StyleSheet.create({
     width: BELL,
     height: BELL,
     borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: white(0.15),
-    backgroundColor: "#12161b",
+    ...glassControl("#94a6b6"),
     alignItems: "center",
     justifyContent: "center",
   },
-  bellOn: { borderColor: alpha(colors.primary, 0.6), backgroundColor: "#171b12" },
+  bellOn: glassControl(LIME_INK, true),
   badge: {
     position: "absolute",
     top: -sp(0.5),
@@ -527,12 +475,9 @@ const styles = StyleSheet.create({
   avatar: {
     ...absoluteFill,
     borderRadius: 9999,
-    borderWidth: 1.5,
-    borderColor: alpha(colors.primary, 0.7),
+    ...glassControl("#c2d457"),
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#12161b",
-    boxShadow: `0 0 10px ${alpha(colors.primary, 0.22)}`,
   },
   // The card's old gear button (an outline icon button), round to fit the circle.
   gear: {
@@ -550,8 +495,6 @@ const styles = StyleSheet.create({
     gap: sp(1),
     paddingHorizontal: sp(2.5),
     borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: alpha(colors.primary, 0.25),
-    backgroundColor: alpha(colors.primary, 0.1),
+    ...glassControl(LIME_INK),
   },
 })

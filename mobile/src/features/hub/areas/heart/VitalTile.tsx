@@ -14,9 +14,10 @@ import Svg, { Path } from "react-native-svg"
 
 import type { UsualComparison, UsualVerdict } from "@/lib/hub-body-feed"
 
+import { barSheen, inset } from "~/features/hub/glass"
 import { Fade, GrowY, Rise } from "~/features/hub/feed/marks"
 import { parseDayKey } from "~/state/ActiveDate"
-import { alpha, colors, mutedFg, px, rem, sp, ui, wash, white } from "~/theme"
+import { alpha, colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { useMotionReduced } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -243,7 +244,7 @@ export function VitalTile({
         <View style={[styles.iconBubble, { backgroundColor: wash(color, 20) }]}>
           <Icon size={sp(3)} color={color} strokeWidth={2} />
         </View>
-        <T v="hudMicro" size={ui(9)} numberOfLines={1} style={styles.label}>
+        <T v="hudMicro" size={9.5} c="#a0abb7" numberOfLines={1} adjustsFontSizeToFit style={styles.label}>
           {label}
         </T>
         {zoom && hasGraph && <ZoomGlyph shown={shown} />}
@@ -343,13 +344,13 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: rem(0.75),
     borderWidth: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.18)",
+    ...inset,
     paddingHorizontal: sp(3),
     paddingVertical: sp(2.5),
   },
   head: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
   iconBubble: { width: sp(5), height: sp(5), borderRadius: 9999, alignItems: "center", justifyContent: "center" },
-  label: { flex: 1, minWidth: 0 },
+  label: { flex: 1, minWidth: 0, letterSpacing: 0.7 },
   valueRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -383,7 +384,7 @@ const styles = StyleSheet.create({
     borderColor: colors.background,
   },
   bars: { ...absoluteFill, flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  bar: { flex: 1, borderRadius: 2 },
+  bar: { ...barSheen, flex: 1, borderRadius: 2 },
   usualLine: { position: "absolute", left: 0, right: 0 },
   axis: { flexDirection: "row", justifyContent: "space-between", gap: sp(1), marginTop: sp(1) },
   axisText: { lineHeight: lh(px(9)) },

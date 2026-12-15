@@ -12,6 +12,7 @@ import Svg, { Circle } from "react-native-svg"
 
 import { READINESS_BAND_ACCENT, READINESS_BAND_LABEL, readinessBand, type ReadinessBand } from "@/lib/readiness-score"
 
+import { inset } from "~/features/hub/glass"
 import { FeedAreaTitle } from "~/features/hub/feed/Feed"
 import { colors, mutedFg, px, rem, sp, wash, white } from "~/theme"
 import { useMotionReduced } from "~/ui/motion"
@@ -240,7 +241,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     borderWidth: 1,
     borderColor: white(0.07),
-    backgroundColor: "rgba(0, 0, 0, 0.15)",
+    ...inset,
     paddingHorizontal: sp(2),
     paddingVertical: sp(0.5),
   },

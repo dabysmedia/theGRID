@@ -21,6 +21,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg"
 import { gradeFromPoints, type CommunityMember, type CommunityStandings } from "@/lib/community"
 import { stepsDayKey } from "@/lib/steps-day"
 
+import { inset } from "~/features/hub/glass"
 import { GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import { GRADE_COLOR, round, tw } from "~/features/hub/areas/grade/palette"
 import { ColorLayer, MemberAvatar, Rule } from "~/features/hub/areas/grade/parts"
@@ -222,7 +223,7 @@ const styles = StyleSheet.create({
     borderRadius: round.full,
     borderWidth: 1,
     borderColor: white(0.1),
-    backgroundColor: "rgba(0, 0, 0, 0.2)",
+    ...inset,
     padding: sp(0.5),
   },
   range: {
@@ -245,7 +246,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(2) - 1,
     paddingVertical: sp(1.5) - 1,
   },
-  rowYou: { backgroundColor: white(0.045), borderColor: alpha(tw.teal300, 0.25) },
+  rowYou: { backgroundImage: `linear-gradient(120deg, ${alpha(tw.teal300, 0.12)}, ${alpha(tw.teal300, 0.025)})`, borderColor: alpha(tw.teal300, 0.25) },
   rank: { width: RANK_SIZE, height: RANK_SIZE, borderRadius: RANK_SIZE / 2, alignItems: "center", justifyContent: "center" },
   medal: { ...absoluteFill },
   body: { flex: 1, minWidth: 0 },

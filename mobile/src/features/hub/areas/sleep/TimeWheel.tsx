@@ -125,7 +125,7 @@ export function SleepTimeFields({
   )
 }
 
-function TimeFieldButton({
+export function TimeFieldButton({
   label,
   value,
   active,
@@ -179,7 +179,7 @@ function TimeFieldButton({
 }
 
 /** Hour, minute and AM / PM wheels for one "HH:mm" value. */
-function TimeWheel({ value, onChange, color }: { value: string; onChange: (value: string) => void; color: string }) {
+export function TimeWheel({ value, onChange, color }: { value: string; onChange: (value: string) => void; color: string }) {
   // The wheels own the value while they are up: they start from it, then report every change.
   const [initial] = useState(() => {
     const { hour, minute } = parseTime(value)

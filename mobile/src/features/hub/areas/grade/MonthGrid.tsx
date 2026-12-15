@@ -21,6 +21,7 @@ import { plannedCardioText } from "@/lib/cardio-plan"
 import type { DailyGrade } from "@/lib/grid-progress"
 import { isOnVacation } from "@/lib/vacation-mode"
 
+import { LIME_INK } from "~/features/hub/glass"
 import { useApi } from "~/data/query"
 import { GradeCountBadge, GradeLetterBadge } from "~/features/hub/areas/grade/GradeBadge"
 import type { MonthGridDay } from "~/features/hub/areas/grade/model"
@@ -391,8 +392,8 @@ const styles = StyleSheet.create({
   cellSelected: {
     borderRadius: round.lg,
     borderWidth: 1,
-    borderColor: colors.primary,
-    boxShadow: `0 0 0 1px ${alpha(colors.primary, 0.6)}`,
+    borderColor: LIME_INK,
+    boxShadow: `0 0 0 1px ${alpha(LIME_INK, 0.6)}`,
   },
   todayNumber: {
     textDecorationLine: "underline",

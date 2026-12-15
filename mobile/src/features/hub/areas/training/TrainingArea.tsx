@@ -14,12 +14,13 @@
 import { Play } from "lucide-react-native"
 import { StyleSheet, View, useWindowDimensions } from "react-native"
 
+import { glassControl } from "~/features/hub/glass"
 import { useApi } from "~/data/query"
 import { useDashboard, type DashboardData } from "~/features/hub/data"
 import { FeedAreaTitle, FeedMore, FeedMoreToggle, FeedSection, useFeedMore } from "~/features/hub/feed/Feed"
 import { StatusDot } from "~/features/workouts/active/ui"
 import { useLiveWorkout } from "~/features/workouts/liveWorkout"
-import { UI_SCALE, alpha, fg, mutedFg, px, radius, rem, sp, tint, wash } from "~/theme"
+import { UI_SCALE, alpha, fg, mutedFg, px, radius, rem, sp, tint } from "~/theme"
 import { Press } from "~/ui/Press"
 
 import { useWorkoutHandoff } from "./handoff"
@@ -162,7 +163,7 @@ function StartButton({
       accessibilityLabel={live ? "Resume workout" : "Start workout"}
       style={[styles.start, label ? styles.startLabelled : styles.startIcon]}
     >
-      {live ? <StatusDot /> : <Play size={sp(3.5)} color={text} fill={text} strokeWidth={2.2} />}
+      {live ? <StatusDot /> : <Play size={sp(3.5)} color={text} strokeWidth={2.2} />}
       {label ? (
         <T size={px(12)} w="semibold" c={text}>
           {live ? "Resume" : "Start"}
@@ -192,10 +193,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: sp(1.5),
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: wash(LIME, 55),
-    backgroundColor: wash(LIME, 22),
+    borderRadius: radius.full,
+    ...glassControl(LIME, true),
     boxShadow: `0 0 18px ${alpha(LIME, 0.12)}`,
   },
   startLabelled: { paddingLeft: sp(2.5), paddingRight: sp(3) },

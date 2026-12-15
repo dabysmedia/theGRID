@@ -42,6 +42,7 @@ import Animated, {
 } from "react-native-reanimated"
 import { LinearGradient } from "expo-linear-gradient"
 
+import { glassControl, panel } from "~/features/hub/glass"
 import { IdleDateProvider } from "~/state/ActiveDate"
 import { alpha, colors, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Collapse, FitCollapse } from "~/ui/Collapse"
@@ -1065,7 +1066,7 @@ function useSectionOffset(place: SectionPlace | null) {
 }
 
 /** How dim a card's light gets toward the bottom of the screen (it is full through the upper middle). */
-const LIGHT_LOW = 0.3
+const LIGHT_LOW = 0.68
 
 /**
  * The light on a card in the feed, the web's own recipe (.hub-grade-hero):
@@ -1154,7 +1155,7 @@ export function FeedCardLight({
 /** An area's name: the first and largest thing in its header, in a light tint of its colour. */
 export function FeedAreaTitle({ children, color }: { children: ReactNode; color?: string }) {
   return (
-    <T v="areaTitle" c={color ? tint(color, 58) : colors.foreground} numberOfLines={1} accessibilityRole="header">
+    <T v="areaTitle" style={styles.areaTitle} c={color ? tint(color, 76) : colors.foreground} numberOfLines={1} accessibilityRole="header">
       {children}
     </T>
   )
@@ -1163,7 +1164,7 @@ export function FeedAreaTitle({ children, color }: { children: ReactNode; color?
 /** An area's icon in its tinted tile, as it leads the area's header. */
 export function FeedIconTile({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
   return (
-    <View style={[styles.iconTile, { borderColor: wash(color, 28), backgroundColor: wash(color, 10) }]}>
+    <View style={[styles.iconTile, glassControl(color)]}>
       <Icon size={px(18)} color={color} strokeWidth={2} />
     </View>
   )
@@ -1241,7 +1242,7 @@ export function FeedDetailCard({
   const expand = useContext(CardExpandContext)
   const content = (
     <>
-      <FeedCardLight radius={radius["2xl"]} color={accent} glow={0.11} under={0.045} />
+      <FeedCardLight radius={radius["2xl"]} color={accent} glow={0.135} under={0.05} />
       {children}
     </>
   )
@@ -1291,7 +1292,7 @@ function ExpandCard({ expand, style, children }: { expand: CardExpand; style: St
       style={style}
     >
       <CardGlyphContext.Provider value={glyph}>{children}</CardGlyphContext.Provider>
-      <Animated.View pointerEvents="none" style={[styles.openEdge, { borderColor: wash(expand.color, 55) }, edge]} />
+      <Animated.View pointerEvents="none" style={[styles.openEdge, { borderColor: wash(expand.color, 48) }, edge]} />
     </Press>
   )
 }
@@ -1414,10 +1415,7 @@ export function FeedMoreToggle({
       style={[
         styles.toggle,
         shape === "pill" ? styles.togglePill : styles.toggleTile,
-        {
-          backgroundColor: wash(color, open ? 22 : 9),
-          borderColor: wash(color, open ? 48 : 26),
-        },
+        glassControl(color, open),
       ]}
     >
       {Icon && !open && <Icon size={sp(3.5)} color={text} strokeWidth={2.2} />}
@@ -1449,7 +1447,7 @@ export function FeedOpenButton({
     <Press
       onPress={onPress}
       feedback="light"
-      style={[styles.openButton, { backgroundColor: wash(color, 13), borderColor: wash(color, 26) }]}
+      style={[styles.openButton, glassControl(color, true)]}
     >
       {Icon && <Icon size={sp(4)} color={text} strokeWidth={2} />}
       <T size={px(13)} w="semibold" c={text}>
@@ -1479,6 +1477,7 @@ const styles = StyleSheet.create({
   detailInClip: { paddingHorizontal: FOLD_BLEED_X },
   pinGlowWrap: { position: "absolute", left: 0, right: 0, bottom: -1, height: 1 },
   pinGlow: { position: "absolute", left: "8%", right: "8%", top: 0, height: 1 },
+  areaTitle: { letterSpacing: -0.65 },
   headerBlock: { paddingHorizontal: sp(1), paddingVertical: sp(1) },
   headerRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
   titleLine: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: sp(2.5) },
@@ -1501,9 +1500,7 @@ const styles = StyleSheet.create({
   detailCard: {
     overflow: "hidden",
     borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.03),
+    ...panel,
     padding: sp(3.5),
   },
   // The light along the card's top edge: the web's `inset 0 1px 0` highlight.
@@ -1515,7 +1512,7 @@ const styles = StyleSheet.create({
   more: { paddingTop: sp(3), paddingBottom: sp(1) },
   moreRule: { height: 1, marginBottom: sp(3) },
   toggle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(1), borderWidth: 1, paddingLeft: sp(2.5), paddingRight: sp(2) },
-  toggleTile: { height: sp(9), borderRadius: radius.xl },
+  toggleTile: { height: sp(9), borderRadius: radius.full },
   togglePill: { height: sp(8), borderRadius: 9999 },
   openButton: {
     minHeight: sp(10),
@@ -1523,8 +1520,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: sp(1.5),
-    borderRadius: radius.xl,
-    borderWidth: 1,
+    borderRadius: radius.full,
     paddingHorizontal: sp(3),
   },
 })

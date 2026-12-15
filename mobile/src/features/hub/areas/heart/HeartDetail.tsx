@@ -47,7 +47,10 @@ const BUCKETS_PER_HOUR = HEART_BUCKETS / 24
 const PLOT_HEIGHT = sp(24)
 /** The plot's top margin, where the reading rides over the finger. */
 const READOUT_ROOM = sp(5)
-const READOUT_WIDTH = sp(32)
+/** Room for "11:45a · 109 avg · 78–143". */
+const READOUT_WIDTH = sp(50)
+/** A 15-minute stretch whose readings spread this far reads out its range with its mean. */
+const SPIKE_BPM = 8
 const SCRUB_DOT = sp(2.5)
 const DOT = sp(2)
 const MARK_LINE = lh(px(10))
@@ -104,8 +107,8 @@ export function HeartDetail({
   const average = round(
     vitals?.hrAvg ?? (sampled.length ? sampled.reduce((sum, bpm) => sum + bpm, 0) / sampled.length : null),
   )
-  // The day summary and the samples can disagree by a few beats; show the true extremes of both
-  // so the tiles always match the mark on the chart.
+  // The day summary and the samples can disagree by a few beats: the spoken summary takes the true
+  // extremes of both, while the marks on the chart name the readings they sit on, the ones a scrub reads.
   const extreme = (pick: (...values: number[]) => number, values: (number | null | undefined)[]) => {
     const known = values.filter((value): value is number => value != null && Number.isFinite(value) && value > 0)
     return known.length ? Math.round(pick(...known)) : null
@@ -185,12 +188,20 @@ export function HeartDetail({
   const beside = (index: number) =>
     xShare(index) > 0.75 ? { right: width - x(index) + sp(1.5) } : { left: x(index) + sp(1.5) }
 
-  // Scrubbing the day: the 15-minute reading nearest the finger, read out over it.
+  // Scrubbing the day: the 15-minute reading nearest the finger, read out over it. The line is each
+  // stretch's mean, so a stretch with a short spike or dip (the day's peak and low, often) reads out
+  // its range too: scrubbing to a mark shows the same number the mark does.
   const scrub = useScrub(0, width, { enabled: hasChart && width > 0 })
   const scrubXs = filled.map((bucket) => x(bucket.index))
   const scrubYs = filled.map((bucket) => y(bucket.bpm))
   const scrubTexts = filled.map(
-    (bucket) => `${format(new Date(dayStart + bucket.index * BUCKET_MS), "h:mmaaaaa")}  ·  ${Math.round(bucket.bpm)} bpm`,
+    (bucket) => {
+      const time = format(new Date(dayStart + bucket.index * BUCKET_MS), "h:mmaaaaa")
+      const mean = Math.round(bucket.bpm)
+      const top = Math.round(bucket.max)
+      const bottom = Math.round(bucket.min)
+      return top - bottom >= SPIKE_BPM ? `${time}  ·  ${mean} avg  ·  ${bottom}–${top}` : `${time}  ·  ${mean} bpm`
+    },
   )
   const scrubHours = filled.map((bucket) => Math.floor(bucket.index / BUCKETS_PER_HOUR))
   const picked = useScrubIndex(scrub, scrubXs)
@@ -267,7 +278,7 @@ export function HeartDetail({
                           numberOfLines={1}
                           style={[styles.markLabel, { top: y(peakBucket.max) - sp(4) }, beside(peakBucket.index)]}
                         >
-                          {peak ?? Math.round(peakBucket.max)}{" "}
+                          {Math.round(peakBucket.max)}{" "}
                           <T size={px(10)} w="medium" c={colors.mutedForeground}>
                             peak
                           </T>
@@ -290,7 +301,7 @@ export function HeartDetail({
                           numberOfLines={1}
                           style={[styles.markLabel, { top: y(lowBucket.min) + sp(1) }, beside(lowBucket.index)]}
                         >
-                          {lowest ?? Math.round(lowBucket.min)}{" "}
+                          {Math.round(lowBucket.min)}{" "}
                           <T size={px(10)} w="medium" c={colors.mutedForeground}>
                             low
                           </T>

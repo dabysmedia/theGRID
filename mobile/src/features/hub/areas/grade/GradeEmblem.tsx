@@ -1,10 +1,9 @@
 /**
  * The grade as an instrument: the letter in the middle, the day's XP as the arc
- * around it. Port of `GradeEmblem` in HubGradeHero.tsx. An S wears the rainbow;
- * a full S ring turns, as on the web.
+ * around it. A full S ring turns slowly.
  */
 import { useEffect, useId } from "react"
-import { StyleSheet, View } from "react-native"
+import { Dimensions, StyleSheet, View } from "react-native"
 import Animated, {
   Easing,
   cancelAnimation,
@@ -14,12 +13,12 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated"
-import Svg, { Circle, Defs, Line, LinearGradient, RadialGradient, Stop } from "react-native-svg"
+import Svg, { Circle, Defs, Path, LinearGradient, RadialGradient, Stop } from "react-native-svg"
 
 import type { DailyGrade } from "@/lib/grid-progress"
 
 import { ValueChange } from "~/features/hub/areas/grade/parts"
-import { alpha, colors, mutedFg, rem, white } from "~/theme"
+import { alpha, mutedFg, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { T } from "~/features/hub/areas/grade/Text"
 import { kellySlab } from "~/ui/Text"
@@ -29,17 +28,28 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 const RADIUS = 50
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-/** The dial's tick colour (oklch(0.6 0.02 250)). */
-const TICK = "#7c8591"
-export const EMBLEM_SIZE = rem(6.5)
-/** The S ring's rainbow, corner to corner. */
-const RAINBOW_STOPS = [
-  { offset: 0, color: "#f43f5e", opacity: 1 },
-  { offset: 0.25, color: "#facc15", opacity: 1 },
-  { offset: 0.5, color: "#22c55e", opacity: 1 },
-  { offset: 0.75, color: "#22d3ee", opacity: 1 },
-  { offset: 1, color: "#d946ef", opacity: 1 },
+export const EMBLEM_SIZE = Math.min(104, Math.round(Dimensions.get("window").width * 0.25))
+const LETTER_SIZE = Math.round(EMBLEM_SIZE * 0.53)
+const S_STOPS = [
+  { offset: 0, color: "#f9ffb0", opacity: 1 },
+  { offset: 0.45, color: "#e3ed19", opacity: 1 },
+  { offset: 0.75, color: "#bfe342", opacity: 1 },
+  { offset: 1, color: "#61d5ab", opacity: 1 },
 ]
+
+// Batch the 72 graduations into two static paths.
+function ticks(major: boolean) {
+  const marks = []
+  for (let i = 0; i < 72; i++) {
+    if ((i % 6 === 0) !== major) continue
+    const angle = (i * Math.PI) / 36
+    const point = (r: number) => [60 + r * Math.cos(angle), 60 + r * Math.sin(angle)].map((n) => n.toFixed(2)).join(" ")
+    marks.push("M" + point(major ? 59 : 57) + "L" + point(54))
+  }
+  return marks.join(" ")
+}
+const MAJOR = ticks(true)
+const MINOR = ticks(false)
 
 export function GradeEmblem({
   grade,
@@ -53,7 +63,7 @@ export function GradeEmblem({
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "")
   const filled = Math.min(1, Math.max(0, fraction))
-  const rainbow = grade === "S"
+  const isS = grade === "S"
   const reduced = useMotionReduced()
 
   const progress = useSharedValue(0)
@@ -62,8 +72,8 @@ export function GradeEmblem({
   }, [filled, reduced, progress])
   const arc = useAnimatedProps(() => ({ strokeDashoffset: CIRCUMFERENCE * (1 - progress.value) }))
 
-  // A full S ring turns once every four seconds.
-  const spinning = rainbow && filled >= 0.999 && !reduced
+  // A full S ring turns once every twelve seconds.
+  const spinning = isS && filled >= 0.999 && !reduced
   const turn = useSharedValue(0)
   useEffect(() => {
     if (!spinning) {
@@ -71,7 +81,7 @@ export function GradeEmblem({
       turn.value = 0
       return
     }
-    turn.value = withRepeat(withTiming(1, { duration: 4000, easing: Easing.linear }), -1, false)
+    turn.value = withRepeat(withTiming(1, { duration: 12000, easing: Easing.linear }), -1, false)
     return () => cancelAnimation(turn)
   }, [spinning, turn])
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360 - 90}deg` }] }))
@@ -86,29 +96,18 @@ export function GradeEmblem({
       {/* Dial: the glow behind the letter, the ticks and the empty track. */}
       <Svg width={EMBLEM_SIZE} height={EMBLEM_SIZE} viewBox="0 0 120 120" style={styles.layer}>
         <Defs>
-          <RadialGradient id={`glow${id}`} cx="60" cy="60" r="61.1" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor={color} stopOpacity={0.26} />
-            <Stop offset="0.7" stopColor={color} stopOpacity={0} />
+          <RadialGradient id={`glow${id}`} cx="60" cy="60" r="60" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#0c1013" />
+            <Stop offset="0.6" stopColor="#0b0f11" />
+            <Stop offset="0.77" stopColor={color} stopOpacity={0.09} />
+            <Stop offset="0.85" stopColor={color} stopOpacity={0.19} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
           </RadialGradient>
         </Defs>
-        <Circle cx={60} cy={60} r={43.2} fill={`url(#glow${id})`} />
-        {Array.from({ length: 40 }, (_, i) => {
-          const major = i % 5 === 0
-          return (
-            <Line
-              key={i}
-              x1={60}
-              y1={2}
-              x2={60}
-              y2={major ? 6.5 : 4.5}
-              stroke={TICK}
-              strokeWidth={major ? 1 : 0.6}
-              opacity={major ? 0.5 : 0.25}
-              transform={`rotate(${i * 9} 60 60)`}
-            />
-          )
-        })}
-        <Circle cx={60} cy={60} r={RADIUS} fill="none" stroke={white(0.07)} strokeWidth={7} />
+        <Circle cx={60} cy={60} r={60} fill={`url(#glow${id})`} />
+        <Path d={MINOR} stroke={color} strokeWidth={0.65} opacity={0.39} />
+        <Path d={MAJOR} stroke={color} strokeWidth={1} opacity={0.75} />
+        <Circle cx={60} cy={60} r={RADIUS} fill="none" stroke={white(0.09)} strokeWidth={5} />
       </Svg>
 
       {/* The XP arc, starting at twelve o'clock. */}
@@ -117,7 +116,7 @@ export function GradeEmblem({
           <Defs>
             <LinearGradient id={`arc${id}`} x1="0" y1="0" x2="1" y2="1">
               {/* Stops must be the gradient's direct children. */}
-              {(rainbow ? RAINBOW_STOPS : [
+              {(isS ? S_STOPS : [
                 { offset: 0, color, opacity: 1 },
                 { offset: 1, color, opacity: 0.55 },
               ]).map((stop) => (
@@ -133,7 +132,7 @@ export function GradeEmblem({
             fill="none"
             stroke={color}
             strokeOpacity={0.09}
-            strokeWidth={14}
+            strokeWidth={12}
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             animatedProps={arc}
@@ -145,7 +144,7 @@ export function GradeEmblem({
             fill="none"
             stroke={color}
             strokeOpacity={0.13}
-            strokeWidth={10.5}
+            strokeWidth={8}
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             animatedProps={arc}
@@ -156,7 +155,7 @@ export function GradeEmblem({
             r={RADIUS}
             fill="none"
             stroke={`url(#arc${id})`}
-            strokeWidth={7}
+            strokeWidth={5}
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             animatedProps={arc}
@@ -167,13 +166,14 @@ export function GradeEmblem({
       <View style={styles.letterWrap} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <ValueChange value={grade ?? "none"}>
           <T
-            size={rem(3.4)}
-            c={!grade ? mutedFg(0.4) : rainbow ? colors.white : color}
+            allowFontScaling={false}
+            size={LETTER_SIZE}
+            c={!grade ? mutedFg(0.4) : isS ? "#fcffd9" : color}
             style={[
               styles.letter,
               !grade
                 ? null
-                : rainbow
+                : isS
                   ? styles.letterS
                   : { textShadowColor: alpha(color, 0.55), textShadowRadius: 22 },
             ]}
@@ -190,6 +190,6 @@ const styles = StyleSheet.create({
   emblem: { width: EMBLEM_SIZE, height: EMBLEM_SIZE },
   layer: { position: "absolute", left: 0, top: 0, width: EMBLEM_SIZE, height: EMBLEM_SIZE },
   letterWrap: { ...absoluteFill, alignItems: "center", justifyContent: "center" },
-  letter: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: rem(3.4), textAlign: "center" },
-  letterS: { textShadowColor: "rgba(255, 255, 255, 0.45)", textShadowRadius: 16 },
+  letter: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: LETTER_SIZE, textAlign: "center" },
+  letterS: { textShadowColor: "rgba(227, 237, 25, 0.3)", textShadowRadius: 15 },
 })

@@ -36,6 +36,7 @@ import {
   type RoutineExerciseLike,
 } from "@/lib/workouts/routine-browse"
 
+import { glassControl, panel } from "~/features/hub/glass"
 import { colorFade, OnLayer, rowIn, useToggle } from "~/features/hub/areas/water/motion"
 import { Turn } from "~/features/workouts/motion"
 import { alpha, fg, mutedFg, px, rem, sp, white } from "~/theme"
@@ -464,14 +465,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: sp(1.5),
-    borderRadius: rem(0.75),
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.035),
+    borderRadius: 9999,
+    ...glassControl("#9fb0bd"),
     paddingLeft: sp(3),
     paddingRight: sp(2.5),
   },
-  toggleOpen: { borderColor: alpha(LIME_300, 0.3), backgroundColor: alpha(LIME, 0.12) },
+  toggleOpen: glassControl(LIME, true),
   // The list under the heading, spaced as the section was.
   folded: { gap: sp(3), paddingTop: sp(1), paddingBottom: sp(2) },
   inlineNote: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
@@ -528,13 +527,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     overflow: "hidden",
     borderRadius: rem(1),
-    borderWidth: 1,
-    borderColor: white(0.07),
-    backgroundColor: white(0.02),
+    ...panel,
   },
   tilePlanned: {
     borderColor: alpha(LIME_300, 0.25),
-    backgroundColor: alpha(LIME, 0.04),
+    borderTopColor: alpha(LIME_300, 0.38),
     boxShadow: "inset 3px 0 0 rgba(220, 233, 92, 0.55)",
   },
   thumb: {
