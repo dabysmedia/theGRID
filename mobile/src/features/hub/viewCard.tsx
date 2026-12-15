@@ -29,6 +29,21 @@ export const PHOTO_SPOT = {
   size: sp(14),
 } as const
 
+/** The banner across the top of the profile's card (edge to edge, above its padding). */
+export const COVER_H = sp(28)
+/** The profile's photo: bigger than the other views' marks, half over the banner's foot. */
+export const PROFILE_PHOTO_SIZE = sp(20)
+
+/**
+ * Where the profile card's photo sits (like PHOTO_SPOT, for the avatar's flight): in the card's
+ * left padding, its middle on the banner's lower edge.
+ */
+export const PROFILE_PHOTO_SPOT = {
+  x: SCREEN_GUTTER + CARD_BORDER + CARD_PAD,
+  y: VIEW_TOP + CARD_BORDER + COVER_H - PROFILE_PHOTO_SIZE / 2,
+  size: PROFILE_PHOTO_SIZE,
+} as const
+
 /** The profile colour (or any accent) falling in from the card's top-left corner. */
 export function CardWash({ accent, strength = 0.22 }: { accent: string; strength?: number }) {
   const id = useId()

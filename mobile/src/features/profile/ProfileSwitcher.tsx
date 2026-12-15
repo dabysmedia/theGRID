@@ -107,9 +107,10 @@ function CreateProfileForm({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function ProfileSwitcher() {
+/** `hideSignOut`: where it shows has a Sign out of its own (the profile's foot). */
+export function ProfileSwitcher({ hideSignOut = false }: { hideSignOut?: boolean } = {}) {
   const { flags } = useAuthConfig()
-  return flags.legacyPinLogin ? <ProfilePicker /> : <SignedIn />
+  return flags.legacyPinLogin ? <ProfilePicker hideSignOut={hideSignOut} /> : <SignedIn />
 }
 
 /** Once the picker is off: who is signed in on this device, and the way out. */
@@ -132,7 +133,7 @@ function SignedIn() {
   )
 }
 
-function ProfilePicker() {
+function ProfilePicker({ hideSignOut }: { hideSignOut: boolean }) {
   const user = useUser()
   const { unlock, signOut } = useSession()
   const { flags, learn } = useAuthConfig()
@@ -262,9 +263,11 @@ function ProfilePicker() {
             })}
           </View>
 
-          <Btn variant="outline" icon={LogOut} color={colors.mutedForeground} onPress={() => void signOut()}>
-            Lock {user.name}&apos;s profile
-          </Btn>
+          {hideSignOut ? null : (
+            <Btn variant="outline" icon={LogOut} color={colors.mutedForeground} onPress={() => void signOut()}>
+              Lock {user.name}&apos;s profile
+            </Btn>
+          )}
 
           {/* `ui-view-enter`: the PIN card rises in (6pt, 280ms) as its space opens. */}
           <Reveal open={pinPrompt != null} gap={SWITCHER_GAP}>

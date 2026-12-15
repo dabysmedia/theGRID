@@ -37,8 +37,7 @@ export function AccountSettings() {
   const account = status?.account ?? null
   const appleReady = useAppleSignInAvailable()
   const appleOn = (status?.flags.appleLogin ?? false) && appleReady
-  // How deleting proves it's you: the password, Apple for an account with only Apple, the PIN without an account.
-  const deleteProof: DeleteProof = !account ? "pin" : account.hasPassword ? "password" : account.hasApple ? "apple" : "password"
+  const deleteProof = deleteProofFor(account)
 
   return (
     <View style={styles.stack}>
@@ -309,9 +308,15 @@ function SignOutEverywhere() {
   )
 }
 
-type DeleteProof = "password" | "apple" | "pin"
+export type DeleteProof = "password" | "apple" | "pin"
 
-function DeleteAccount({ proof }: { proof: DeleteProof }) {
+/** How deleting proves it's you: the password, Apple for an account with only Apple, the PIN without an account. */
+export function deleteProofFor(account: { hasPassword: boolean; hasApple: boolean } | null): DeleteProof {
+  return !account ? "pin" : account.hasPassword ? "password" : account.hasApple ? "apple" : "password"
+}
+
+/** Delete account, with its warning and the proof it asks for. Settings → Account and the profile's foot both show it. */
+export function DeleteAccount({ proof }: { proof: DeleteProof }) {
   const withPassword = proof === "password"
   const withApple = proof === "apple"
   const user = useUser()

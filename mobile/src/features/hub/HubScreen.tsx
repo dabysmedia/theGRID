@@ -61,7 +61,7 @@ import { GearLook, HUB_BAR, HUB_HABITS_GLYPH, HabitsGlyph, HubHeader, hubAvatarS
 import { backFrom, hubView, useHubView, type HubView } from "~/features/hub/hubView"
 import { HubLayoutFooter } from "~/features/hub/layout/HubLayoutFooter"
 import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
-import { PHOTO_SPOT } from "~/features/hub/viewCard"
+import { PHOTO_SPOT, PROFILE_PHOTO_SPOT } from "~/features/hub/viewCard"
 import { syncWearablesNow } from "~/features/hub/wearableSync"
 import { HabitsMark, HabitsView } from "~/features/habits/HabitsView"
 import { InboxTray } from "~/features/inbox/InboxTray"
@@ -469,6 +469,8 @@ export function HubScreen() {
   const [habitsWidth, setHabitsWidth] = useState(0)
   const habitsGlyph = hubHabitsSpot(width, insets.top, habitsWidth)
   const photo = { x: PHOTO_SPOT.x, y: chrome + PHOTO_SPOT.y, size: PHOTO_SPOT.size }
+  // The profile's photo sits lower and bigger, on its banner's edge.
+  const profilePhoto = { x: PROFILE_PHOTO_SPOT.x, y: chrome + PROFILE_PHOTO_SPOT.y, size: PROFILE_PHOTO_SPOT.size }
 
   return (
     <View style={styles.screen}>
@@ -531,7 +533,7 @@ export function HubScreen() {
           user={user}
           reveal={profile.t}
           from={circle}
-          to={photo}
+          to={profilePhoto}
           scrollY={profileScrolled}
           drag={profile.drag}
           away={settings.t}

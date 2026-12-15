@@ -1,6 +1,7 @@
 /**
  * The Profile screen's Progress tab: streaks, the viewed day's board, the
- * 16-week consistency heatmap, each track's 30-day rate and the milestones.
+ * 16-week consistency heatmap and each track's 30-day rate. (The milestones grew into the
+ * trophies, which have a case of their own on the profile.)
  * Port of src/components/progress/ProgressScreen.tsx.
  */
 import { LinearGradient } from "expo-linear-gradient"
@@ -14,8 +15,6 @@ import {
   Hexagon,
   Moon,
   NotebookPen,
-  Sparkles,
-  Trophy,
   Weight,
   type LucideIcon,
 } from "lucide-react-native"
@@ -104,9 +103,6 @@ export function ProgressTab({ snapshot, loading }: { snapshot: ProgressSnapshot 
       </Card>
       <Card>
         <TracksCard snapshot={snapshot} />
-      </Card>
-      <Card>
-        <MilestonesCard snapshot={snapshot} />
       </Card>
     </View>
   )
@@ -502,54 +498,6 @@ function TracksCard({ snapshot }: { snapshot: ProgressSnapshot }) {
   )
 }
 
-function MilestonesCard({ snapshot }: { snapshot: ProgressSnapshot }) {
-  const rows = chunk(snapshot.milestones, 2)
-  return (
-    <>
-      <T v="hudTitle" accessibilityRole="header" style={styles.cardTitle}>
-        Milestones
-      </T>
-      <View style={styles.miles}>
-        {rows.map((row, r) => (
-          <View key={r} style={styles.row2}>
-            {row.map((mile, i) => {
-              if (!mile) return <View key={`gap-${i}`} style={styles.grow} />
-              return (
-                <Enter key={mile.id} delay={100 + (r * 2 + i) * 50} distance={12} duration={720} style={styles.mileSlot}>
-                  <View
-                    accessible
-                    accessibilityLabel={`${mile.name}: ${mile.description}. ${mile.earned ? "Earned" : `${Math.round(mile.progress * 100)}% there`}`}
-                    style={[styles.mile, mile.earned ? styles.mileEarned : styles.mileOpen]}
-                  >
-                    <View style={styles.mileHead}>
-                      {mile.earned ? (
-                        <Trophy size={sp(3.5)} color={colors.primary} strokeWidth={2} />
-                      ) : (
-                        <Sparkles size={sp(3.5)} color={mutedFg(0.45)} strokeWidth={2} />
-                      )}
-                      <T size={px(12)} w="semibold" c={fg(0.9)} numberOfLines={1} style={styles.grow}>
-                        {mile.name}
-                      </T>
-                    </View>
-                    <T size={px(10)} c={mutedFg(0.55)} style={{ lineHeight: leading.snug(px(10)) }}>
-                      {mile.description}
-                    </T>
-                    {!mile.earned && (
-                      <View style={styles.mileBar}>
-                        <View style={[styles.mileFill, { width: `${Math.round(mile.progress * 100)}%` }]} />
-                      </View>
-                    )}
-                  </View>
-                </Enter>
-              )
-            })}
-          </View>
-        ))}
-      </View>
-    </>
-  )
-}
-
 /** Rows of `size`, the last one padded with nulls so its cells keep the column width. */
 function chunk<V>(items: V[], size: number): (V | null)[][] {
   const rows: (V | null)[][] = []
@@ -642,12 +590,4 @@ const styles = StyleSheet.create({
   tracks: { gap: sp(2.5) },
   trackHead: { flexDirection: "row", alignItems: "center", gap: sp(2), marginBottom: sp(1) },
   trackBar: { height: sp(1), borderRadius: radius.full, backgroundColor: white(0.06), overflow: "hidden" },
-  miles: { gap: sp(2) },
-  mileSlot: { flex: 1, minWidth: 0 },
-  mile: { flex: 1, borderRadius: radius.xl, borderWidth: 1, paddingHorizontal: sp(2.5), paddingVertical: sp(2.5) },
-  mileEarned: { borderColor: alpha(colors.primary, 0.25), backgroundColor: alpha(colors.primary, 0.07) },
-  mileOpen: { borderColor: white(0.05), backgroundColor: white(0.02), opacity: 0.7 },
-  mileHead: { flexDirection: "row", alignItems: "center", gap: sp(1.5), marginBottom: sp(1.5) },
-  mileBar: { height: sp(1), borderRadius: radius.full, backgroundColor: white(0.06), overflow: "hidden", marginTop: sp(2) },
-  mileFill: { height: "100%", borderRadius: radius.full, backgroundColor: white(0.25) },
 })

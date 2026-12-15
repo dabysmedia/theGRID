@@ -51,7 +51,7 @@ export function AvatarFlight({
       scrollY={scrollY}
       drag={drag}
       away={away}
-      card={<ProfileAvatar user={user} size="lg" noPhotoStyle="color" />}
+      card={<ProfileAvatar user={user} size="xl" noPhotoStyle="color" />}
       header={
         // The header circle's look (HubHeader's avatar), at the card's size.
         <View style={[styles.header, { borderWidth: 1.5 / k0, boxShadow: `0 0 ${10 / k0}px ${alpha(colors.primary, 0.22)}` }]}>

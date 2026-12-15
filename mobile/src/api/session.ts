@@ -30,6 +30,11 @@ export type SessionUser = Profile & {
   planMode?: string | null
   /** ISO creation time; with onboardingCompletedAt, decides whether plan setup opens on its own. */
   createdAt?: string
+  /** The profile's banner: a design (COVER_PRESETS in src/lib/profile-look.ts), or a photo that wins over it. */
+  coverPreset?: string | null
+  coverUrl?: string | null
+  /** The line under the name on the profile. */
+  bio?: string | null
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" }

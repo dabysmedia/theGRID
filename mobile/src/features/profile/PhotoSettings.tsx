@@ -1,5 +1,5 @@
 /**
- * The profile photo block of the Program tab: pick a picture (the system
+ * The profile photo block of Edit profile: pick a picture (the system
  * picker crops it to a square, in place of the web's crop dialog), upload it,
  * or remove it. Port of src/components/ProfilePhotoSettings.tsx.
  */

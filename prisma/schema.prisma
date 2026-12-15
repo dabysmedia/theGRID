@@ -15,6 +15,13 @@ model User {
   pinHash               String    @default("")
   avatarColor           String    @default("#22c55e")
   avatarUrl             String?
+  /// The banner across the top of the profile: a design from COVER_PRESETS (src/lib/profile-look.ts),
+  /// used while coverUrl is null. Null = the default design.
+  coverPreset           String?
+  /// An uploaded banner photo (/uploads/avatars/cover-…); wins over coverPreset.
+  coverUrl              String?
+  /// A line about the profile under the name (BIO_MAX characters at most).
+  bio                   String?
   /**
    * yyyy-MM-dd — first calendar day calorie & weight logging are allowed again; null = off
    */
@@ -111,6 +118,7 @@ model User {
   authCodes               AuthCode[]
   weekTemplate            WeekTemplate?
   inboxDismissals         InboxDismissal[]
+  trophyAwards            TrophyAward[]
 }
 
 model AgentApiKey {
@@ -1057,6 +1065,23 @@ model NotificationPreference {
 
 /// Idempotency log so the 5-minute cron never sends the same daily reminder twice.
 /// `fireDay` is yyyy-MM-dd in the user's local timezone.
+/// A trophy (src/lib/trophies.ts) this profile has earned. The catalog and its rules live in code; a row
+/// records when it was first earned, so a trophy once won stays won even if what earned it later changes
+/// (a crew rank, an edited run). `seenAt` is null until the member has opened it (it shows as new until
+/// then); `showcaseSlot` (0-2) pins it to the front of the trophy case, null when it is not pinned.
+model TrophyAward {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trophyId     String
+  earnedAt     DateTime  @default(now())
+  seenAt       DateTime?
+  showcaseSlot Int?
+
+  @@unique([userId, trophyId])
+  @@index([userId])
+}
+
 model NotificationLog {
   id           String   @id @default(cuid())
   userId       String

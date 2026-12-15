@@ -98,8 +98,8 @@ export async function deleteAccount(userId: string, input: DeleteInput) {
   // 2. Note the files before their rows go.
   const tables = await userTables()
   const files = new Set<string>()
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } })
-  const texts: string[] = [user?.avatarUrl ?? ""]
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true, coverUrl: true } })
+  const texts: string[] = [user?.avatarUrl ?? "", user?.coverUrl ?? ""]
   for (const table of tables) {
     const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
       `SELECT * FROM "${table}" WHERE "userId" = ?`,

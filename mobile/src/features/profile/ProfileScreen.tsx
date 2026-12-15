@@ -1,6 +1,10 @@
 /**
- * The profile: the athlete card (photo, name, plan, level, streak, rank), then
- * the Progress / Program / Stats tabs. Port of src/components/hub/ProfilePanel.tsx.
+ * The profile, social first: a card with your banner and photo, name, level, the line you wrote
+ * about yourself, your community, and three figures (goal streak, rank, trophies), with Edit
+ * profile beside the photo. Below it the trophy case (a shelf you swipe through, the three you
+ * pinned at the front; the locked ones in their own sheet), then the Progress / Program / Stats
+ * tabs, and at the foot the account: Sign out and Delete.
+ * Grew out of src/components/hub/ProfilePanel.tsx.
  * It is not a screen of its own: the hub shows it in place of its feed, under
  * the hub's floating header (see HubScreen and features/hub/hubView), whose
  * avatar slot holds the settings gear meanwhile. It arrives from the top down
@@ -19,9 +23,9 @@ import {
   ChartNoAxesColumnIncreasing,
   Dumbbell,
   Palmtree,
+  PenLine,
   Target,
   Trophy,
-  UserRound,
   Users,
   type LucideIcon,
 } from "lucide-react-native"
@@ -44,12 +48,13 @@ import type { SessionUser } from "~/api/session"
 import { CommunitiesSettings } from "~/features/communities/CommunitiesSettings"
 import { Landed } from "~/features/hub/Flight"
 import { useHubView } from "~/features/hub/hubView"
-import { CardWash, PHOTO_SPOT, VIEW_TOP, cardStyles } from "~/features/hub/viewCard"
+import { CardWash, CARD_PAD, COVER_H, PROFILE_PHOTO_SIZE, PROFILE_PHOTO_SPOT, VIEW_TOP, cardStyles } from "~/features/hub/viewCard"
 import { PlanSetupRow } from "~/features/onboarding/PlanSetupRow"
 import { formatNumber, useOverview, useProgressSnapshot, type Overview } from "~/features/profile/data"
-import { PhotoSettings } from "~/features/profile/PhotoSettings"
+import { Cover } from "~/features/profile/Cover"
+import { EditProfile } from "~/features/profile/EditProfile"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
-import { ProfileSwitcher } from "~/features/profile/ProfileSwitcher"
+import { AccountFooter } from "~/features/profile/AccountFooter"
 import { ProgressTab } from "~/features/profile/ProgressTab"
 import { TrackingTargetSettings } from "~/features/profile/TargetSettings"
 import { TrainingSplitSettings, TrainingStyleSettings } from "~/features/profile/TrainingSettings"
@@ -60,7 +65,13 @@ import {
   type VacationState,
 } from "~/features/settings/VacationModeSettings"
 import { useApi } from "~/data/query"
+import { useCommunities } from "~/features/communities/api"
+import { useTrophyCase } from "~/features/trophies/data"
+import { LockedTrophies } from "~/features/trophies/LockedTrophies"
+import { TrophyCaseSection } from "~/features/trophies/TrophyCase"
+import { TrophyViewer } from "~/features/trophies/TrophyViewer"
 import {
+  Btn,
   Disclosure,
   EASE,
   Enter,
@@ -77,9 +88,8 @@ import {
 } from "~/features/profile/ui"
 import { CASCADE, CASCADE_SPAN, Cascade, HANDOFF, ViewCascade } from "~/features/profile/cascade"
 import { Reveal, useHeld } from "~/features/profile/motion"
-import { useAuthFlags } from "~/session/AuthConfig"
 import { useUser } from "~/session/SessionContext"
-import { alpha, colors, radius, sp, white } from "~/theme"
+import { alpha, colors, mutedFg, px, radius, sp, white } from "~/theme"
 import { absoluteFill } from "~/ui/layout"
 import { Press } from "~/ui/Press"
 import { SCREEN_GUTTER } from "~/ui/Screen"
@@ -94,17 +104,14 @@ const VIEWS: readonly TabOption<ProfileTab>[] = [
   { value: "stats", label: "Stats", icon: Activity },
 ]
 
-const ORANGE_200 = "#fed7aa"
-const ORANGE_400 = "#fb923c"
 /** `--motion-stagger`: the delay between one section's entrance and the next. */
 const STAGGER = 60
 
 /**
  * Where the card's photo sits, from the left of the profile and from the top of its content (add the
- * header's height, take away the scroll): the avatar flies here from the header. The card, and the space
- * above it, are every hub view's (features/hub/viewCard), so the cog and the Habits glyph land here too.
+ * header's height, take away the scroll): the avatar flies here from the header, onto the banner's edge.
  */
-export const PROFILE_PHOTO = PHOTO_SPOT
+export const PROFILE_PHOTO = PROFILE_PHOTO_SPOT
 
 /**
  * The profile as the hub shows it. `topInset` is the height of the hub's
@@ -142,8 +149,13 @@ function ProfileContent({
 }) {
   const { snapshot, loading } = useProgressSnapshot()
   const { overview, error, retry } = useOverview()
-  // Once the picker is off there is no switching on a device: the Account block is just Sign out.
-  const { legacyPinLogin } = useAuthFlags()
+  const trophies = useTrophyCase()
+  const [openTrophy, setOpenTrophy] = useState<string | null>(null)
+  const [caseOpen, setCaseOpen] = useState(false)
+  const [lockedOpen, setLockedOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const communities = useCommunities().data
+  const community = communities?.communities.find((entry) => entry.id === communities.activeCommunityId)
   // Kept built while the feed (or Settings, over it) shows (HubScreen): nothing in it may take a touch then.
   const shown = useHubView() === "profile"
   const [view, setViewState] = useState<ProfileTab>("progress")
@@ -164,6 +176,9 @@ function ProfileContent({
   /** The scroll offset at which the tab bar pins (just under the hub's header); 0 until measured. */
   const pinAt = useSharedValue(0)
   const savedY = useRef<Partial<Record<ProfileTab, number>>>({})
+  /** Where the trophy case starts, in the scroll's content (the Trophies figure brings it up). */
+  const caseY = useRef(0)
+  const heroY = useRef(0)
   const scrollTarget = useRef<number | null>(null)
 
   // A new profile (another one signed in) starts at the top.
@@ -217,9 +232,22 @@ function ProfileContent({
   const style = TRAINING_STYLE_DEFINITIONS[normalizeTrainingStyle(user.trainingStyle)]
   const vacationLine = vacationSummary(useApi<VacationState>(VACATION_PATH).data)
   const accent = /^#[0-9a-f]{6}$/i.test(user.avatarColor) ? user.avatarColor : "#c4d632"
-  const photoLabel = user.avatarUrl ? "Change profile photo" : "Add a profile photo"
+  const joined = overview?.joinedAt
+    ? new Date(overview.joinedAt).toLocaleDateString(undefined, { month: "short", year: "numeric" })
+    : null
+  const identity = [community?.name, joined ? `Since ${joined}` : null].filter(Boolean).join(" · ")
+  const openEntry = trophies.entries.find((entry) => entry.trophy.id === openTrophy) ?? null
+  const showcase = trophies.data?.showcase ?? []
+  // What the member pinned themselves. Until they pin any, the front holds their best three, picked
+  // for them; pinning then starts from nothing rather than asking which of those to swap out.
+  const pinnedIds = trophies.data?.showcasePinned ? showcase : []
+  // The Trophies figure on the card: bring the case up under the header.
+  const toCase = () => {
+    scroller.current?.scrollTo({ y: Math.max(0, heroY.current + caseY.current - topInset - VIEW_TOP), animated: true })
+  }
 
   return (
+    <>
       <Animated.ScrollView
         ref={scroller}
         onScroll={onScroll}
@@ -234,98 +262,129 @@ function ProfileContent({
         <View
           style={styles.heroWrap}
           onLayout={(event: LayoutChangeEvent) => {
+            heroY.current = event.nativeEvent.layout.y
             pinAt.set(Math.max(0, event.nativeEvent.layout.y + event.nativeEvent.layout.height - topInset))
           }}
         >
         <Cascade at={CASCADE.card}>
-          <View style={cardStyles.card} accessibilityLabel="Athlete profile">
+          <View style={[cardStyles.card, styles.card]} accessibilityLabel="Your profile">
             <CardWash accent={accent} />
-            <View style={cardStyles.top}>
-              <Press
-                onPress={() => setView("program", true)}
-                accessibilityLabel={photoLabel}
-                pressedScale={0.95}
-                style={styles.avatarButton}
-              >
-                {/* The photo is the header's avatar, flown here: it shows once the flight has landed. */}
-                <Landed reveal={reveal}>
-                  <ProfileAvatar user={user} size="lg" noPhotoStyle="color" />
-                </Landed>
-                {/* The badge is the card's own: it fades in on the photo once that has landed. */}
-                <Cascade at={LANDED} span={BADGE_SPAN} drop={0} style={styles.cameraBadge}>
-                  <Camera size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />
-                </Cascade>
-              </Press>
-              <View style={styles.heroText}>
-                <T size={text["2xl"]} accessibilityRole="header" style={styles.name}>
-                  {user.name}
+            <Cover preset={user.coverPreset} photo={user.coverUrl} style={styles.cover} />
+            <View style={styles.cardBody}>
+              <View style={styles.photoRow}>
+                <Press onPress={() => setEditing(true)} accessibilityLabel="Edit profile photo and banner" pressedScale={0.95} style={styles.avatarButton}>
+                  {/* The photo is the header's avatar, flown here: it shows once the flight has landed. */}
+                  <Landed reveal={reveal}>
+                    <View style={styles.avatarRing}>
+                      <ProfileAvatar user={user} size="xl" noPhotoStyle="color" />
+                    </View>
+                  </Landed>
+                  {/* The badge is the card's own: it fades in on the photo once that has landed. */}
+                  <Cascade at={LANDED} span={BADGE_SPAN} drop={0} style={styles.cameraBadge}>
+                    <Camera size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />
+                  </Cascade>
+                </Press>
+                <Btn size="sm" variant="outline" icon={PenLine} onPress={() => setEditing(true)} style={styles.editButton}>
+                  Edit profile
+                </Btn>
+              </View>
+
+              <T size={text["2xl"]} accessibilityRole="header" numberOfLines={2} style={styles.name}>
+                {user.name}
+              </T>
+              <Reveal open={level != null}>
+                {level ? (
+                  <View style={styles.levelRow}>
+                    <View style={styles.levelChip}>
+                      <T size={px(11)} w="bold" c={colors.primary} style={styles.levelChipNumber} tabular>
+                        LVL {level.level}
+                      </T>
+                      <T size={text.xs} c={colors.foreground} style={styles.kelly}>
+                        {level.name}
+                      </T>
+                    </View>
+                    {identity ? (
+                      <T size={text.xs} c={colors.mutedForeground} numberOfLines={1} style={styles.identity}>
+                        {identity}
+                      </T>
+                    ) : null}
+                  </View>
+                ) : null}
+              </Reveal>
+              {user.bio ? (
+                <T size={text.sm} c={colors.foreground} style={styles.bio}>
+                  {user.bio}
                 </T>
-                <T size={text.sm} c={colors.mutedForeground} style={styles.plan}>
-                  {split.label} · {style.label}
-                </T>
+              ) : (
+                <Press onPress={() => setEditing(true)} accessibilityLabel="Add a bio" pressedOpacity={0.6} style={styles.addBio} hitSlop={6}>
+                  <T size={text.sm} c={mutedFg(0.7)}>
+                    Add a line about yourself
+                  </T>
+                </Press>
+              )}
+
+              <Reveal open={snapshot?.level != null}>
+                {level && (
+                  <View style={styles.level}>
+                    <View
+                      style={styles.xpTrack}
+                      accessible
+                      accessibilityRole="progressbar"
+                      accessibilityLabel={`XP toward level ${level.level + 1}`}
+                      accessibilityValue={{ min: 0, max: level.xpForNext, now: level.xpIntoLevel }}
+                    >
+                      <View
+                        style={[
+                          styles.xpFill,
+                          { width: `${Math.max(0, Math.min(100, (level.xpIntoLevel / Math.max(level.xpForNext, 1)) * 100))}%` },
+                        ]}
+                      />
+                    </View>
+                    <View style={styles.xpRow}>
+                      <T size={text.xs} c={colors.mutedForeground} tabular style={styles.xpText}>
+                        {formatNumber(level.xp)} XP
+                      </T>
+                      <T size={text.xs} c={colors.mutedForeground} tabular style={styles.xpText}>
+                        {formatNumber(level.xpForNext - level.xpIntoLevel)} to level {level.level + 1}
+                      </T>
+                    </View>
+                  </View>
+                )}
+              </Reveal>
+
+              <View style={styles.figures}>
+                <Figure value={String(streak)} label="Goal streak" a11y={`Goal streak: ${streak} ${streak === 1 ? "day" : "days"}`} />
+                <View style={styles.figureRule} />
+                <Figure
+                  value={ranks?.season == null ? "—" : `#${ranks.season}`}
+                  label="Rank"
+                  a11y={`Community rank: ${ranks?.season == null ? "none yet" : `number ${ranks.season}`}`}
+                />
+                <View style={styles.figureRule} />
+                <Figure
+                  value={trophies.loading ? "—" : String(trophies.earned)}
+                  label="Trophies"
+                  a11y={`Trophies: ${trophies.earned} won. Show the trophy case.`}
+                  onPress={toCase}
+                />
               </View>
             </View>
-
-            <Reveal open={snapshot?.level != null}>
-            {level && (
-              <View style={styles.level}>
-                <View style={styles.levelRow}>
-                  <T size={text.lg} c={colors.primary} style={styles.levelName}>
-                    Level {level.level}{" "}
-                    <T size={text.sm} c={colors.mutedForeground} style={styles.kelly}>
-                      · {level.name}
-                    </T>
-                  </T>
-                  <T size={text.xs} c={colors.mutedForeground} tabular style={{ lineHeight: leading.snug(text.xs) }}>
-                    {formatNumber(level.xp)} total XP
-                  </T>
-                </View>
-                <View
-                  style={styles.xpTrack}
-                  accessible
-                  accessibilityRole="progressbar"
-                  accessibilityLabel={`XP toward level ${level.level + 1}`}
-                  accessibilityValue={{ min: 0, max: level.xpForNext, now: level.xpIntoLevel }}
-                >
-                  <View
-                    style={[
-                      styles.xpFill,
-                      { width: `${Math.max(0, Math.min(100, (level.xpIntoLevel / Math.max(level.xpForNext, 1)) * 100))}%` },
-                    ]}
-                  />
-                </View>
-                <T size={text.xs} c={colors.mutedForeground} style={styles.xpLeft}>
-                  {formatNumber(level.xpForNext - level.xpIntoLevel)} XP to level {level.level + 1}
-                </T>
-              </View>
-            )}
-            </Reveal>
-
-            <View style={styles.heroTiles}>
-              <View style={[styles.heroTile, styles.streakTile]} accessible accessibilityLabel={`Goal streak: ${streak} ${streak === 1 ? "day" : "days"}`}>
-                <T size={text.xs} c={ORANGE_200} style={{ lineHeight: leading.snug(text.xs) }}>
-                  🔥 Goal streak
-                </T>
-                <T size={text.lg} tabular style={styles.heroTileValue}>
-                  {streak} {streak === 1 ? "day" : "days"}
-                </T>
-              </View>
-              <View
-                style={[styles.heroTile, styles.rankTile]}
-                accessible
-                accessibilityLabel={`Community rank: ${ranks?.season == null ? "none yet" : `number ${ranks.season}`}`}
-              >
-                <View style={styles.rankLabel}>
-                  <Trophy size={sp(3.5)} color={colors.primary} strokeWidth={2} />
-                  <T size={text.xs} c={colors.primary} style={{ lineHeight: leading.snug(text.xs) }}>
-                    Community rank
-                  </T>
-                </View>
-                <T size={text.lg} tabular style={styles.heroTileValue}>
-                  {ranks?.season == null ? "—" : `#${ranks.season}`}
-                </T>
-              </View>
-            </View>
+          </View>
+        </Cascade>
+        <Cascade at={CASCADE.tabs} style={styles.case}>
+          <View onLayout={(event: LayoutChangeEvent) => (caseY.current = event.nativeEvent.layout.y)}>
+            <TrophyCaseSection
+              entries={trophies.entries}
+              showcase={showcase}
+              pinned={trophies.data?.showcasePinned ?? false}
+              loading={trophies.loading}
+              error={trophies.error}
+              retry={trophies.retry}
+              open={caseOpen}
+              onToggle={() => setCaseOpen((open) => !open)}
+              onOpen={setOpenTrophy}
+              onLocked={() => setLockedOpen(true)}
+            />
           </View>
         </Cascade>
         </View>
@@ -356,9 +415,6 @@ function ProfileContent({
           {visited.has("program") && (
             <Pane visible={view === "program"}>
               <Enter delay={STAGGER}>
-                <PhotoSettings />
-              </Enter>
-              <Enter delay={STAGGER * 1.5}>
                 <PlanSetupRow />
               </Enter>
               <Enter delay={STAGGER * 2}>
@@ -383,16 +439,6 @@ function ProfileContent({
                   <CommunitiesSettings />
                 </Disclosure>
               </Enter>
-              <Enter delay={STAGGER * 5}>
-                <Disclosure
-                  lazy
-                  title="Account"
-                  description={legacyPinLogin ? "Switch profiles or add someone new" : `Signed in as ${user.name}`}
-                  icon={UserRound}
-                >
-                  <ProfileSwitcher />
-                </Disclosure>
-              </Enter>
             </Pane>
           )}
           {visited.has("stats") && (
@@ -401,7 +447,12 @@ function ProfileContent({
             </Pane>
           )}
         </Cascade>
+        <Cascade at={CASCADE.content}>{contentReady ? <AccountFooter /> : null}</Cascade>
       </Animated.ScrollView>
+      <TrophyViewer entry={openEntry} showcase={pinnedIds} onClose={() => setOpenTrophy(null)} />
+      <LockedTrophies visible={lockedOpen} entries={trophies.entries} showcase={pinnedIds} onClose={() => setLockedOpen(false)} />
+      <EditProfile visible={editing} onClose={() => setEditing(false)} />
+    </>
   )
 }
 
@@ -568,6 +619,29 @@ function StatsTab({
   )
 }
 
+/** One of the card's three figures: the number over its label. Tappable when it leads somewhere. */
+function Figure({ value, label, a11y, onPress }: { value: string; label: string; a11y: string; onPress?: () => void }) {
+  const body = (
+    <>
+      <T size={text.lg} tabular numberOfLines={1} style={styles.figureValue}>
+        {value}
+      </T>
+      <T size={text.xs} c={colors.mutedForeground} style={{ lineHeight: leading.snug(text.xs) }}>
+        {label}
+      </T>
+    </>
+  )
+  return onPress ? (
+    <Press onPress={onPress} style={styles.figure} accessibilityLabel={a11y} pressedOpacity={0.6}>
+      {body}
+    </Press>
+  ) : (
+    <View style={styles.figure} accessible accessibilityLabel={a11y}>
+      {body}
+    </View>
+  )
+}
+
 /** Read-only stat group: a section heading over two columns of stat tiles. */
 function Stats({ index, title, icon, values }: { index: number; title: string; icon: LucideIcon; values: [string, string][] }) {
   const rows: [string, string][][] = []
@@ -597,11 +671,20 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: sp(16) },
   // With the tab bar's own padding this makes the web's 1rem between the card, the tabs and the tab's content.
   heroWrap: { paddingBottom: sp(2) },
+  // The card's own padding goes under the banner instead, which runs edge to edge.
+  card: { padding: 0 },
+  cover: { height: COVER_H },
+  cardBody: { paddingHorizontal: CARD_PAD, paddingBottom: CARD_PAD },
+  // Half over the banner's foot (PROFILE_PHOTO_SPOT): the photo's middle on its edge.
+  photoRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginTop: -PROFILE_PHOTO_SIZE / 2 },
   avatarButton: { borderRadius: radius.full },
+  avatarRing: { borderRadius: radius.full, boxShadow: `0 0 0 3px ${colors.card}` },
+  // Clear of the banner, level with the lower half of the photo.
+  editButton: { marginTop: PROFILE_PHOTO_SIZE / 2 + sp(2.5) },
   cameraBadge: {
     position: "absolute",
-    right: -sp(0.5),
-    bottom: -sp(0.5),
+    right: 0,
+    bottom: 0,
     width: sp(5),
     height: sp(5),
     borderRadius: radius.full,
@@ -611,29 +694,42 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heroText: { flex: 1, minWidth: 0 },
   kelly: { fontFamily: kellySlab, letterSpacing: 0 },
-  name: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: leading.tight(text["2xl"]) },
-  plan: { marginTop: sp(1), lineHeight: leading.snug(text.sm) },
-  level: { marginTop: sp(5), paddingTop: sp(4), borderTopWidth: 1, borderTopColor: white(0.1) },
-  levelRow: {
+  name: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: leading.tight(text["2xl"]), marginTop: sp(3) },
+  levelRow: { flexDirection: "row", alignItems: "center", gap: sp(2), marginTop: sp(1.5) },
+  levelChip: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    columnGap: sp(3),
-    rowGap: sp(1),
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: sp(1.5),
+    paddingHorizontal: sp(2),
+    paddingVertical: sp(0.5),
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: alpha(colors.primary, 0.3),
+    backgroundColor: alpha(colors.primary, 0.08),
   },
-  levelName: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: leading.snug(text.lg) },
-  xpTrack: { marginTop: sp(2), height: sp(1.5), borderRadius: radius.full, backgroundColor: white(0.1), overflow: "hidden" },
+  levelChipNumber: { letterSpacing: 0.8, lineHeight: leading.snug(px(11)) },
+  identity: { flexShrink: 1, lineHeight: leading.snug(text.xs) },
+  bio: { marginTop: sp(3), lineHeight: leading.relaxed(text.sm) },
+  addBio: { alignSelf: "flex-start", marginTop: sp(3) },
+  level: { marginTop: sp(4) },
+  xpTrack: { height: sp(1), borderRadius: radius.full, backgroundColor: white(0.08), overflow: "hidden" },
   xpFill: { height: "100%", borderRadius: radius.full, backgroundColor: colors.primary },
-  xpLeft: { marginTop: sp(1), lineHeight: leading.snug(text.xs) },
-  heroTiles: { flexDirection: "row", gap: sp(2), marginTop: sp(4) },
-  heroTile: { flex: 1, minWidth: 0, borderRadius: radius.xl, borderWidth: 1, padding: sp(2.5) },
-  streakTile: { borderColor: alpha(ORANGE_400, 0.15), backgroundColor: alpha(ORANGE_400, 0.1) },
-  rankTile: { borderColor: alpha(colors.primary, 0.15), backgroundColor: alpha(colors.primary, 0.1) },
-  rankLabel: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
-  heroTileValue: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: leading.snug(text.lg), marginTop: sp(1) },
+  xpRow: { flexDirection: "row", justifyContent: "space-between", marginTop: sp(1.5) },
+  xpText: { lineHeight: leading.snug(text.xs) },
+  figures: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: sp(4),
+    paddingTop: sp(3),
+    borderTopWidth: 1,
+    borderTopColor: white(0.07),
+  },
+  figure: { flex: 1, alignItems: "center", gap: sp(0.5) },
+  figureRule: { width: 1, height: sp(7), backgroundColor: white(0.08) },
+  figureValue: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: leading.snug(text.lg) },
+  case: { marginTop: sp(4) },
   // Full-bleed so that, pinned, it covers what scrolls under it from edge to edge.
   // Above the panes, which scroll up under it once it is pinned.
   tabsBar: { marginHorizontal: -SCREEN_GUTTER, paddingHorizontal: SCREEN_GUTTER, paddingVertical: sp(2), zIndex: 1 },

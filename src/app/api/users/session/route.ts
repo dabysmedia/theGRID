@@ -13,6 +13,10 @@ const sessionUserSelect = {
   name: true,
   avatarColor: true,
   avatarUrl: true,
+  // The profile's header: its banner and the line under the name.
+  coverPreset: true,
+  coverUrl: true,
+  bio: true,
   vacationResumeDate: true,
   workCycleEnabled: true,
   workCycleAnchorDate: true,
