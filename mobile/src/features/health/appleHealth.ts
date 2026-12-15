@@ -368,6 +368,25 @@ async function readHeart(
   return { days: [...days.values()].filter((d) => d.day >= windowStart), samples }
 }
 
+/** A Health query that never answers drops its metric instead of holding the sync forever. */
+const READ_TIMEOUT_MS = 45_000
+
+function withTimeout<T>(work: Promise<T>, ms: number, reason: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(reason)), ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
+
 /** Reads the asked metrics for the last `days` tracking days. A metric that fails to read is left
  *  out of `metrics`, so the server keeps what it has for it. */
 export async function readAppleHealth(days: number, wanted: readonly AppleHealthMetric[]): Promise<AppleHealthPayload> {
@@ -398,7 +417,7 @@ export async function readAppleHealth(days: number, wanted: readonly AppleHealth
   const read = await Promise.all(
     wanted.map(async (metric) => {
       try {
-        await readers[metric]()
+        await withTimeout(readers[metric](), READ_TIMEOUT_MS, `reading ${metric} took too long`)
         return metric
       } catch (error) {
         console.warn(`[apple-health] could not read ${metric}`, error)

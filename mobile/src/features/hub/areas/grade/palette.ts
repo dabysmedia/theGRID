@@ -62,31 +62,41 @@ export const CREW_COLOR = tw.teal300
 /** The rainbow that runs round an S badge and the S ring. */
 export const S_RAINBOW = ["#f43f5e", "#f59e0b", "#facc15", "#22c55e", "#22d3ee", "#6366f1", "#d946ef", "#f43f5e"] as const
 
-/** How a day's training colours its calendar cell (the web's `trainingDayStyle`). */
+/**
+ * The day colours: what a day hit, each in its own colour (the calendar, the crew cards'
+ * weeks, the legend). Lift amber, cardio electric cyan, 10k-step green, alike in brightness
+ * so any mix of them reads as one family.
+ */
+export const LIFT = { fill: "#ffd21f", text: "#ffeb94" } as const
+export const CARDIO = { fill: "#38d8ff", text: "#c2f2ff" } as const
+export const STEPS = { fill: "#4cf58a", text: "#b4fccd" } as const
+
+/** Steps that colour a day green. */
+export const STEPS_GOAL = 10_000
+
+/** How a day colours its calendar cell. */
 export type TrainingTone = {
   label: string
-  /** One fill, or two for the diagonal lift / cardio split. */
-  fill: string | readonly [string, string]
+  /** One fill, or two or three for a day that hit more than one (split corner to corner). */
+  fill: string | readonly string[]
   /** Text colour; undefined keeps the foreground. */
   color?: string
   bold: boolean
 }
 
-export function trainingDayStyle(workouts: number, cardioMinutes: number): TrainingTone {
-  if (workouts > 0 && cardioMinutes > 0) {
-    return {
-      label: "Workout and cardio completed",
-      fill: [alpha(tw.amber300, 0.2), alpha(tw.teal300, 0.2)],
-      bold: true,
-    }
-  }
-  if (workouts > 0) {
-    return { label: "Workout completed", fill: alpha(tw.amber300, 0.2), color: tw.amber200, bold: true }
-  }
-  if (cardioMinutes > 0) {
-    return { label: "Cardio only", fill: alpha(tw.teal300, 0.2), color: tw.teal200, bold: true }
-  }
-  return { label: "No training logged", fill: white(0.05), color: colors.mutedForeground, bold: false }
+/** Lift, cardio and 10k steps, each a colour; together they split the cell in that order. */
+export function trainingDayStyle(workouts: number, cardioMinutes: number, steps?: number | null): TrainingTone {
+  const hit = [
+    workouts > 0 ? { name: "Workout", ...LIFT } : null,
+    cardioMinutes > 0 ? { name: "Cardio", ...CARDIO } : null,
+    (steps ?? 0) >= STEPS_GOAL ? { name: "10k steps", ...STEPS } : null,
+  ].filter((item) => item != null)
+  const first = hit[0]
+  if (!first) return { label: "Nothing logged", fill: white(0.05), color: colors.mutedForeground, bold: false }
+  if (hit.length === 1) return { label: first.name, fill: alpha(first.fill, 0.2), color: first.text, bold: true }
+  const names = hit.map((item, index) => (index === 0 ? item.name : item.name.toLowerCase()))
+  const label = names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
+  return { label, fill: hit.map((item) => alpha(item.fill, 0.2)), bold: true }
 }
 
 /** Vacation pink: a vacation day's cell, its palm tree and the hero's time-off card. */

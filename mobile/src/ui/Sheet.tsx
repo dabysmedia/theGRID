@@ -30,6 +30,7 @@ export function Sheet({
   children,
   footer,
   scroll = true,
+  onDismissed,
 }: {
   open: boolean
   onClose: () => void
@@ -42,6 +43,8 @@ export function Sheet({
   footer?: ReactNode
   /** False when the content manages its own scrolling (a search list). */
   scroll?: boolean
+  /** iOS: once the sheet has finished sliding away (before then iOS can't show a sheet of its own). */
+  onDismissed?: () => void
 }) {
   const live = { title, subtitle, children, footer }
   const last = useRef<typeof live | null>(null)
@@ -54,6 +57,7 @@ export function Sheet({
     <Modal
       visible={open}
       onRequestClose={onClose}
+      onDismiss={onDismissed}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       transparent={false}

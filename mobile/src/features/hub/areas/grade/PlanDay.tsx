@@ -35,7 +35,7 @@ import {
 
 import { apiFetch } from "~/api/client"
 import { useLogSaved } from "~/data/query"
-import { round, tw } from "~/features/hub/areas/grade/palette"
+import { CARDIO, round, tw } from "~/features/hub/areas/grade/palette"
 import { ColorLayer } from "~/features/hub/areas/grade/parts"
 import { alpha, colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
@@ -60,6 +60,9 @@ export function PlanDay({
   const [cardio, setCardio] = useState<PlannedCardioRow | null>(null)
   const [templates, setTemplates] = useState<PlanRoutine[]>([])
   const [loading, setLoading] = useState(true)
+  /** The day the options on screen belong to: moving to another day keeps them up (not tappable)
+   *  until that day has loaded (taps wait for it), so the planner never empties or jumps between days. */
+  const [shownDate, setShownDate] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [error, setError] = useState("")
   const logSaved = useLogSaved()
@@ -80,6 +83,7 @@ export function PlanDay({
         if (!response.ok) throw new Error(data.error ?? "Could not load workout plans.")
         if (!cardioResponse.ok) throw new Error(cardioData.error ?? "Could not load planned cardio.")
         if (isStale()) return
+        setShownDate(date)
         setCardio(
           (Array.isArray(cardioData.plans) ? cardioData.plans : []).find(
             (plan) => utcCalendarDayKeyFromIso(plan.date) === date,
@@ -90,6 +94,7 @@ export function PlanDay({
         )
       } catch (loadError) {
         if (isStale()) return
+        setShownDate(date)
         setPlans([])
         setCardio(null)
         setError(loadError instanceof Error ? loadError.message : "Could not load workout plans.")
@@ -129,8 +134,10 @@ export function PlanDay({
   const focuses = trainingSplitFocuses(split)
   const splitLabel = TRAINING_SPLIT_DEFINITIONS[split].label
 
+  const current = shownDate === date
+
   async function choose(choice: PlanDayChoice, key: string) {
-    if (savingKey != null || !isPlannableDay(date, new Date(), timeZone)) return
+    if (savingKey != null || !current || !isPlannableDay(date, new Date(), timeZone)) return
     setSavingKey(key)
     setError("")
     try {
@@ -149,7 +156,7 @@ export function PlanDay({
   }
 
   async function chooseCardio(minutes: number | null) {
-    if (savingKey != null || !isPlannableDay(date, new Date(), timeZone)) return
+    if (savingKey != null || !current || !isPlannableDay(date, new Date(), timeZone)) return
     setSavingKey(minutes == null ? "cardio:clear" : "cardio:" + minutes)
     setError("")
     try {
@@ -338,7 +345,7 @@ function CardioOptions({
       <View style={styles.presets}>
         {PLANNED_CARDIO_PRESETS.map((minutes) => {
           const active = planned?.minutes === minutes
-          const text = active ? tw.teal200 : colors.foreground
+          const text = active ? CARDIO.text : colors.foreground
           return (
             <Press
               key={minutes}
@@ -377,7 +384,7 @@ function CardioOptions({
                 : `Custom (default ${DEFAULT_PLANNED_CARDIO_MINUTES})`
             }
             placeholderTextColor={mutedFg(0.45)}
-            selectionColor={tw.teal300}
+            selectionColor={CARDIO.fill}
             keyboardAppearance="dark"
             style={styles.input}
           />
@@ -395,7 +402,7 @@ function CardioOptions({
           hitSlop={4}
           style={styles.add}
         >
-          <Plus size={sp(4)} color={tw.teal200} strokeWidth={2} />
+          <Plus size={sp(4)} color={CARDIO.text} strokeWidth={2} />
         </Press>
       </View>
       {planned ? (
@@ -414,10 +421,10 @@ function CardioOptions({
 
 const OPTION_OFF = white(0.04)
 const OPTION_ON = alpha(colors.primary, 0.15)
-const PRESET_ON = alpha(tw.teal300, 0.15)
+const PRESET_ON = alpha(CARDIO.fill, 0.15)
 const INPUT_BG = "rgba(0, 0, 0, 0.15)"
 const INPUT_BORDER = white(0.09)
-const INPUT_PLANNED = alpha(tw.teal300, 0.3)
+const INPUT_PLANNED = alpha(CARDIO.fill, 0.3)
 
 const styles = StyleSheet.create({
   planDay: { gap: sp(4) },
@@ -490,7 +497,7 @@ const styles = StyleSheet.create({
     borderRadius: round.xl,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: alpha(tw.teal300, 0.15),
+    backgroundColor: alpha(CARDIO.fill, 0.15),
   },
   remove: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: sp(1) },
   error: {

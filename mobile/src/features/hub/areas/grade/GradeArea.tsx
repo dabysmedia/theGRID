@@ -102,7 +102,6 @@ export function GradeArea() {
   const [monthOpen, setMonthOpen] = useState(false)
   // Plan ahead: the week shows the days ahead and a tapped day (today on) opens its planner.
   const planAhead = usePlanAhead()
-  const editing = planAhead && model.activeDate >= model.today
   return (
     // The calendar is the area's detail. Its card stays put as it scrolls away,
     // and each row on it recedes as that row reaches the top of the feed, the
@@ -112,11 +111,11 @@ export function GradeArea() {
       style={styles.section}
       fold={false}
       leaveUnder
-      detail={<GradeCalendar model={model} planAhead={planAhead} editing={editing} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />}
+      detail={<GradeCalendar model={model} planAhead={planAhead} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />}
     >
       {/* While a workout is live, it takes the grade's place at the top of the hub. */}
       <LiveWorkoutSlot>
-        <GradeHero model={model} editing={editing} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
+        <GradeHero model={model} monthOpen={monthOpen} onToggleMonth={() => setMonthOpen((open) => !open)} />
       </LiveWorkoutSlot>
     </FeedSection>
   )
@@ -126,13 +125,10 @@ export function GradeArea() {
 
 function GradeHero({
   model,
-  editing,
   monthOpen,
   onToggleMonth,
 }: {
   model: GradeModel
-  /** Plan-ahead mode, on a day that can still be planned: the day is being planned below. */
-  editing: boolean
   monthOpen: boolean
   onToggleMonth: () => void
 }) {
@@ -146,7 +142,7 @@ function GradeHero({
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
   const chipText = tint(color, 55)
   // A day ahead, just looked at: what is planned for it, nothing to change here.
-  const ahead = planning && !editing
+  const ahead = planning
 
   return (
     <View style={styles.hero}>
@@ -154,19 +150,17 @@ function GradeHero({
           fainter, the bottom right; the card's own light, brightest as it is read. */}
       <FeedCardLight radius={round["3xl"]} color={color} glow={0.17} under={0.07} reach={[1.2, 1.5]} />
       <View style={styles.heroRow}>
-        {model.onVacation && !planning && !editing ? (
+        {model.onVacation && !planning ? (
           <VacationEmblem />
         ) : (
-          <GradeEmblem grade={grade} fraction={planning || editing ? 0 : model.xp / Math.max(model.maxXp, 1)} color={color} />
+          <GradeEmblem grade={grade} fraction={planning ? 0 : model.xp / Math.max(model.maxXp, 1)} color={color} />
         )}
         <View style={styles.heroText}>
           <View style={styles.eyebrowRow}>
             <T v="hudMicro" numberOfLines={1} style={styles.eyebrow}>
-              {editing
-                ? "Planning"
-                : ahead
-                  ? `Ahead · ${format(selected, "EEE, MMM d")}`
-                  : model.onVacation
+              {ahead
+                ? `Ahead · ${format(selected, "EEE, MMM d")}`
+                : model.onVacation
                   ? viewingToday
                     ? "On vacation"
                     : `On vacation · ${format(selected, "EEE, MMM d")}`
@@ -174,18 +168,9 @@ function GradeHero({
                     ? "Today’s grade"
                     : format(selected, "EEE, MMM d")}
             </T>
-            {!planning && !editing && !model.onVacation && <GradeRulesInfo />}
+            {!planning && !model.onVacation && <GradeRulesInfo />}
           </View>
-          {editing ? (
-            <>
-              <T v="lg" w="semibold" style={styles.planTitle}>
-                {format(selected, "EEEE, MMM d")}
-              </T>
-              <T v="xs" c={colors.mutedForeground} style={styles.planNote}>
-                Pick what you’re hitting below, then the next day. Save when you’re done.
-              </T>
-            </>
-          ) : ahead ? (
+          {ahead ? (
             <PlannedDay info={model.dayInfo(model.activeDate)} />
           ) : model.onVacation ? (
             <TimeOff until={model.vacationUntil} viewingToday={viewingToday} />
@@ -258,8 +243,8 @@ function GradeHero({
         </Collapse>
       )}
 
-      {next && !editing && !model.onVacation && <NextGradeRow suggestion={next} />}
-      {!next && !planning && !editing && !model.onVacation && cue && (
+      {next && !model.onVacation && <NextGradeRow suggestion={next} />}
+      {!next && !planning && !model.onVacation && cue && (
         <View style={styles.block}>
           <Rule />
           <T v="xs" c={colors.mutedForeground} style={styles.cue}>
@@ -269,7 +254,7 @@ function GradeHero({
       )}
 
       {/* Your own day, as on your crew card but without a card of its own. */}
-      {!planning && !editing && (
+      {!planning && (
         <View style={styles.block}>
           <Rule />
           <View style={styles.own}>
@@ -438,15 +423,12 @@ function NextGradeRow({ suggestion }: { suggestion: GradeSuggestion }) {
 function GradeCalendar({
   model,
   planAhead,
-  editing,
   monthOpen,
   onToggleMonth,
 }: {
   model: GradeModel
   /** Plan-ahead mode: the week shows the days ahead, and Plan ahead reads Save. */
   planAhead: boolean
-  /** A day from today on is picked in plan-ahead mode: its planner is open below. */
-  editing: boolean
   monthOpen: boolean
   onToggleMonth: () => void
 }) {
@@ -454,25 +436,36 @@ function GradeCalendar({
   // The selection, the week and the month follow the tap at once; the days'
   // marks and the plan follow with the rest of the hub (see ActiveDateProvider).
   const picked = usePickedDate()
-  const selected = parseDayKey(picked)
-  const first = startOfMonth(selected)
+  const tomorrow = addDaysToYmd(today, 1)
+
+  // Planning keeps to the calendar: the hub stays on the day it shows (the hero, the date at the
+  // top), and the day being planned is the calendar's own. Nothing is picked until it's tapped.
+  const [planDay, setPlanDay] = useState<string | null>(null)
+  /** The first of the seven days ahead shown: tomorrow, or the next week the bell asked about. */
+  const [anchor, setAnchor] = useState(tomorrow)
+  /** yyyy-MM-dd, the 1st: the month shown while planning. */
+  const [planMonth, setPlanMonth] = useState(tomorrow.slice(0, 7) + "-01")
+
+  const first = planAhead ? parseDayKey(planMonth) : startOfMonth(parseDayKey(picked))
   // Planning ahead, the month steps forward a few months; otherwise never past this one.
   const canGoNext = planAhead
     ? first < addMonths(startOfMonth(parseDayKey(today)), MONTHS_AHEAD)
     : canShiftMonthForward(picked, today)
+  const canGoBack = !planAhead || planMonth.slice(0, 7) > today.slice(0, 7)
   const changeMonth = (n: number) => {
     if (n > 0 && !canGoNext) return
+    if (n < 0 && !canGoBack) return
     if (!planAhead) return setActiveDate(shiftViewedMonth(picked, n, today))
-    const target = shiftViewedMonth(picked, n, NO_LIMIT)
-    setActiveDate(target < today && target.slice(0, 7) === today.slice(0, 7) ? today : target)
+    setPlanMonth(dayKeyOf(addMonths(first, n)))
   }
-  const weekDays = shownWeek(picked, today, planAhead)
+  const weekDays = planAhead ? weekAhead(planDay ?? anchor, anchor) : weekBehind(picked, today)
   const turn = useToggleTurn(monthOpen)
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
-  const planDate = useHeldPlanDate(editing, model.activeDate)
+  const planning = planAhead && planDay != null
+  const shownPlanDay = useHeldPlanDate(planning, planDay)
 
-  // Plan ahead (here, the bell's "Plan it" or settings): up to the calendar, on the first of
-  // the seven days asked about (from tomorrow, or the next week's first day) with nothing planned.
+  // Plan ahead (here, the bell's "Plan it" or settings): up to the calendar, showing the seven
+  // days asked about (from tomorrow, or the next week's first day). No day is picked for you.
   const requests = usePlanWeekRequests()
   const { scrollToTop } = useFeedScroll()
   const [answered, setAnswered] = useState(requests)
@@ -481,21 +474,24 @@ function GradeCalendar({
     setAnswered(requests)
     const asked = planWeekFrom()
     const start = asked != null && asked > today ? asked : addDaysToYmd(today, 1)
-    const ahead = Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index))
-    const open = ahead.find((day) => {
-      const info = dayInfo(day)
-      return !info.planLabel && info.plannedCardio == null && !info.vacation
-    })
-    setActiveDate(open ?? ahead[0]!)
+    setAnchor(start)
+    setPlanDay(null)
+    setPlanMonth(start.slice(0, 7) + "-01")
     scrollToTop()
-  }, [requests, answered, today, dayInfo, setActiveDate, scrollToTop])
+  }, [requests, answered, today, scrollToTop])
+
+  /** A day from today on, while planning: its planner opens below (vacation days can't be planned). */
+  const choosePlanDay = (day: string) => {
+    if (day < today) return
+    setPlanDay(day)
+  }
 
   const togglePlan = () => {
     if (planAhead) {
       // Every pick saved as it was made: Save closes the planner and brings the last seven days back.
       haptic("success")
       planWeek.close()
-      setActiveDate(today)
+      setPlanDay(null)
     } else {
       planWeek.open()
     }
@@ -568,7 +564,7 @@ function GradeCalendar({
         </SlideLine>
       </FeedLeaveRow>
 
-      {/* The last seven days, or (planning) the next seven: the days give way to each other,
+      {/* The last seven days, or (planning) the seven ahead: the days give way to each other,
           the old ones out one side as the new come in from the other. The corner grades hang
           over the cells: room for them inside the clip. */}
       <Collapse open={!monthOpen} duration={420} style={styles.clip}>
@@ -578,12 +574,12 @@ function GradeCalendar({
               const date = parseDayKey(day)
               const info = dayInfo(day)
               const { workouts, cardioMinutes } = trainingTotals([info.entry])
-              const tone = info.vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes)
+              const tone = info.vacation ? VACATION_TONE : trainingDayStyle(workouts, cardioMinutes, info.entry?.steps)
               const planned = Boolean(info.planLabel) || info.plannedCardio != null
               const planText = [info.planLabel, info.plannedCardio != null ? plannedCardioText(info.plannedCardio) : null]
                 .filter(Boolean)
                 .join(" and ")
-              const isSelected = day === picked
+              const isSelected = planAhead ? day === planDay : day === picked
               const isToday = day === today
               const future = day > today
               return (
@@ -595,15 +591,15 @@ function GradeCalendar({
                 >
                   <Pop index={index} {...CALENDAR_DAYS}>
                     <Press
-                      onPress={() => setActiveDate(day)}
+                      onPress={() => (planAhead ? choosePlanDay(day) : setActiveDate(day))}
                       accessibilityState={{ selected: isSelected }}
                       accessibilityLabel={
                         format(date, "EEEE, MMMM d") +
                         ", " +
-                        (future ? (planned ? "planned " + planText : "unplanned") : tone.label) +
+                        (info.vacation ? "vacation" : future ? (planned ? "planned " + planText : "unplanned") : tone.label) +
                         (info.grade ? ", grade " + info.grade : "") +
                         (!future && planText ? ", planned " + planText : "") +
-                        (future && planAhead ? ", tap to plan" : "")
+                        (future && planAhead && !info.vacation ? ", tap to plan" : "")
                       }
                       style={styles.weekDay}
                     >
@@ -616,7 +612,9 @@ function GradeCalendar({
                         {format(date, "EEEEE")}
                       </T>
                       <View style={styles.weekCell}>
-                        <View style={[styles.weekFace, future && planAhead && !planned && styles.openFace]}>
+                        <View
+                          style={[styles.weekFace, future && planAhead && !planned && !info.vacation && styles.openFace]}
+                        >
                           <TrainingFill tone={tone} />
                           <T
                             size={rem(0.875)}
@@ -653,26 +651,45 @@ function GradeCalendar({
       {/* The month, in the same place. Planning ahead, any day from today on opens its planner. */}
       <Collapse open={monthOpen} lazy duration={520} style={styles.clip}>
         <View style={styles.month}>
-          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canGoNext} leaveByRow />
-          <MonthGrid first={first} activeDate={picked} today={today} onSelect={setActiveDate} dayInfo={dayInfo} leaveByRow />
+          <MonthNav first={first} onChangeMonth={changeMonth} canGoNext={canGoNext} canGoBack={canGoBack} leaveByRow />
+          <MonthGrid
+            first={first}
+            activeDate={planAhead ? (planDay ?? "") : picked}
+            today={today}
+            onSelect={planAhead ? choosePlanDay : setActiveDate}
+            dayInfo={dayInfo}
+            leaveByRow
+          />
         </View>
       </Collapse>
 
-      {/* Plan ahead, on a day from today on: plan it here. Each pick saves as it's made. */}
-      <Collapse open={editing} duration={520}>
-        {planDate != null && (
+      {/* Plan ahead, on a tapped day from today on: plan it here, each pick saved as it's made.
+          It opens once and stays open from day to day; only what's in it changes. */}
+      <Collapse open={planning} duration={520}>
+        {shownPlanDay != null && (
           <View style={styles.plan}>
             <Rule />
             <T v="sm" w="semibold" style={styles.planHeading} accessibilityRole="header">
-              Plan {format(parseDayKey(planDate), "EEEE, MMM d")}
+              Plan {format(parseDayKey(shownPlanDay), "EEEE, MMM d")}
             </T>
-            <PlanDay
-              key={model.userId + planDate}
-              date={planDate}
-              userId={model.userId}
-              trainingSplit={model.user.trainingSplit}
-              timeZone={model.timeZone}
-            />
+            <Swap swapKey={dayInfo(shownPlanDay).vacation ? "vacation" : "plan"}>
+              {dayInfo(shownPlanDay).vacation ? (
+                <View style={styles.planVacation}>
+                  <VacationMark size={sp(5)} radius={px(6)} />
+                  <T v="xs" c={colors.mutedForeground} style={styles.planVacationText}>
+                    You’re on vacation this day. Time off stays unplanned.
+                  </T>
+                </View>
+              ) : (
+                <PlanDay
+                  key={model.userId}
+                  date={shownPlanDay}
+                  userId={model.userId}
+                  trainingSplit={model.user.trainingSplit}
+                  timeZone={model.timeZone}
+                />
+              )}
+            </Swap>
           </View>
         )}
       </Collapse>
@@ -682,23 +699,19 @@ function GradeCalendar({
 
 /** How far ahead the month steps while planning. */
 const MONTHS_AHEAD = 3
-/** shiftViewedMonth's cap, lifted: planning may land on any day ahead. */
-const NO_LIMIT = "9999-12-31"
 
-/**
- * The seven days the week row shows. Normally the last seven, ending today (or, for a day
- * picked further back, the seven that hold it); planning ahead, the seven from tomorrow (or
- * the seven ahead that hold the picked day).
- */
-function shownWeek(picked: string, today: string, planAhead: boolean): string[] {
-  const gap = (a: string, b: string) => differenceInCalendarDays(parseDayKey(a), parseDayKey(b))
-  if (planAhead) {
-    const tomorrow = addDaysToYmd(today, 1)
-    const start = addDaysToYmd(tomorrow, Math.max(0, Math.floor(gap(picked, tomorrow) / 7)) * 7)
-    return Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index))
-  }
-  const end = addDaysToYmd(today, -Math.max(0, Math.floor(gap(today, picked) / 7)) * 7)
+/** The seven days ending today (or, for a day picked further back, the seven that hold it). */
+function weekBehind(picked: string, today: string): string[] {
+  const back = Math.max(0, Math.floor(differenceInCalendarDays(parseDayKey(today), parseDayKey(picked)) / 7)) * 7
+  const end = addDaysToYmd(today, -back)
   return Array.from({ length: 7 }, (_, index) => addDaysToYmd(end, index - 6))
+}
+
+/** Planning: the seven days from `anchor` (or, for a day further ahead, the seven that hold it). */
+function weekAhead(day: string, anchor: string): string[] {
+  const ahead = Math.max(0, Math.floor(differenceInCalendarDays(parseDayKey(day), parseDayKey(anchor)) / 7)) * 7
+  const start = addDaysToYmd(anchor, ahead)
+  return Array.from({ length: 7 }, (_, index) => addDaysToYmd(start, index))
 }
 
 /**
@@ -728,17 +741,17 @@ function tileOut(future: boolean, index: number) {
  * The day being planned, held for the length of the collapse after planning
  * ends so the panel folds away with its content instead of emptying first.
  */
-function useHeldPlanDate(planning: boolean, activeDate: string): string | null {
-  const [held, setHeld] = useState<string | null>(planning ? activeDate : null)
+function useHeldPlanDate(planning: boolean, day: string | null): string | null {
+  const [held, setHeld] = useState<string | null>(planning ? day : null)
   useEffect(() => {
     if (planning) {
-      setHeld(activeDate)
+      setHeld(day)
       return
     }
     const timer = setTimeout(() => setHeld(null), 600)
     return () => clearTimeout(timer)
-  }, [planning, activeDate])
-  return planning ? activeDate : held
+  }, [planning, day])
+  return planning ? day : held
 }
 
 const styles = StyleSheet.create({
@@ -903,4 +916,6 @@ const styles = StyleSheet.create({
     paddingVertical: sp(1.5),
   },
   plannedText: { flexShrink: 1 },
+  planVacation: { flexDirection: "row", alignItems: "center", gap: sp(2.5), paddingBottom: sp(1) },
+  planVacationText: { flex: 1, lineHeight: rem(0.75) * 1.4 },
 })
