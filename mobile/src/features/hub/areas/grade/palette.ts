@@ -67,7 +67,7 @@ export const S_RAINBOW = ["#f43f5e", "#f59e0b", "#facc15", "#22c55e", "#22d3ee",
  * weeks, the legend). Lift amber, cardio electric cyan, 10k-step green, alike in brightness
  * so any mix of them reads as one family.
  */
-export const LIFT = { fill: tw.amber300, text: tw.amber200 } as const
+export const LIFT = { fill: "#ffd21f", text: "#ffeb94" } as const
 export const CARDIO = { fill: "#38d8ff", text: "#c2f2ff" } as const
 export const STEPS = { fill: "#4cf58a", text: "#b4fccd" } as const
 
