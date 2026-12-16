@@ -31,6 +31,36 @@ describe("transactional previews", () => {
   })
 })
 
+describe("beta requester mail", () => {
+  it("confirms a request to the requester, replies to support, with no link or unsubscribe", async () => {
+    const message = await transactionalEmail({ kind: "received", email: "alex+test@example.com" })
+    expect(message.to).toEqual(["alex+test@example.com"])
+    expect(message.reply_to).toBe("support@thegridfit.com")
+    expect(message.subject).toBe("We got your theGRID beta request")
+    expect(message.html).not.toContain("<a ")
+    expect(message.html + message.text).not.toMatch(/unsubscribe/i)
+    expect(message.html).not.toContain("alex+test@example.com")
+    expect(message.inline.map((i) => i.contentId)).toEqual(["thegrid-logo", "thegrid-received"])
+    for (const line of ["Request received.", "We add testers by hand", "Reply to this email"]) {
+      expect(message.text).toContain(line)
+      expect(message.html.replace(/<[^>]+>/g, "")).toContain(line)
+    }
+  })
+
+  it("puts the TestFlight link in the button and in plain text, and refuses other links", async () => {
+    const link = "https://testflight.apple.com/join/AbC123"
+    const message = await transactionalEmail({ kind: "invite", email: "alex@example.com", link })
+    expect(message.to).toEqual(["alex@example.com"])
+    expect(message.reply_to).toBe("support@thegridfit.com")
+    expect(message.html.match(new RegExp(`href="${link}"`, "g"))).toHaveLength(2)
+    expect(message.text).toContain(link)
+    expect(message.text).toMatch(/01: Install TestFlight[\s\S]*03: Tap Install/)
+    for (const bad of ["http://testflight.apple.com/join/AbC123", "https://evil.example/join/AbC123", "https://testflight.apple.com/join/x\"><script>"]) {
+      await expect(transactionalEmail({ kind: "invite", email: "a@x.com", link: bad })).rejects.toThrow()
+    }
+  })
+})
+
 describe("account emails use the designed templates", () => {
   it("maps each code purpose to its template, with the code in both parts", async () => {
     const { codeEmail } = await import("@/lib/auth/emails")

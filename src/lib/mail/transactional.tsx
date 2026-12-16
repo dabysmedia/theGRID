@@ -8,6 +8,10 @@ type Template =
   | { kind: "reset"; code: string }
   | { kind: "welcome" | "deleted" }
   | { kind: "waitlist"; email: string; requestedAt: string }
+  /** The requester's own confirmation that their TestFlight request arrived. Transactional, never marketing. */
+  | { kind: "received"; email: string }
+  /** A beta invite with TestFlight install steps. Sent by hand only, one person at a time. */
+  | { kind: "invite"; email: string; link: string }
 
 type Content = {
   subject: string
@@ -16,8 +20,12 @@ type Content = {
   intro: string
   code?: string
   details?: [string, string][]
+  action?: { label: string; url: string; caption: string }
   note: string
 }
+
+const SUPPORT = "support@thegridfit.com"
+const TESTFLIGHT_LINK = /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]+$/
 
 function content(input: Template): Content {
   switch (input.kind) {
@@ -72,6 +80,37 @@ function content(input: Template): Content {
         ],
         note: "Reply to this email to contact the requester. No confirmation was sent.",
       }
+    case "received":
+      return {
+        subject: "We got your theGRID beta request",
+        category: "TestFlight request",
+        title: "Request received.",
+        intro: "Thanks for wanting to test theGRID. Here’s what happens next.",
+        details: [
+          ["01", "We add testers by hand, a few at a time."],
+          ["02", "If a spot opens up, your TestFlight invite comes to this address."],
+        ],
+        note: "Something wrong? Reply to this email. It comes straight to us.",
+      }
+    case "invite":
+      if (!TESTFLIGHT_LINK.test(input.link)) throw new Error("Expected a https://testflight.apple.com/join/… link")
+      return {
+        subject: "Your theGRID beta invite",
+        category: "TestFlight invite",
+        title: "You’re in.",
+        intro: "Your spot in theGRID beta is ready. Set it up on your iPhone:",
+        details: [
+          ["01", "Install TestFlight from the App Store."],
+          ["02", "On that iPhone, open the invite link below and tap Accept."],
+          ["03", "Tap Install, then open theGRID."],
+        ],
+        action: {
+          label: "Open TestFlight invite",
+          url: input.link,
+          caption: "This link is just for you. Please don’t share it.",
+        },
+        note: "Found a bug or have an idea? Reply to this email, or take a screenshot in theGRID to send it through TestFlight.",
+      }
   }
 }
 
@@ -125,9 +164,38 @@ function DetailPanel({ message, kind }: EmailProps) {
   )
 }
 
+/** Glass pill link (the broadcast letter's button recipe), then the raw link so it still works with images and styles off. */
+function Action({ action }: { action: NonNullable<Content["action"]> }) {
+  return (
+    <div style={{ marginTop: 26 }}>
+      <a href={action.url} style={{
+        display: "inline-block", borderRadius: 60, backgroundColor: "#23291a", border: "1px solid #596133",
+        backgroundImage: "linear-gradient(155deg,#40482a,#1c2217 60%,#30351e)",
+        boxShadow: "inset 0 1px 0 #ffffdf66,0 6px 16px #0005", padding: "14px 23px",
+        textDecoration: "none", fontFamily: font, fontWeight: 700, fontSize: 16, letterSpacing: "-.3px", color: "#f5ffa5",
+      }}>{action.label} <span style={{ color: lime }}>↗</span></a>
+      <p style={{ color: "#cdd2cb", fontSize: 14, lineHeight: "22px", margin: "16px 0 0", overflowWrap: "anywhere" }}>
+        Or paste this into Safari on your iPhone:<br />
+        <a href={action.url} style={{ color: lime, textDecoration: "none", fontFamily: "'Courier New', monospace", fontWeight: 700 }}>{action.url}</a>
+      </p>
+      <p style={{ color: "#abb4b6", fontSize: 14, lineHeight: "22px", margin: "6px 0 0" }}>{action.caption}</p>
+    </div>
+  )
+}
+
+/**
+ * Dot-grid notebook texture for the page (the broadcast letter's recipe). Clients that drop
+ * gradients, such as Gmail, show the plain page colour. Only the requester emails use it so far.
+ */
+const notebook = {
+  backgroundImage: "radial-gradient(circle at 1px 1px, rgba(205,220,222,.07) .6px, transparent 1px)",
+  backgroundSize: "13px 13px",
+}
+
 function TransactionalEmail({ message, kind }: EmailProps) {
   const welcome = kind === "welcome"
-  const leftAligned = welcome || kind === "deleted" || kind === "waitlist"
+  const dotted = kind === "received" || kind === "invite"
+  const leftAligned = !message.code
   const headline = (
     <h1 className={welcome ? "welcome" : "title"} style={{
       fontSize: welcome ? 66 : 42, letterSpacing: welcome ? "-3.5px" : "-2px",
@@ -157,9 +225,9 @@ function TransactionalEmail({ message, kind }: EmailProps) {
           }
         `}</style>
       </head>
-      <body style={{ backgroundColor: "#0b0e10", margin: 0, fontFamily: font }}>
+      <body style={{ backgroundColor: "#0b0e10", margin: 0, fontFamily: font, ...(dotted ? notebook : {}) }}>
         <div style={{ display: "none", maxHeight: 0, overflow: "hidden", opacity: 0 }}>{message.intro}</div>
-        <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ backgroundColor: "#0b0e10" }}>
+        <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ backgroundColor: "#0b0e10", ...(dotted ? notebook : {}) }}>
           <tbody><tr><td className="outer" align="center" style={{ padding: "32px 12px" }}>
             <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ maxWidth: 600 }}>
               <tbody>
@@ -182,6 +250,7 @@ function TransactionalEmail({ message, kind }: EmailProps) {
                   {!welcome && headline}
                   <p style={{ fontSize: 17, lineHeight: "25px", color: "#c6cccf", margin: 0 }}>{message.intro}</p>
                   <DetailPanel message={message} kind={kind} />
+                  {message.action && <Action action={message.action} />}
                   <p style={{ margin: "26px 0 0", paddingTop: 20, borderTop: "1px solid #303638", color: "#abb4b6", fontSize: 15, lineHeight: "23px" }}>{message.note}</p>
                   <p style={{ fontSize: 13, margin: "24px 0 0", color: "#959fa2" }}>thegridfit.com</p>
                 </td></tr>
@@ -218,6 +287,7 @@ export async function transactionalEmail(input: Template) {
   const text = [
     message.title, message.intro, message.code, message.code && expiry,
     ...(message.details ?? []).map(([label, value]) => label + ": " + value),
+    message.action && message.action.label + ": " + message.action.url + "\n" + message.action.caption,
     message.note, "theGRID · thegridfit.com",
   ].filter(Boolean).join("\n\n")
   return {
@@ -225,6 +295,8 @@ export async function transactionalEmail(input: Template) {
     html: await render(<TransactionalEmail message={message} kind={input.kind} />),
     text,
     inline: await inlineImages(input.kind),
-    ...(input.kind === "waitlist" ? { to: ["support@thegridfit.com"], reply_to: input.email } : {}),
+    ...(input.kind === "waitlist" ? { to: [SUPPORT], reply_to: input.email } : {}),
+    // Replies from a requester or tester land in the support inbox, not the sending address.
+    ...(input.kind === "received" || input.kind === "invite" ? { to: [input.email], reply_to: SUPPORT } : {}),
   }
 }
