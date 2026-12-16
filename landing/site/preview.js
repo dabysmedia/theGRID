@@ -112,7 +112,7 @@ function updateMotion() {
   updateVideo();
   motion.textContent = paused ? 'Play motion' : 'Pause motion';
   // Leave the mobile canvas static while the dashboard is in view.
-  if (!paused && !document.hidden && !reduced.matches && !(compact.matches && videoVisible)) {
+  if (!paused && !document.hidden && !reduced.matches) {
     frame = requestAnimationFrame(animate);
   }
 }
@@ -127,7 +127,7 @@ function updatePlaybackRate() {
 compact.addEventListener('change', updatePlaybackRate);
 reduced.addEventListener('change', updateMotion);
 new ResizeObserver(() => {
-  const scale = compact.matches ? 1 : Math.min(devicePixelRatio, 2);
+  const scale = Math.min(devicePixelRatio, 2);
   terrain.width = terrain.clientWidth * scale;
   terrain.height = terrain.clientHeight * scale;
   drawMesh();
