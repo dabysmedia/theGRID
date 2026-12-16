@@ -10,8 +10,12 @@ type Template =
   | { kind: "waitlist"; email: string; requestedAt: string }
   /** The requester's own confirmation that their TestFlight request arrived. Transactional, never marketing. */
   | { kind: "received"; email: string }
-  /** A beta invite with TestFlight install steps. Sent by hand only, one person at a time. */
-  | { kind: "invite"; email: string; link: string }
+  /**
+   * A beta invite with TestFlight install steps. Personal (default): sent by hand, one person at a
+   * time. Public: the open TestFlight link, sent automatically to waitlist requesters once the
+   * thegridfit.com flag is on; testers then create their own account in the app.
+   */
+  | { kind: "invite"; email: string; link: string; public?: boolean }
 
 type Content = {
   subject: string
@@ -78,22 +82,39 @@ function content(input: Template): Content {
           ["Email", input.email],
           ["Requested (UTC)", new Date(input.requestedAt).toISOString().replace("T", " ").slice(0, 19)],
         ],
-        note: "Reply to this email to contact the requester. No confirmation was sent.",
+        note: "Reply to this email to contact the requester. They also get an automatic confirmation.",
       }
     case "received":
       return {
-        subject: "We got your theGRID beta request",
+        subject: "You’re in line for the theGRID beta",
         category: "TestFlight request",
-        title: "Request received.",
-        intro: "Thanks for wanting to test theGRID. Here’s what happens next.",
+        title: "You’re in line.",
+        intro: "Thanks for signing up to test theGRID. Your spot is saved.",
         details: [
-          ["01", "We add testers by hand, a few at a time."],
-          ["02", "If a spot opens up, your TestFlight invite comes to this address."],
+          ["01", "The beta opens on iPhone through Apple’s TestFlight app."],
+          ["02", "When it opens, your invite link comes to this address."],
         ],
-        note: "Something wrong? Reply to this email. It comes straight to us.",
+        note: "Questions? Reply to this email. It comes straight to us.",
       }
     case "invite":
       if (!TESTFLIGHT_LINK.test(input.link)) throw new Error("Expected a https://testflight.apple.com/join/… link")
+      if (input.public) return {
+        subject: "You’re in: the theGRID beta is open",
+        category: "TestFlight invite",
+        title: "You’re in.",
+        intro: "Thanks for signing up. The theGRID beta is open, and your spot is ready. Set it up on your iPhone:",
+        details: [
+          ["01", "Install TestFlight from the App Store."],
+          ["02", "On that iPhone, tap the button below, then Accept and Install."],
+          ["03", "Open theGRID and tap “New here? Create an account”. Sign-up is open, so it takes a minute."],
+        ],
+        action: {
+          label: "Join the beta on TestFlight",
+          url: input.link,
+          caption: "Beta spots are limited, so set it up soon.",
+        },
+        note: "Found a bug or have an idea? Reply to this email, or take a screenshot in theGRID to send it through TestFlight.",
+      }
       return {
         subject: "Your theGRID beta invite",
         category: "TestFlight invite",

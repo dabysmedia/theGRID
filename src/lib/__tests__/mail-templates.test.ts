@@ -36,12 +36,12 @@ describe("beta requester mail", () => {
     const message = await transactionalEmail({ kind: "received", email: "alex+test@example.com" })
     expect(message.to).toEqual(["alex+test@example.com"])
     expect(message.reply_to).toBe("support@thegridfit.com")
-    expect(message.subject).toBe("We got your theGRID beta request")
+    expect(message.subject).toBe("You’re in line for the theGRID beta")
     expect(message.html).not.toContain("<a ")
     expect(message.html + message.text).not.toMatch(/unsubscribe/i)
     expect(message.html).not.toContain("alex+test@example.com")
     expect(message.inline.map((i) => i.contentId)).toEqual(["thegrid-logo", "thegrid-received"])
-    for (const line of ["Request received.", "We add testers by hand", "Reply to this email"]) {
+    for (const line of ["You’re in line.", "your invite link comes to this address", "Reply to this email"]) {
       expect(message.text).toContain(line)
       expect(message.html.replace(/<[^>]+>/g, "")).toContain(line)
     }
@@ -58,6 +58,17 @@ describe("beta requester mail", () => {
     for (const bad of ["http://testflight.apple.com/join/AbC123", "https://evil.example/join/AbC123", "https://testflight.apple.com/join/x\"><script>"]) {
       await expect(transactionalEmail({ kind: "invite", email: "a@x.com", link: bad })).rejects.toThrow()
     }
+  })
+
+  it("the public invite has the open link, the sign-up step, and no personal-link wording", async () => {
+    const link = "https://testflight.apple.com/join/2vfDkRzm"
+    const message = await transactionalEmail({ kind: "invite", email: "alex@example.com", link, public: true })
+    expect(message.subject).toBe("You’re in: the theGRID beta is open")
+    expect(message.html.match(new RegExp(`href="${link}"`, "g"))).toHaveLength(2)
+    expect(message.text).toMatch(/01: Install TestFlight[\s\S]*03: Open theGRID and tap “New here\? Create an account”\. Sign-up is open/)
+    expect(message.html + message.text).not.toMatch(/just for you|don’t share/i)
+    expect(message.html + message.text).not.toMatch(/unsubscribe/i)
+    expect(message.inline.map((i) => i.contentId)).toEqual(["thegrid-logo", "thegrid-invite"])
   })
 })
 
