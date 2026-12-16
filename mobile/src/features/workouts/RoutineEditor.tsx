@@ -57,6 +57,7 @@ import {
   type MachineSelection,
 } from "@/lib/workouts/machine-selection"
 
+import { localFilePart } from "~/api/filePart"
 import { apiFetch } from "~/api/client"
 import { coverImageUri } from "~/features/hub/areas/training/parts"
 import { getRememberedMachine } from "~/features/workouts/active/storage"
@@ -299,7 +300,7 @@ export function RoutineEditor({
       } else {
         const type = asset.mimeType ?? "image/jpeg"
         const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg"
-        fd.append("file", { uri: asset.uri, name: asset.fileName ?? `cover.${ext}`, type } as unknown as Blob)
+        fd.append("file", localFilePart(asset.uri, asset.fileName ?? `cover.${ext}`, type))
       }
       const res = await apiFetch("/api/workout-templates/cover", { method: "POST", body: fd })
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string }

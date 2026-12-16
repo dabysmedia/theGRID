@@ -24,6 +24,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
+import { localFilePart } from "~/api/filePart"
 import { apiFetch } from "~/api/client"
 import { BackPill, CaptureButton, FOOD_PRIMARY, surfaceCard } from "~/features/foodlog/capture/parts"
 import type { PhotoEstimatePrefill } from "~/features/foodlog/types"
@@ -86,7 +87,7 @@ function filePart(asset: ImagePicker.ImagePickerAsset): Blob {
     extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : extension === "gif" ? "image/gif" : "image/jpeg"
   const type = asset.mimeType && ALLOWED_TYPES.includes(asset.mimeType) ? asset.mimeType : fromExtension
   const name = asset.fileName ?? `meal.${type.split("/")[1].replace("jpeg", "jpg")}`
-  return { uri: asset.uri, name, type } as unknown as Blob
+  return localFilePart(asset.uri, name, type)
 }
 
 async function readError(response: Response, fallback: string): Promise<{ data: unknown; error: string }> {

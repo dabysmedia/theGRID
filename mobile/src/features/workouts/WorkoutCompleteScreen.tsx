@@ -34,6 +34,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from "react-nativ
 import { JOURNAL_CONTENT_MAX, type AttachedStats } from "@/lib/journal"
 import type { WorkoutRecap } from "@/lib/workouts/workout-recap"
 
+import { localFilePart } from "~/api/filePart"
 import { apiFetch } from "~/api/client"
 import { useLogSaved } from "~/data/query"
 import { parseDayKey } from "~/state/ActiveDate"
@@ -277,7 +278,7 @@ export function WorkoutCompleteScreen({
       } else {
         const type = asset.mimeType ?? "image/jpeg"
         const name = asset.fileName ?? `progress.${type === "image/png" ? "png" : "jpg"}`
-        body.append("file", { uri: asset.uri, name, type } as unknown as Blob)
+        body.append("file", localFilePart(asset.uri, name, type))
       }
       const res = await apiFetch("/api/journal/upload", { method: "POST", body })
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string }

@@ -12,6 +12,7 @@ import * as ImagePicker from "expo-image-picker"
 import { Platform } from "react-native"
 
 import { apiFetch } from "~/api/client"
+import { localFilePart } from "~/api/filePart"
 
 /** The server's own limit (src/lib/upload-image.ts): checked here first, so nothing that big is sent. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -81,7 +82,7 @@ export async function uploadImage<T = unknown>(path: string, asset: ImagePicker.
     const file = asset.file ?? (await (await fetch(asset.uri)).blob())
     form.append("file", file, name)
   } else {
-    form.append("file", { uri: asset.uri, name, type } as unknown as Blob)
+    form.append("file", localFilePart(asset.uri, name, type))
   }
   // No Content-Type of our own: fetch sets multipart with its boundary.
   const response = await apiFetch(path, { method: "POST", body: form })

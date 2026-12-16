@@ -27,6 +27,7 @@ import { LEGACY_MEAL_TYPE_FOR_SLOT, type MealSlot } from "@/lib/calories/meal-sl
 import { inferSavedFoodCategory, type SavedFoodCategory } from "@/lib/calories/saved-food-category"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
+import { localFilePart } from "~/api/filePart"
 import { apiFetch } from "~/api/client"
 import type { CatalogFoodResult, FoodLogRequest, PhotoEstimatePrefill, PortionSelection } from "~/features/foodlog/types"
 import { useUser } from "~/session/SessionContext"
@@ -569,7 +570,7 @@ export function useLogFood({
       if (Platform.OS === "web") {
         form.append("file", await (await fetch(file.uri)).blob(), file.name)
       } else {
-        form.append("file", { uri: file.uri, name: file.name, type: file.type } as unknown as Blob)
+        form.append("file", localFilePart(file.uri, file.name, file.type))
       }
       const { ok, data } = await call("/api/recipes/upload", { method: "POST", body: form })
       const url = data != null && typeof data === "object" && "url" in data ? data.url : null

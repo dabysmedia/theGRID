@@ -17,6 +17,7 @@ import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native"
 import { JOURNAL_CONTENT_MAX, JOURNAL_MAX_IMAGES, type AttachedStats } from "@/lib/journal"
 
 import { apiFetch } from "~/api/client"
+import { localFilePart } from "~/api/filePart"
 import { apiSend } from "~/data/query"
 import { MOODS, photoUri, type JournalEntry } from "~/features/journal/model"
 import { StatsPicker } from "~/features/journal/StatsPicker"
@@ -38,7 +39,7 @@ function filePart(asset: ImagePicker.ImagePickerAsset): Blob {
   if (asset.file) return asset.file
   const type = asset.mimeType && ALLOWED_TYPES.includes(asset.mimeType) ? asset.mimeType : "image/jpeg"
   const name = asset.fileName ?? `progress.${type.split("/")[1].replace("jpeg", "jpg")}`
-  return { uri: asset.uri, name, type } as unknown as Blob
+  return localFilePart(asset.uri, name, type)
 }
 
 async function uploadPhoto(asset: ImagePicker.ImagePickerAsset): Promise<string> {
