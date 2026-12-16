@@ -5,12 +5,12 @@
  * to the list it came from. The view itself is PortionView; this is the state
  * behind it (moved here from FoodBrowser, as the web's UnifiedFoodSearch keeps it).
  */
-import { Bookmark, Check, EyeOff, PencilLine, type LucideIcon } from "lucide-react-native"
+import { BookmarkCheck, BookmarkPlus, Check, EyeOff, PencilLine, Trash2, type LucideIcon } from "lucide-react-native"
 import { useState } from "react"
 import { ActivityIndicator, Keyboard, StyleSheet } from "react-native"
 
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
-import type { SavedMeal } from "@/lib/calories/log-food"
+import type { DraftMealItem, SavedMeal } from "@/lib/calories/log-food"
 import {
   availableFoodUnits,
   convertFoodAmount,
@@ -25,15 +25,33 @@ import { showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import { PortionView, type PortionBasis } from "~/features/foodlog/PortionView"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
 import type { FoodActions } from "~/features/foodlog/useFoodActions"
-import { fg, mutedFg, px, radius, sp, white } from "~/theme"
+import { colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 
 export type SelectedFood =
   | { kind: "catalog"; food: CatalogFoodResult }
   | { kind: "saved"; food: SavedMeal }
   | { kind: "frequent"; food: FrequentFoodSuggestion }
+  /** A food already in the meal (one being built, or a logged block being edited). */
+  | { kind: "draft"; food: DraftMealItem }
 
-export const nameOf = (selected: SelectedFood) => (selected.kind === "catalog" ? selected.food.food_name : selected.food.name)
+/** A food from the lists (everything but one already in the meal). */
+export type ListedFood = Exclude<SelectedFood, { kind: "draft" }>
+
+export const nameOf = (selected: SelectedFood) =>
+  selected.kind === "catalog"
+    ? selected.food.food_name
+    : selected.kind === "draft"
+      ? selected.food.description || "Food"
+      : selected.food.name
+
+/** A meal food's amount as it was added: its portion, which its quantity multiplies. */
+function draftBasis(item: DraftMealItem): { amount: number; unit: FoodMeasurementUnit } {
+  return {
+    amount: item.portionAmount && item.portionAmount > 0 ? item.portionAmount : 1,
+    unit: isFoodMeasurementUnit(item.portionUnit) ? item.portionUnit : "serving",
+  }
+}
 
 export function frequentUnit(food: FrequentFoodSuggestion): FoodMeasurementUnit {
   return isFoodMeasurementUnit(food.portionUnit) ? food.portionUnit : "serving"
@@ -48,9 +66,11 @@ type PortionTargets = {
   onAddFrequent: (food: FrequentFoodSuggestion, portion: PortionSelection) => void
   /** After a food is added from its portion view (the browser shows "… added to meal"). */
   onAdded: (name: string) => void
+  /** A food already in the meal, changed in its details view. */
+  onUpdateDraft: (id: string, patch: Pick<DraftMealItem, "quantity" | "portionAmount" | "portionUnit">) => void
 }
 
-export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded }: PortionTargets) {
+export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded, onUpdateDraft }: PortionTargets) {
   const [selected, setSelected] = useState<SelectedFood | null>(null)
   const [customWeight, setCustomWeight] = useState("")
   const [amount, setAmount] = useState("1")
@@ -69,6 +89,15 @@ export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded }:
           carbs: selected.food.carbs,
           fat: selected.food.fat,
         }
+      : selected.kind === "draft"
+        ? {
+            ...draftBasis(selected.food),
+            weightG: typedWeight,
+            calories: selected.food.unitCalories,
+            protein: selected.food.unitProtein,
+            carbs: selected.food.unitCarbs,
+            fat: selected.food.unitFat,
+          }
       : {
           amount: selected.kind === "frequent" ? selected.food.portionAmount || 1 : selected.food.servingAmount || 1,
           unit: selected.kind === "frequent" ? frequentUnit(selected.food) : selected.food.servingUnit || "serving",
@@ -93,6 +122,15 @@ export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded }:
 
   function open(next: SelectedFood) {
     setCustomWeight("")
+    if (next.kind === "draft") {
+      // Opens on the amount in the meal, in the unit it was logged in.
+      const { amount: basisAmount, unit: basisUnit } = draftBasis(next.food)
+      Keyboard.dismiss()
+      setSelected(next)
+      setUnit(basisUnit)
+      setAmount(String(Math.round(basisAmount * next.food.quantity * 100) / 100))
+      return
+    }
     const basisUnit =
       next.kind === "catalog" ? "serving" : next.kind === "frequent" ? frequentUnit(next.food) : next.food.servingUnit || "serving"
     const basisAmount =
@@ -114,6 +152,17 @@ export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded }:
   function confirm() {
     if (!selected || multiplier == null || multiplier <= 0) return
     Keyboard.dismiss()
+    if (selected.kind === "draft") {
+      // The quantity stays a multiple of the portion it was added at (its numbers and any
+      // FatSecret servings scale by it); the portion is restated in the unit now chosen.
+      onUpdateDraft(selected.food.id, {
+        quantity: multiplier,
+        portionAmount: Math.round((numericAmount / multiplier) * 10000) / 10000,
+        portionUnit: unit,
+      })
+      setSelected(null)
+      return
+    }
     onAdded(nameOf(selected))
     const portion = { amount: numericAmount, unit, multiplier }
     if (selected.kind === "catalog") onAddCatalog(selected.food, portion)
@@ -140,9 +189,9 @@ export function usePortion({ onAddCatalog, onAddSaved, onAddFrequent, onAdded }:
 
 /**
  * The portion view for whatever food is open; nothing while none is. Under
- * the food's name, what else can be done with it: a saved food is edited, a
- * suggestion hidden from picks, a database food kept in the library (the
- * actions that sat beside every row before).
+ * the food's name, what else can be done with it: any food kept with the saved
+ * foods or taken off them (Save food ↔ Saved), a saved food edited, a
+ * suggestion hidden from picks.
  */
 export function PortionPanel({
   portion,
@@ -150,38 +199,88 @@ export function PortionPanel({
   accent,
   actions,
   onEditSaved,
+  onRemoveDraft,
 }: {
   portion: PortionState
   slotLabel: string
   accent: string
   actions: FoodActions
   onEditSaved: (food: SavedMeal) => void
+  /** Takes a food out of the meal (from its details view). */
+  onRemoveDraft: (id: string) => void
 }) {
   const { selected, basis } = portion
   if (!selected || !basis) return null
-  const action =
-    selected.kind === "saved" ? (
-      <FoodAction icon={PencilLine} label="Edit saved food" onPress={() => onEditSaved(selected.food)} />
-    ) : selected.kind === "frequent" ? (
-      <FoodAction
-        icon={EyeOff}
-        label="Hide from picks"
-        disabled={actions.suggestionBusy}
-        onPress={() => {
-          void actions.changeSuggestion(selected.food.name, true)
-          portion.close()
-        }}
-      />
-    ) : actions.savedIds.has(selected.food.food_id) ? (
-      <FoodAction icon={Check} label="Saved" disabled onPress={() => {}} />
-    ) : (
-      <FoodAction
-        icon={Bookmark}
-        label="Save food"
-        busy={actions.savingId === selected.food.food_id}
-        onPress={() => void actions.saveCatalogFood(selected.food)}
+  if (selected.kind === "draft") {
+    const item = selected.food
+    return (
+      <PortionView
+        name={nameOf(selected)}
+        subtitle={`In ${slotLabel.toLowerCase()}`}
+        artwork={<FoodArtwork src={item.imageUrl ?? null} label={nameOf(selected)} />}
+        basis={basis}
+        amount={portion.amount}
+        onAmount={portion.setAmount}
+        unit={portion.unit}
+        onUnit={portion.setUnit}
+        unitOptions={availableFoodUnits(basis.unit, basis.weightG)}
+        customWeight={portion.customWeight}
+        onCustomWeight={portion.setCustomWeight}
+        multiplier={portion.multiplier}
+        slotLabel={slotLabel}
+        accent={accent}
+        actions={
+          <FoodAction
+            icon={Trash2}
+            label="Remove from meal"
+            onPress={() => {
+              onRemoveDraft(item.id)
+              portion.close()
+            }}
+          />
+        }
+        attribution={Boolean(item.fatsecret)}
+        confirmLabel="Update"
+        confirmIcon={Check}
+        onConfirm={portion.confirm}
       />
     )
+  }
+  const saved = actions.isSaved(selected)
+  const saveToggle = (
+    <FoodAction
+      key="save"
+      icon={saved ? BookmarkCheck : BookmarkPlus}
+      label={saved ? "Saved" : "Save food"}
+      a11yLabel={saved ? "Remove from saved foods" : "Save food"}
+      on={saved}
+      busy={actions.saveBusy}
+      onPress={() => void actions.toggleSaved(selected)}
+    />
+  )
+  const action = (
+    <>
+      {saveToggle}
+      {selected.kind === "saved" ? (
+        <FoodAction icon={PencilLine} label="Edit" onPress={() => onEditSaved(selected.food)} />
+      ) : selected.kind === "frequent" ? (
+        <FoodAction
+          icon={EyeOff}
+          label="Hide from picks"
+          disabled={actions.suggestionBusy}
+          onPress={() => {
+            void actions.changeSuggestion(selected.food.name, true)
+            portion.close()
+          }}
+        />
+      ) : null}
+      {actions.saveError?.food === selected.food ? (
+        <Tx size={px(11)} c={colors.destructive} style={styles.actionError}>
+          {actions.saveError.message}
+        </Tx>
+      ) : null}
+    </>
+  )
   const image = selected.kind === "catalog" ? selected.food.image_url : selected.food.imageUrl
   return (
     <PortionView
@@ -216,31 +315,36 @@ export function PortionPanel({
 function FoodAction({
   icon: Icon,
   label,
+  a11yLabel,
   onPress,
   disabled,
   busy,
+  on,
 }: {
   icon: LucideIcon
   label: string
+  a11yLabel?: string
   onPress: () => void
   disabled?: boolean
   busy?: boolean
+  /** Lit: the food is in that state (Saved). */
+  on?: boolean
 }) {
   return (
     <Press
       onPress={onPress}
       disabled={disabled || busy}
       pressedOpacity={0.6}
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || busy, busy }}
-      style={styles.action}
+      accessibilityLabel={a11yLabel ?? label}
+      accessibilityState={{ disabled: disabled || busy, busy, selected: on }}
+      style={[styles.action, on && styles.actionOn]}
     >
       {busy ? (
         <ActivityIndicator size="small" color={mutedFg(0.6)} style={styles.spinner} />
       ) : (
-        <Icon size={sp(3.5)} color={mutedFg(0.75)} strokeWidth={2} />
+        <Icon size={sp(3.5)} color={on ? fg(0.92) : mutedFg(0.75)} strokeWidth={2} />
       )}
-      <Tx size={px(11)} w="medium" c={fg(0.78)}>
+      <Tx size={px(11)} w="medium" c={on ? fg(0.92) : fg(0.78)}>
         {label}
       </Tx>
     </Press>
@@ -259,5 +363,7 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.04),
     paddingHorizontal: sp(3),
   },
+  actionOn: { borderColor: white(0.22), backgroundColor: white(0.1) },
+  actionError: { width: "100%" },
   spinner: { width: sp(3.5), height: sp(3.5), transform: [{ scale: 0.6 }] },
 })

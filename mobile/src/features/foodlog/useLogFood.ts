@@ -51,6 +51,32 @@ function send(method: "POST" | "PUT", path: string, body: unknown) {
   return call(path, { method, headers: JSON_HEADERS, body: JSON.stringify(body) })
 }
 
+/** A food that can be kept with the saved foods or taken off them. */
+export type SaveTarget =
+  | { kind: "catalog"; food: CatalogFoodResult }
+  | { kind: "saved"; food: SavedMeal }
+  | { kind: "frequent"; food: FrequentFoodSuggestion }
+
+/** What a saved food made from this one would be matched on: its FatSecret ids, else name and calories. */
+function saveProbeOf(target: SaveTarget) {
+  if (target.kind === "catalog") {
+    const food = target.food
+    return {
+      name: food.brand_name ? `${food.food_name} (${food.brand_name})` : food.food_name,
+      calories: Math.round(food.calories ?? 0),
+      fatsecretFoodId: food.source === "fatsecret" ? food.fatsecret_food_id : undefined,
+      fatsecretServingId: food.source === "fatsecret" ? food.fatsecret_serving_id : undefined,
+    }
+  }
+  const food = target.food
+  return {
+    name: food.name,
+    calories: Math.round(food.calories),
+    fatsecretFoodId: food.fatsecretFoodId ?? undefined,
+    fatsecretServingId: food.fatsecretServingId ?? undefined,
+  }
+}
+
 /** The server's own message, when it sent one. */
 function errorOf(data: unknown): string | null {
   return data != null && typeof data === "object" && "error" in data && typeof data.error === "string"
@@ -704,6 +730,84 @@ export function useLogFood({
     }
   }
 
+  /** The saved food a pick, a database food or a saved food stands for, if it is saved. */
+  function savedMealFor(target: SaveTarget): SavedMeal | undefined {
+    // A saved food taken off and put back is a new row: after its id, match it like any food.
+    if (target.kind === "saved") {
+      const same = savedMeals.find((meal) => meal.id === target.food.id)
+      if (same) return same
+    }
+    const probe = saveProbeOf(target)
+    return savedMeals.find((meal) =>
+      probe.fatsecretFoodId && meal.fatsecretFoodId
+        ? meal.fatsecretFoodId === probe.fatsecretFoodId && meal.fatsecretServingId === probe.fatsecretServingId
+        : meal.name.trim().toLowerCase() === probe.name.trim().toLowerCase() && meal.calories === probe.calories,
+    )
+  }
+
+  /** Keeps a food with the saved foods: a pick, a database or restaurant food, or a saved one put back. */
+  async function saveToSavedFoods(target: SaveTarget): Promise<boolean> {
+    if (savedMealFor(target)) return true
+    if (target.kind === "catalog") return handleSaveSearchFood(target.food)
+    const food = target.food
+    const body =
+      target.kind === "saved"
+        ? {
+            name: food.name,
+            mealTags: savedMealTagList(target.food),
+            foodCategory: target.food.foodCategory,
+            calories: food.calories,
+            protein: food.protein,
+            carbs: food.carbs,
+            fat: food.fat,
+            imageUrl: food.imageUrl,
+            servingAmount: target.food.servingAmount,
+            servingUnit: target.food.servingUnit,
+            servingWeightG: target.food.servingWeightG,
+            ...fatsecretRequestFields(fatsecretRefOfRow(target.food)),
+          }
+        : {
+            name: food.name,
+            mealTags: [LEGACY_MEAL_TYPE_FOR_SLOT[mealSlot]],
+            calories: Math.round(food.calories),
+            protein: food.protein,
+            carbs: food.carbs,
+            fat: food.fat,
+            imageUrl: food.imageUrl,
+            servingAmount: target.food.portionAmount,
+            servingUnit: target.food.portionUnit,
+            ...fatsecretRequestFields(fatsecretRefOfRow(target.food)),
+          }
+    try {
+      const { ok, data } = await send("POST", "/api/saved-meals", body)
+      if (!ok) return false
+      const saved = data as SavedMeal
+      setSavedMeals((current) => [saved, ...current.filter((meal) => meal.id !== saved.id)])
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Takes a food off the saved foods at once (the details view offers Save again to undo it). */
+  async function removeFromSavedFoods(target: SaveTarget): Promise<boolean> {
+    const meal = savedMealFor(target)
+    if (!meal) return true
+    try {
+      const { ok } = await call(`/api/saved-meals?id=${meal.id}`, { method: "DELETE" })
+      if (!ok) return false
+      suggestionsChanged()
+      setSavedMeals((previous) => previous.filter((item) => item.id !== meal.id))
+      // A food already in the meal being built keeps its numbers.
+      setDraftMealItems((previous) =>
+        previous.map((item) => (item.savedMealId === meal.id ? { ...item, savedMealId: undefined } : item)),
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
   function requestDeleteSavedMeal(id: string, name: string) {
     setPendingSavedDelete({ id, name })
   }
@@ -800,6 +904,9 @@ export function useLogFood({
     handlePostMealToDay,
     handleSaveCurrentAsFrequent,
     handleSaveSearchFood,
+    savedMealFor,
+    saveToSavedFoods,
+    removeFromSavedFoods,
     handleRecipeImage,
     handleSaveRecipe,
     resetRecipeCreator,

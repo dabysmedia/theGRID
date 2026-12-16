@@ -56,7 +56,7 @@ import {
   ShelfNote,
 } from "~/features/foodlog/parts"
 import type { FoodActions } from "~/features/foodlog/useFoodActions"
-import { frequentUnit, nameOf, type SelectedFood } from "~/features/foodlog/portion"
+import { frequentUnit, nameOf, type ListedFood } from "~/features/foodlog/portion"
 import { FatSecretAttribution, showsFatSecret } from "~/features/foodlog/FatSecretAttribution"
 import { Pulse, Reveal, useHeld } from "~/features/profile/motion"
 import type { CatalogFoodResult, PortionSelection } from "~/features/foodlog/types"
@@ -90,7 +90,7 @@ type FoodItem = {
   image: string | null
   recipe?: boolean
   /** What the row opens and adds. */
-  target: SelectedFood | { kind: "recipe"; recipe: Recipe }
+  target: ListedFood | { kind: "recipe"; recipe: Recipe }
 }
 
 /** What a shelf's card holds, top to bottom. */
@@ -111,7 +111,7 @@ type Shelf = {
   /** The card's colour; null is a neutral card. */
   accent: string | null
   strong?: boolean
-  action?: "newRecipe"
+  action?: "newRecipe" | "newSaved"
   parts: ShelfPart[]
 }
 
@@ -144,6 +144,7 @@ export function FoodBrowser({
   suggestionRevision,
   onSuggestionsChanged,
   onCreateRecipe,
+  onNewSavedFood,
   onAddCatalog,
   onAddSaved,
   onAddFrequent,
@@ -166,12 +167,14 @@ export function FoodBrowser({
   onSuggestionsChanged: () => void
   /** Opens the recipe builder from the Recipes shelf. */
   onCreateRecipe: () => void
+  /** New on Saved foods: Quick add, where a food is typed in and saved. */
+  onNewSavedFood: () => void
   onAddCatalog: (food: CatalogFoodResult, portion: PortionSelection) => void
   onAddSaved: (food: SavedMeal, portion: PortionSelection) => void
   onAddFrequent: (food: FrequentFoodSuggestion, portion: PortionSelection) => void
   onAddRecipe: (recipe: Recipe) => void
   /** A food was tapped: the screen opens its details. */
-  onOpenFood: (food: SelectedFood) => void
+  onOpenFood: (food: ListedFood) => void
   /** Hiding and restoring suggestions, shared with the details view. */
   actions: FoodActions
   /** The last food added from a portion view; a new id shows "… added to meal" again. */
@@ -376,7 +379,7 @@ export function FoodBrowser({
   })()
 
   /** The + button logs the food at its usual portion, with no extra screen. */
-  function addNow(next: SelectedFood) {
+  function addNow(next: ListedFood) {
     setAddedName(nameOf(next))
     if (next.kind === "catalog") {
       onAddCatalog(next.food, { amount: 1, unit: "serving", multiplier: 1 })
@@ -448,7 +451,7 @@ export function FoodBrowser({
     icon: LucideIcon,
     title: string,
     accent: string | null,
-    extra: { caption?: string; action?: "newRecipe"; strong?: boolean } = {},
+    extra: { caption?: string; action?: "newRecipe" | "newSaved"; strong?: boolean } = {},
   ): ShelfPart[] => {
     const parts: ShelfPart[] = []
     items.push({ type: "shelf", key, icon, title, accent, parts, ...extra })
@@ -483,8 +486,19 @@ export function FoodBrowser({
       const parts = shelf("picks", Sparkles, `${slotLabel} picks`, slotAccent, { caption: "Most logged", strong: true })
       for (const food of picks) parts.push(frequentRow(food, `pick-${food.id}`))
     }
-    if (matchingSaved.length > 0) {
-      const parts = shelf("saved", Bookmark, "Saved foods", FOOD_COLOR, { caption: `${visibleSaved.length}` })
+    {
+      // Always here, so New is always one tap away; Save food on any food's details adds one too.
+      const parts = shelf("saved", Bookmark, "Saved foods", null, {
+        caption: matchingSaved.length > 0 ? `${visibleSaved.length}` : undefined,
+        action: "newSaved",
+      })
+      if (matchingSaved.length === 0) {
+        parts.push({
+          type: "note",
+          key: "saved-empty",
+          text: "Tap Save food on any food to keep it here, or New to add your own.",
+        })
+      }
       const grouped = savedCategoryOptions.length > 1
       if (grouped) {
         parts.push({
@@ -499,7 +513,6 @@ export function FoodBrowser({
         for (const food of group.items) parts.push(savedRow(food, `saved-${food.id}`))
       }
     }
-    if (picks.length === 0 && matchingSaved.length === 0) items.push({ type: "empty", key: "empty" })
     recipesShelf("Build a recipe once — the ingredients, the photo, the totals — then log the whole thing in a tap.")
     if (hiddenFoods.length > 0) items.push({ type: "hiddenList", key: "hidden-list" })
   }
@@ -590,7 +603,6 @@ export function FoodBrowser({
             key={part.key}
             value={libraryCategory}
             options={part.options}
-            accent={FOOD_COLOR}
             onChange={setLibraryCategory}
           />
         ) : (
@@ -637,6 +649,13 @@ export function FoodBrowser({
             trailing={
               item.action === "newRecipe" ? (
                 <Press onPress={onCreateRecipe} accessibilityLabel="New recipe" hitSlop={8} style={styles.newPill}>
+                  <Plus size={sp(3)} color={fg(0.75)} strokeWidth={2} />
+                  <T v="hudMicro" c={fg(0.75)}>
+                    New
+                  </T>
+                </Press>
+              ) : item.action === "newSaved" ? (
+                <Press onPress={onNewSavedFood} accessibilityLabel="New saved food" hitSlop={8} style={styles.newPill}>
                   <Plus size={sp(3)} color={fg(0.75)} strokeWidth={2} />
                   <T v="hudMicro" c={fg(0.75)}>
                     New

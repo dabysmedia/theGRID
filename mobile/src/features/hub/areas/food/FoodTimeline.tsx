@@ -86,7 +86,7 @@ export function FoodTimeline({
   target: number
   onAdd: (slot: MealSlot) => void
   /** Opens the whole block for editing: change amounts, remove, or add to it. */
-  onEditBlock: (slot: MealSlot) => void
+  onEditBlock: (slot: MealSlot, entryId?: string) => void
   onQuickAdd: (slot: MealSlot, food: FrequentFoodSuggestion) => void
   onRetry: () => void
 }) {
@@ -167,7 +167,7 @@ function TimelineBlocks({
   quickAddPendingId: string | null
   target: number
   onAdd: (slot: MealSlot) => void
-  onEditBlock: (slot: MealSlot) => void
+  onEditBlock: (slot: MealSlot, entryId?: string) => void
   onQuickAdd: (slot: MealSlot, food: FrequentFoodSuggestion) => void
 }) {
   const dayCalories = groups.reduce((sum, group) => sum + group.totals.calories, 0)
@@ -264,7 +264,7 @@ function SlotBlock({
   quickAddPendingId: string | null
   barScale: number
   onAdd: (slot: MealSlot) => void
-  onEditBlock: (slot: MealSlot) => void
+  onEditBlock: (slot: MealSlot, entryId?: string) => void
   onQuickAdd: (slot: MealSlot, food: FrequentFoodSuggestion) => void
 }) {
   const { slot, entries, totals } = group
@@ -437,7 +437,7 @@ function EntryRow({
 }: {
   entry: CalorieEntry
   slot: MealSlot
-  onEditBlock: (slot: MealSlot) => void
+  onEditBlock: (slot: MealSlot, entryId?: string) => void
 }) {
   const portion = formatFoodPortion(entry.portionAmount, entry.portionUnit)
   const hasMacros = entry.protein != null || entry.fat != null || entry.carbs != null
@@ -445,9 +445,9 @@ function EntryRow({
 
   return (
     <Press
-      onPress={() => onEditBlock(slot)}
+      onPress={() => onEditBlock(slot, entry.id)}
       pressedOpacity={0.7}
-      accessibilityLabel={`Edit ${MEAL_SLOT_LABEL[slot].toLowerCase()} — ${label}, ${entry.calories.toLocaleString()} calories`}
+      accessibilityLabel={`Edit ${label}, ${entry.calories.toLocaleString()} calories`}
       style={styles.entry}
     >
       <FoodThumb imageUrl={entry.imageUrl} label={label} size={sp(9)} radius={ROUND["2xl"]} />

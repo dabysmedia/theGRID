@@ -142,7 +142,9 @@ export function LogFoodComposer({
 
   const actions = useFoodActions({
     onSuggestionsChanged: state.suggestionsChanged,
-    onSaveCatalog: state.handleSaveSearchFood,
+    isSaved: (target) => state.savedMealFor(target) != null,
+    onSave: state.saveToSavedFoods,
+    onRemove: state.removeFromSavedFoods,
   })
 
   const portion = usePortion({
@@ -150,7 +152,22 @@ export function LogFoodComposer({
     onAddSaved: state.handleUseSavedMeal,
     onAddFrequent: state.handleUseFrequentFood,
     onAdded: (name) => setAdded({ name, id: Date.now() }),
+    onUpdateDraft: (id, patch) =>
+      setDraftMealItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item))),
   })
+  const removeDraft = (id: string) => setDraftMealItems((current) => current.filter((item) => item.id !== id))
+  const openDraft = (item: DraftMealItem) => portion.open({ kind: "draft", food: item })
+
+  // Opened from a food in the hub's timeline: straight to that food's details, the block's meal behind it.
+  const focusedOnce = useRef(false)
+  useEffect(() => {
+    if (focusedOnce.current || !request.focusEntryId) return
+    focusedOnce.current = true
+    const item = draftMealItems.find((candidate) => candidate.entryId === request.focusEntryId)
+    if (item) openDraft(item)
+    // Once per opening, with the meal as it arrived.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const editingEntry = state.editingEntry != null
   const editingMeal = state.editingMeal != null
@@ -320,6 +337,7 @@ export function LogFoodComposer({
       keyboardOpen={keyboardOpen}
       buildingRecipe={state.showRecipeCreator}
       onBackToRecipe={() => setRecipeOpen(true)}
+      onOpenItem={openDraft}
     />
   ) : undefined
 
@@ -335,6 +353,10 @@ export function LogFoodComposer({
       setDraftMealItems([])
       state.setShowRecipeCreator(true)
       setRecipeOpen(true)
+    },
+    onNewSavedFood: () => {
+      Keyboard.dismiss()
+      goTo("manual")
     },
     onAddCatalog: state.handleFoodSelect,
     onAddSaved: state.handleUseSavedMeal,
@@ -535,6 +557,7 @@ export function LogFoodComposer({
                 portion.close()
                 state.openEditSavedMeal(food)
               }}
+              onRemoveDraft={removeDraft}
             />
           </SlideOver>
         </View>

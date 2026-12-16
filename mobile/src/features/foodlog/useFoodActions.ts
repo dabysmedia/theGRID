@@ -1,6 +1,7 @@
 /**
  * What can be done to a food besides logging it: hide one the app keeps
- * suggesting (and bring it back), or keep a database food in the library.
+ * suggesting (and bring it back), or keep a food with the saved foods and take
+ * it off again.
  * The log-food screen owns these, so the lists and a food's details view share
  * one state: a food hidden from its details shows "Hidden from picks · Undo"
  * in the list it came back to, and one saved there shows as saved everywhere.
@@ -9,25 +10,29 @@
 import { useState } from "react"
 
 import { apiFetch } from "~/api/client"
-import type { CatalogFoodResult } from "~/features/foodlog/types"
+import type { SaveTarget } from "~/features/foodlog/useLogFood"
 import { haptic } from "~/ui/haptics"
 
 export type FoodActions = ReturnType<typeof useFoodActions>
 
 export function useFoodActions({
   onSuggestionsChanged,
-  onSaveCatalog,
+  isSaved,
+  onSave,
+  onRemove,
 }: {
   /** The suggestions changed: the lists read them again. */
   onSuggestionsChanged: () => void
-  onSaveCatalog: (food: CatalogFoodResult) => Promise<boolean>
+  isSaved: (target: SaveTarget) => boolean
+  onSave: (target: SaveTarget) => Promise<boolean>
+  onRemove: (target: SaveTarget) => Promise<boolean>
 }) {
   const [suggestionBusy, setSuggestionBusy] = useState(false)
   const [suggestionError, setSuggestionError] = useState<string | null>(null)
   /** The food just hidden, for the "Hidden from picks · Undo" line. */
   const [hiddenName, setHiddenName] = useState<string | null>(null)
-  const [savingId, setSavingId] = useState<string | null>(null)
-  const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
+  const [saveBusy, setSaveBusy] = useState(false)
+  const [saveError, setSaveError] = useState<{ food: SaveTarget["food"]; message: string } | null>(null)
 
   async function changeSuggestion(name: string, hidden: boolean) {
     if (suggestionBusy) return
@@ -49,16 +54,21 @@ export function useFoodActions({
     }
   }
 
-  async function saveCatalogFood(food: CatalogFoodResult) {
-    if (savingId) return
-    setSavingId(food.food_id)
+  /** Save food ↔ Saved: keeps the food with the saved foods, or takes it off. */
+  async function toggleSaved(target: SaveTarget) {
+    if (saveBusy) return
+    const saved = isSaved(target)
+    setSaveBusy(true)
+    setSaveError(null)
     try {
-      if (await onSaveCatalog(food)) {
-        haptic("success")
-        setSavedIds((current) => new Set(current).add(food.food_id))
-      }
+      if (await (saved ? onRemove(target) : onSave(target))) haptic(saved ? "light" : "success")
+      else
+        setSaveError({
+          food: target.food,
+          message: saved ? "Could not remove it. Please try again." : "Could not save it. Please try again.",
+        })
     } finally {
-      setSavingId(null)
+      setSaveBusy(false)
     }
   }
 
@@ -67,8 +77,9 @@ export function useFoodActions({
     suggestionError,
     hiddenName,
     changeSuggestion,
-    savingId,
-    savedIds,
-    saveCatalogFood,
+    isSaved,
+    saveBusy,
+    saveError,
+    toggleSaved,
   }
 }

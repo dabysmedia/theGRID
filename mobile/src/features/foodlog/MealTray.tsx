@@ -55,6 +55,7 @@ export function MealTray({
   keyboardOpen,
   buildingRecipe,
   onBackToRecipe,
+  onOpenItem,
 }: {
   state: LogFoodState
   slotLabel: string
@@ -67,10 +68,13 @@ export function MealTray({
   /** Items being gathered belong to a recipe, not to today's log. */
   buildingRecipe: boolean
   onBackToRecipe: () => void
+  /** A food tapped in the list: its details view, to change its amount or take it out. */
+  onOpenItem: (item: DraftMealItem) => void
 }) {
   const { height } = useWindowDimensions()
-  const [expanded, setExpanded] = useState(false)
   const editingMeal = state.editingMeal != null
+  // A logged block opened to edit shows its foods from the start.
+  const [expanded, setExpanded] = useState(editingMeal)
   const showItems = expanded && !keyboardOpen
   const items = state.draftMealItems
   const blocked = editingMeal ? state.vacationBlocksEditingEntry : state.vacationBlocksLog
@@ -170,6 +174,7 @@ export function MealTray({
                   <Settle animate={!firstIds.has(item.id)} y={6} duration={300} easing={easeOut}>
                     <TrayItem
                       item={item}
+                      onOpen={() => onOpenItem(item)}
                       onQuantity={(quantity) =>
                         state.setDraftMealItems((current) =>
                           current.map((candidate) => (candidate.id === item.id ? { ...candidate, quantity } : candidate)),
@@ -267,10 +272,12 @@ function Chevron({ open }: { open: boolean }) {
 
 function TrayItem({
   item,
+  onOpen,
   onQuantity,
   onRemove,
 }: {
   item: DraftMealItem
+  onOpen: () => void
   /** Sets the multiplier of the food as it was added. */
   onQuantity: (quantity: number) => void
   onRemove: () => void
@@ -293,7 +300,13 @@ function TrayItem({
 
   return (
     <View style={styles.item}>
-      <View style={styles.itemMain}>
+      <Press
+        onPress={onOpen}
+        pressedOpacity={0.7}
+        pressedScale={1}
+        accessibilityLabel={`${label}: change amount`}
+        style={styles.itemMain}
+      >
         <FoodThumb imageUrl={item.imageUrl} label={label} size={sp(10)} radius={ROUND.lg} emojiSize={rem(1.125)} />
         <View style={styles.itemText}>
           <Tx size={ui(13)} w="medium" c={fg(0.9)} numberOfLines={1} style={styles.itemName}>
@@ -318,7 +331,7 @@ function TrayItem({
             cal
           </Tx>
         </View>
-      </View>
+      </Press>
 
       <View style={styles.controls}>
         <RoundIconButton

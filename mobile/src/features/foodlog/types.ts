@@ -63,6 +63,8 @@ export type FoodLogOptions = {
   editingMeal?: EditingMeal | null
   /** Edit one logged food's numbers. */
   editingEntry?: CalorieEntry | null
+  /** With `editingMeal`: open straight to this logged food's details. */
+  focusEntryId?: string | null
 }
 
 /** One opening of the sheet. `session` changes every time, so each opening starts clean. */
@@ -72,6 +74,8 @@ export type FoodLogRequest = {
   slot: MealSlot
   editingMeal: EditingMeal | null
   editingEntry: CalorieEntry | null
+  /** A food of the edited block to open straight to. */
+  focusEntryId: string | null
 }
 
 export function foodLogRequest(session: number, options: FoodLogOptions | undefined): FoodLogRequest {
@@ -86,6 +90,7 @@ export function foodLogRequest(session: number, options: FoodLogOptions | undefi
         : (options?.mealSlot ?? currentMealSlot()),
     editingMeal,
     editingEntry,
+    focusEntryId: editingMeal ? (options?.focusEntryId ?? null) : null,
   }
 }
 

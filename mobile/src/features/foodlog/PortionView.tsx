@@ -7,7 +7,7 @@
  * it comes to. Port of the portion detail in UnifiedFoodSearch.tsx and of
  * PortionMacros.tsx.
  */
-import { ChevronDown, Minus, Plus } from "lucide-react-native"
+import { ChevronDown, Minus, Plus, type LucideIcon } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
 import { ScrollView, StyleSheet, TextInput, View } from "react-native"
 import Animated, { ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
@@ -70,6 +70,8 @@ export function PortionView({
   accent,
   actions,
   onConfirm,
+  confirmLabel,
+  confirmIcon = Plus,
   attribution = false,
 }: {
   name: string
@@ -92,6 +94,9 @@ export function PortionView({
   /** What else can be done with this food, under its name. */
   actions?: ReactNode
   onConfirm: () => void
+  /** The button's words when it does not add (a food already in the meal is updated); the calories follow. */
+  confirmLabel?: string
+  confirmIcon?: LucideIcon
   /** The food's data comes from FatSecret: show their attribution under the numbers. */
   attribution?: boolean
 }) {
@@ -281,8 +286,8 @@ export function PortionView({
       </ScrollView>
 
       <View style={styles.action}>
-        <Button color={accent} size="lg" icon={Plus} disabled={multiplier == null || multiplier <= 0} onPress={onConfirm}>
-          {`Add to ${slotLabel.toLowerCase()}${addCalories != null ? ` · ${Math.round(addCalories).toLocaleString()} cal` : ""}`}
+        <Button color={accent} size="lg" icon={confirmIcon} disabled={multiplier == null || multiplier <= 0} onPress={onConfirm}>
+          {`${confirmLabel ?? `Add to ${slotLabel.toLowerCase()}`}${addCalories != null ? ` · ${Math.round(addCalories).toLocaleString()} cal` : ""}`}
         </Button>
       </View>
     </View>

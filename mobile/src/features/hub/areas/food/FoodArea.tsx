@@ -22,8 +22,8 @@
  * macro line grows in with the day's first food and settles to new totals.
  */
 import { Utensils } from "lucide-react-native"
-import { useCallback, useState } from "react"
-import { Platform, StyleSheet, View } from "react-native"
+import { useCallback } from "react"
+import { StyleSheet, View } from "react-native"
 
 import { FALLBACK_CALORIE_GOAL_MODE, parseCalorieGoalMode } from "@/lib/calorie-goal-mode"
 import { resolveMealSlot, type MealSlot } from "@/lib/calories/meal-slots"
@@ -31,8 +31,6 @@ import type { WeekCalorieAverage } from "@/lib/calories/week-average"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
-import { useLogSaved } from "~/data/query"
-import { EditMealSheet, type EditingMeal } from "~/features/hub/areas/food/EditMealSheet"
 import { FoodTimeline } from "~/features/hub/areas/food/FoodTimeline"
 import { useFoodLog, type FoodLog, type SlotTotals } from "~/features/hub/areas/food/foodLog"
 import {
@@ -51,17 +49,13 @@ import { useQuickLog } from "~/features/quicklog/QuickLog"
 import { useUser } from "~/session/SessionContext"
 import { useActiveDate } from "~/state/ActiveDate"
 import { colors, mutedFg, px, rem, sp } from "~/theme"
-import { haptic } from "~/ui/haptics"
 import { T } from "~/ui/Text"
-/** iOS cannot present one sheet while another is still sliding away. */
-const SHEET_HANDOVER_MS = Platform.OS === "ios" ? 500 : 60
 
 export function FoodArea() {
   const { data } = useDashboard()
   const { activeDate } = useActiveDate()
   const user = useUser()
   const { openQuickLog } = useQuickLog()
-  const logSaved = useLogSaved()
   const log = useFoodLog()
 
   const consumed = data.calories.todayValue
@@ -75,26 +69,25 @@ export function FoodArea() {
   const calorieSummary: DashboardData["calories"] & { weekAvg?: WeekCalorieAverage | null } = data.calories
   const weekAverage = calorieSummary.weekAvg ?? null
 
-  // The block being edited. It stays set while the sheet slides away; the
-  // session remounts the sheet so each opening starts from that block's foods.
-  const [editing, setEditing] = useState<{ meal: EditingMeal; session: number } | null>(null)
-  const [editOpen, setEditOpen] = useState(false)
-
   const addFood = useCallback((slot: MealSlot) => openQuickLog("calories", { mealSlot: slot }), [openQuickLog])
 
   const { entries: dayEntries } = log
+  /**
+   * A filled block opens on the same screen as adding food, with its foods in
+   * the meal below the search, ready to change, remove or add to. A food tapped
+   * in the timeline opens straight to that food's details.
+   */
   const editBlock = useCallback(
-    (slot: MealSlot) => {
+    (slot: MealSlot, entryId?: string) => {
       // Newest first, the order the log arrives in, as the web composer lists them.
       const entries = dayEntries.filter((entry) => resolveMealSlot(entry) === slot)
       if (entries.length === 0) {
         addFood(slot)
         return
       }
-      setEditing((current) => ({ meal: { mealSlot: slot, entries }, session: (current?.session ?? 0) + 1 }))
-      setEditOpen(true)
+      openQuickLog("calories", { editingMeal: { mealSlot: slot, entries }, focusEntryId: entryId ?? null })
     },
-    [dayEntries, addFood],
+    [dayEntries, addFood, openQuickLog],
   )
 
   const ready = log.status === "ready"
@@ -123,24 +116,6 @@ export function FoodArea() {
         weekAverage={weekAverage}
       />
 
-      {editing ? (
-        <EditMealSheet
-          key={editing.session}
-          open={editOpen}
-          meal={editing.meal}
-          onClose={() => setEditOpen(false)}
-          onSaved={() => {
-            setEditOpen(false)
-            haptic("success")
-            void logSaved()
-          }}
-          onAddFood={() => {
-            setEditOpen(false)
-            void logSaved()
-            setTimeout(() => addFood(editing.meal.mealSlot), SHEET_HANDOVER_MS)
-          }}
-        />
-      ) : null}
     </FeedSection>
   )
 }
@@ -231,7 +206,7 @@ function FoodDetail({
   log: FoodLog
   target: number
   onAdd: (slot: MealSlot) => void
-  onEditBlock: (slot: MealSlot) => void
+  onEditBlock: (slot: MealSlot, entryId?: string) => void
 }) {
   return (
     <View style={styles.detail} accessibilityLabel="Food timeline">
