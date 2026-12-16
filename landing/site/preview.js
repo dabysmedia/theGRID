@@ -112,7 +112,7 @@ function updateMotion() {
   updateVideo();
   motion.textContent = paused ? 'Play motion' : 'Pause motion';
   // Leave the mobile canvas static while the dashboard is in view.
-  if (!paused && !document.hidden && !reduced.matches && !compact.matches) {
+  if (!paused && !document.hidden && !reduced.matches && !(compact.matches && videoVisible)) {
     frame = requestAnimationFrame(animate);
   }
 }
