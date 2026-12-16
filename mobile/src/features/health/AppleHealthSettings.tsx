@@ -1,8 +1,8 @@
 /**
- * Settings → Connections → Apple Health (iPhone only). Off, it explains what turning it on does
- * before iOS asks for anything: what is read, that nothing is ever written, and who wins where
- * another connection or a hand-logged entry already has the day. On, it shows when it last
- * synced, what each metric fills (or which connection has it instead), Sync now and Turn off.
+ * Settings → Connections → Apple Health (iPhone only). Off, Connect goes straight to iOS's own
+ * Health sheet (what theGRID reads is in the privacy policy and on that sheet), then the first
+ * sync. On, it shows when it last synced, what each metric fills (or which connection has it
+ * instead), Sync now and Turn off.
  *
  * A server without Apple Health (the route answers 404) shows nothing here.
  */
@@ -33,26 +33,15 @@ import {
   syncAppleHealthNow,
 } from "~/features/health/appleHealth"
 import { Reveal, useHeld } from "~/features/profile/motion"
-import { BlockHeading, BlockTitle, Hairline, Note, Small, confirmAction, tones } from "~/features/settings/parts"
+import { BlockHeading, Hairline, Note, Small, confirmAction, tones } from "~/features/settings/parts"
 import { useUser } from "~/session/SessionContext"
 import { alpha, colors, mutedFg, radius, sp, white } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
-import { Sheet } from "~/ui/Sheet"
 import { Swap } from "~/ui/Swap"
 import { T } from "~/ui/Text"
 
 type Message = { kind: "ok" | "err" | "warn"; text: string }
-
-/** What each metric brings, in the explainer. */
-const READS: Record<AppleHealthMetric, string> = {
-  steps: "Hour by hour, for each day's total.",
-  workouts:
-    "Runs, rides, swims and other cardio, with time, distance, calories and heart rate. Strength and yoga stay in theGRID's own log, and walks count as steps.",
-  sleep: "Bedtime, wake-up time and sleep stages.",
-  weight: "Your weigh-ins.",
-  heart: "Resting heart rate, HRV, and heart rate through the day.",
-}
 
 /** The count a sync reports, per metric. */
 const COUNTED: Record<AppleHealthMetric, [one: string, many: string]> = {
@@ -64,11 +53,6 @@ const COUNTED: Record<AppleHealthMetric, [one: string, many: string]> = {
 }
 
 const HEALTH_SHARING = "Health app → Sharing → Apps → theGRID"
-
-/** After the explainer is gone, a beat before iOS is asked to show its own sheet. */
-const SHEET_SETTLE_MS = 250
-/** If the explainer never reports it's gone, ask anyway after this long. */
-const SHEET_FALLBACK_MS = 1500
 
 function listOf(items: string[]): string {
   if (items.length <= 1) return items.join("")
@@ -137,13 +121,11 @@ function AppleHealthBlock() {
   const { data: status, isLoading, error } = useApi<AppleHealthStatus>(APPLE_HEALTH_PATH)
   const logSaved = useLogSaved()
   const [here, setHere] = useState<boolean | null>(null)
-  const [explainerOpen, setExplainerOpen] = useState(false)
   const [busy, setBusy] = useState<"connect" | "sync" | "off" | null>(null)
   const [message, setMessage] = useState<Message | null>(null)
   /** Where a connect or sync is: waiting on iOS's sheet, or reading Health and sending it. */
   const [stage, setStage] = useState<"asking" | "reading" | null>(null)
   const attempt = useRef(0)
-  const waitingForSheet = useRef(false)
   const shownMessage = useHeld(message)
 
   useEffect(() => {
@@ -177,26 +159,6 @@ function AppleHealthBlock() {
     haptic(next.kind === "ok" ? "success" : "warning")
     // Every screen picks the synced days up, and this block its new "Last synced".
     await logSaved()
-  }
-
-  // iOS can't show its Health sheet while ours is still sliding away: it skips it and never
-  // answers. So Continue closes the explainer and the asking starts once it's gone (the
-  // Modal's onDismiss, with a fallback in case that never comes).
-  const startConnect = () => {
-    waitingForSheet.current = true
-    setExplainerOpen(false)
-    setBusy("connect")
-    setMessage(null)
-    setTimeout(() => {
-      if (!waitingForSheet.current) return
-      waitingForSheet.current = false
-      void connect()
-    }, SHEET_FALLBACK_MS)
-  }
-  const sheetGone = () => {
-    if (!waitingForSheet.current) return
-    waitingForSheet.current = false
-    setTimeout(() => void connect(), SHEET_SETTLE_MS)
   }
 
   /** Asks iOS when it must, then reads and sends. A newer attempt (or Cancel) makes this one stale. */
@@ -236,7 +198,6 @@ function AppleHealthBlock() {
   /** Stops waiting: whatever is still running is ignored when it ends. */
   const cancel = () => {
     attempt.current++
-    waitingForSheet.current = false
     const asking = stage === "asking"
     setBusy(null)
     setStage(null)
@@ -276,7 +237,6 @@ function AppleHealthBlock() {
 
   const on = here === true && status?.connected === true
   const lastSync = status?.lastSyncAt ? format(new Date(status.lastSyncAt), "MMM d, yyyy · h:mm a") : null
-  const owned = ownedLine(status?.ownership)
   const phase = isLoading || here == null ? "loading" : !status ? "error" : on ? "on" : "off"
 
   return (
@@ -341,10 +301,8 @@ function AppleHealthBlock() {
           <View style={styles.actions}>
             <Button
               icon={Link2}
-              onPress={() => {
-                setMessage(null)
-                setExplainerOpen(true)
-              }}
+              // Settings is a view in the hub, not a Modal, so iOS can show its Health sheet at once.
+              onPress={() => void connect()}
               disabled={busy != null}
               loading={busy === "connect"}
             >
@@ -363,61 +321,6 @@ function AppleHealthBlock() {
         {shownMessage ? <Note kind={shownMessage.kind}>{shownMessage.text}</Note> : null}
       </Reveal>
 
-      <Sheet
-        open={explainerOpen}
-        onClose={() => setExplainerOpen(false)}
-        onDismissed={sheetGone}
-        title="Connect Apple Health"
-        subtitle="Read-only: theGRID never writes to Health."
-        accent={colors.primary}
-        footer={
-          <View style={styles.sheetActions}>
-            <Button variant="ghost" onPress={() => setExplainerOpen(false)}>
-              Not now
-            </Button>
-            <Button variant="tinted" size="lg" onPress={startConnect} style={styles.continue}>
-              Continue
-            </Button>
-          </View>
-        }
-      >
-        <Small c={colors.foreground} leading="relaxed">
-          theGRID reads what your iPhone and Apple Watch record and fills your days with it. Next, iOS asks which of these
-          to share. Allow the ones you want.
-        </Small>
-
-        <View style={styles.section}>
-          <BlockTitle>What it reads</BlockTitle>
-          {APPLE_HEALTH_METRICS.map((metric) => {
-            const owner = status?.ownership[metric].owner ?? null
-            return (
-              <View key={metric} style={styles.readRow}>
-                <T v="sm" w="semibold">
-                  {APPLE_HEALTH_METRIC_LABELS[metric]}
-                  {owner ? <T v="xs" c={mutedFg(0.7)}>{`  ·  ${owner} has this`}</T> : null}
-                </T>
-                <Small leading="relaxed">{READS[metric]}</Small>
-              </View>
-            )
-          })}
-        </View>
-
-        <View style={styles.section}>
-          <BlockTitle>Who wins</BlockTitle>
-          <Small leading="relaxed">
-            A connected Garmin, Whoop, Google Health or Strava keeps what it brings, and Apple Health fills the rest.
-            {owned ? ` ${owned}` : ""} Anything you log or edit by hand in theGRID stays as you left it.
-          </Small>
-        </View>
-
-        <View style={styles.section}>
-          <BlockTitle>What it never does</BlockTitle>
-          <Small leading="relaxed">
-            Write, change or delete anything in Apple Health. You can stop sharing any time, here or in the{" "}
-            {HEALTH_SHARING}.
-          </Small>
-        </View>
-      </Sheet>
     </View>
     {/* The line to the next connection belongs to this block: no block, no line. */}
     <Hairline />
@@ -443,8 +346,4 @@ const styles = StyleSheet.create({
   metrics: { marginTop: sp(2), gap: sp(1) },
   metricRow: { flexDirection: "row", justifyContent: "space-between", gap: sp(3) },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: sp(2) },
-  section: { gap: sp(2) },
-  readRow: { gap: sp(0.5) },
-  sheetActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: sp(2) },
-  continue: { flex: 1 },
 })

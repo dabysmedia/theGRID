@@ -48,13 +48,11 @@ export function POST(req: NextRequest) {
         where: { id: userId },
         select: {
           googleHealthConnection: { select: { userId: true } },
-          stravaConnection: { select: { userId: true } },
           whoopConnection: { select: { userId: true } },
         },
       })
       const blocked = wearableConnectBlocker("garmin", [
         ...(linked?.googleHealthConnection ? (["google-health"] as const) : []),
-        ...(linked?.stravaConnection ? (["strava"] as const) : []),
         ...(linked?.whoopConnection ? (["whoop"] as const) : []),
       ])
       if (blocked) throw new UserError(blocked, 409)

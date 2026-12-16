@@ -44,7 +44,7 @@ export type OnboardingPrefill = {
   wearables: {
     googleHealth: { configured: boolean; connected: boolean; account: string | null }
     garmin: { connected: boolean }
-    /** Other sources already linked (Whoop, Strava): shown, never offered. */
+    /** Other sources already linked (Whoop): shown, never offered. */
     others: string[]
   }
 }

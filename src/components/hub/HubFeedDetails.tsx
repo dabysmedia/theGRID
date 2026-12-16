@@ -564,8 +564,8 @@ export function HeartDetail({
   const average = round(
     vitals?.hrAvg ?? (sampled.length ? sampled.reduce((sum, bpm) => sum + bpm, 0) / sampled.length : null),
   )
-  // The day summary and the samples can disagree by a few beats; show the true extremes of both
-  // so the tiles always match the mark on the chart.
+  // The day summary and the samples can disagree by a few beats: the spoken summary takes the true
+  // extremes of both, while the marks on the chart name the readings they sit on.
   const extreme = (pick: (...values: number[]) => number, values: (number | null | undefined)[]) => {
     const known = values.filter((value): value is number => value != null && Number.isFinite(value) && value > 0)
     return known.length ? Math.round(pick(...known)) : null
@@ -612,6 +612,19 @@ export function HeartDetail({
   const floor = (base - 0.2 * ceiling) / 0.8
   const x = (index: number) => ((index + 0.5) / HEART_BUCKETS) * 100
   const y = (bpm: number) => 100 - ((bpm - floor) / Math.max(ceiling - floor, 1)) * 100
+  const peakBucket = filled.reduce<(typeof filled)[number] | null>(
+    (best, bucket) => (best == null || bucket.max > best.max ? bucket : best),
+    null,
+  )
+  const hasChart = filled.length > 1
+  const lowBucket = filled.reduce<(typeof filled)[number] | null>(
+    (best, bucket) => (best == null || bucket.min < best.min ? bucket : best),
+    null,
+  )
+  // The line is each stretch's mean, except where the day's peak and low happened: there it reaches
+  // the reading itself, so the marks sit on the line instead of floating off a short spike's mean.
+  const plotted = (bucket: (typeof filled)[number]) =>
+    bucket.index === peakBucket?.index ? bucket.max : bucket.index === lowBucket?.index ? bucket.min : bucket.bpm
   let line = ""
   let area = ""
   let runStart = -1
@@ -619,7 +632,7 @@ export function HeartDetail({
     const previous = filled[position - 1]
     // A gap of more than 45 minutes (watch off) breaks the line instead of bridging it.
     const joined = previous != null && bucket.index - previous.index <= 3
-    const point = `${x(bucket.index).toFixed(2)},${y(bucket.bpm).toFixed(2)}`
+    const point = `${x(bucket.index).toFixed(2)},${y(plotted(bucket)).toFixed(2)}`
     if (!joined) {
       if (previous) area += ` L${x(previous.index).toFixed(2)},100 L${x(runStart).toFixed(2)},100 Z`
       runStart = bucket.index
@@ -633,15 +646,6 @@ export function HeartDetail({
   if (filled.length) {
     area += ` L${x(filled[filled.length - 1].index).toFixed(2)},100 L${x(runStart).toFixed(2)},100 Z`
   }
-  const peakBucket = filled.reduce<(typeof filled)[number] | null>(
-    (best, bucket) => (best == null || bucket.max > best.max ? bucket : best),
-    null,
-  )
-  const hasChart = filled.length > 1
-  const lowBucket = filled.reduce<(typeof filled)[number] | null>(
-    (best, bucket) => (best == null || bucket.min < best.min ? bucket : best),
-    null,
-  )
 
   return (
     <FeedDetailCard accent={HEART_COLOR}>
@@ -714,7 +718,7 @@ export function HeartDetail({
                     x(peakBucket.index) > 75 ? "right-1.5" : "left-1.5",
                   )}
                 >
-                  {peak ?? Math.round(peakBucket.max)} <span className="font-medium text-muted-foreground">peak</span>
+                  {Math.round(peakBucket.max)} <span className="font-medium text-muted-foreground">peak</span>
                 </span>
               </div>
             )}
@@ -736,7 +740,7 @@ export function HeartDetail({
                     x(lowBucket.index) > 75 ? "right-1.5" : "left-1.5",
                   )}
                 >
-                  {lowest ?? Math.round(lowBucket.min)} <span className="font-medium text-muted-foreground">low</span>
+                  {Math.round(lowBucket.min)} <span className="font-medium text-muted-foreground">low</span>
                 </span>
               </div>
             )}

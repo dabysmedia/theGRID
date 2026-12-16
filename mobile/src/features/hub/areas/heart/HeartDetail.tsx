@@ -154,6 +154,19 @@ export function HeartDetail({
   const xShare = (index: number) => (index + 0.5) / HEART_BUCKETS
   const x = (index: number) => xShare(index) * width
   const y = (bpm: number) => (1 - (bpm - floor) / Math.max(ceiling - floor, 1)) * PLOT_HEIGHT
+  const peakBucket = filled.reduce<(typeof filled)[number] | null>(
+    (best, bucket) => (best == null || bucket.max > best.max ? bucket : best),
+    null,
+  )
+  const hasChart = filled.length > 1
+  const lowBucket = filled.reduce<(typeof filled)[number] | null>(
+    (best, bucket) => (best == null || bucket.min < best.min ? bucket : best),
+    null,
+  )
+  // The line is each stretch's mean, except where the day's peak and low happened: there it reaches
+  // the reading itself, so the marks sit on the line instead of floating off a short spike's mean.
+  const plotted = (bucket: (typeof filled)[number]) =>
+    bucket.index === peakBucket?.index ? bucket.max : bucket.index === lowBucket?.index ? bucket.min : bucket.bpm
   let line = ""
   let area = ""
   let runStart = -1
@@ -161,7 +174,7 @@ export function HeartDetail({
     const previous = filled[position - 1]
     // A gap of more than 45 minutes (watch off) breaks the line instead of bridging it.
     const joined = previous != null && bucket.index - previous.index <= 3
-    const point = `${x(bucket.index).toFixed(2)},${y(bucket.bpm).toFixed(2)}`
+    const point = `${x(bucket.index).toFixed(2)},${y(plotted(bucket)).toFixed(2)}`
     if (!joined) {
       if (previous) area += ` L${x(previous.index).toFixed(2)},${PLOT_HEIGHT} L${x(runStart).toFixed(2)},${PLOT_HEIGHT} Z`
       runStart = bucket.index
@@ -175,15 +188,6 @@ export function HeartDetail({
   if (filled.length) {
     area += ` L${x(filled[filled.length - 1].index).toFixed(2)},${PLOT_HEIGHT} L${x(runStart).toFixed(2)},${PLOT_HEIGHT} Z`
   }
-  const peakBucket = filled.reduce<(typeof filled)[number] | null>(
-    (best, bucket) => (best == null || bucket.max > best.max ? bucket : best),
-    null,
-  )
-  const hasChart = filled.length > 1
-  const lowBucket = filled.reduce<(typeof filled)[number] | null>(
-    (best, bucket) => (best == null || bucket.min < best.min ? bucket : best),
-    null,
-  )
   /** A label beside a mark: to its right, or to its left when the mark is in the last quarter. */
   const beside = (index: number) =>
     xShare(index) > 0.75 ? { right: width - x(index) + sp(1.5) } : { left: x(index) + sp(1.5) }
@@ -193,14 +197,16 @@ export function HeartDetail({
   // its range too: scrubbing to a mark shows the same number the mark does.
   const scrub = useScrub(0, width, { enabled: hasChart && width > 0 })
   const scrubXs = filled.map((bucket) => x(bucket.index))
-  const scrubYs = filled.map((bucket) => y(bucket.bpm))
+  const scrubYs = filled.map((bucket) => y(plotted(bucket)))
   const scrubTexts = filled.map(
     (bucket) => {
       const time = format(new Date(dayStart + bucket.index * BUCKET_MS), "h:mmaaaaa")
       const mean = Math.round(bucket.bpm)
       const top = Math.round(bucket.max)
       const bottom = Math.round(bucket.min)
-      return top - bottom >= SPIKE_BPM ? `${time}  ·  ${mean} avg  ·  ${bottom}–${top}` : `${time}  ·  ${mean} bpm`
+      return top - bottom >= SPIKE_BPM
+        ? `${time}  ·  ${mean} avg  ·  ${bottom}–${top}`
+        : `${time}  ·  ${Math.round(plotted(bucket))} bpm`
     },
   )
   const scrubHours = filled.map((bucket) => Math.floor(bucket.index / BUCKETS_PER_HOUR))

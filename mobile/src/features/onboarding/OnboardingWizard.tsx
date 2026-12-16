@@ -36,7 +36,7 @@ import { WeekPaneContext, WeekStep, type WeekPane } from "~/features/onboarding/
 import { PlanStep } from "~/features/onboarding/StepPlan"
 import { CommitStep, DoneStep } from "~/features/onboarding/StepsFinish"
 import { ActivityStep, BodyStep, PhaseStep, WeightStep } from "~/features/onboarding/StepsBody"
-import { DevicesStep, WelcomeStep } from "~/features/onboarding/StepsIntro"
+import { DevicesStep, useAppleHealthHere, WelcomeStep } from "~/features/onboarding/StepsIntro"
 import { FrequencyStep, SplitStep, TrainingGoalStep } from "~/features/onboarding/StepsTraining"
 import { clearDraft, clearResume, markResume, writeDraft } from "~/features/onboarding/store"
 import { PLANNER_STEPS, PLANNER_STEP_INFO, plannerAction, useWeekPlanner } from "~/features/plan/WeekPlanner"
@@ -346,8 +346,12 @@ export function OnboardingWizard({
   }, [back, canGoBack, dismiss, dismissible])
 
   const complete = onWeek ? planner != null && !planner.saving : onPhoto || isStepComplete(step, draft, prefill)
+  const [appleHealthOn] = useAppleHealthHere(userId)
   const anyWearable =
-    prefill.wearables.googleHealth.connected || prefill.wearables.garmin.connected || prefill.wearables.others.length > 0
+    prefill.wearables.googleHealth.connected ||
+    prefill.wearables.garmin.connected ||
+    prefill.wearables.others.length > 0 ||
+    appleHealthOn === true
   const weightUnchanged = prefill.weight != null && Math.abs(prefill.weight.value - draft.weight) < 0.05
 
   const action: { label: string; onPress: () => void; hidden?: boolean } | null = (() => {
@@ -394,6 +398,7 @@ export function OnboardingWizard({
     : [position, progressSteps.length].map((n) => String(n).padStart(2, "0")).join(" / ")
 
   const context: WizardContextValue = {
+    userId,
     draft,
     update,
     prefill,

@@ -83,7 +83,6 @@ export async function loadCommunityMonth(
           weightPrivate: true,
           garminConnection: { select: { lastSyncAt: true, lastError: true } },
           googleHealthConnection: { select: { lastSyncAt: true, lastSyncError: true } },
-          stravaConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           whoopConnection: { select: { lastSyncAt: true, lastSyncError: true } },
           longGoals: {
             where: { category: "bodyweight" },
@@ -326,7 +325,6 @@ export async function loadCommunityMonth(
         longGoals,
         garminConnection,
         googleHealthConnection,
-        stravaConnection,
         whoopConnection,
       }) => {
         const previous = longGoals
@@ -368,13 +366,7 @@ export async function loadCommunityMonth(
                     lastSyncAt: googleHealthConnection.lastSyncAt?.toISOString() ?? null,
                     needsAttention: Boolean(googleHealthConnection.lastSyncError),
                   }
-                : stravaConnection
-                  ? {
-                      provider: "Strava",
-                      lastSyncAt: stravaConnection.lastSyncAt?.toISOString() ?? null,
-                      needsAttention: Boolean(stravaConnection.lastSyncError),
-                    }
-                  : null,
+                : null,
           previousWeights: [...previousByDay.values()],
           // Only the stretches this month's calendar and the 7-day strip can show.
           vacations: vacationSpansWithin(vacations.get(id), addDaysToYmd(firstDay, -6), lastDay),

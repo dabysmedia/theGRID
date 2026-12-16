@@ -18,7 +18,7 @@ describe("tryBeginSync", () => {
     expect(release).toBeTypeOf("function")
     expect(tryBeginSync(state, key)).toBeNull()
     // Another provider or profile is independent.
-    expect(tryBeginSync(state, syncGuardKey("strava", "user-1"))).not.toBeNull()
+    expect(tryBeginSync(state, syncGuardKey("whoop", "user-1"))).not.toBeNull()
     expect(tryBeginSync(state, syncGuardKey("garmin", "user-2"))).not.toBeNull()
     release!()
     expect(tryBeginSync(state, key)).not.toBeNull()

@@ -82,7 +82,6 @@ function user(id: string, name: string, weightPrivate = false) {
     birthDate: null,
     garminConnection: null,
     googleHealthConnection: null,
-    stravaConnection: null,
     whoopConnection: { lastSyncAt: noon(DAY), lastSyncError: null },
     longGoals: [
       {

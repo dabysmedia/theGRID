@@ -7,7 +7,7 @@
  *
  * - A direct connection on the profile owns the metrics it syncs (Garmin: all five; Google
  *   Health: its metrics, steps only while Whoop is connected; Whoop: sleep, workouts, heart
- *   rate and weight; Strava: workouts). Apple Health skips those, and removes what it had
+ *   rate and weight). Apple Health skips those, and removes what it had
  *   filed for them inside the days it syncs.
  * - Everything else comes from Apple Health.
  * - What the member logged or changed by hand wins over Apple Health (see ingest.ts).
@@ -37,13 +37,11 @@ export type DirectConnections = {
   garmin: boolean
   googleHealth: boolean
   whoop: boolean
-  strava: boolean
 }
 
 const GARMIN: AppleHealthMetric[] = ["steps", "sleep", "workouts", "weight", "heart"]
 const GOOGLE: AppleHealthMetric[] = ["steps", "sleep", "workouts", "weight", "heart"]
 const WHOOP: AppleHealthMetric[] = ["sleep", "workouts", "weight", "heart"]
-const STRAVA: AppleHealthMetric[] = ["workouts"]
 
 /** Which metrics Apple Health files on a profile with these direct connections. */
 export function appleHealthOwnership(c: DirectConnections): AppleHealthOwnership {
@@ -53,7 +51,6 @@ export function appleHealthOwnership(c: DirectConnections): AppleHealthOwnership
   // With Whoop connected, Google Health syncs steps only (src/lib/wearable-sources.ts).
   if (c.googleHealth) owners.push(["Google Health", c.whoop ? ["steps"] : GOOGLE])
   if (c.whoop) owners.push(["Whoop", WHOOP])
-  if (c.strava) owners.push(["Strava", STRAVA])
   const out = {} as AppleHealthOwnership
   for (const metric of APPLE_HEALTH_METRICS) {
     const owner = owners.find(([, metrics]) => metrics.includes(metric))?.[0] ?? null

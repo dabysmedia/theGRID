@@ -46,6 +46,8 @@ export type WizardMode = "first" | "returning" | "redo"
 export type SaveState = "idle" | "saving" | "saved" | "error"
 
 export type WizardContextValue = {
+  /** The profile being set up. */
+  userId: string
   draft: WizardDraft
   /** Merge answers into the draft. */
   update: (patch: Partial<WizardDraft>) => void

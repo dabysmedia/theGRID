@@ -10,7 +10,6 @@ import { VacationModeSettings } from "@/components/VacationModeSettings"
 import { WorkCycleSettings } from "@/components/WorkCycleSettings"
 import { GoogleHealthSettings } from "@/components/GoogleHealthSettings"
 import { GarminSettings } from "@/components/GarminSettings"
-import { StravaSettings } from "@/components/StravaSettings"
 import { WhoopSettings } from "@/components/WhoopSettings"
 import { PushNotificationManager } from "@/components/PushNotificationManager"
 import { sectionPadClass } from "@/components/ui/styles"
@@ -67,9 +66,6 @@ function SettingsContent() {
             <GoogleHealthSettings />
           </Suspense>
           <GarminSettings />
-          <Suspense fallback={null}>
-            <StravaSettings />
-          </Suspense>
           <Suspense fallback={null}>
             <WhoopSettings />
           </Suspense>

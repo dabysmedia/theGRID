@@ -9,17 +9,16 @@
 /** Window event fired when a wearable is connected/disconnected in Settings. */
 export const WEARABLES_CHANGED_EVENT = "grid:wearables-changed"
 
-export type WearableProvider = "garmin" | "google-health" | "strava" | "whoop"
+export type WearableProvider = "garmin" | "google-health" | "whoop"
 
 const LABEL: Record<WearableProvider, string> = {
   garmin: "Garmin",
   "google-health": "Google Health",
-  strava: "Strava",
   whoop: "Whoop",
 }
 
 /** Checked in this order so the reported conflict stays stable. */
-const ORDER: WearableProvider[] = ["garmin", "google-health", "strava", "whoop"]
+const ORDER: WearableProvider[] = ["garmin", "google-health", "whoop"]
 
 /** Whoop + Google Health may coexist; Google Health is then limited to steps. */
 function isStepsOnlyPair(a: WearableProvider, b: WearableProvider): boolean {

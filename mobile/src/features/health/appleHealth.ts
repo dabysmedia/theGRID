@@ -1,7 +1,7 @@
 /**
  * Apple Health on the iPhone, read-only. Steps, sleep, workouts, weight and heart rate are read
  * from HealthKit and sent to POST /api/apple-health/sync, which files what no direct connection
- * (Garmin, Google Health, Whoop, Strava) already brings and leaves alone what the member logged
+ * (Garmin, Google Health, Whoop) already brings and leaves alone what the member logged
  * or edited by hand. Nothing is ever written to Health: the app asks for read access only, and the
  * build carries no write usage string.
  *

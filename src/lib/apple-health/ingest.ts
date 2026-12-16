@@ -54,13 +54,12 @@ function windowRange(p: AppleHealthPayload): Range {
 }
 
 export async function directConnections(userId: string): Promise<DirectConnections> {
-  const [garmin, googleHealth, whoop, strava] = await Promise.all([
+  const [garmin, googleHealth, whoop] = await Promise.all([
     prisma.garminConnection.findUnique({ where: { userId }, select: { userId: true } }),
     prisma.googleHealthConnection.findUnique({ where: { userId }, select: { userId: true } }),
     prisma.whoopConnection.findUnique({ where: { userId }, select: { userId: true } }),
-    prisma.stravaConnection.findUnique({ where: { userId }, select: { userId: true } }),
   ])
-  return { garmin: !!garmin, googleHealth: !!googleHealth, whoop: !!whoop, strava: !!strava }
+  return { garmin: !!garmin, googleHealth: !!googleHealth, whoop: !!whoop }
 }
 
 function emptyResult(ownership: AppleHealthOwnership, metric: AppleHealthMetric): AppleHealthMetricResult {

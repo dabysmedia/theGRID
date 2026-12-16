@@ -21,7 +21,7 @@ import {
   useRingSize,
   useWizard,
 } from "~/features/onboarding/parts"
-import { firstNameOf } from "~/features/onboarding/StepsIntro"
+import { firstNameOf, healthSourceOf, useAppleHealthHere } from "~/features/onboarding/StepsIntro"
 import { colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
 import { T } from "~/ui/Text"
@@ -133,12 +133,12 @@ export function CommitStep() {
 /* ─── done ───────────────────────────────────────────────── */
 
 export function DoneStep() {
-  const { prefill, plan, mode, draft } = useWizard()
+  const { prefill, plan, mode, draft, userId } = useWizard()
   const { color } = useArea()
   const ringSize = useRingSize()
   const firstName = firstNameOf(prefill.name)
-  const { googleHealth, garmin, others } = prefill.wearables
-  const source = googleHealth.connected ? "Google Health" : garmin.connected ? "Garmin" : (others[0] ?? null)
+  const [appleOn] = useAppleHealthHere(userId)
+  const source = healthSourceOf(prefill.wearables, appleOn)
   const period = prefill.workCycleEnabled ? "rotation" : "week"
   const split = TRAINING_SPLIT_DEFINITIONS[selectedSplit(draft)]
   const style = draft.trainingGoal ? TRAINING_STYLE_DEFINITIONS[resolveStyleForGoal(draft.trainingGoal, prefill.trainingStyle)] : null

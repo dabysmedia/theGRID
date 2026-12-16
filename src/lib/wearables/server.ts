@@ -4,8 +4,6 @@ import { prisma } from "@/lib/prisma"
 import { syncGarmin } from "@/lib/garmin/sync"
 import { isGoogleHealthConfigured } from "@/lib/google-health/config"
 import { syncGoogleHealthForUser } from "@/lib/google-health/sync"
-import { isStravaConfigured } from "@/lib/strava/config"
-import { recordStravaSyncError, syncStravaForUser } from "@/lib/strava/sync"
 import { isWhoopConfigured } from "@/lib/whoop/config"
 import { recordWhoopSyncError, syncWhoopForUser } from "@/lib/whoop/sync"
 import type { WearableProvider } from "@/lib/wearable-sources"
@@ -22,7 +20,6 @@ const LABEL: Record<WearableProvider, string> = {
   garmin: "Garmin",
   whoop: "Whoop",
   "google-health": "Google Health",
-  strava: "Strava",
 }
 
 /**
@@ -38,7 +35,6 @@ export async function wearableStatuses(userId: string): Promise<WearableStatus[]
       garminConnection: { select: { lastSyncAt: true, lastError: true } },
       whoopConnection: sync,
       googleHealthConnection: sync,
-      stravaConnection: sync,
     },
   })
   if (!user) return []
@@ -62,13 +58,6 @@ export async function wearableStatuses(userId: string): Promise<WearableStatus[]
       user.googleHealthConnection && {
         lastSyncAt: user.googleHealthConnection.lastSyncAt,
         error: user.googleHealthConnection.lastSyncError,
-      },
-    ],
-    [
-      "strava",
-      user.stravaConnection && {
-        lastSyncAt: user.stravaConnection.lastSyncAt,
-        error: user.stravaConnection.lastSyncError,
       },
     ],
   ]
@@ -107,14 +96,6 @@ async function syncProvider(provider: WearableProvider, userId: string, days: nu
           .updateMany({ where: { userId }, data: { lastSyncError: message } })
           .catch(() => {})
         throw err
-      }
-      return
-    case "strava":
-      if (!isStravaConfigured()) throw new NotConfiguredError("Strava is not configured on the server.")
-      try {
-        await syncStravaForUser(userId, { days })
-      } catch (err) {
-        throw new Error(await recordStravaSyncError(userId, err))
       }
       return
     case "whoop":

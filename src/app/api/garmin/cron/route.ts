@@ -3,7 +3,7 @@ import { syncGarminForAllUsers } from "@/lib/garmin/sync"
 
 /**
  * Periodic Garmin pull, protected by CRON_SECRET (same pattern as
- * /api/google-health/cron and /api/strava/cron). Backup to the in-process
+ * /api/google-health/cron and /api/whoop/cron). Backup to the in-process
  * scheduler; a profile already syncing is skipped. Garmin always pulls its
  * fixed seven-day window, so there is no `days` parameter.
  *   POST https://<app>/api/garmin/cron?secret=CRON_SECRET

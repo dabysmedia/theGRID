@@ -64,7 +64,6 @@ export async function GET(req: NextRequest) {
             id: true,
             garminConnection: { select: { userId: true } },
             googleHealthConnection: { select: { userId: true } },
-            stravaConnection: { select: { userId: true } },
           },
         })
         if (!user) throw new ConnectError("User not found for OAuth state.")
@@ -73,7 +72,6 @@ export async function GET(req: NextRequest) {
         const blocked = wearableConnectBlocker("whoop", [
           ...(user.garminConnection ? (["garmin"] as const) : []),
           ...(user.googleHealthConnection ? (["google-health"] as const) : []),
-          ...(user.stravaConnection ? (["strava"] as const) : []),
         ])
         if (blocked) throw new ConnectError(blocked)
         const owner = await tx.whoopConnection.findUnique({

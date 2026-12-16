@@ -39,7 +39,8 @@ it.skipIf(!enabled)(
     const full = await mk("Full GH then Whoop")
     const whoopFirst = await mk("Whoop then GH")
     const garmin = await mk("Garmin member")
-    const strava = await mk("Strava member")
+    // Strava is no longer supported: a link left over from before blocks nothing.
+    const strava = await mk("Leftover Strava link")
     const ghOnly = await mk("GH only")
     await prisma.garminConnection.create({
       data: { userId: garmin.id, encryptedKey: "fixture", keyHash: "gh-steps-" + garmin.id },
@@ -259,16 +260,13 @@ it.skipIf(!enabled)(
       await prisma.longGoalEntry.count({ where: { source: "google-health", goal: { userId: whoopFirst.id } } }),
     ).toBe(0)
 
-    // --- 4. Strava and Garmin profiles get no steps-only exception.
+    // --- 4. Garmin profiles get no steps-only exception; a leftover Strava link is ignored.
     const garminRefused = await googleOAuth(garmin.id)
     expect(garminRefused.get("google_health")).toBe("error")
     expect(garminRefused.get("message")).toBe("Disconnect Garmin on this profile before connecting Google Health.")
-    const stravaRefused = await googleOAuth(strava.id)
-    expect(stravaRefused.get("message")).toBe("Disconnect Strava on this profile before connecting Google Health.")
-    expect(await prisma.googleHealthConnection.count({ where: { userId: { in: [garmin.id, strava.id] } } })).toBe(0)
+    expect(await prisma.googleHealthConnection.count({ where: { userId: garmin.id } })).toBe(0)
+    expect((await googleOAuth(strava.id)).get("google_health")).toBe("connected")
     expect(await status(strava.id)).toMatchObject({ stepsOnly: false })
-    const whoopOnStrava = await whoopOAuth(strava.id)
-    expect(whoopOnStrava.get("message")).toBe("Disconnect Strava on this profile before connecting Whoop.")
 
     // A plain Google Health profile keeps blocking Garmin as before.
     expect(Object.fromEntries(await googleOAuth(ghOnly.id))).toEqual({ google_health: "connected", sync: "ok" })

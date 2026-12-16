@@ -5,16 +5,30 @@
  * Connecting uses the app's own flows (features/settings/Connections.tsx and
  * GarminSettings.tsx): Google Health asks the server for its sign-in address and
  * opens it in the in-app browser, which keeps the wizard on screen underneath;
- * Garmin takes a personal API key, then a first sync.
+ * Garmin takes a personal API key, then a first sync. Apple Health (iPhone only) goes straight
+ * to iOS's own Health sheet, syncs the last month, and moves the wizard on.
  */
 import * as WebBrowser from "expo-web-browser"
 import { Activity, ChevronRight, Dumbbell, Flame, HeartPulse, Watch, type LucideIcon } from "lucide-react-native"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { ActivityIndicator, StyleSheet, TextInput, View, useWindowDimensions } from "react-native"
 import Animated from "react-native-reanimated"
 
-import { ApiError } from "~/api/client"
+import type { AppleHealthStatus } from "@/lib/apple-health/types"
+import type { OnboardingPrefill } from "@/lib/onboarding/types"
+
+import { ApiError, apiJson } from "~/api/client"
 import { useLogSaved } from "~/data/query"
+import {
+  APPLE_HEALTH_PATH,
+  FULL_SYNC_DAYS,
+  appleHealthAvailable,
+  appleHealthNeedsPermission,
+  appleHealthOnHere,
+  askAppleHealthPermission,
+  setAppleHealthOnHere,
+  syncAppleHealthNow,
+} from "~/features/health/appleHealth"
 import { AREA_COLOR } from "~/features/onboarding/areas"
 import { glassControl, panel } from "~/features/hub/glass"
 import { PlanTerrain } from "./PlanTerrain"
@@ -29,15 +43,51 @@ import { T, fontFamily } from "~/ui/Text"
 
 /* ─── welcome ────────────────────────────────────────────── */
 
+/* ─── Apple Health on this iPhone ────────────────────────── */
+
+// Shared by every step, so connecting it on the devices step turns the wizard's "Skip for now"
+// into "Continue" and names it on the finish.
+const appleHere = new Map<string, boolean>()
+const appleListeners = new Set<() => void>()
+function setAppleHere(userId: string, on: boolean) {
+  appleHere.set(userId, on)
+  for (const listener of appleListeners) listener()
+}
+function subscribeApple(listener: () => void) {
+  appleListeners.add(listener)
+  return () => {
+    appleListeners.delete(listener)
+  }
+}
+
+/** Apple Health is on for this profile on this iPhone (null while that is being read). */
+export function useAppleHealthHere(userId: string): [on: boolean | null, set: (on: boolean) => void] {
+  const on = useSyncExternalStore(subscribeApple, () => appleHere.get(userId) ?? null)
+  useEffect(() => {
+    if (appleHere.has(userId)) return
+    if (!appleHealthAvailable()) setAppleHere(userId, false)
+    else void appleHealthOnHere(userId).then((value) => setAppleHere(userId, value))
+  }, [userId])
+  return [on, (next) => setAppleHere(userId, next)]
+}
+
+/** The source feeding this profile, for the welcome and the finish. */
+export function healthSourceOf(wearables: OnboardingPrefill["wearables"], appleHealthHere: boolean | null): string | null {
+  const { googleHealth, garmin, others } = wearables
+  if (googleHealth.connected) return "Google Health"
+  if (garmin.connected) return "Garmin"
+  return others[0] ?? (appleHealthHere ? "Apple Health" : null)
+}
+
 export function firstNameOf(name: string): string {
   return name.trim().split(/\s+/)[0] || ""
 }
 
 export function WelcomeStep() {
-  const { prefill, mode } = useWizard()
+  const { prefill, mode, userId } = useWizard()
   const firstName = firstNameOf(prefill.name)
-  const { googleHealth, garmin, others } = prefill.wearables
-  const source = googleHealth.connected ? "Google Health" : garmin.connected ? "Garmin" : others[0]
+  const [appleOn] = useAppleHealthHere(userId)
+  const source = healthSourceOf(prefill.wearables, appleOn)
   const saved = mode !== "first"
   const period = prefill.workCycleEnabled ? "rotation" : "week"
   const { height, width } = useWindowDimensions()
@@ -102,7 +152,7 @@ type SourceRowProps = {
   name: string
   devices: string
   index: number
-  state: "connected" | "available" | "blocked" | "soon" | "unavailable"
+  state: "connected" | "available" | "blocked" | "unavailable"
   /** Shown under the name when connected. */
   connectedNote?: string
   busy?: boolean
@@ -125,14 +175,13 @@ function LiveChip() {
 function SourceRow({ icon: Icon, tint: tone, name, devices, index, state, connectedNote, busy, onConnect, open, children }: SourceRowProps) {
   const { color } = useArea()
   const connected = state === "connected"
-  const dim = state === "soon" || state === "blocked" || state === "unavailable"
+  const dim = state === "blocked" || state === "unavailable"
   return (
     <Animated.View
       entering={rise(index)}
       style={[
         styles.source,
         connected && areaCard(color, true),
-        state === "soon" && styles.sourceSoon,
       ]}
     >
       <View style={styles.sourceRow}>
@@ -175,8 +224,6 @@ function SourceRow({ icon: Icon, tint: tone, name, devices, index, state, connec
               </>
             )}
           </Press>
-        ) : state === "soon" ? (
-          <Chip tone="quiet">Coming soon</Chip>
         ) : state === "unavailable" ? (
           <Chip tone="quiet">Unavailable</Chip>
         ) : null}
@@ -187,20 +234,30 @@ function SourceRow({ icon: Icon, tint: tone, name, devices, index, state, connec
 }
 
 export function DevicesStep() {
-  const { prefill, reloadPrefill, persistNow, resumed } = useWizard()
+  const { prefill, reloadPrefill, persistNow, resumed, next, draft, userId } = useWizard()
   const { color, ink } = useArea()
   const logSaved = useLogSaved()
   const { googleHealth, garmin, others } = prefill.wearables
 
-  const [busy, setBusy] = useState<"google" | "garmin" | null>(null)
+  const [busy, setBusy] = useState<"google" | "garmin" | "apple" | null>(null)
   const [garminOpen, setGarminOpen] = useState(false)
   const [key, setKey] = useState("")
-  const [error, setError] = useState<{ source: "google" | "garmin"; text: string } | null>(null)
+  const [error, setError] = useState<{ source: "google" | "garmin" | "apple"; text: string } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [appleOn, setAppleOn] = useAppleHealthHere(userId)
+  const [appleStage, setAppleStage] = useState<"asking" | "reading" | null>(null)
+  // The wizard moves on by itself after Apple Health connects, but only if the member is still here.
+  const onDevices = useRef(true)
+  onDevices.current = draft.step === "devices"
+  useEffect(() => () => {
+    onDevices.current = false
+  }, [])
 
-  // One wearable feeds a profile, so the same night or step never counts twice.
+  // One wearable feeds a profile, so the same night or step never counts twice. Apple Health
+  // is the exception: it only fills what a wearable doesn't bring, so it sits beside one.
   const linked = googleHealth.connected ? "Google Health" : garmin.connected ? "Garmin" : (others[0] ?? null)
   const anyConnected = linked != null
+  const showApple = appleHealthAvailable()
 
   const unreachable = (caught: unknown) =>
     caught instanceof ApiError && caught.message ? caught.message : "Could not reach the server. Try again."
@@ -243,6 +300,48 @@ export function DevicesStep() {
       haptic("error")
     } finally {
       setBusy(null)
+    }
+  }
+
+  /** iOS's Health sheet, then the last month in, then on to the next step. */
+  async function connectApple() {
+    if (busy) return
+    setBusy("apple")
+    setError(null)
+    setNotice(null)
+    try {
+      if (await appleHealthNeedsPermission()) {
+        setAppleStage("asking")
+        await askAppleHealthPermission()
+      }
+      setAppleStage("reading")
+      // What a wearable already brings isn't read at all (the server keeps the wearable's copy).
+      const status = await apiJson<AppleHealthStatus>(APPLE_HEALTH_PATH).catch(() => null)
+      const result = await syncAppleHealthNow(FULL_SYNC_DAYS, status?.ownership)
+      await setAppleHealthOnHere(userId, true)
+      setAppleOn(true)
+      const written = Object.values(result.lastResult ?? {}).reduce((sum, r) => sum + (r?.written ?? 0), 0)
+      setNotice({
+        kind: "ok",
+        text:
+          written > 0 || anyConnected
+            ? "Apple Health connected. Your last month is in."
+            : "Apple Health connected. Nothing came in yet: if you turned anything off, switch it on in the Health app under Sharing → Apps → theGRID.",
+      })
+      haptic("success")
+      void logSaved()
+      setTimeout(() => {
+        if (onDevices.current) next()
+      }, 900)
+    } catch (caught) {
+      setError({
+        source: "apple",
+        text: caught instanceof ApiError && caught.message ? caught.message : "Apple Health couldn't be read. Try again.",
+      })
+      haptic("error")
+    } finally {
+      setBusy(null)
+      setAppleStage(null)
     }
   }
 
@@ -392,7 +491,27 @@ export function DevicesStep() {
           </Collapse>
         </SourceRow>
 
-        <SourceRow icon={HeartPulse} tint="#fb7185" name="Apple Health" devices="Apple Watch, iPhone" index={5} state="soon" />
+        {showApple ? (
+          <SourceRow
+            icon={HeartPulse}
+            tint="#fb7185"
+            name="Apple Health"
+            devices={
+              appleStage === "asking" ? "Waiting for iOS…" : appleStage === "reading" ? "Reading your last month…" : "Apple Watch, iPhone"
+            }
+            index={5}
+            state={appleOn ? "connected" : appleOn == null ? "blocked" : "available"}
+            connectedNote={anyConnected ? `Filling in what ${linked} doesn't bring` : "Syncing when you open the app"}
+            busy={busy === "apple"}
+            onConnect={() => void connectApple()}
+          >
+            {error?.source === "apple" ? (
+              <T v="xs" c={colors.destructive} accessibilityRole="alert" style={styles.rowError}>
+                {error.text}
+              </T>
+            ) : null}
+          </SourceRow>
+        ) : null}
 
         {others.map((name, index) => (
           <SourceRow
@@ -412,7 +531,9 @@ export function DevicesStep() {
         <T v="xs" c="#a6afb9" style={styles.footnote}>
           {anyConnected
             ? `${linked} is feeding this profile. One source keeps your activity from counting twice.`
-            : "You can connect a device later in Settings."}
+            : appleOn
+              ? "Apple Health is feeding this profile from this iPhone."
+              : "You can connect a device later in Settings."}
         </T>
       </Animated.View>
     </View>
@@ -435,7 +556,6 @@ const styles = StyleSheet.create({
   listLabel: { marginBottom: sp(2), paddingHorizontal: sp(0.5) },
   list: { gap: sp(2) },
   source: { ...panel, overflow: "hidden", borderRadius: 21 },
-  sourceSoon: { opacity: 0.8 },
   sourceRow: { flexDirection: "row", alignItems: "center", gap: sp(3), padding: sp(3.5) },
   sourceTile: { width: sp(10), height: sp(10), alignItems: "center", justifyContent: "center", borderRadius: radius.xl, borderWidth: 1 },
   dimTile: { opacity: 0.45 },

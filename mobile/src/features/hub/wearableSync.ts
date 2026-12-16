@@ -23,7 +23,6 @@ const SYNC_DAYS = 3
 const OWN_ROUTE: Record<string, { path: string; body: unknown }> = {
   Garmin: { path: "/api/garmin", body: { action: "sync" } },
   "Google Health": { path: "/api/google-health/sync", body: { days: SYNC_DAYS } },
-  Strava: { path: "/api/strava/sync", body: { days: SYNC_DAYS } },
   Whoop: { path: "/api/whoop/sync", body: { days: SYNC_DAYS } },
 }
 

@@ -48,7 +48,7 @@ export interface CommunityMember {
    */
   vacations?: VacationSpan[]
   wearable: {
-    provider: "Garmin" | "Google Health" | "Strava" | "Whoop"
+    provider: "Garmin" | "Google Health" | "Whoop"
     lastSyncAt: string | null
     needsAttention: boolean
   } | null

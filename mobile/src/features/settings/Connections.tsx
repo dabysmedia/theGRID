@@ -1,7 +1,7 @@
 /**
- * Settings → Connections: Google Health / Fitbit, Strava and Whoop. Ports of
- * src/components/GoogleHealthSettings.tsx, StravaSettings.tsx and WhoopSettings.tsx, which
- * are one flow with three wordings: the connection's status from the server, Sync now,
+ * Settings → Connections: Google Health / Fitbit and Whoop. Ports of
+ * src/components/GoogleHealthSettings.tsx and WhoopSettings.tsx, which are one flow with two
+ * wordings: the connection's status from the server, Sync now,
  * Disconnect, and Connect.
  *
  * Connect asks the server for the provider's sign-in address exactly as the web does, then
@@ -12,7 +12,7 @@
 import { format } from "date-fns"
 import * as WebBrowser from "expo-web-browser"
 import type { LucideIcon } from "lucide-react-native"
-import { Bike, Link2, Link2Off, RefreshCw, Watch } from "lucide-react-native"
+import { Link2, Link2Off, RefreshCw, Watch } from "lucide-react-native"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
@@ -37,9 +37,9 @@ type BaseStatus = {
 }
 
 type Provider<S extends BaseStatus, R> = {
-  /** "/api/strava": status, connect, sync and disconnect live under it. */
+  /** "/api/whoop": status, connect, sync and disconnect live under it. */
   base: string
-  /** The name in sentences: "Disconnect Strava?". */
+  /** The name in sentences: "Disconnect Whoop?". */
   name: string
   icon: LucideIcon
   title: string
@@ -265,39 +265,6 @@ const GOOGLE: Provider<GoogleStatus, GoogleSync> = {
 
 export function GoogleHealthSettings() {
   return <Connection provider={GOOGLE} />
-}
-
-/* ── Strava ─────────────────────────────────────────────────────────────── */
-
-type StravaStatus = BaseStatus & { athleteName: string | null }
-
-type StravaSync = { cardioUpserted: number; workoutsUpserted: number; skippedTypes: Record<string, number> }
-
-const STRAVA: Provider<StravaStatus, StravaSync> = {
-  base: "/api/strava",
-  name: "Strava",
-  icon: Bike,
-  title: "Strava",
-  description: () =>
-    "Import rides, runs, swims and other activities as cardio, and strength or yoga sessions as workouts. Syncs automatically every 15 minutes.",
-  notConfigured:
-    "Strava is not configured on this server (STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_REDIRECT_URI).",
-  connectedLine: (status) => `Connected${status.athleteName ? ` · ${status.athleteName}` : ""}`,
-  connectLabel: () => "Connect Strava",
-  disconnectLabel: "Disconnect Strava",
-  disconnected: "Strava disconnected. Synced history was kept.",
-  synced: (data) => {
-    const skipped = Object.entries(data.skippedTypes ?? {})
-    const note = skipped.length ? ` Not counted: ${skipped.map(([t, n]) => `${t} ×${n}`).join(", ")}.` : ""
-    return {
-      kind: "ok",
-      text: `Synced ${data.cardioUpserted ?? 0} cardio sessions and ${data.workoutsUpserted ?? 0} workouts.${note}`,
-    }
-  },
-}
-
-export function StravaSettings() {
-  return <Connection provider={STRAVA} />
 }
 
 /* ── Whoop ──────────────────────────────────────────────────────────────── */

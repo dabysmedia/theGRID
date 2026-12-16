@@ -90,13 +90,11 @@ export async function GET(req: NextRequest) {
         where: { id: userId },
         select: {
           garminConnection: { select: { userId: true } },
-          stravaConnection: { select: { userId: true } },
           whoopConnection: { select: { userId: true } },
         },
       })
       const blocked = wearableConnectBlocker("google-health", [
         ...(linked?.garminConnection ? (["garmin"] as const) : []),
-        ...(linked?.stravaConnection ? (["strava"] as const) : []),
         ...(linked?.whoopConnection ? (["whoop"] as const) : []),
       ])
       if (blocked) throw new Error(blocked)

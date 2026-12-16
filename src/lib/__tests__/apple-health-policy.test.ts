@@ -10,7 +10,7 @@ import {
   sleepSpansOverlap,
 } from "@/lib/apple-health/policy"
 
-const none = { garmin: false, googleHealth: false, whoop: false, strava: false }
+const none = { garmin: false, googleHealth: false, whoop: false }
 const imported = (o: ReturnType<typeof appleHealthOwnership>) =>
   Object.entries(o)
     .filter(([, v]) => v.imported)
@@ -39,12 +39,6 @@ describe("Apple Health ownership", () => {
     expect(imported(o)).toEqual([])
     expect(o.steps.owner).toBe("Google Health")
     expect(o.sleep.owner).toBe("Whoop")
-  })
-
-  it("leaves only workouts to Strava", () => {
-    const o = appleHealthOwnership({ ...none, strava: true })
-    expect(imported(o)).toEqual(["heart", "sleep", "steps", "weight"])
-    expect(o.workouts.owner).toBe("Strava")
   })
 })
 

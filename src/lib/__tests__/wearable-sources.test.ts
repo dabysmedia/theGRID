@@ -6,11 +6,10 @@ import {
   type WearableProvider,
 } from "@/lib/wearable-sources"
 
-const ALL: WearableProvider[] = ["garmin", "google-health", "strava", "whoop"]
+const ALL: WearableProvider[] = ["garmin", "google-health", "whoop"]
 const LABEL: Record<WearableProvider, string> = {
   garmin: "Garmin",
   "google-health": "Google Health",
-  strava: "Strava",
   whoop: "Whoop",
 }
 
@@ -37,8 +36,7 @@ describe("wearableConnectBlocker", () => {
     }
   })
 
-  it("does not offer the steps-only pairing to Strava or Garmin profiles", () => {
-    expect(wearableConnectBlocker("google-health", ["strava"])).toMatch(/Disconnect Strava/)
+  it("does not offer the steps-only pairing to Garmin profiles", () => {
     expect(wearableConnectBlocker("google-health", ["garmin"])).toMatch(/Disconnect Garmin/)
   })
 
@@ -47,14 +45,11 @@ describe("wearableConnectBlocker", () => {
     expect(wearableConnectBlocker("garmin", both)).toBe(
       "Disconnect Google Health on this profile before connecting Garmin.",
     )
-    expect(wearableConnectBlocker("strava", both)).toBe(
-      "Disconnect Google Health on this profile before connecting Strava.",
-    )
   })
 
   it("reports a blocking provider even when an allowed one is also linked", () => {
-    expect(wearableConnectBlocker("whoop", ["google-health", "strava"])).toBe(
-      "Disconnect Strava on this profile before connecting Whoop.",
+    expect(wearableConnectBlocker("whoop", ["google-health", "garmin"])).toBe(
+      "Disconnect Garmin on this profile before connecting Whoop.",
     )
     expect(wearableConnectBlocker("google-health", ["whoop", "garmin"])).toBe(
       "Disconnect Garmin on this profile before connecting Google Health.",

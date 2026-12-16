@@ -4,7 +4,7 @@ import { syncWhoopForAllUsers } from "@/lib/whoop/sync"
 
 /**
  * Periodic Whoop pull, protected by CRON_SECRET (same pattern as
- * /api/google-health/cron and /api/strava/cron). Backup to the in-process scheduler.
+ * /api/google-health/cron and /api/garmin/cron). Backup to the in-process scheduler.
  *   POST https://<app>/api/whoop/cron?secret=CRON_SECRET
  */
 function authorize(req: NextRequest): boolean {

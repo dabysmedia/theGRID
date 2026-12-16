@@ -31,7 +31,7 @@ import { AgentAccessSettings } from "~/features/settings/AgentAccessSettings"
 import { AlertsSettings } from "~/features/settings/AlertsSettings"
 import { AppPreferencesSettings } from "~/features/settings/AppPreferencesSettings"
 import { useAppPreferences } from "~/features/settings/appPreferences"
-import { GoogleHealthSettings, StravaSettings, WhoopSettings } from "~/features/settings/Connections"
+import { GoogleHealthSettings, WhoopSettings } from "~/features/settings/Connections"
 import { GarminSettings } from "~/features/settings/GarminSettings"
 import { HubLayoutSettings } from "~/features/settings/HubLayoutSettings"
 import { Hairline, HudDivider, SectionCard } from "~/features/settings/parts"
@@ -127,14 +127,12 @@ function SettingsContent({
         { title: "App experience", icon: SlidersHorizontal, summary: "Motion, haptics and display",
           keywords: "vibration keep awake refresh", body: <AppPreferencesSettings /> },
         { title: "Connections", icon: PlugZap, summary: "Health apps and wearables",
-          keywords: "Apple Health Google Garmin Strava Whoop sync",
+          keywords: "Apple Health Google Garmin Whoop sync",
           body: <>
             <AppleHealthSettings />
             <GoogleHealthSettings />
             <Hairline />
             <GarminSettings />
-            <Hairline />
-            <StravaSettings />
             <Hairline />
             <WhoopSettings />
           </> },

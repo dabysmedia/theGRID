@@ -176,7 +176,6 @@ export async function loadOnboardingPrefill(userId: string): Promise<OnboardingP
       onboardingCompletedAt: true,
       googleHealthConnection: { select: { googleAccount: true } },
       garminConnection: { select: { userId: true } },
-      stravaConnection: { select: { id: true } },
       whoopConnection: { select: { id: true } },
     },
   })
@@ -214,7 +213,6 @@ export async function loadOnboardingPrefill(userId: string): Promise<OnboardingP
   const today = localCalendarDayKey(new Date(), user.timeZone)
   const others: string[] = []
   if (user.whoopConnection) others.push("Whoop")
-  if (user.stravaConnection) others.push("Strava")
 
   return {
     name: user.name,

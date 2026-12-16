@@ -213,7 +213,7 @@ export function PullToRefresh({
       const startedAt = Date.now()
       void (async () => {
         try {
-          // Every connected wearable (Garmin, Whoop, Google Health, Strava), then the views reload.
+          // Every connected wearable (Garmin, Whoop, Google Health), then the views reload.
           await refreshAppData({ userId: userIdRef.current, source: "pull-refresh" })
           const leftover = remainingSpinnerMs(startedAt)
           if (leftover > 0) {
