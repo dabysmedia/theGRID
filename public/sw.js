@@ -39,8 +39,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "THEGRID"
   const options = {
     body: payload.body || "",
-    icon: payload.icon || "/icons/icon.svg",
-    badge: payload.badge || "/icons/icon.svg",
+    icon: payload.icon || "/icons/thegrid.png",
+    badge: payload.badge || "/icons/icon-192.png",
     tag: payload.tag || undefined,
     renotify: Boolean(payload.tag),
     data: {

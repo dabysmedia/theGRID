@@ -1,6 +1,7 @@
 import "server-only"
 
 import { prisma } from "@/lib/prisma"
+import { apnsConfigured, isApnsEndpoint, parseApnsEndpoint, sendApns, type ApnsDevice, type ApnsMessage } from "./apns"
 import { configureVapid, webpush } from "./vapid"
 import type { NotificationKey } from "../catalog"
 
@@ -11,7 +12,7 @@ export interface PushPayload {
   body: string
   /** Target URL when the user taps. Relative ("/?expand=calories") or absolute. */
   url?: string
-  /** Lucide icon name as a path override; defaults to /icons/icon.svg */
+  /** Icon path for browsers; defaults to the app icon */
   icon?: string
   /** Used to coalesce repeated notifications of the same kind */
   tag?: string
@@ -24,78 +25,141 @@ export interface SendResult {
   failureCount: number
 }
 
+type Subscription = { endpoint: string; p256dh: string; auth: string }
+
+const DEFAULT_ICON = "/icons/thegrid.png"
+
 /**
- * Push `payload` to every active subscription belonging to `userId`.
+ * Push `payload` to every active subscription belonging to `userId`: browsers by web push, the
+ * iPhone app by Apple push (./apns.ts). Each needs its own keys; one missing doesn't stop the other.
  *
- * Subscriptions that come back as 404/410 from the push service are deleted —
- * those endpoints are permanently gone (PWA uninstalled, permission revoked).
+ * Subscriptions the push service says are gone for good (404/410 from web push, a dead token from
+ * Apple) are deleted.
  */
-export async function sendPushToUser(
-  userId: string,
-  payload: PushPayload
-): Promise<SendResult> {
+export async function sendPushToUser(userId: string, payload: PushPayload): Promise<SendResult> {
+  const subs = await prisma.pushSubscription.findMany({ where: { userId } })
+  if (subs.length === 0) return { successCount: 0, failureCount: 0 }
+
+  const web = subs.filter((sub) => !isApnsEndpoint(sub.endpoint))
+  const phones = subs.flatMap((sub) => {
+    const device = parseApnsEndpoint(sub.endpoint)
+    return device ? [{ endpoint: sub.endpoint, device }] : []
+  })
+
+  const [webResult, phoneResult] = await Promise.all([
+    sendWebPush(web, payload),
+    sendToPhones(phones, {
+      title: payload.title,
+      body: payload.body,
+      threadId: payload.type ?? undefined,
+      data: { type: payload.type ?? null, url: payload.url ?? "/" },
+    }),
+  ])
+
+  const dead = [...webResult.dead, ...phoneResult.dead]
+  const used = [...webResult.used, ...phoneResult.used]
+  if (dead.length > 0) await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: dead } } })
+  if (used.length > 0) {
+    await prisma.pushSubscription.updateMany({ where: { endpoint: { in: used } }, data: { lastUsedAt: new Date() } })
+  }
+
+  return {
+    successCount: webResult.successCount + phoneResult.successCount,
+    failureCount: webResult.failureCount + phoneResult.failureCount,
+  }
+}
+
+/**
+ * Apple push only, to each profile's iPhones: what browsers already learn another way (the live
+ * banner on an open page), such as a friend request. Never throws.
+ */
+export async function sendAppPushToUsers(userIds: string[], message: ApnsMessage): Promise<SendResult> {
+  try {
+    if (userIds.length === 0 || !apnsConfigured()) return { successCount: 0, failureCount: 0 }
+    const subs = await prisma.pushSubscription.findMany({
+      where: { userId: { in: userIds }, endpoint: { startsWith: "apns:" } },
+      select: { endpoint: true },
+    })
+    const phones = subs.flatMap((sub) => {
+      const device = parseApnsEndpoint(sub.endpoint)
+      return device ? [{ endpoint: sub.endpoint, device }] : []
+    })
+    const result = await sendToPhones(phones, message)
+    if (result.dead.length > 0) await prisma.pushSubscription.deleteMany({ where: { endpoint: { in: result.dead } } })
+    if (result.used.length > 0) {
+      await prisma.pushSubscription.updateMany({ where: { endpoint: { in: result.used } }, data: { lastUsedAt: new Date() } })
+    }
+    return { successCount: result.successCount, failureCount: result.failureCount }
+  } catch (err) {
+    console.error("[push] app push failed", err)
+    return { successCount: 0, failureCount: 0 }
+  }
+}
+
+type Outcome = SendResult & { dead: string[]; used: string[] }
+
+const none = (): Outcome => ({ successCount: 0, failureCount: 0, dead: [], used: [] })
+
+async function sendWebPush(subs: Subscription[], payload: PushPayload): Promise<Outcome> {
+  const out = none()
+  if (subs.length === 0) return out
   const config = configureVapid()
   if (!config.ok) {
     console.error("[push] VAPID not configured:", config.error)
-    return { successCount: 0, failureCount: 0 }
+    return out
   }
-
-  const subs = await prisma.pushSubscription.findMany({ where: { userId } })
-  if (subs.length === 0) return { successCount: 0, failureCount: 0 }
 
   const payloadString = JSON.stringify({
     title: payload.title,
     body: payload.body,
     url: payload.url ?? "/",
-    icon: payload.icon ?? "/icons/icon.svg",
+    icon: payload.icon ?? DEFAULT_ICON,
     tag: payload.tag,
     type: payload.type ?? null,
   })
-
-  let successCount = 0
-  let failureCount = 0
-  const deadEndpoints: string[] = []
-  const usedEndpoints: string[] = []
 
   await Promise.all(
     subs.map(async (sub) => {
       try {
         await webpush.sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: { p256dh: sub.p256dh, auth: sub.auth },
-          },
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           payloadString,
-          { TTL: 60 * 60 * 24 }
+          { TTL: 60 * 60 * 24 },
         )
-        successCount += 1
-        usedEndpoints.push(sub.endpoint)
+        out.successCount += 1
+        out.used.push(sub.endpoint)
       } catch (err: unknown) {
-        failureCount += 1
+        out.failureCount += 1
         const status =
-          err && typeof err === "object" && "statusCode" in err
-            ? (err as { statusCode?: number }).statusCode
-            : undefined
+          err && typeof err === "object" && "statusCode" in err ? (err as { statusCode?: number }).statusCode : undefined
         if (status === 404 || status === 410) {
-          deadEndpoints.push(sub.endpoint)
+          out.dead.push(sub.endpoint)
         } else {
           console.error("[push] send failed", status, err)
         }
       }
-    })
+    }),
   )
+  return out
+}
 
-  if (deadEndpoints.length > 0) {
-    await prisma.pushSubscription.deleteMany({
-      where: { endpoint: { in: deadEndpoints } },
-    })
+async function sendToPhones(phones: { endpoint: string; device: ApnsDevice }[], message: ApnsMessage): Promise<Outcome> {
+  const out = none()
+  if (phones.length === 0 || !apnsConfigured()) return out
+  const results = await sendApns(
+    phones.map((p) => p.device),
+    message,
+  )
+  for (const result of results) {
+    const endpoint = phones.find((p) => p.device === result.device)?.endpoint
+    if (!endpoint) continue
+    if (result.ok) {
+      out.successCount += 1
+      out.used.push(endpoint)
+    } else {
+      out.failureCount += 1
+      if (result.dead) out.dead.push(endpoint)
+    }
   }
-  if (usedEndpoints.length > 0) {
-    await prisma.pushSubscription.updateMany({
-      where: { endpoint: { in: usedEndpoints } },
-      data: { lastUsedAt: new Date() },
-    })
-  }
-
-  return { successCount, failureCount }
+  return out
 }

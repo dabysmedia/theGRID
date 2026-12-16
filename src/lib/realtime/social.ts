@@ -1,13 +1,17 @@
 import "server-only"
 
+import { sendAppPushToUsers } from "@/lib/notifications/server/send"
 import { prisma } from "@/lib/prisma"
 import { publishLive } from "@/lib/realtime/bus"
+import { noteMessage } from "@/lib/realtime/push-wording"
 import type { LiveEvent, LiveNote, LiveTopic } from "@/lib/realtime/types"
 
 /**
  * What friends and communities tell open apps after a change. The person it was done to gets a
  * note (a banner); everyone else whose lists changed, the doer's other devices included, just
- * refreshes. An announcement never fails the action that caused it: it is logged and dropped.
+ * refreshes. The note also goes to that person's iPhones as a notification, for when the app is
+ * closed (the app keeps it quiet while it's open: the banner shows it). An announcement never fails
+ * the action that caused it, and never waits for Apple: it is logged and dropped.
  */
 
 const personSelect = { id: true, name: true, avatarColor: true, avatarUrl: true } as const
@@ -40,10 +44,19 @@ async function organizerIds(communityId: string): Promise<string[]> {
   return rows.map((row) => row.userId)
 }
 
+/** The note to these profiles' iPhones, in the background. */
+function pushNote(userIds: string[], note: LiveNote) {
+  if (userIds.length === 0) return
+  void sendAppPushToUsers(userIds, noteMessage(note)).catch((err) => console.error("[live] push", err))
+}
+
 /** `noteFor` gets the note (when there is one); everyone else in `others` only refreshes. */
 function send(topics: LiveTopic[], noteFor: string | null, note: LiveNote | null, others: (string | null)[]) {
   const noted = noteFor && note ? noteFor : null
-  if (noted && note) publishLive([noted], { topics, note })
+  if (noted && note) {
+    publishLive([noted], { topics, note })
+    pushNote([noted], note)
+  }
   const plain: LiveEvent = { topics }
   publishLive(
     [noteFor, ...others].filter((id) => id !== noted),
@@ -88,7 +101,11 @@ export function announceJoinRequest(askerId: string, communityId: string) {
   return safely("join request", async () => {
     const [from, place, organizers] = await Promise.all([person(askerId), community(communityId), organizerIds(communityId)])
     const note: LiveNote | null = from && place ? { kind: "join-request", from, community: place } : null
-    if (note) publishLive(organizers.filter((id) => id !== askerId), { topics: COMMUNITY_TOPICS, note })
+    if (note) {
+      const toAnswer = organizers.filter((id) => id !== askerId)
+      publishLive(toAnswer, { topics: COMMUNITY_TOPICS, note })
+      pushNote(toAnswer, note)
+    }
     publishLive([askerId], { topics: COMMUNITY_TOPICS })
   })
 }
