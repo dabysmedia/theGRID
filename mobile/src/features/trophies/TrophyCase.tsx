@@ -47,6 +47,7 @@ export function TrophyCaseSection({
   onToggle,
   onOpen,
   onLocked,
+  emptyNote,
 }: {
   entries: TrophyEntry[]
   /** The ids at the front, in order. */
@@ -61,6 +62,8 @@ export function TrophyCaseSection({
   onToggle: () => void
   onOpen: (id: string) => void
   onLocked: () => void
+  /** What an empty case says (someone else's: they haven't won one yet). */
+  emptyNote?: string
 }) {
   const [width, setWidth] = useState(0)
   const won = caseOrder(entries, showcase)
@@ -112,7 +115,7 @@ export function TrophyCaseSection({
             ))}
           </View>
         ) : won.length === 0 ? (
-          <Empty width={width} entries={entries} onLocked={onLocked} />
+          <Empty width={width} entries={entries} onLocked={onLocked} note={emptyNote} />
         ) : (
           <>
             <Reveal open={!open} duration={MOTION_BASE}>
@@ -256,7 +259,7 @@ function Cabinet({ won, cell, pins, onOpen }: { won: TrophyEntry[]; cell: number
 }
 
 /** Nothing won yet: the three closest to being won, in the dark, and a word on how to start. */
-function Empty({ width, entries, onLocked }: { width: number; entries: TrophyEntry[]; onLocked: () => void }) {
+function Empty({ width, entries, onLocked, note }: { width: number; entries: TrophyEntry[]; onLocked: () => void; note?: string }) {
   const next = closestLocked(entries, 3)
   const cell = width / 3
   return (
@@ -276,7 +279,7 @@ function Empty({ width, entries, onLocked }: { width: number; entries: TrophyEnt
           Nothing on the shelf yet
         </T>
         <T v="xs" c={colors.mutedForeground} style={styles.center}>
-          Log a run, a ride, a workout or a day of food, and your first trophy lands here.
+          {note ?? "Log a run, a ride, a workout or a day of food, and your first trophy lands here."}
         </T>
       </View>
     </View>

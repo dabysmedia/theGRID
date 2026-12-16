@@ -19,6 +19,10 @@
  * in place of the feed: its glyph flies off into Habits' card and the Habits
  * button steps back (it steps back for Settings too), the wordmark "‹ HUB".
  *
+ * Someone else's profile comes in in place of the feed (or your profile): the
+ * circle keeps your avatar (tapping it is the way to your own profile), and the
+ * wordmark becomes "‹ HUB", wherever it was opened from.
+ *
  * The bell, left of the avatar and the same size, drops the inbox's tray down
  * over the page (InboxTray) and takes it up again. It counts what's waiting
  * while the hub guides the week, and only shows a dot when you plan it
@@ -175,6 +179,7 @@ export function HubHeader({
   profile,
   settings,
   habits,
+  person,
   view,
   onWordmark,
   onProfile,
@@ -192,6 +197,8 @@ export function HubHeader({
   settings: SharedValue<number>
   /** Habits' timeline: 0 with the feed showing, 1 with Habits showing. */
   habits: SharedValue<number>
+  /** Someone else's profile's timeline: 0 with what it replaced showing, 1 with it showing. */
+  person: SharedValue<number>
   /** What the hub is showing (or bringing in). */
   view: HubView
   /** The wordmark: back to the top of the feed, or, as "‹ HUB" or "‹ PROFILE", one step back. */
@@ -226,7 +233,7 @@ export function HubHeader({
   const glassHeight = height + FEATHER_BELOW
 
   // Either view over the feed turns the wordmark into "‹ HUB" (both at once only while one gives way to the other).
-  const away = useDerivedValue(() => 1 - (1 - profile.value) * (1 - habits.value))
+  const away = useDerivedValue(() => 1 - (1 - profile.value) * (1 - habits.value) * (1 - person.value))
   // The avatar is in its circle only while the feed (or Habits) shows: the moment the profile starts to come
   // in, its stand-in takes off from exactly here (AvatarFlight), and lands back here as the profile goes.
   const avatarStyle = useAnimatedStyle(() => ({ opacity: profile.value <= HOME ? 1 : 0 }))

@@ -1,16 +1,19 @@
 /**
- * The bell's data: what `/api/inbox` has waiting (the week to plan, plans that didn't happen) and
- * the community invites from `/api/communities`. Answering anything refetches the whole hub, so
+ * The bell's data: what `/api/inbox` has waiting (the week to plan, plans that didn't happen),
+ * community invites and, for organizers, people waiting to join (`/api/communities`), and friend
+ * requests (`/api/friends`). Answering anything refetches the whole hub, so
  * the calendar, the grade's next pick and the bell itself all follow.
  */
 import { useCallback, useState } from "react"
 
-import type { CommunityInviteForMe } from "@/lib/communities/types"
+import type { CommunityInviteForMe, CommunityJoinRequestEntry } from "@/lib/communities/types"
+import type { FriendRequestEntry } from "@/lib/friends-directory"
 import { normalizePlanMode, type InboxItem, type InboxResponse, type MissedAction, type PlanMode } from "@/lib/week-plan"
 
 import { ApiError } from "~/api/client"
 import { apiSend, useApi, useLogSaved } from "~/data/query"
 import { useCommunities } from "~/features/communities/api"
+import { useFriends } from "~/features/profile/friends"
 import { useUser } from "~/session/SessionContext"
 import { haptic } from "~/ui/haptics"
 
@@ -21,6 +24,10 @@ export type Inbox = {
   today: string | null
   items: InboxItem[]
   invites: CommunityInviteForMe[]
+  /** Friend requests waiting for an answer. */
+  friendRequests: FriendRequestEntry[]
+  /** People waiting to join a community the viewer organizes. */
+  joinRequests: CommunityJoinRequestEntry[]
   /** Everything waiting: the bell's number. */
   count: number
   planMode: PlanMode
@@ -34,19 +41,26 @@ export function useInbox(): Inbox {
   const user = useUser()
   const inbox = useApi<InboxResponse>(INBOX_PATH)
   const communities = useCommunities()
+  const friends = useFriends()
   const items = inbox.data?.items ?? []
   const invites = communities.data?.invites ?? []
+  // From a server before join requests, nothing.
+  const joinRequests = communities.data?.joinRequests ?? []
+  const friendRequests = friends.incoming
   return {
     today: inbox.data?.today ?? null,
     items,
     invites,
-    count: items.length + invites.length,
+    friendRequests,
+    joinRequests,
+    count: items.length + invites.length + friendRequests.length + joinRequests.length,
     planMode: inbox.data?.planMode ?? normalizePlanMode(user.planMode),
     loading: inbox.data == null && inbox.isLoading,
     failed: inbox.data == null && inbox.error != null,
     refetch: () => {
       void inbox.refetch()
       void communities.refetch()
+      friends.retry()
     },
   }
 }

@@ -85,6 +85,14 @@ export function wouldRemoveLastOrganizer(
   return organizers.length === 1 && organizers[0].userId === userId
 }
 
+/**
+ * Whether someone who accepts an invite still needs an organizer's yes: only when a member (not an
+ * organizer) invited them and the community has approval on. A deleted inviter counts as a member.
+ */
+export function inviteNeedsApproval(inviterRole: CommunityRole | null, approveMembers: boolean): boolean {
+  return approveMembers && inviterRole !== "organizer"
+}
+
 /** The name search's query: trimmed and single-spaced, or null when too short to search. */
 export function normalizeSearchQuery(raw: unknown): string | null {
   if (typeof raw !== "string") return null

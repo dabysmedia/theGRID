@@ -19,6 +19,8 @@ export type CommunitySummary = {
   isDefault: boolean
   /** New profiles join automatically. */
   autoJoin: boolean
+  /** Organizers approve who joins (asked to join, or invited by a member and accepted). */
+  approveMembers: boolean
   role: CommunityRole
   memberCount: number
   joinedAt: string
@@ -29,6 +31,18 @@ export type CommunityInviteForMe = {
   id: string
   community: Pick<CommunitySummary, "id" | "name" | "imageUrl" | "color" | "memberCount">
   invitedBy: string | null
+  /** Accepting puts them in front of the organizers first (a member invited them, and approval is on). */
+  needsApproval: boolean
+  createdAt: string
+}
+
+/** Someone waiting for an organizer's yes: they asked to join, or a member invited them and they accepted. */
+export type CommunityJoinRequestEntry = {
+  id: string
+  community: Pick<CommunitySummary, "id" | "name" | "imageUrl" | "color">
+  user: CommunityPerson
+  /** The member who invited them; null when they asked to join themselves. */
+  invitedBy: string | null
   createdAt: string
 }
 
@@ -37,6 +51,8 @@ export type CommunitiesResponse = {
   activeCommunityId: string | null
   communities: CommunitySummary[]
   invites: CommunityInviteForMe[]
+  /** Join requests waiting in communities the viewer organizes (they show in the bell). */
+  joinRequests: CommunityJoinRequestEntry[]
 }
 
 export type CommunityMemberRow = CommunityPerson & { role: CommunityRole; joinedAt: string }
@@ -52,6 +68,8 @@ export type CommunityDetail = CommunitySummary & {
   members: CommunityMemberRow[]
   /** Organizers only; empty for members. */
   pendingInvites: CommunityPendingInvite[]
+  /** Organizers only: people waiting to be let in. */
+  joinRequests: CommunityJoinRequestEntry[]
 }
 
 /** A profile an organizer can invite, from the name search. */

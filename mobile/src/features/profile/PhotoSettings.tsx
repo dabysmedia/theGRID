@@ -96,7 +96,7 @@ export function PhotoSettings() {
               )}
             </LayoutAnimationConfig>
           </View>
-          <SectionDescription>JPEG, PNG or WebP, up to 12 MB. You can crop it to a square before saving.</SectionDescription>
+          <SectionDescription>JPEG, PNG or WebP, up to 25 MB. You can crop it to a square before saving.</SectionDescription>
         </View>
       </View>
       <NoteReveal kind="error" text={message} size={text.xs} gap={PANEL_GAP} />

@@ -7,6 +7,7 @@ import {
   COMMUNITY_PENDING_INVITES_MAX,
   COMMUNITY_SEARCH_LIMIT,
   DEFAULT_COMMUNITY_ID,
+  inviteNeedsApproval,
   isCommunityColor,
   normalizeCommunityName,
   normalizeCommunityRole,
@@ -16,10 +17,12 @@ import {
   wouldRemoveLastOrganizer,
 } from "@/lib/communities/rules"
 import { ensureDefaultCommunity } from "@/lib/communities/scope"
+import { areFriends } from "@/lib/friends"
 import type {
   CommunitiesResponse,
   CommunityDetail,
   CommunityInviteCandidate,
+  CommunityJoinRequestEntry,
   CommunityRole,
   CommunitySummary,
 } from "@/lib/communities/types"
@@ -32,6 +35,7 @@ const communitySelect = {
   imageUrl: true,
   color: true,
   autoJoin: true,
+  approveMembers: true,
   _count: { select: { members: true } },
 } as const
 
@@ -41,6 +45,7 @@ type CommunityRow = {
   imageUrl: string | null
   color: string
   autoJoin: boolean
+  approveMembers: boolean
   _count: { members: number }
 }
 
@@ -52,6 +57,7 @@ function summary(community: CommunityRow, role: string, joinedAt: Date): Communi
     color: community.color,
     isDefault: community.id === DEFAULT_COMMUNITY_ID,
     autoJoin: community.autoJoin,
+    approveMembers: community.approveMembers,
     role: normalizeCommunityRole(role),
     memberCount: community._count.members,
     joinedAt: joinedAt.toISOString(),
@@ -78,7 +84,7 @@ export async function requireOrganizer(viewerId: string, communityId: string) {
 /** The viewer's communities, the one the hub shows, and invites waiting for them. */
 export async function listCommunities(viewerId: string): Promise<CommunitiesResponse> {
   await ensureDefaultCommunity()
-  const [viewer, memberships, invites] = await Promise.all([
+  const [viewer, memberships, invites, joinRequests] = await Promise.all([
     prisma.user.findUnique({ where: { id: viewerId }, select: { activeCommunityId: true } }),
     prisma.communityMember.findMany({
       where: { userId: viewerId },
@@ -91,11 +97,18 @@ export async function listCommunities(viewerId: string): Promise<CommunitiesResp
       select: {
         id: true,
         createdAt: true,
+        invitedById: true,
         invitedBy: { select: { name: true } },
         community: { select: communitySelect },
       },
     }),
+    prisma.communityJoinRequest.findMany({
+      where: { community: { members: { some: { userId: viewerId, role: "organizer" } } } },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      select: joinRequestSelect,
+    }),
   ])
+  const inviterRoles = await rolesOf(invites.map((invite) => ({ communityId: invite.community.id, userId: invite.invitedById })))
   return {
     activeCommunityId: pickActiveCommunity(
       memberships.map((row) => row.community.id),
@@ -112,9 +125,51 @@ export async function listCommunities(viewerId: string): Promise<CommunitiesResp
         memberCount: invite.community._count.members,
       },
       invitedBy: invite.invitedBy?.name ?? null,
+      needsApproval: inviteNeedsApproval(
+        inviterRoles.get(invite.community.id + ":" + invite.invitedById) ?? null,
+        invite.community.approveMembers,
+      ),
       createdAt: invite.createdAt.toISOString(),
     })),
+    joinRequests: joinRequests.map(joinRequestEntry),
   }
+}
+
+const joinRequestSelect = {
+  id: true,
+  createdAt: true,
+  user: { select: personSelect },
+  invitedBy: { select: { name: true } },
+  community: { select: { id: true, name: true, imageUrl: true, color: true } },
+} as const
+
+function joinRequestEntry(row: {
+  id: string
+  createdAt: Date
+  user: { id: string; name: string; avatarColor: string; avatarUrl: string | null }
+  invitedBy: { name: string } | null
+  community: { id: string; name: string; imageUrl: string | null; color: string }
+}): CommunityJoinRequestEntry {
+  return {
+    id: row.id,
+    community: row.community,
+    user: row.user,
+    invitedBy: row.invitedBy?.name ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }
+}
+
+/** Each (community, user) pair's current role, keyed "communityId:userId". */
+async function rolesOf(pairs: { communityId: string; userId: string | null }[]) {
+  const wanted = pairs.filter((pair): pair is { communityId: string; userId: string } => pair.userId != null)
+  const roles = new Map<string, CommunityRole>()
+  if (!wanted.length) return roles
+  const rows = await prisma.communityMember.findMany({
+    where: { OR: wanted.map(({ communityId, userId }) => ({ communityId, userId })) },
+    select: { communityId: true, userId: true, role: true },
+  })
+  for (const row of rows) roles.set(row.communityId + ":" + row.userId, normalizeCommunityRole(row.role))
+  return roles
 }
 
 /** A community's page. Members only; pending invites are listed for organizers. */
@@ -131,6 +186,10 @@ export async function communityDetail(viewerId: string, communityId: string): Pr
       invites: {
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         select: { id: true, createdAt: true, user: { select: personSelect } },
+      },
+      joinRequests: {
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        select: joinRequestSelect,
       },
     },
   })
@@ -150,6 +209,7 @@ export async function communityDetail(viewerId: string, communityId: string): Pr
             createdAt: invite.createdAt.toISOString(),
           }))
         : [],
+    joinRequests: own.role === "organizer" ? community.joinRequests.map(joinRequestEntry) : [],
   }
 }
 
@@ -169,14 +229,14 @@ export async function createCommunity(viewerId: string, rawName: unknown): Promi
   return summary(created, "organizer", created.members[0]?.joinedAt ?? new Date())
 }
 
-/** Organizer edits: name, tile colour, and whether new profiles join automatically. */
+/** Organizer edits: name, tile colour, whether new profiles join automatically, and approving who joins. */
 export async function updateCommunity(
   viewerId: string,
   communityId: string,
-  body: { name?: unknown; color?: unknown; autoJoin?: unknown },
+  body: { name?: unknown; color?: unknown; autoJoin?: unknown; approveMembers?: unknown },
 ): Promise<CommunityDetail> {
   await requireOrganizer(viewerId, communityId)
-  const data: { name?: string; color?: string; autoJoin?: boolean } = {}
+  const data: { name?: string; color?: string; autoJoin?: boolean; approveMembers?: boolean } = {}
   if (body.name !== undefined) {
     const name = normalizeCommunityName(body.name)
     if (!name) throw new UserError("Give the community a name (up to 40 characters).", 400)
@@ -190,7 +250,16 @@ export async function updateCommunity(
     if (typeof body.autoJoin !== "boolean") throw new UserError("autoJoin must be true or false.", 400)
     data.autoJoin = body.autoJoin
   }
+  if (body.approveMembers !== undefined) {
+    if (typeof body.approveMembers !== "boolean") throw new UserError("approveMembers must be true or false.", 400)
+    data.approveMembers = body.approveMembers
+  }
   if (Object.keys(data).length) await prisma.community.update({ where: { id: communityId }, data })
+  // Approval turned off: whoever was waiting is let in.
+  if (data.approveMembers === false) {
+    const waiting = await prisma.communityJoinRequest.findMany({ where: { communityId }, select: { id: true } })
+    for (const { id } of waiting) await admitJoinRequest(id)
+  }
   return communityDetail(viewerId, communityId)
 }
 
@@ -323,15 +392,21 @@ export async function searchInviteCandidates(
   }))
 }
 
-/** Organizer invites a profile. Joining only happens when they accept. */
+/**
+ * Invites a profile; joining only happens when they accept. An organizer may invite anyone; a
+ * member may invite their friends (once accepted, an organizer approves them when approval is on).
+ * Someone who already asked to join is let in by an organizer's invite, and told to wait otherwise.
+ */
 export async function inviteToCommunity(
   viewerId: string,
   communityId: string,
   userId: unknown,
 ): Promise<CommunityDetail> {
-  await requireOrganizer(viewerId, communityId)
+  const own = await membership(viewerId, communityId)
   if (typeof userId !== "string" || !userId) throw new UserError("Choose someone to invite.", 400)
-  const [target, member, invited, pending] = await Promise.all([
+  if (own.role !== "organizer" && !(await areFriends(viewerId, userId)))
+    throw new UserError("You can invite your friends. Organizers can invite anyone.", 403)
+  const [target, member, invited, asked, pending] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { id: true } }),
     prisma.communityMember.findUnique({
       where: { communityId_userId: { communityId, userId } },
@@ -341,11 +416,18 @@ export async function inviteToCommunity(
       where: { communityId_userId: { communityId, userId } },
       select: { id: true },
     }),
+    prisma.communityJoinRequest.findUnique({
+      where: { communityId_userId: { communityId, userId } },
+      select: { id: true },
+    }),
     prisma.communityInvite.count({ where: { communityId } }),
   ])
   if (!target) throw new UserError("That profile no longer exists.", 404)
   if (member) throw new UserError("They're already in this community.", 409)
-  if (!invited) {
+  if (asked) {
+    if (own.role !== "organizer") throw new UserError("They've asked to join already. An organizer will answer.", 409)
+    await admitJoinRequest(asked.id)
+  } else if (!invited) {
     if (pending >= COMMUNITY_PENDING_INVITES_MAX)
       throw new UserError("Too many invites are waiting. Withdraw some first.", 429)
     await prisma.communityInvite.create({
@@ -353,6 +435,24 @@ export async function inviteToCommunity(
     })
   }
   return communityDetail(viewerId, communityId)
+}
+
+/** Makes a join request's profile a member and clears it (and any invite they still had). */
+async function admitJoinRequest(requestId: string) {
+  await prisma.$transaction(async (tx) => {
+    const request = await tx.communityJoinRequest.findUnique({
+      where: { id: requestId },
+      select: { communityId: true, userId: true },
+    })
+    if (!request) return
+    await tx.communityJoinRequest.delete({ where: { id: requestId } })
+    await tx.communityInvite.deleteMany({ where: { communityId: request.communityId, userId: request.userId } })
+    await tx.communityMember.upsert({
+      where: { communityId_userId: { communityId: request.communityId, userId: request.userId } },
+      create: { communityId: request.communityId, userId: request.userId },
+      update: {},
+    })
+  })
 }
 
 /** Organizer withdraws a pending invite. */
@@ -366,7 +466,10 @@ export async function withdrawInvite(
   return communityDetail(viewerId, communityId)
 }
 
-/** The invited profile accepts (joins, which is their consent to be seen) or declines. */
+/**
+ * The invited profile accepts or declines. Accepting joins (their consent to be seen), unless a
+ * member invited them into a community with approval on: then it waits for an organizer's yes.
+ */
 export async function respondToInvite(
   viewerId: string,
   inviteId: string,
@@ -376,12 +479,26 @@ export async function respondToInvite(
     throw new UserError("Choose accept or decline.", 400)
   const invite = await prisma.communityInvite.findUnique({
     where: { id: inviteId },
-    select: { userId: true, communityId: true },
+    select: { userId: true, communityId: true, invitedById: true, community: { select: { approveMembers: true } } },
   })
   if (!invite || invite.userId !== viewerId) throw new UserError("Invite not found.", 404)
+  const inviterRole = invite.invitedById
+    ? (await rolesOf([{ communityId: invite.communityId, userId: invite.invitedById }])).get(
+        invite.communityId + ":" + invite.invitedById,
+      ) ?? null
+    : null
+  const wait = inviteNeedsApproval(inviterRole, invite.community.approveMembers)
   await prisma.$transaction(async (tx) => {
     await tx.communityInvite.delete({ where: { id: inviteId } })
-    if (action === "accept") {
+    if (action !== "accept") return
+    if (wait) {
+      await tx.communityJoinRequest.upsert({
+        where: { communityId_userId: { communityId: invite.communityId, userId: viewerId } },
+        create: { communityId: invite.communityId, userId: viewerId, invitedById: invite.invitedById },
+        update: { invitedById: invite.invitedById },
+      })
+    } else {
+      await tx.communityJoinRequest.deleteMany({ where: { communityId: invite.communityId, userId: viewerId } })
       await tx.communityMember.upsert({
         where: { communityId_userId: { communityId: invite.communityId, userId: viewerId } },
         create: { communityId: invite.communityId, userId: viewerId },
@@ -389,6 +506,91 @@ export async function respondToInvite(
       })
     }
   })
+  return listCommunities(viewerId)
+}
+
+/**
+ * Asks to join a community the viewer can see because a friend is in it. With approval on it
+ * waits for an organizer; with it off they join at once. An invite waiting for them is accepted.
+ */
+export async function requestToJoin(
+  viewerId: string,
+  communityId: string,
+): Promise<{ status: "member" | "requested" }> {
+  const [member, community, invite] = await Promise.all([
+    prisma.communityMember.findUnique({
+      where: { communityId_userId: { communityId, userId: viewerId } },
+      select: { id: true },
+    }),
+    prisma.community.findUnique({ where: { id: communityId }, select: { approveMembers: true } }),
+    prisma.communityInvite.findUnique({
+      where: { communityId_userId: { communityId, userId: viewerId } },
+      select: { id: true },
+    }),
+  ])
+  if (member) return { status: "member" }
+  if (!community) throw new UserError("Community not found.", 404)
+  if (invite) {
+    await respondToInvite(viewerId, invite.id, "accept")
+    return (await isMember(viewerId, communityId)) ? { status: "member" } : { status: "requested" }
+  }
+  // Only a community a friend is in can be seen, so only those can be asked to join.
+  const friendInside = await prisma.friendship.findFirst({
+    where: {
+      status: "accepted",
+      OR: [
+        { requesterId: viewerId, addressee: { communityMemberships: { some: { communityId } } } },
+        { addresseeId: viewerId, requester: { communityMemberships: { some: { communityId } } } },
+      ],
+    },
+    select: { id: true },
+  })
+  if (!friendInside) throw new UserError("Community not found.", 404)
+  if (!community.approveMembers) {
+    await prisma.communityMember.upsert({
+      where: { communityId_userId: { communityId, userId: viewerId } },
+      create: { communityId, userId: viewerId },
+      update: {},
+    })
+    return { status: "member" }
+  }
+  await prisma.communityJoinRequest.upsert({
+    where: { communityId_userId: { communityId, userId: viewerId } },
+    create: { communityId, userId: viewerId },
+    update: {},
+  })
+  return { status: "requested" }
+}
+
+async function isMember(userId: string, communityId: string) {
+  const row = await prisma.communityMember.findUnique({
+    where: { communityId_userId: { communityId, userId } },
+    select: { id: true },
+  })
+  return row != null
+}
+
+/** The asker takes back their request. */
+export async function cancelJoinRequest(viewerId: string, communityId: string): Promise<{ status: "none" }> {
+  await prisma.communityJoinRequest.deleteMany({ where: { communityId, userId: viewerId } })
+  return { status: "none" }
+}
+
+/** An organizer lets someone in, or turns them away (the request goes, unannounced). */
+export async function answerJoinRequest(
+  viewerId: string,
+  requestId: string,
+  action: unknown,
+): Promise<CommunitiesResponse> {
+  if (action !== "approve" && action !== "decline") throw new UserError("Choose approve or decline.", 400)
+  const request = await prisma.communityJoinRequest.findUnique({
+    where: { id: requestId },
+    select: { communityId: true },
+  })
+  if (!request) throw new UserError("Join request not found.", 404)
+  await requireOrganizer(viewerId, request.communityId)
+  if (action === "approve") await admitJoinRequest(requestId)
+  else await prisma.communityJoinRequest.deleteMany({ where: { id: requestId } })
   return listCommunities(viewerId)
 }
 

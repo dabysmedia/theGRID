@@ -11,18 +11,21 @@ export function SocialHeading({ title, count, accent, action, icon: Icon, onPres
   title: string
   count?: number
   accent: string
-  action: string
-  icon: LucideIcon
-  onPress: () => void
+  /** The button on the right (left out on someone else's profile). */
+  action?: string
+  icon?: LucideIcon
+  onPress?: () => void
 }) {
   return (
     <View style={styles.row}>
       <T size={20} w="semibold" c="#f2f5f8" accessibilityRole="header" style={styles.title}>{title}</T>
       {count != null && <T size={14} c={colors.mutedForeground} tabular>{count}</T>}
+      {action && Icon && onPress ? (
       <Press onPress={onPress} accessibilityLabel={action === "New" ? "New community" : action === "Manage" ? "Manage friends" : action} hitSlop={6} style={[styles.action, glassControl(accent)]}>
         <Icon size={15} color={accent} strokeWidth={2} />
         <T size={12} w="semibold" c={accent}>{action}</T>
       </Press>
+      ) : null}
     </View>
   )
 }

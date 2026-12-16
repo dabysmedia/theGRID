@@ -169,6 +169,7 @@ export function InviteRow({
         <T size={text.sm} w="medium" c={colors.foreground}>
           {invite.community.name}
         </T>
+        {invite.needsApproval ? ". An organizer lets you in after you accept." : ""}
       </T>
       <View style={styles.inviteButtons}>
         <Btn size="sm" icon={Check} onPress={() => onAnswer("accept")} disabled={busy}>

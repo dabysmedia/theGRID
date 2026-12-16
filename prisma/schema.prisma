@@ -116,6 +116,10 @@ model User {
   communityMemberships    CommunityMember[]
   communityInvites        CommunityInvite[]        @relation("CommunityInvitee")
   communityInvitesSent    CommunityInvite[]        @relation("CommunityInviter")
+  friendRequestsSent      Friendship[]             @relation("FriendRequester")
+  friendRequestsReceived  Friendship[]             @relation("FriendAddressee")
+  communityJoinRequests   CommunityJoinRequest[]   @relation("CommunityJoinRequester")
+  communityJoinInvites    CommunityJoinRequest[]   @relation("CommunityJoinInviter")
   account                 Account?
   authCodes               AuthCode[]
   weekTemplate            WeekTemplate?
@@ -1152,18 +1156,22 @@ model FastEntry {
 /// visibility is worked out from current membership on every request (never copied).
 /// The crew every profile started in has the fixed id "crew" (src/lib/communities/default.ts).
 model Community {
-  id        String            @id @default(cuid())
-  name      String
+  id             String                 @id @default(cuid())
+  name           String
   /// Public URL under /uploads/communities/, set by an organizer.
-  imageUrl  String?
+  imageUrl       String?
   /// Tile colour when there is no image.
-  color     String            @default("#14b8a6")
+  color          String                 @default("#14b8a6")
   /// New profiles join automatically. On for the default crew until an organizer turns it off.
-  autoJoin  Boolean           @default(false)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  members   CommunityMember[]
-  invites   CommunityInvite[]
+  autoJoin       Boolean                @default(false)
+  /// Organizers approve who joins: a request to join, or someone a member invited who accepted.
+  /// Off: those join straight away. Invites from an organizer never need approval.
+  approveMembers Boolean                @default(true)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  members        CommunityMember[]
+  invites        CommunityInvite[]
+  joinRequests   CommunityJoinRequest[]
 }
 
 model CommunityMember {
@@ -1193,6 +1201,42 @@ model CommunityInvite {
 
   @@unique([communityId, userId])
   @@index([userId])
+}
+
+/// Someone waiting for an organizer to let them in: they asked to join (invitedById null; they
+/// can see the community because a friend is in it), or a member invited them and they accepted.
+/// Approving makes them a member; declining (or the asker cancelling) deletes the row.
+model CommunityJoinRequest {
+  id          String    @id @default(cuid())
+  communityId String
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation("CommunityJoinRequester", fields: [userId], references: [id], onDelete: Cascade)
+  invitedById String?
+  invitedBy   User?     @relation("CommunityJoinInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+
+  @@unique([communityId, userId])
+  @@index([userId])
+}
+
+/// Two profiles who are friends, or one asking the other. The requester sends it, the addressee
+/// accepts (status "accepted") or declines (the row is deleted); either friend can end it (deleted).
+/// Friends can open each other's profiles and see each other's communities, whether or not they
+/// share one. One row per pair: asking someone who already asked you accepts theirs (src/lib/friends.ts).
+model Friendship {
+  id          String    @id @default(cuid())
+  requesterId String
+  requester   User      @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String
+  addressee   User      @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  /// "pending" | "accepted"
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now())
+  respondedAt DateTime?
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
 }
 
 /// The repeating week from the planning wizard ("Every week"): one per profile. Each new

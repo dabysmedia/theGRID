@@ -26,11 +26,14 @@ export function TrophyViewer({
   entry,
   showcase,
   onClose,
+  readOnly = false,
 }: {
   entry: TrophyEntry | null
   /** The ids pinned to the front of the case, in order. */
   showcase: string[]
   onClose: () => void
+  /** Someone else's trophy: nothing to pin, nothing to mark seen. */
+  readOnly?: boolean
 }) {
   // Held so it fades away still showing the trophy.
   const shown = useHeld(entry)
@@ -42,7 +45,7 @@ export function TrophyViewer({
     if (!entry) return
     setReveal(entry.state.isNew)
     setOpens((count) => count + 1)
-    if (entry.state.isNew) markSeen(entry.trophy.id)
+    if (entry.state.isNew && !readOnly) markSeen(entry.trophy.id)
     // Only a new trophy opening counts, not its state changing while open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry?.trophy.id])
@@ -54,7 +57,7 @@ export function TrophyViewer({
           <View style={styles.backdrop}>
             <Image source={require("../../../assets/hub-graphite.png")} style={styles.texture} resizeMode="stretch" accessible={false} />
             <Press onPress={onClose} style={StyleSheet.absoluteFill} accessibilityLabel="Close trophy" feedback={false} pressedScale={1} />
-            {shown ? <Body key={opens} entry={shown} showcase={showcase} reveal={reveal} onClose={onClose} /> : null}
+            {shown ? <Body key={opens} entry={shown} showcase={showcase} reveal={reveal} onClose={onClose} readOnly={readOnly} /> : null}
           </View>
         </SafeAreaProvider>
       </GestureHandlerRootView>
@@ -67,11 +70,13 @@ function Body({
   showcase,
   reveal,
   onClose,
+  readOnly,
 }: {
   entry: TrophyEntry
   showcase: string[]
   reveal: boolean
   onClose: () => void
+  readOnly: boolean
 }) {
   const { trophy, state } = entry
   const { width, height } = useWindowDimensions()
@@ -151,7 +156,7 @@ function Body({
           </View>
         )}
 
-        {state.earned ? (
+        {state.earned && !readOnly ? (
           <View style={styles.actions}>
             {onCard ? (
               <View style={styles.row}>

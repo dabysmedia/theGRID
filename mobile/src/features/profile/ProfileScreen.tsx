@@ -87,7 +87,7 @@ function ProfileContent({
   const [editing, setEditing] = useState(false)
   const communities = useCommunities().data
   const community = communities?.communities.find((entry) => entry.id === communities.activeCommunityId)
-  const roster = useFriends(user.id, communities?.communities ?? [])
+  const roster = useFriends()
   const [progress, setProgress] = useState(false)
   const scroller = useRef<ComponentRef<typeof Animated.ScrollView>>(null)
   const positions = useRef<Partial<Record<Section, number>>>({})
@@ -224,7 +224,7 @@ function ProfileContent({
               </Reveal>
 
               <View style={styles.figures}>
-                <Figure label="Friends" value={roster.ready && communities && !roster.missing ? String(roster.friends.length) : "—"} onPress={() => jump("friends")} />
+                <Figure label="Friends" value={roster.ready ? String(roster.friends.length) : "—"} onPress={() => jump("friends")} />
                 <View style={styles.figureRule} />
                 <Figure label="Communities" value={communities ? String(communities.communities.length) : "—"} onPress={() => jump("communities")} />
                 <View style={styles.figureRule} />
@@ -278,7 +278,7 @@ function ProfileContent({
   )
 }
 
-function Figure({ value, label, onPress }: { value: string; label: string; onPress: () => void }) {
+export function Figure({ value, label, onPress }: { value: string; label: string; onPress: () => void }) {
   return (
     <Press onPress={onPress} style={styles.figure} accessibilityLabel={label + ", " + value} pressedOpacity={0.6}>
       <T size={20} w="semibold" tabular numberOfLines={1} style={styles.figureValue}>{value}</T>
@@ -287,7 +287,8 @@ function Figure({ value, label, onPress }: { value: string; label: string; onPre
   )
 }
 
-const styles = StyleSheet.create({
+/** The profile's look, shared with someone else's profile (PersonProfile), which is laid out the same. */
+export const profileStyles = StyleSheet.create({
   content: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: sp(16), gap: 22 },
   card: { ...panel, backgroundColor: "transparent", padding: 0 },
   settings: {
@@ -353,3 +354,4 @@ const styles = StyleSheet.create({
   figureRule: { width: 1, height: sp(7), backgroundColor: white(0.08) },
   figureValue: { letterSpacing: -0.7, lineHeight: 24, color: "#f6f8fa" },
 })
+const styles = profileStyles

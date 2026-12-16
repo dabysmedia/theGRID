@@ -7,7 +7,7 @@ import fs from "node:fs"
 import { resolveSqliteFilePath } from "@/lib/db-path"
 
 /** Increment when Prisma schema changes require a fresh client (dev HMR keeps `globalThis.prisma` otherwise). */
-const PRISMA_CLIENT_CACHE_REV = 33
+const PRISMA_CLIENT_CACHE_REV = 35
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -66,6 +66,8 @@ function clientHasRecoveryModels(client: PrismaClient): boolean {
     vacationPeriod?: unknown
     fastingPlan?: unknown
     fastEntry?: unknown
+    friendship?: unknown
+    communityJoinRequest?: unknown
   }
   return (
     c.recoveryDailyEntry != null &&
@@ -93,7 +95,9 @@ function clientHasRecoveryModels(client: PrismaClient): boolean {
     c.inboxDismissal != null &&
     c.vacationPeriod != null &&
     c.fastingPlan != null &&
-    c.fastEntry != null
+    c.fastEntry != null &&
+    c.friendship != null &&
+    c.communityJoinRequest != null
   )
 }
 

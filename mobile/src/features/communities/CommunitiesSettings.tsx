@@ -5,8 +5,7 @@
  * roles), which one the hub shows, and starting a new one. Port of
  * src/components/communities/CommunitiesSettings.tsx.
  */
-import * as ImagePicker from "expo-image-picker"
-import { ChevronDown, Crown, ImageUp, Plus, Search, Trash2, UserPlus, Users, X } from "lucide-react-native"
+import { Check, ChevronDown, Crown, ImageUp, Plus, Search, Trash2, UserPlus, Users, X } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
 import { StyleSheet, useWindowDimensions, View } from "react-native"
 import Animated, { ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
@@ -26,6 +25,8 @@ import { InviteRow } from "~/features/communities/CommunityBar"
 import { CommunityTile } from "~/features/communities/CommunityTile"
 import { glassControl, inset, panel } from "~/features/hub/glass"
 import { CardWash } from "~/features/hub/viewCard"
+import { pickSquareImage } from "~/features/profile/avatarUpload"
+import { useFriends, useOpenPerson } from "~/features/profile/friends"
 import { SocialHeading } from "~/features/profile/SocialHeading"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
 import { Btn, EASE, Input, MOTION_BASE, Note, NoteReveal, Skeleton, Switch, leading, text } from "~/features/profile/ui"
@@ -41,7 +42,6 @@ const members = (count: number) => `${count} ${count === 1 ? "member" : "members
 const SHOWING = accents.crew
 const AMBER = "#fcd34d"
 const CONFIRM_MS = 4000
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 export function CommunitiesSettings({ faces }: { faces: ReadonlyMap<string, CommunityPerson[]> }) {
   const { width, fontScale } = useWindowDimensions()
@@ -237,6 +237,7 @@ function CommunityManage({
 }) {
   const { data: detail, error, refetch } = useCommunityDetail(communityId)
   const action = useCommunityAction()
+  const openPerson = useOpenPerson()
   const { busy, message, run } = action
 
   if (!detail) {
@@ -256,6 +257,8 @@ function CommunityManage({
   return (
     <View style={styles.sections}>
       {organizer && <OrganizerEdit detail={detail} action={action} />}
+      {organizer && detail.joinRequests.length > 0 && <WaitingToJoin detail={detail} action={action} />}
+      <InviteFriends detail={detail} organizer={organizer} />
       {organizer && <InvitePeople detail={detail} action={action} />}
 
       <View style={styles.stack} accessibilityLabel="Members">
@@ -264,6 +267,13 @@ function CommunityManage({
           const you = member.id === viewerId
           return (
             <View key={member.id} style={styles.person}>
+              <Press
+                onPress={() => openPerson(member.id)}
+                disabled={you}
+                accessibilityLabel={you ? member.name : "Open " + member.name + "’s profile"}
+                pressedOpacity={0.7}
+                style={styles.personWho}
+              >
               <ProfileAvatar user={member} size="sm" noPhotoStyle="color" />
               <View style={styles.personText}>
                 <T size={text.sm} numberOfLines={1}>
@@ -280,6 +290,7 @@ function CommunityManage({
                   </T>
                 )}
               </View>
+              </Press>
               {organizer && !you && (
                 <View style={styles.personActions}>
                   <Btn
@@ -342,6 +353,8 @@ type Action = ReturnType<typeof useCommunityAction>
 
 function OrganizerEdit({ detail, action }: { detail: CommunityDetail; action: Action }) {
   const { busy, run } = action
+  // The image has its own: an upload takes a moment and its answer shows next to it.
+  const picture = useCommunityAction()
   const [name, setName] = useState(detail.name)
   const [pickError, setPickError] = useState("")
   // A rename saved (or made elsewhere) shows here once the community reloads.
@@ -355,28 +368,15 @@ function OrganizerEdit({ detail, action }: { detail: CommunityDetail; action: Ac
   const trimmed = name.trim()
   const dirty = Boolean(trimmed) && trimmed !== detail.name
 
+  const imageBusy = busy || picture.busy
   async function pick() {
-    if (busy) return
+    if (imageBusy) return
     setPickError("")
-    let result: ImagePicker.ImagePickerResult
-    try {
-      result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.85,
-      })
-    } catch {
-      setPickError("Photos are not available here.")
-      return
-    }
-    const asset = result.canceled ? null : result.assets[0]
-    if (!asset) return
-    if (asset.mimeType && !ALLOWED_TYPES.includes(asset.mimeType)) {
-      setPickError("Use a JPEG, PNG, or WebP image.")
-      return
-    }
-    void run(() => communitiesApi.uploadImage(detail.id, asset))
+    picture.setMessage("")
+    const picked = await pickSquareImage()
+    if (picked.kind === "refused") return setPickError(picked.message)
+    if (picked.kind !== "picked") return
+    await picture.run(() => communitiesApi.uploadImage(detail.id, picked.asset))
   }
 
   return (
@@ -384,7 +384,7 @@ function OrganizerEdit({ detail, action }: { detail: CommunityDetail; action: Ac
       <View style={styles.imageRow}>
         <CommunityTile community={detail} size="lg" />
         <View style={styles.wrapRow}>
-          <Btn size="sm" icon={ImageUp} disabled={busy} onPress={() => void pick()}>
+          <Btn size="sm" icon={ImageUp} busy={picture.busy} disabled={imageBusy} onPress={() => void pick()}>
             {detail.imageUrl ? "Change image" : "Add image"}
           </Btn>
           {detail.imageUrl ? (
@@ -392,15 +392,18 @@ function OrganizerEdit({ detail, action }: { detail: CommunityDetail; action: Ac
               size="sm"
               variant="ghost"
               color={colors.mutedForeground}
-              disabled={busy}
-              onPress={() => void run(() => communitiesApi.removeImage(detail.id))}
+              disabled={imageBusy}
+              onPress={() => {
+                setPickError("")
+                void picture.run(() => communitiesApi.removeImage(detail.id), { success: false })
+              }}
             >
               Remove image
             </Btn>
           ) : null}
         </View>
       </View>
-      <NoteReveal kind="error" text={pickError} size={text.xs} />
+      <NoteReveal kind="error" text={pickError || picture.message} size={text.xs} />
       <Collapse open={!detail.imageUrl}>
         <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Tile colour">
           {COMMUNITY_COLORS.map((color) => {
@@ -447,6 +450,22 @@ function OrganizerEdit({ detail, action }: { detail: CommunityDetail; action: Ac
       </View>
       <View style={styles.switchRow}>
         <View style={styles.switchText}>
+          <T size={text.sm}>Approve new members</T>
+          <Hint>
+            {detail.approveMembers
+              ? "People who ask to join, or whom a member invites, wait for an organizer’s yes."
+              : "Anyone a member invites, or a friend of a member who asks, joins straight away."}
+          </Hint>
+        </View>
+        <Switch
+          checked={detail.approveMembers}
+          disabled={busy}
+          accessibilityLabel="Approve new members"
+          onChange={(approveMembers) => void run(() => communitiesApi.update(detail.id, { approveMembers }), { success: false })}
+        />
+      </View>
+      <View style={styles.switchRow}>
+        <View style={styles.switchText}>
           <T size={text.sm}>New profiles join automatically</T>
           <Hint>Anyone who creates a profile on theGRID starts in this community.</Hint>
         </View>
@@ -457,6 +476,99 @@ function OrganizerEdit({ detail, action }: { detail: CommunityDetail; action: Ac
           onChange={(autoJoin) => void run(() => communitiesApi.update(detail.id, { autoJoin }), { success: false })}
         />
       </View>
+    </View>
+  )
+}
+
+/** Organizers: people who asked to join, or accepted a member's invite, waiting to be let in. */
+function WaitingToJoin({ detail, action }: { detail: CommunityDetail; action: Action }) {
+  const { busy, run } = action
+  const openPerson = useOpenPerson()
+  return (
+    <View style={styles.stack} accessibilityLabel="Waiting to join">
+      <Caption color={colors.primary}>{`Waiting to join · ${detail.joinRequests.length}`}</Caption>
+      {detail.joinRequests.map((request) => (
+        <View key={request.id} style={styles.person}>
+          <Press onPress={() => openPerson(request.user.id)} style={styles.personWho} accessibilityLabel={"Open " + request.user.name + "’s profile"} pressedOpacity={0.7}>
+            <ProfileAvatar user={request.user} size="sm" noPhotoStyle="color" />
+            <View style={styles.personText}>
+              <T size={text.sm} numberOfLines={1}>
+                {request.user.name}
+              </T>
+              <T size={px(11)} c={colors.mutedForeground}>
+                {request.invitedBy ? `Invited by ${request.invitedBy}, accepted` : "Asked to join"}
+              </T>
+            </View>
+          </Press>
+          <View style={styles.personActions}>
+            <Btn size="sm" icon={Check} disabled={busy} onPress={() => void run(() => communitiesApi.answerJoin(request.id, "approve"))}>
+              Let in
+            </Btn>
+            <Btn
+              size="sm"
+              variant="ghost"
+              color={colors.mutedForeground}
+              disabled={busy}
+              onPress={() => void run(() => communitiesApi.answerJoin(request.id, "decline"), { success: false })}
+            >
+              Decline
+            </Btn>
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** Any member: invite friends who aren't in it yet. */
+function InviteFriends({ detail, organizer }: { detail: CommunityDetail; organizer: boolean }) {
+  const { friends, ready } = useFriends()
+  const { busy, message, run } = useCommunityAction()
+  const openPerson = useOpenPerson()
+  const [sent, setSent] = useState<ReadonlySet<string>>(new Set())
+  const inside = new Set([
+    ...detail.members.map((member) => member.id),
+    ...detail.joinRequests.map((request) => request.user.id),
+  ])
+  const invited = new Set([...detail.pendingInvites.map((invite) => invite.user.id), ...sent])
+  const candidates = friends.filter((friend) => !inside.has(friend.id))
+  if (!ready || candidates.length === 0) return null
+  return (
+    <View style={styles.stack} accessibilityLabel="Invite friends">
+      <Caption>Invite friends</Caption>
+      {candidates.map((friend) => (
+        <View key={friend.id} style={[styles.person, styles.personSingle]}>
+          <Press onPress={() => openPerson(friend.id)} style={styles.personWho} accessibilityLabel={"Open " + friend.name + "’s profile"} pressedOpacity={0.7}>
+            <ProfileAvatar user={friend} size="sm" noPhotoStyle="color" />
+            <T size={text.sm} numberOfLines={1} style={styles.personText}>
+              {friend.name}
+            </T>
+          </Press>
+          {invited.has(friend.id) ? (
+            <T size={text.xs} c={colors.mutedForeground}>
+              Invited
+            </T>
+          ) : (
+            <Btn
+              size="sm"
+              variant="outline"
+              icon={UserPlus}
+              disabled={busy}
+              onPress={async () => {
+                if (await run(() => communitiesApi.invite(detail.id, friend.id))) setSent((prev) => new Set(prev).add(friend.id))
+              }}
+            >
+              Invite
+            </Btn>
+          )}
+        </View>
+      ))}
+      <NoteReveal kind="error" text={message} size={text.xs} />
+      <Hint>
+        {!organizer && detail.approveMembers
+          ? "They join once they accept and an organizer approves."
+          : "They join once they accept."}
+      </Hint>
     </View>
   )
 }
@@ -487,7 +599,7 @@ function InvitePeople({ detail, action }: { detail: CommunityDetail; action: Act
 
   return (
     <View style={styles.stack} accessibilityLabel="Invite people">
-      <Caption>Invite people</Caption>
+      <Caption>Invite anyone by name</Caption>
       <View>
         <View pointerEvents="none" style={styles.searchIcon}>
           <Search size={sp(4)} color={colors.mutedForeground} strokeWidth={2} />
@@ -715,6 +827,7 @@ const styles = StyleSheet.create({
   manage: { gap: sp(4), borderTopWidth: 1, borderTopColor: white(0.1), padding: sp(3) },
   person: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(3), rowGap: sp(1), paddingVertical: sp(1.5) },
   personSingle: { flexWrap: "nowrap" },
+  personWho: { flex: 1, minWidth: rem(9), flexDirection: "row", alignItems: "center", gap: sp(3) },
   personText: { flex: 1, minWidth: rem(6) },
   personActions: { flexDirection: "row", gap: sp(1), marginLeft: "auto" },
   footer: {

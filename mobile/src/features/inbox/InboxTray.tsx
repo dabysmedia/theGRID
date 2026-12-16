@@ -19,12 +19,15 @@ import { cardioPlanText, type InboxItem, type PlanMode } from "@/lib/week-plan"
 
 import { communitiesApi, useCommunityAction } from "~/features/communities/api"
 import { InviteRow } from "~/features/communities/CommunityBar"
+import { CommunityTile } from "~/features/communities/CommunityTile"
 import { ColorLayer } from "~/features/hub/areas/grade/parts"
 import { LIME, LIME_150, LIME_300 } from "~/features/hub/areas/training/palette"
 import { HUB_BAR, hubBellSpot } from "~/features/hub/HubHeader"
 import { useInbox, useInboxActions } from "~/features/inbox/data"
 import { inboxTray, useInboxTrayOpen } from "~/features/inbox/tray"
 import { planWeek } from "~/features/plan/planWeek"
+import { useFriendActions, useOpenPerson } from "~/features/profile/friends"
+import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
 import { Btn, Note, SectionDescription, SectionTitle } from "~/features/profile/ui"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
@@ -109,6 +112,9 @@ function TrayContent() {
   const inbox = useInbox()
   const actions = useInboxActions()
   const community = useCommunityAction()
+  const joins = useCommunityAction()
+  const friends = useFriendActions()
+  const openPerson = useOpenPerson()
   const week = inbox.items.filter((item) => item.kind === "plan-week")
   const next = inbox.items.filter((item) => item.kind === "plan-next")
   const missed = inbox.items.filter((item): item is MissedItem => item.kind !== "plan-week" && item.kind !== "plan-next")
@@ -180,6 +186,91 @@ function TrayContent() {
               <MissedRow item={item} actions={actions} today={inbox.today} />
             </Animated.View>
           ))}
+        </Group>
+      )}
+
+      {inbox.friendRequests.length > 0 && (
+        <Group title="Friend requests">
+          {inbox.friendRequests.map((request) => (
+            <Animated.View key={request.id} entering={enter.row} exiting={exit.row} layout={layout.smooth} style={styles.social}>
+              <Press
+                onPress={() => {
+                  inboxTray.close()
+                  openPerson(request.person.id)
+                }}
+                style={styles.socialWho}
+                accessibilityLabel={"Open " + request.person.name + "’s profile"}
+              >
+                <ProfileAvatar user={request.person} size="sm" noPhotoStyle="color" />
+                <T v="xs" c={colors.mutedForeground} style={styles.rowText} numberOfLines={2}>
+                  <T v="xs" w="semibold" c={colors.foreground}>
+                    {request.person.name}
+                  </T>
+                  {" wants to be friends"}
+                </T>
+              </Press>
+              <View style={styles.socialButtons}>
+                <Btn size="sm" icon={Check} disabled={friends.busy != null} busy={friends.busy === request.id} onPress={() => void friends.answer(request.id, "accept")}>
+                  Accept
+                </Btn>
+                <Btn size="sm" variant="ghost" color={colors.mutedForeground} disabled={friends.busy != null} onPress={() => void friends.answer(request.id, "decline")}>
+                  Decline
+                </Btn>
+              </View>
+              {friends.errorFor(request.id) ? <Note kind="error">{friends.errorFor(request.id)}</Note> : null}
+            </Animated.View>
+          ))}
+        </Group>
+      )}
+
+      {inbox.joinRequests.length > 0 && (
+        <Group title="Waiting to join" note="You organize these communities. Joining lets them see its members’ activity.">
+          {inbox.joinRequests.map((request) => (
+            <Animated.View key={request.id} entering={enter.row} exiting={exit.row} layout={layout.smooth} style={styles.social}>
+              <Press
+                onPress={() => {
+                  inboxTray.close()
+                  openPerson(request.user.id)
+                }}
+                style={styles.socialWho}
+                accessibilityLabel={"Open " + request.user.name + "’s profile"}
+              >
+                <CommunityTile community={request.community} size="sm" />
+                <T v="xs" c={colors.mutedForeground} style={styles.rowText} numberOfLines={3}>
+                  {request.invitedBy ? (
+                    <>
+                      {request.invitedBy + " invited "}
+                      <T v="xs" w="semibold" c={colors.foreground}>{request.user.name}</T>
+                      {" to "}
+                      <T v="xs" w="semibold" c={colors.foreground}>{request.community.name}</T>
+                      {" and they accepted. Let them in?"}
+                    </>
+                  ) : (
+                    <>
+                      <T v="xs" w="semibold" c={colors.foreground}>{request.user.name}</T>
+                      {" asked to join "}
+                      <T v="xs" w="semibold" c={colors.foreground}>{request.community.name}</T>
+                    </>
+                  )}
+                </T>
+              </Press>
+              <View style={styles.socialButtons}>
+                <Btn size="sm" icon={Check} disabled={joins.busy} onPress={() => void joins.run(() => communitiesApi.answerJoin(request.id, "approve"))}>
+                  Let in
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="ghost"
+                  color={colors.mutedForeground}
+                  disabled={joins.busy}
+                  onPress={() => void joins.run(() => communitiesApi.answerJoin(request.id, "decline"), { success: false })}
+                >
+                  Decline
+                </Btn>
+              </View>
+            </Animated.View>
+          ))}
+          {joins.message ? <Note kind="error">{joins.message}</Note> : null}
         </Group>
       )}
 
@@ -603,5 +694,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(3),
   },
   picker: { gap: sp(2) },
+  social: {
+    gap: sp(2.5),
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: white(0.08),
+    backgroundColor: white(0.03),
+    padding: sp(3),
+  },
+  socialWho: { flexDirection: "row", alignItems: "center", gap: sp(2.5) },
+  socialButtons: { flexDirection: "row", gap: sp(1.5), justifyContent: "flex-end" },
   busy: { opacity: 0.6 },
 })

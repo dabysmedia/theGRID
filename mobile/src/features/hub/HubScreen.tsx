@@ -21,6 +21,11 @@
  * button). Each view has its own timeline, swipe back and flight; the feed
  * gives way to whichever of the profile and Habits is coming in.
  *
+ * Someone else's profile ("person", features/hub/hubView openPerson) replaces
+ * the feed or your profile the same way, laid out like your own profile. Your
+ * avatar stays in the header's circle through it (nothing flies), and tapping
+ * it brings your own profile in over theirs; back ("‹ HUB") always goes to the feed.
+ *
  * Every view is built ahead, hidden, while nobody is touching the app (the
  * profile, then Settings, then Habits), or with the tap that opens it if that
  * comes first, and stays mounted, so every opening is only the motion and
@@ -59,7 +64,7 @@ import { WeightArea } from "~/features/hub/areas/weight/WeightArea"
 import { FeedFollowDay, FeedScroll, useFeedScroll } from "~/features/hub/feed/Feed"
 import { Flight } from "~/features/hub/Flight"
 import { GearLook, HUB_BAR, HUB_HABITS_GLYPH, HabitsGlyph, HubHeader, hubAvatarSpot, hubHabitsSpot } from "~/features/hub/HubHeader"
-import { backFrom, hubView, useHubView, type HubView } from "~/features/hub/hubView"
+import { backFrom, hubView, useHubView, useViewedPerson, type HubView } from "~/features/hub/hubView"
 import { HubLayoutFooter } from "~/features/hub/layout/HubLayoutFooter"
 import { useHubLayout, type HubArea } from "~/features/hub/layout/hubLayout"
 import { PHOTO_SPOT, PROFILE_PHOTO_SPOT } from "~/features/hub/viewCard"
@@ -69,6 +74,7 @@ import { InboxTray } from "~/features/inbox/InboxTray"
 import { inboxTray } from "~/features/inbox/tray"
 import { AvatarFlight } from "~/features/profile/AvatarFlight"
 import { CASCADE } from "~/features/profile/cascade"
+import { PersonView } from "~/features/profile/PersonProfile"
 import { ProfileView } from "~/features/profile/ProfileScreen"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { SettingsCog, SettingsView } from "~/features/settings/SettingsView"
@@ -368,6 +374,8 @@ export function HubScreen() {
   const profileOn = view === "profile" || view === "settings"
   const settingsOn = view === "settings"
   const habitsOn = view === "habits"
+  const personOn = view === "person"
+  const viewed = useViewedPerson()
 
   // Each view is mounted on its first opening, then kept (hidden) so the next one costs nothing.
   const [profileMounted, setProfileMounted] = useState(profileOn)
@@ -376,6 +384,9 @@ export function HubScreen() {
   if (settingsOn && !settingsMounted) setSettingsMounted(true)
   const [habitsMounted, setHabitsMounted] = useState(habitsOn)
   if (habitsOn && !habitsMounted) setHabitsMounted(true)
+  // Someone's profile is built only when one is first opened (there is nobody to build it for before).
+  const [personMounted, setPersonMounted] = useState(personOn)
+  if (personOn && !personMounted) setPersonMounted(true)
   // Or built ahead, hidden, once the hub has settled and nobody is touching it (building one with the
   // first tap held that opening back by a beat): the profile, then Settings (it opens from the profile),
   // then Habits, one at a time.
@@ -399,6 +410,7 @@ export function HubScreen() {
   const profile = useTimeline(profileOn)
   const settings = useTimeline(settingsOn)
   const habits = useTimeline(habitsOn)
+  const person = useTimeline(personOn)
   // Leaving the hub altogether (signing out) leaves the next visit on the feed.
   useEffect(() => () => hubView.show("feed"), [])
   // The bell's tray belongs to the page it dropped over: going anywhere else takes it up.
@@ -416,9 +428,10 @@ export function HubScreen() {
       if (profileMounted || !nextProfile) profile.glide(to(nextProfile))
       if (settingsMounted || next !== "settings") settings.glide(to(next === "settings"))
       if (habitsMounted || next !== "habits") habits.glide(to(next === "habits"))
+      if (personMounted || next !== "person") person.glide(to(next === "person"))
       hubView.show(next)
     },
-    [profileMounted, settingsMounted, habitsMounted, profile, settings, habits],
+    [profileMounted, settingsMounted, habitsMounted, personMounted, profile, settings, habits, person],
   )
   const openProfile = useCallback(() => go("profile"), [go])
   const openSettings = useCallback(() => go("settings"), [go])
@@ -436,15 +449,18 @@ export function HubScreen() {
   const profileSwipe = useSwipeBack(view === "profile", profile, width, toFeed)
   const settingsSwipe = useSwipeBack(settingsOn, settings, width, toProfile)
   const habitsSwipe = useSwipeBack(habitsOn, habits, width, toFeed)
+  const personSwipe = useSwipeBack(personOn, person, width, toFeed)
 
   // What gives way to what: the profile to Settings, and the profile and Habits to each other (the one
   // opened from the other comes in over it the way it would over the feed).
-  const profileAway = useDerivedValue(() => Math.max(settings.t.value, habits.t.value))
+  const profileAway = useDerivedValue(() => Math.max(settings.t.value, habits.t.value, person.t.value))
+  const habitsAway = useDerivedValue(() => Math.max(profile.t.value, person.t.value))
+  const personAway = useDerivedValue(() => Math.max(profile.t.value, habits.t.value))
 
   // The feed gives way first: it fades and sinks, gone before the view's card is half in. Two views over it
   // at once (one giving way to the other) keep it gone.
   const feedStyle = useAnimatedStyle(() => {
-    const over = 1 - (1 - profile.t.value) * (1 - habits.t.value)
+    const over = 1 - (1 - profile.t.value) * (1 - habits.t.value) * (1 - person.t.value)
     const x = Math.min(1, Math.max(0, over / FEED_OUT))
     const q = 1 - (1 - x) * (1 - x)
     return { opacity: 1 - q, transform: [{ translateY: FEED_SINK * q }] }
@@ -455,11 +471,13 @@ export function HubScreen() {
   const profileScrolled = useSharedValue(0)
   const settingsScrolled = useSharedValue(0)
   const habitsScrolled = useSharedValue(0)
+  const personScrolled = useSharedValue(0)
   const scrolled = useDerivedValue(() => {
     let y = feedScrolled.value
     y += (profileScrolled.value - y) * profile.t.value
     y += (settingsScrolled.value - y) * settings.t.value
     y += (habitsScrolled.value - y) * habits.t.value
+    y += (personScrolled.value - y) * person.t.value
     return y
   })
 
@@ -497,13 +515,25 @@ export function HubScreen() {
           </ViewLayer>
         )}
         {habitsMounted && (
-          <ViewLayer active={habitsOn} timeline={habits} away={profile.t} swipe={habitsSwipe}>
+          <ViewLayer active={habitsOn} timeline={habits} away={habitsAway} swipe={habitsSwipe}>
             <HabitsView
               topInset={chrome}
               scrollY={habitsScrolled}
               reveal={habits.t}
               arrivedAt={habitsArrival}
               active={habitsOn}
+            />
+          </ViewLayer>
+        )}
+        {personMounted && viewed && (
+          <ViewLayer active={personOn} timeline={person} away={personAway} swipe={personSwipe}>
+            <PersonView
+              key={viewed}
+              personId={viewed}
+              topInset={chrome}
+              scrollY={personScrolled}
+              reveal={person.t}
+              active={personOn}
             />
           </ViewLayer>
         )}
@@ -518,6 +548,7 @@ export function HubScreen() {
           profile={profile.t}
           settings={settings.t}
           habits={habits.t}
+          person={person.t}
           view={view}
           onWordmark={onWordmark}
           onProfile={openProfile}

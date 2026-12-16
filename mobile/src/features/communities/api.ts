@@ -5,8 +5,8 @@
  * every screen, the app's counterpart of the web's `grid:community-changed`.
  */
 import { useQueryClient } from "@tanstack/react-query"
+import type { ImagePickerAsset } from "expo-image-picker"
 import { useCallback, useState } from "react"
-import { Platform } from "react-native"
 
 import type {
   CommunitiesResponse,
@@ -15,8 +15,9 @@ import type {
   CommunitySummary,
 } from "@/lib/communities/types"
 
-import { ApiError, apiFetch, apiJson } from "~/api/client"
+import { ApiError, apiJson } from "~/api/client"
 import { apiSend, useApi } from "~/data/query"
+import { uploadImage } from "~/features/profile/avatarUpload"
 import { haptic } from "~/ui/haptics"
 
 const at = (id: string) => "/api/communities/" + encodeURIComponent(id)
@@ -26,7 +27,7 @@ export const COMMUNITIES_PATH = "/api/communities"
 export const communitiesApi = {
   create: (name: string) => apiSend<CommunitySummary>("POST", COMMUNITIES_PATH, { name }),
   setActive: (communityId: string) => apiSend<CommunitiesResponse>("PUT", COMMUNITIES_PATH + "/active", { communityId }),
-  update: (id: string, body: { name?: string; color?: string; autoJoin?: boolean }) =>
+  update: (id: string, body: { name?: string; color?: string; autoJoin?: boolean; approveMembers?: boolean }) =>
     apiSend<CommunityDetail>("PATCH", at(id), body),
   remove: (id: string) => apiSend<{ ok: true }>("DELETE", at(id)),
   removeImage: (id: string) => apiSend<CommunityDetail>("DELETE", at(id) + "/image"),
@@ -40,26 +41,19 @@ export const communitiesApi = {
   invite: (id: string, userId: string) => apiSend<CommunityDetail>("POST", at(id) + "/invites", { userId }),
   withdraw: (id: string, inviteId: string) =>
     apiSend<CommunityDetail>("DELETE", at(id) + "/invites/" + encodeURIComponent(inviteId)),
+  /** Ask to join a community a friend is in: "requested" while an organizer decides, "member" when approval is off. */
+  join: (id: string) => apiSend<{ status: "member" | "requested" }>("POST", at(id) + "/join"),
+  cancelJoin: (id: string) => apiSend<{ status: "none" }>("DELETE", at(id) + "/join"),
+  /** An organizer lets someone in, or turns them away. */
+  answerJoin: (requestId: string, action: "approve" | "decline") =>
+    apiSend<CommunitiesResponse>("POST", COMMUNITIES_PATH + "/join-requests/" + encodeURIComponent(requestId), { action }),
   respond: (inviteId: string, action: "accept" | "decline") =>
     apiSend<CommunitiesResponse>("POST", COMMUNITIES_PATH + "/invites/" + encodeURIComponent(inviteId), { action }),
   /** A picked image (square-cropped by the system picker), as the community's picture. */
-  uploadImage: async (id: string, asset: { uri: string; mimeType?: string | null; file?: File | null }) => {
-    const type = asset.mimeType ?? "image/jpeg"
-    const name = type === "image/png" ? "community.png" : type === "image/webp" ? "community.webp" : "community.jpg"
-    const form = new FormData()
-    if (Platform.OS === "web") {
-      const file = asset.file ?? (await (await fetch(asset.uri)).blob())
-      form.append("file", file, name)
-    } else {
-      form.append("file", { uri: asset.uri, name, type } as unknown as Blob)
-    }
-    const response = await apiFetch(at(id) + "/image", { method: "POST", body: form })
-    const data: unknown = await response.json().catch(() => null)
-    if (!response.ok) {
-      const message = data && typeof (data as { error?: unknown }).error === "string" ? (data as { error: string }).error : "Upload failed"
-      throw new ApiError(message, response.status)
-    }
-    return data as CommunityDetail
+  uploadImage: async (id: string, asset: ImagePickerAsset) => {
+    const result = await uploadImage<CommunityDetail>(at(id) + "/image", asset, "community")
+    if (!result.ok) throw new ApiError(result.message, 400)
+    return result.data
   },
 }
 
@@ -82,7 +76,11 @@ export function useCommunityDetail(id: string | null) {
 function readsCommunities(path: unknown) {
   return (
     typeof path === "string" &&
-    (path.startsWith("/api/communit") || path.startsWith("/api/profile/overview") || path.startsWith("/api/journal"))
+    (path.startsWith("/api/communit") ||
+      path.startsWith("/api/friends") ||
+      path.startsWith("/api/people/") ||
+      path.startsWith("/api/profile/overview") ||
+      path.startsWith("/api/journal"))
   )
 }
 
