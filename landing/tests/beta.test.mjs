@@ -136,7 +136,8 @@ for (const open of [false, true]) test('confirmation goes to the requester (' + 
   if (open) {
     assert.equal(mail.body.subject, 'You’re in: the theGRID beta is open');
     assert.ok(mail.body.html.includes('href="' + link + '"') && mail.body.text.includes(link));
-    assert.ok(both.includes('Install TestFlight') && both.includes('Create an account') && both.includes('Sign-up is open'));
+    assert.ok(both.includes('Download TestFlight') && both.includes('https://apps.apple.com/app/testflight/id899247664'));
+    assert.ok(both.includes('Join the theGRID beta') && both.includes('New here?') && both.includes('Create an account'));
     assert.deepEqual(mail.body.attachments.map(a => a.content_id), ['thegrid-logo', 'thegrid-invite']);
   } else {
     assert.equal(mail.body.subject, 'You’re in line for the theGRID beta');
