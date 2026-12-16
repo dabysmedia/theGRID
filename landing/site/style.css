@@ -40,12 +40,12 @@ p { color: #aeb3b6; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.55; lett
 .display { position: relative; aspect-ratio: 440 / 956; border-radius: 3.8em; overflow: hidden; background: radial-gradient(ellipse 75% 20% at 50% 0, #1b1d0e, #0b0e10); padding-top: .85em }
 .island { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); top: 1.7em; width: 3.25em; height: 1.52em; border-radius: 2em; background: #000; display: flex; align-items: center; justify-content: end; padding-right: .4em; pointer-events: none }
 .island::after { content: ''; width: .75em; height: .75em; border-radius: 50%; background: radial-gradient(circle at 65% 35%, #222945, #070a12 55%, #10121a) }
-#capture { position: relative; aspect-ratio: 660 / 1434; overflow: hidden; background: url(grade.webp?v=beta-2) center / cover; pointer-events: none; mask-image: linear-gradient(transparent, black .55em) }
+#capture { position: relative; aspect-ratio: 660 / 1434; overflow: hidden; background: url(grade.webp?v=beta-3) center / cover; pointer-events: none; mask-image: linear-gradient(transparent, black .55em) }
 #capture video { display: block; width: 100%; height: 100% }
 #capture video::-webkit-media-controls { display: none !important }
 #capture video::-webkit-media-controls-start-playback-button { display: none !important }
 #capture.fallback video { display: none }
-#capture.fallback.running { background-image: url(scroll.webp?v=beta-2) }
+#capture.fallback.running { background-image: url(scroll.webp?v=beta-3) }
 footer { padding: 25px 0; border-top: var(--border); font-size: 14px; color: #a9acae }
 article { max-width: 710px; margin: 55px auto 80px; flex: 1 }
 article h1 { font-size: clamp(44px,7vw,82px); line-height: 1.05; margin-bottom: .5em }
