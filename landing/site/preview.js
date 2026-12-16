@@ -92,14 +92,10 @@ function updateVideo() {
   capture.classList.toggle('running', active);
   if (!active) {
     video.pause();
-  } else if (!capture.classList.contains('fallback')) {
-    video.play().catch(error => {
-      if (error.name !== 'AbortError') capture.classList.add('fallback');
-    });
+  } else {
+    video.play().catch(() => {});
   }
 }
-video.addEventListener('error', () => capture.classList.add('fallback'));
-if (video.error) capture.classList.add('fallback');
 window.addEventListener('pageshow', updateVideo);
 
 new IntersectionObserver(([entry]) => {
