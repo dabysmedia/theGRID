@@ -31,7 +31,7 @@ Use a separate Resend key with contact administration access. Supply it only to 
 
 ## Refresh assets
 
-The silent video plays inline at 1.35×. If autoplay is denied, CSS scrolls `scroll.webp`, a 660 × 7025 composite of the same dashboard. When refreshing the recording, update this fallback and align its stops in `style.css` with the new sections.
+The silent video plays inline at 1× up to 760px wide and 1.35× on wider screens. The mobile background mesh stays static while the preview is visible. If autoplay is denied, CSS scrolls `scroll.webp`, a 660 × 7025 composite of the same dashboard. When refreshing the recording, update this fallback and align its stops in `style.css` with the new sections.
 
 The icon is a 192px resize of `public/icons/thegrid.png`. Record the React Native app in theGRID-mobile, not the Next.js dashboard. The current capture uses Expo’s browser renderer at 440 × 956 points (iPhone 17 Pro Max dimensions), not a physical iOS device.
 
