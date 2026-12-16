@@ -14,6 +14,7 @@ import {
   type MembershipRow,
   type PersonSearchResult,
 } from "@/lib/friends-directory"
+import { announceFriendAccepted, announceFriendRequest, announceFriendsChanged } from "@/lib/realtime/social"
 
 export const personSelect = { id: true, name: true, avatarColor: true, avatarUrl: true } as const
 const friendshipSelect = {
@@ -94,8 +95,9 @@ export async function friendsOverview(viewerId: string): Promise<FriendsResponse
 }
 
 /**
- * Asks `targetId` to be friends; it waits in their bell. Asking someone who already asked you
- * accepts their request instead. Asking again while yours waits changes nothing.
+ * Asks `targetId` to be friends; it waits in their bell, and their open apps hear of it at once.
+ * Asking someone who already asked you accepts their request instead. Asking again while yours
+ * waits changes nothing.
  */
 export async function sendFriendRequest(viewerId: string, rawTargetId: unknown): Promise<FriendsResponse> {
   if (typeof rawTargetId !== "string" || !rawTargetId || rawTargetId.length > 128)
@@ -111,10 +113,12 @@ export async function sendFriendRequest(viewerId: string, rawTargetId: unknown):
       where: { id: existing.id },
       data: { status: "accepted", respondedAt: new Date() },
     })
+    await announceFriendAccepted(viewerId, targetId)
   } else if (!existing) {
     const waiting = await prisma.friendship.count({ where: { requesterId: viewerId, status: "pending" } })
     if (waiting >= OUTGOING_MAX) throw new UserError("Too many requests are waiting. Cancel some first.", 429)
     await prisma.friendship.create({ data: { requesterId: viewerId, addresseeId: targetId } })
+    await announceFriendRequest(viewerId, targetId)
   }
   return friendsOverview(viewerId)
 }
@@ -138,21 +142,31 @@ export async function answerFriendRequest(
       // Both asked at once: one row is enough.
       prisma.friendship.deleteMany({ where: { requesterId: viewerId, addresseeId: row.requesterId } }),
     ])
+    await announceFriendAccepted(viewerId, row.requesterId)
   } else {
     await prisma.friendship.delete({ where: { id: requestId } })
+    await announceFriendsChanged([viewerId, row.requesterId])
   }
   return friendsOverview(viewerId)
 }
 
 /** The sender takes back a request that hasn't been answered. */
 export async function cancelFriendRequest(viewerId: string, requestId: string): Promise<FriendsResponse> {
-  await prisma.friendship.deleteMany({ where: { id: requestId, requesterId: viewerId, status: "pending" } })
+  const row = await prisma.friendship.findFirst({
+    where: { id: requestId, requesterId: viewerId, status: "pending" },
+    select: { addresseeId: true },
+  })
+  if (row) {
+    await prisma.friendship.deleteMany({ where: { id: requestId, requesterId: viewerId, status: "pending" } })
+    // It leaves their bell as it came: at once.
+    await announceFriendsChanged([viewerId, row.addresseeId])
+  }
   return friendsOverview(viewerId)
 }
 
 /** Ends a friendship (either friend may). */
 export async function removeFriend(viewerId: string, otherId: string): Promise<FriendsResponse> {
-  await prisma.friendship.deleteMany({
+  const { count } = await prisma.friendship.deleteMany({
     where: {
       status: "accepted",
       OR: [
@@ -161,6 +175,7 @@ export async function removeFriend(viewerId: string, otherId: string): Promise<F
       ],
     },
   })
+  if (count > 0) await announceFriendsChanged([viewerId, otherId])
   return friendsOverview(viewerId)
 }
 

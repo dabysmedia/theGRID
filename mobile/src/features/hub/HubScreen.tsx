@@ -413,9 +413,9 @@ export function HubScreen() {
   const person = useTimeline(personOn)
   // Leaving the hub altogether (signing out) leaves the next visit on the feed.
   useEffect(() => () => hubView.show("feed"), [])
-  // The bell's tray belongs to the page it dropped over: going anywhere else takes it up.
+  // The bell's tray belongs to the page it dropped over: going anywhere else takes it up (a banner may have asked for it on the feed).
   useEffect(() => {
-    inboxTray.close()
+    inboxTray.viewChanged(view === "feed")
   }, [view])
   useEffect(() => () => inboxTray.close(), [])
 

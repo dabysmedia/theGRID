@@ -18,6 +18,12 @@ import {
 } from "@/lib/communities/rules"
 import { ensureDefaultCommunity } from "@/lib/communities/scope"
 import { areFriends } from "@/lib/friends"
+import {
+  announceCommunityChanged,
+  announceCommunityInvite,
+  announceJoinApproved,
+  announceJoinRequest,
+} from "@/lib/realtime/social"
 import type {
   CommunitiesResponse,
   CommunityDetail,
@@ -427,12 +433,14 @@ export async function inviteToCommunity(
   if (asked) {
     if (own.role !== "organizer") throw new UserError("They've asked to join already. An organizer will answer.", 409)
     await admitJoinRequest(asked.id)
+    await announceJoinApproved(userId, communityId)
   } else if (!invited) {
     if (pending >= COMMUNITY_PENDING_INVITES_MAX)
       throw new UserError("Too many invites are waiting. Withdraw some first.", 429)
     await prisma.communityInvite.create({
       data: { communityId, userId, invitedById: viewerId },
     })
+    await announceCommunityInvite(viewerId, userId, communityId)
   }
   return communityDetail(viewerId, communityId)
 }
@@ -462,7 +470,11 @@ export async function withdrawInvite(
   inviteId: string,
 ): Promise<CommunityDetail> {
   await requireOrganizer(viewerId, communityId)
-  await prisma.communityInvite.deleteMany({ where: { id: inviteId, communityId } })
+  const invite = await prisma.communityInvite.findFirst({ where: { id: inviteId, communityId }, select: { userId: true } })
+  if (invite) {
+    await prisma.communityInvite.deleteMany({ where: { id: inviteId, communityId } })
+    await announceCommunityChanged(communityId, [invite.userId])
+  }
   return communityDetail(viewerId, communityId)
 }
 
@@ -506,6 +518,8 @@ export async function respondToInvite(
       })
     }
   })
+  if (action === "accept" && wait) await announceJoinRequest(viewerId, invite.communityId)
+  else await announceCommunityChanged(invite.communityId, [viewerId, invite.invitedById])
   return listCommunities(viewerId)
 }
 
@@ -552,6 +566,7 @@ export async function requestToJoin(
       create: { communityId, userId: viewerId },
       update: {},
     })
+    await announceCommunityChanged(communityId, [viewerId])
     return { status: "member" }
   }
   await prisma.communityJoinRequest.upsert({
@@ -559,6 +574,7 @@ export async function requestToJoin(
     create: { communityId, userId: viewerId },
     update: {},
   })
+  await announceJoinRequest(viewerId, communityId)
   return { status: "requested" }
 }
 
@@ -572,7 +588,8 @@ async function isMember(userId: string, communityId: string) {
 
 /** The asker takes back their request. */
 export async function cancelJoinRequest(viewerId: string, communityId: string): Promise<{ status: "none" }> {
-  await prisma.communityJoinRequest.deleteMany({ where: { communityId, userId: viewerId } })
+  const { count } = await prisma.communityJoinRequest.deleteMany({ where: { communityId, userId: viewerId } })
+  if (count > 0) await announceCommunityChanged(communityId, [viewerId])
   return { status: "none" }
 }
 
@@ -585,12 +602,17 @@ export async function answerJoinRequest(
   if (action !== "approve" && action !== "decline") throw new UserError("Choose approve or decline.", 400)
   const request = await prisma.communityJoinRequest.findUnique({
     where: { id: requestId },
-    select: { communityId: true },
+    select: { communityId: true, userId: true },
   })
   if (!request) throw new UserError("Join request not found.", 404)
   await requireOrganizer(viewerId, request.communityId)
-  if (action === "approve") await admitJoinRequest(requestId)
-  else await prisma.communityJoinRequest.deleteMany({ where: { id: requestId } })
+  if (action === "approve") {
+    await admitJoinRequest(requestId)
+    await announceJoinApproved(request.userId, request.communityId)
+  } else {
+    await prisma.communityJoinRequest.deleteMany({ where: { id: requestId } })
+    await announceCommunityChanged(request.communityId, [request.userId])
+  }
   return listCommunities(viewerId)
 }
 

@@ -22,6 +22,7 @@ import { OnboardingGate } from "~/features/onboarding/OnboardingGate"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { ActiveWorkoutGuard } from "~/features/workouts/ActiveWorkoutGuard"
 import { QuickLogProvider } from "~/features/quicklog/QuickLog"
+import { LiveUpdates } from "~/realtime/LiveUpdates"
 import { AuthConfigProvider, useAuthConfig } from "~/session/AuthConfig"
 import { SessionProvider, useSession } from "~/session/SessionContext"
 import { ActiveDateProvider } from "~/state/ActiveDate"
@@ -134,6 +135,8 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
       <ActiveWorkoutGuard />
       {/* Apple Health, where this iPhone sends it for the signed-in profile: at launch and on every return. */}
       <AppleHealthAutoSync />
+      {/* Friend requests, invites and join requests arrive the moment they are sent: the bell refreshes and a banner drops in. */}
+      <LiveUpdates />
       {/* Plan setup: first run, the retroactive run for older profiles, and Profile → Plan setup. Covers every screen while open. */}
       <OnboardingGate />
     </>
