@@ -68,7 +68,7 @@ import {
 } from "~/features/hub/areas/grade/parts"
 import { useNearbyDays } from "~/data/nearbyDays"
 import { PlanDay } from "~/features/hub/areas/grade/PlanDay"
-import { planWeek, planWeekFrom, usePlanAhead, usePlanWeekRequests } from "~/features/plan/planWeek"
+import { planWeek, planWeekFrom, planWeekScrolls, usePlanAhead, usePlanWeekRequests } from "~/features/plan/planWeek"
 import { FeedCardLight, FeedLeaveRow, FeedSection, useFeedScroll } from "~/features/hub/feed/Feed"
 import { LiveWorkoutSlot } from "~/features/hub/LiveWorkoutHero"
 import { Pop } from "~/features/hub/feed/marks"
@@ -489,7 +489,8 @@ function GradeCalendar({
     setAnchor(start)
     setPlanDay(null)
     setPlanMonth(start.slice(0, 7) + "-01")
-    scrollToTop()
+    // The calendar's own button is already on screen: only the bell and settings scroll up.
+    if (planWeekScrolls()) scrollToTop()
   }, [requests, answered, today, scrollToTop])
 
   /** A day from today on, while planning: its planner opens below (vacation days can't be planned). */
@@ -505,7 +506,7 @@ function GradeCalendar({
       planWeek.close()
       setPlanDay(null)
     } else {
-      planWeek.open()
+      planWeek.open(undefined, { scroll: false })
     }
   }
 

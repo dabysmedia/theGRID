@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react"
 import { Alert, Platform, StyleSheet, Switch, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 
+import { panel } from "~/features/hub/glass"
 import { ENTER_SPAN, cascadeRow, useCascade } from "~/features/profile/cascade"
 import { TintSwap, ValueChange, useToneStyle } from "~/features/profile/motion"
 import { alpha, colors, fg, mutedFg, px, radius, rem, sp, wash, white } from "~/theme"
@@ -408,12 +409,11 @@ export function confirmAction({
 
 const styles = StyleSheet.create({
   card: {
-    padding: sp(4),
-    gap: sp(5),
-    borderRadius: rem(1),
-    borderWidth: 1,
-    borderColor: white(0.07),
-    backgroundColor: white(0.03),
+    ...panel,
+    overflow: "hidden",
+    paddingHorizontal: sp(4),
+    paddingBottom: 4,
+    borderRadius: radius["2xl"],
   },
   hudDivider: { height: 1, alignSelf: "stretch" },
   hairline: { height: 1, alignSelf: "stretch", backgroundColor: white(0.1) },

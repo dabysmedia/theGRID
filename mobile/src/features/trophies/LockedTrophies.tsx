@@ -5,7 +5,7 @@
  */
 import { X } from "lucide-react-native"
 import { useState } from "react"
-import { FlatList, Modal, ScrollView, StyleSheet, View } from "react-native"
+import { FlatList, Image, Modal, ScrollView, StyleSheet, View } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
 
@@ -18,12 +18,13 @@ import {
   type TrophySeries,
 } from "@/lib/trophies"
 
+import { barSheen, glassControl, LIME_INK, panel } from "~/features/hub/glass"
 import { progressOf, type TrophyEntry } from "~/features/trophies/data"
 import { Trophy } from "~/features/trophies/Trophy"
 import { TrophyViewer } from "~/features/trophies/TrophyViewer"
 import { alpha, colors, mutedFg, radius, rem, sp, ui, white } from "~/theme"
 import { Press } from "~/ui/Press"
-import { kellySlab, T } from "~/ui/Text"
+import { T } from "~/ui/Text"
 
 type Filter = "all" | TrophySeries
 
@@ -52,9 +53,10 @@ export function LockedTrophies({
       <GestureHandlerRootView style={styles.fill}>
         <SafeAreaProvider>
           <SafeAreaView style={styles.sheet} edges={["top", "bottom"]}>
+            <Image source={require("../../../assets/hub-graphite.png")} style={styles.texture} resizeMode="stretch" accessible={false} />
             <View style={styles.header}>
               <View style={styles.headerText}>
-                <T size={rem(1.5)} style={styles.title} accessibilityRole="header">
+                <T size={rem(1.5)} w="semibold" style={styles.title} accessibilityRole="header">
                   Locked trophies
                 </T>
                 <T v="xs" c={colors.mutedForeground}>
@@ -108,11 +110,11 @@ function Chip({ label, tone, active, onPress }: { label: string; tone?: string; 
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       accessibilityLabel={label}
-      style={[styles.chip, active && styles.chipActive]}
+      style={[styles.chip, active && glassControl(tone ?? LIME_INK, true)]}
       pressedScale={0.96}
     >
       {tone ? <View style={[styles.swatch, { backgroundColor: tone }]} /> : null}
-      <T v="xs" w="medium" c={active ? colors.primaryForeground : colors.foreground}>
+      <T v="xs" w="medium" c={active ? tone ?? LIME_INK : colors.foreground}>
         {label}
       </T>
     </Press>
@@ -126,7 +128,7 @@ function Row({ entry, onOpen }: { entry: TrophyEntry; onOpen: (id: string) => vo
   const percent = Math.floor(progress * 100)
   return (
     <Press onPress={() => onOpen(trophy.id)} style={styles.row} accessibilityLabel={`${trophy.name}, ${percent}% of the way`} pressedScale={0.98}>
-      <Trophy trophy={trophy} size={ui(58)} earned={false} progress={progress} />
+      <Trophy trophy={trophy} size={ui(64)} earned={false} progress={progress} />
       <View style={styles.rowText}>
         <View style={styles.rowTop}>
           <T v="sm" w="medium" c={colors.foreground} numberOfLines={1} style={styles.rowName}>
@@ -136,7 +138,7 @@ function Row({ entry, onOpen }: { entry: TrophyEntry; onOpen: (id: string) => vo
             {percent}%
           </T>
         </View>
-        <T v="xs" c={mutedFg(0.8)} numberOfLines={2}>
+        <T v="xs" c="#b3bec9" numberOfLines={2}>
           {trophy.description}
         </T>
         <View style={styles.track}>
@@ -152,19 +154,18 @@ function Row({ entry, onOpen }: { entry: TrophyEntry; onOpen: (id: string) => vo
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sheet: { flex: 1, backgroundColor: "rgba(6, 8, 11, 0.985)" },
+  sheet: { flex: 1, backgroundColor: "#080b0e" },
+  texture: { position: "absolute", width: "100%", height: "100%" },
   header: { flexDirection: "row", alignItems: "center", gap: sp(3), paddingHorizontal: sp(5), paddingTop: sp(4), paddingBottom: sp(3) },
   headerText: { flex: 1, gap: sp(1) },
-  title: { fontFamily: kellySlab, letterSpacing: 0, lineHeight: rem(1.85) },
+  title: { letterSpacing: -0.8, lineHeight: rem(1.85) },
   close: {
     width: sp(10),
     height: sp(10),
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: white(0.08),
-    borderWidth: 1,
-    borderColor: white(0.1),
+    ...glassControl("#94a6b6"),
   },
   filterBar: { flexGrow: 0, flexShrink: 0 },
   filters: { gap: sp(2), alignItems: "center", paddingHorizontal: sp(5), paddingTop: sp(1), paddingBottom: sp(3) },
@@ -179,15 +180,14 @@ const styles = StyleSheet.create({
     borderColor: white(0.1),
     backgroundColor: white(0.04),
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   swatch: { width: ui(7), height: ui(7), borderRadius: radius.full },
   list: { paddingHorizontal: sp(5), paddingBottom: sp(10) },
-  separator: { height: 1, backgroundColor: white(0.06) },
-  row: { flexDirection: "row", alignItems: "center", gap: sp(3.5), paddingVertical: sp(3) },
+  separator: { height: sp(2.5) },
+  row: { ...panel, borderRadius: radius["2xl"], flexDirection: "row", alignItems: "center", gap: sp(3), padding: sp(3) },
   rowText: { flex: 1, minWidth: 0, gap: sp(1) },
   rowTop: { flexDirection: "row", alignItems: "baseline", gap: sp(2) },
   rowName: { flex: 1 },
   track: { height: sp(1.25), borderRadius: radius.full, backgroundColor: alpha("#ffffff", 0.08), overflow: "hidden", marginTop: sp(0.5) },
-  trackFill: { height: "100%", borderRadius: radius.full },
+  trackFill: { ...barSheen, height: "100%", borderRadius: radius.full },
   empty: { textAlign: "center", paddingVertical: sp(10) },
 })

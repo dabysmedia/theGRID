@@ -6,13 +6,13 @@
  * src/components/communities/CommunitiesSettings.tsx.
  */
 import * as ImagePicker from "expo-image-picker"
-import { ChevronDown, Crown, ImageUp, Plus, Search, Trash2, UserPlus, X } from "lucide-react-native"
+import { ChevronDown, Crown, ImageUp, Plus, Search, Trash2, UserPlus, Users, X } from "lucide-react-native"
 import { useEffect, useRef, useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { StyleSheet, useWindowDimensions, View } from "react-native"
 import Animated, { ReduceMotion, useAnimatedStyle } from "react-native-reanimated"
 
 import { COMMUNITY_COLORS, COMMUNITY_NAME_MAX, COMMUNITY_SEARCH_MIN } from "@/lib/communities/rules"
-import type { CommunityDetail, CommunityInviteCandidate, CommunitySummary } from "@/lib/communities/types"
+import type { CommunityDetail, CommunityInviteCandidate, CommunityPerson, CommunitySummary } from "@/lib/communities/types"
 
 import {
   communitiesApi,
@@ -24,6 +24,9 @@ import {
 } from "~/features/communities/api"
 import { InviteRow } from "~/features/communities/CommunityBar"
 import { CommunityTile } from "~/features/communities/CommunityTile"
+import { glassControl, inset, panel } from "~/features/hub/glass"
+import { CardWash } from "~/features/hub/viewCard"
+import { SocialHeading } from "~/features/profile/SocialHeading"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
 import { Btn, EASE, Input, MOTION_BASE, Note, NoteReveal, Skeleton, Switch, leading, text } from "~/features/profile/ui"
 import { useUser } from "~/session/SessionContext"
@@ -40,10 +43,12 @@ const AMBER = "#fcd34d"
 const CONFIRM_MS = 4000
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
-export function CommunitiesSettings() {
+export function CommunitiesSettings({ faces }: { faces: ReadonlyMap<string, CommunityPerson[]> }) {
+  const { width, fontScale } = useWindowDimensions()
   const user = useUser()
   const { data, error, refetch } = useCommunities()
   const invites = useCommunityAction()
+  const [creating, setCreating] = useState(false)
   /** The community whose members and tools are open. */
   const [open, setOpen] = useState<string | null>(null)
 
@@ -64,9 +69,23 @@ export function CommunitiesSettings() {
   }
 
   return (
-    <View style={styles.sections}>
+    <View style={styles.directory}>
+      <SocialHeading
+        title="Communities"
+        count={data.communities.length}
+        accent={SHOWING}
+        action={creating ? "Cancel" : "New"}
+        icon={creating ? X : Plus}
+        onPress={() => setCreating(!creating)}
+      />
+      {creating && (
+        <CreateCommunity onCreated={(community) => {
+          setOpen(community.id)
+          setCreating(false)
+        }} />
+      )}
       {data.invites.length > 0 && (
-        <View style={styles.stack} accessibilityLabel="Invites">
+        <View style={[styles.stack, styles.invites]} accessibilityLabel="Invites">
           <Caption color={colors.primary}>Invites</Caption>
           {data.invites.map((invite) => (
             <InviteRow
@@ -84,14 +103,20 @@ export function CommunitiesSettings() {
       )}
 
       <View style={styles.stack} accessibilityLabel="Your communities">
-        <Caption>Your communities</Caption>
         {data.communities.length === 0 ? (
-          <Hint>You’re not in any community, so the crew board shows only you.</Hint>
+          <View style={styles.empty}>
+            <Users size={24} color={SHOWING} />
+            <View style={styles.rowText}>
+              <T w="semibold">Start your first community</T>
+              <T size={13} c="#acb9c5">Create one with your training partners or accept an invitation.</T>
+            </View>
+          </View>
         ) : (
           data.communities.map((community) => (
             <CommunityRow
               key={community.id}
               community={community}
+              preview={width >= 390 && fontScale <= 1.1 ? faces.get(community.id) : undefined}
               showing={community.id === data.activeCommunityId}
               canSwitch={data.communities.length > 1}
               open={open === community.id}
@@ -102,14 +127,13 @@ export function CommunitiesSettings() {
           ))
         )}
       </View>
-
-      <CreateCommunity onCreated={(community) => setOpen(community.id)} />
     </View>
   )
 }
 
 function CommunityRow({
   community,
+  preview,
   showing,
   canSwitch,
   open,
@@ -118,6 +142,7 @@ function CommunityRow({
   viewerId,
 }: {
   community: CommunitySummary
+  preview?: CommunityPerson[]
   showing: boolean
   canSwitch: boolean
   open: boolean
@@ -128,61 +153,51 @@ function CommunityRow({
   const { busy, message, run } = useCommunityAction()
   const turn = useTimedValue(open ? 1 : 0, { duration: MOTION_BASE, easing: EASE, reduceMotion: ReduceMotion.System })
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }))
-  const highlighted = showing && canSwitch
+  const accent = /^#[0-9a-f]{6}$/i.test(community.color) ? community.color : SHOWING
   return (
-    <View style={[styles.row, highlighted ? styles.rowShowing : null]}>
+    <View style={[styles.row, showing && styles.rowShowing]}>
+      <CardWash accent={accent} strength={showing ? 0.17 : 0.09} />
       <Press
         onPress={onToggle}
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${community.name}. ${community.role === "organizer" ? "Organizer, " : ""}${members(community.memberCount)}`}
+        accessibilityLabel={`${community.name}. ${showing ? "Showing on Hub. " : ""}${community.role === "organizer" ? "Organizer, " : ""}${members(community.memberCount)}`}
         pressedScale={0.985}
         style={styles.rowHeader}
       >
         <CommunityTile community={community} />
         <View style={styles.rowText}>
-          <T size={text.base} w="medium" numberOfLines={1}>
+          <T size={16} w="semibold" numberOfLines={2} style={styles.groupName}>
             {community.name}
           </T>
           <View style={styles.rowMeta}>
             {community.role === "organizer" && (
-              <>
-                <Crown size={sp(3)} color={AMBER} strokeWidth={2} />
-                <T size={text.xs} c={colors.mutedForeground}>
-                  Organizer ·
-                </T>
-              </>
+              <View style={styles.role}>
+                <Crown size={13} color={AMBER} strokeWidth={2} />
+                <T size={12} c="#e2c88a">Organizer</T>
+              </View>
             )}
-            <T size={text.xs} c={colors.mutedForeground} numberOfLines={1}>
-              {members(community.memberCount)}
-            </T>
+            <T size={12} c="#b0bbc5">{members(community.memberCount)}</T>
           </View>
+          {showing && (
+            <View style={styles.showingPill}>
+              <View style={styles.liveDot} />
+              <T size={11} w="semibold" c="#99f6e4">On Hub</T>
+            </View>
+          )}
         </View>
+        {!!preview?.length && (
+          <View style={styles.faces} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {preview.map((person) => (
+              <View key={person.id} style={styles.face}>
+                <ProfileAvatar user={person} size="sm" noPhotoStyle="color" />
+              </View>
+            ))}
+          </View>
+        )}
         <Animated.View style={chevron}>
           <ChevronDown size={sp(4)} color={mutedFg(0.7)} strokeWidth={2} />
         </Animated.View>
       </Press>
-      {canSwitch && (
-        // Under the name (aligned with it), so the name and member count keep the full width.
-        <View style={styles.showRow}>
-          {showing ? (
-            <View style={styles.showingPill}>
-              <T size={px(11)} w="medium" c="#99f6e4">
-                Showing on hub
-              </T>
-            </View>
-          ) : (
-            <Btn
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              busy={busy}
-              onPress={() => void run(() => communitiesApi.setActive(community.id), { success: false })}
-            >
-              Show on hub
-            </Btn>
-          )}
-        </View>
-      )}
       {message ? (
         <View style={styles.rowNote}>
           <Note kind="error">{message}</Note>
@@ -190,6 +205,19 @@ function CommunityRow({
       ) : null}
       <Collapse open={open} lazy>
         <View style={styles.manage}>
+          {canSwitch && !showing && (
+            <Btn
+              size="sm"
+              variant="outline"
+              color="#99f6e4"
+              style={styles.switchButton}
+              busy={busy}
+              disabled={busy}
+              onPress={() => void run(() => communitiesApi.setActive(community.id), { success: false })}
+            >
+              Show on Hub
+            </Btn>
+          )}
           <CommunityManage communityId={community.id} viewerId={viewerId} onLeft={onLeft} />
         </View>
       </Collapse>
@@ -561,13 +589,14 @@ function CreateCommunity({ onCreated }: { onCreated: (community: CommunitySummar
           value={name}
           onChangeText={setName}
           maxLength={COMMUNITY_NAME_MAX}
-          placeholder="Gym, family, work…"
+          autoFocus
+          placeholder="Community name"
           accessibilityLabel="New community name"
           returnKeyType="done"
           onSubmitEditing={() => void submit()}
           style={styles.input}
         />
-        <Btn size="sm" icon={Plus} busy={busy} disabled={!trimmed} onPress={() => void submit()}>
+        <Btn size="sm" icon={Plus} style={styles.switchButton} color="#99f6e4" busy={busy} disabled={!trimmed} onPress={() => void submit()}>
           Create
         </Btn>
       </View>
@@ -647,32 +676,43 @@ function sinceLabel(month: string) {
 }
 
 const styles = StyleSheet.create({
+  directory: { gap: 11 },
+  groupName: { letterSpacing: -0.4, color: "#f2f6f7" },
+  empty: { ...panel, flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: radius["2xl"] },
+  invites: { ...panel, padding: 16, borderRadius: radius["2xl"] },
   sections: { gap: sp(5) },
   stack: { gap: sp(2.5) },
   list: { gap: sp(1) },
   loading: { height: rem(6), borderRadius: radius["2xl"] },
   row: {
     borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.02),
+    ...panel,
     overflow: "hidden",
   },
-  rowShowing: { borderColor: alpha(SHOWING, 0.3) },
+  rowShowing: { borderColor: alpha(SHOWING, 0.23), borderTopColor: alpha(SHOWING, 0.42) },
   rowHeader: { flexDirection: "row", alignItems: "center", gap: sp(3), padding: sp(3) },
+  faces: { flexDirection: "row", paddingLeft: 11 },
+  face: { marginLeft: -11, borderRadius: radius.full, borderWidth: 2, borderColor: "#101419", overflow: "hidden" },
   rowText: { flex: 1, minWidth: 0, gap: sp(0.5) },
-  rowMeta: { flexDirection: "row", alignItems: "center", gap: sp(1) },
-  showRow: { flexDirection: "row", marginTop: -sp(1), paddingBottom: sp(3), paddingLeft: rem(2.75) + sp(6), paddingRight: sp(3) },
+  role: { flexDirection: "row", alignItems: "center", gap: 4 },
+  rowMeta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 9, rowGap: 2 },
+  switchButton: { ...glassControl(SHOWING), borderRadius: radius.full },
+  liveDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: SHOWING, boxShadow: "0 0 7px #5eead488" },
   showingPill: {
+    alignSelf: "flex-start",
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     borderRadius: radius.full,
     borderWidth: 1,
     borderColor: alpha(SHOWING, 0.3),
     backgroundColor: alpha(SHOWING, 0.1),
-    paddingHorizontal: sp(2.5),
-    paddingVertical: sp(1),
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
   rowNote: { paddingHorizontal: sp(3), paddingBottom: sp(3) },
-  manage: { borderTopWidth: 1, borderTopColor: white(0.1), padding: sp(3) },
+  manage: { gap: sp(4), borderTopWidth: 1, borderTopColor: white(0.1), padding: sp(3) },
   person: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(3), rowGap: sp(1), paddingVertical: sp(1.5) },
   personSingle: { flexWrap: "nowrap" },
   personText: { flex: 1, minWidth: rem(6) },
@@ -704,5 +744,5 @@ const styles = StyleSheet.create({
   switchText: { flex: 1, gap: sp(0.5) },
   searchIcon: { position: "absolute", left: sp(3), top: 0, bottom: 0, justifyContent: "center", zIndex: 1 },
   searchInput: { paddingLeft: sp(9) },
-  create: { borderTopWidth: 1, borderTopColor: white(0.1), paddingTop: sp(4) },
+  create: { ...inset, padding: 16, borderRadius: radius["2xl"], borderWidth: 1, borderColor: alpha(SHOWING, 0.26) },
 })

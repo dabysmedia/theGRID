@@ -1,8 +1,7 @@
 /**
  * The trophy in your hand: drag it and it tilts in 3D, the light sliding across it the other way;
- * left alone it sways a little. A newly won one arrives spinning like a tossed coin and lands with
- * a tap. Behind an earned one, a slow halo of light in its series' colour. Everything moves on the
- * UI thread.
+ * left alone it sways a little. A newly won one turns once into the light
+ * and settles with a tap. Everything moves on the UI thread.
  *
  * The moving glint is masked to the trophy's own outline (whatever its form), so it only ever
  * crosses the object. The browser build can't mask a view, so there the trophy keeps the light
@@ -24,7 +23,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated"
-import Svg, { Circle, Defs, G, Polygon, RadialGradient, Stop } from "react-native-svg"
+import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg"
 
 import { SERIES_META, type TrophyDefinition } from "@/lib/trophies"
 
@@ -36,8 +35,7 @@ import { useMotionReduced } from "~/ui/motion"
 
 const MaskedView = MaskedViewClass as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 const CAN_MASK = Platform.OS !== "web"
-const SPIN_MS = 1400
-const RAYS = 18
+const SPIN_MS = 1050
 
 export function TiltTrophy({
   trophy,
@@ -62,14 +60,17 @@ export function TiltTrophy({
 
   const tiltX = useSharedValue(0)
   const tiltY = useSharedValue(0)
-  const sway = useSharedValue(0)
+  const sway = useSharedValue(0.5)
   const spin = useSharedValue(reveal && !reduced ? 1 : 0)
   const arrive = useSharedValue(reduced ? 1 : 0)
   const sweep = useSharedValue(-1)
-  const rays = useSharedValue(0)
 
   useEffect(() => {
-    if (reduced) return
+    if (reduced) {
+      arrive.value = 1
+      spin.value = 0
+      return
+    }
     arrive.value = withTiming(1, { duration: reveal ? 700 : 420, easing: Easing.bezier(0.16, 1, 0.3, 1) })
     if (reveal) {
       spin.value = withTiming(0, { duration: SPIN_MS, easing: Easing.bezier(0.12, 0.9, 0.2, 1) })
@@ -79,26 +80,28 @@ export function TiltTrophy({
   }, [reveal, reduced, arrive, spin])
 
   useEffect(() => {
-    if (reduced) return
+    if (reduced) {
+      sway.value = 0.5
+      sweep.value = -1
+      return
+    }
     sway.value = withDelay(
       reveal ? SPIN_MS : 300,
-      withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }), -1, true),
+      withRepeat(withTiming(1, { duration: 3800, easing: Easing.inOut(Easing.sin) }), -1, true),
     )
     sweep.value = withDelay(
       reveal ? SPIN_MS - 300 : 350,
       withRepeat(
-        withSequence(withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.quad) }), withDelay(3800, withTiming(-1, { duration: 0 }))),
+        withSequence(withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }), withDelay(5700, withTiming(-1, { duration: 0 }))),
         -1,
         false,
       ),
     )
-    rays.value = withRepeat(withTiming(1, { duration: 40000, easing: Easing.linear }), -1, false)
     return () => {
       cancelAnimation(sway)
       cancelAnimation(sweep)
-      cancelAnimation(rays)
     }
-  }, [reduced, reveal, sway, sweep, rays])
+  }, [reduced, reveal, sway, sweep])
 
   const pan = usePanGesture({
     onUpdate: (event) => {
@@ -120,8 +123,8 @@ export function TiltTrophy({
       transform: [
         { translateY: pivotShift },
         { perspective: 900 },
-        { scale: 0.7 + 0.3 * arrive.value },
-        { rotateY: `${spin.value * 1080 + tiltX.value * 32 + swing * 9}deg` },
+        { scale: 0.87 + 0.13 * arrive.value },
+        { rotateY: `${spin.value * 360 + tiltX.value * 32 + swing * 6}deg` },
         { rotateX: `${-tiltY.value * 26}deg` },
         { rotateZ: `${swing * -1.5}deg` },
         { translateY: -pivotShift },
@@ -138,7 +141,7 @@ export function TiltTrophy({
   const glowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -tiltX.value * size * 0.22 }, { translateY: -tiltY.value * size * 0.22 }],
   }))
-  const raysStyle = useAnimatedStyle(() => ({ opacity: arrive.value, transform: [{ rotate: `${rays.value * 360}deg` }] }))
+  const haloStyle = useAnimatedStyle(() => ({ opacity: arrive.value }))
 
   const series = SERIES_META[trophy.series]
   const halo = size * 1.6
@@ -148,30 +151,17 @@ export function TiltTrophy({
       {earned ? (
         <Animated.View
           pointerEvents="none"
-          style={[styles.abs, { width: halo, height: halo, left: (size - halo) / 2, top: pivotY - halo / 2 }, raysStyle]}
+          style={[styles.abs, { width: halo, height: halo, left: (size - halo) / 2, top: pivotY - halo / 2 }, haloStyle]}
         >
           <Svg width={halo} height={halo} viewBox="-50 -50 100 100">
             <Defs>
               <RadialGradient id="trophy-halo" cx="0.5" cy="0.5" r="0.5">
-                <Stop offset="0" stopColor={series.ribbon[1]} stopOpacity={0.5} />
-                <Stop offset="0.45" stopColor={series.ribbon[1]} stopOpacity={0.1} />
+                <Stop offset="0" stopColor={series.ribbon[1]} stopOpacity={0.36} />
+                <Stop offset="0.45" stopColor={series.ribbon[1]} stopOpacity={0.12} />
                 <Stop offset="1" stopColor={series.ribbon[1]} stopOpacity={0} />
               </RadialGradient>
             </Defs>
             <Circle cx={0} cy={0} r={50} fill="url(#trophy-halo)" />
-            <G opacity={0.055}>
-              {Array.from({ length: RAYS }, (_, i) => {
-                const a = (i / RAYS) * Math.PI * 2
-                const w = Math.PI / RAYS / 2.2
-                return (
-                  <Polygon
-                    key={i}
-                    points={`0,0 ${50 * Math.cos(a - w)},${50 * Math.sin(a - w)} ${50 * Math.cos(a + w)},${50 * Math.sin(a + w)}`}
-                    fill="#ffffff"
-                  />
-                )
-              })}
-            </G>
           </Svg>
         </Animated.View>
       ) : null}
@@ -179,7 +169,7 @@ export function TiltTrophy({
       <GestureDetector gesture={pan}>
         <Animated.View style={[{ width: size, height }, turnStyle]} accessible accessibilityLabel={`${trophy.name}. Drag to turn it.`}>
           {art}
-          {CAN_MASK ? (
+          {CAN_MASK && !reduced ? (
             <MaskedView style={StyleSheet.absoluteFill} maskElement={art} pointerEvents="none">
               <View style={styles.clip}>
                 {/* The broad light, sliding against the tilt. */}
@@ -187,7 +177,7 @@ export function TiltTrophy({
                   <Svg width={size} height={size} viewBox="0 0 100 100">
                     <Defs>
                       <RadialGradient id="trophy-glow" cx="0.34" cy="0.26" r="0.55">
-                        <Stop offset="0" stopColor="#ffffff" stopOpacity={earned ? 0.32 : 0.1} />
+                        <Stop offset="0" stopColor="#ffffff" stopOpacity={earned ? 0.19 : 0.06} />
                         <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
                       </RadialGradient>
                     </Defs>
@@ -197,7 +187,7 @@ export function TiltTrophy({
                 {/* The glint. */}
                 <Animated.View style={[styles.abs, { width: size * 0.3, height: height * 1.6, left: size * 0.35, top: -height * 0.3 }, sheenStyle]}>
                   <LinearGradient
-                    colors={["rgba(255,255,255,0)", earned ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.1)", "rgba(255,255,255,0)"]}
+                    colors={["rgba(255,255,255,0)", earned ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.1)", "rgba(255,255,255,0)"]}
                     start={{ x: 0, y: 0.5 }}
                     end={{ x: 1, y: 0.5 }}
                     style={StyleSheet.absoluteFill}

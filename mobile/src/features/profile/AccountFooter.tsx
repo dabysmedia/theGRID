@@ -1,8 +1,4 @@
-/**
- * The foot of the profile, under everything else: who is signed in and Sign out, switching
- * profiles while PIN sign-in lasts, and, last of all, deleting the account (App Review wants it
- * easy to find; the full account settings stay in Settings → Account).
- */
+/** Session controls at the foot of Settings. PIN users can still switch profiles here. */
 import Constants from "expo-constants"
 import { LogOut, Users } from "lucide-react-native"
 import { useState } from "react"
@@ -10,6 +6,7 @@ import { StyleSheet, View } from "react-native"
 
 import { useAccountStatus } from "~/features/auth/account"
 import { DeleteAccount, deleteProofFor } from "~/features/auth/AccountSettings"
+import { panel, glassControl } from "~/features/hub/glass"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
 import { ProfileSwitcher } from "~/features/profile/ProfileSwitcher"
 import { Disclosure, Panel } from "~/features/profile/ui"
@@ -22,7 +19,7 @@ import { T } from "~/ui/Text"
 export function AccountFooter() {
   const user = useUser()
   const { signOut } = useSession()
-  const { legacyPinLogin } = useAuthFlags()
+  const { accountLogin, legacyPinLogin } = useAuthFlags()
   const { status } = useAccountStatus()
   const account = status?.account ?? null
   const [leaving, setLeaving] = useState(false)
@@ -54,6 +51,7 @@ export function AccountFooter() {
         <Button
           variant="outline"
           icon={LogOut}
+          style={styles.signOut}
           color={colors.foreground}
           loading={leaving}
           onPress={() => {
@@ -65,8 +63,8 @@ export function AccountFooter() {
         </Button>
       </Panel>
 
-      {/* Accounts on: delete lives here too, quiet and last. */}
-      {status ? (
+      {/* When Account is available it already includes the deletion flow. */}
+      {status && !accountLogin ? (
         <View style={styles.danger}>
           <DeleteAccount proof={deleteProofFor(account)} />
         </View>
@@ -80,9 +78,10 @@ export function AccountFooter() {
 }
 
 const styles = StyleSheet.create({
-  foot: { gap: sp(3), marginTop: sp(6) },
+  foot: { gap: sp(3), marginTop: sp(2) },
   label: { paddingHorizontal: sp(1) },
-  signedIn: { padding: sp(4), gap: sp(4) },
+  signedIn: { ...panel, backgroundColor: "transparent", padding: sp(4), gap: sp(4) },
+  signOut: { ...glassControl("#adbcc9"), borderRadius: radius.full },
   who: { flexDirection: "row", alignItems: "center", gap: sp(3) },
   whoText: { flex: 1, minWidth: 0 },
   danger: {

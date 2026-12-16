@@ -10,10 +10,10 @@ import { ChevronDown, Lock, Pin, Trophy as TrophyGlyph } from "lucide-react-nati
 import { useState } from "react"
 import { ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native"
 import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated"
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg"
 
-import { SHOWCASE_SIZE } from "@/lib/trophies"
+import { SERIES_META, SHOWCASE_SIZE } from "@/lib/trophies"
 
+import { glassControl, LIME_INK, panel } from "~/features/hub/glass"
 import { progressOf, shelfOrder, type TrophyEntry } from "~/features/trophies/data"
 import { Trophy, trophyHeight } from "~/features/trophies/Trophy"
 import { EASE, MOTION_BASE, Panel, SectionHeading, Skeleton } from "~/features/profile/ui"
@@ -25,7 +25,7 @@ import { T } from "~/ui/Text"
 /** How many cells the shelf shows across: the three at the front, and a glimpse of the next. */
 const ACROSS = 3.35
 /** The trophy's width in its cell. */
-const FILL = 0.74
+const FILL = 0.8
 
 /** The won trophies in the case's order: the pinned ones first, then new, rarest, newest. */
 export function caseOrder(entries: TrophyEntry[], showcase: string[]): TrophyEntry[] {
@@ -76,7 +76,7 @@ export function TrophyCaseSection({
       <SectionHeading
         icon={TrophyGlyph}
         title="Trophy case"
-        description={loading ? "Polishing the shelf…" : fresh ? `${won.length} won · ${fresh} new` : `${won.length} won`}
+        description={loading ? "Loading trophies…" : fresh ? `${won.length} won · ${fresh} new` : `${won.length} won`}
         trailing={
           won.length > SHOWCASE_SIZE ? (
             <Press
@@ -171,22 +171,22 @@ function Cell({
       style={{ width }}
       pressedScale={0.95}
     >
-      <Spotlight width={width} height={standHeight} />
       <View style={[styles.stand, { height: standHeight }]}>
+        <Spotlight color={SERIES_META[trophy.series].ribbon[1]} />
         <Trophy trophy={trophy} size={size} earned />
       </View>
       <Ledge />
-      <T v="xs" c={colors.foreground} numberOfLines={1} style={styles.name}>
+      <T v="xs" w="medium" c={colors.foreground} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.83} style={styles.name}>
         {trophy.name}
       </T>
       {pinned ? (
         <View style={styles.pin} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Pin size={sp(2.75)} color={colors.primaryForeground} strokeWidth={2.6} />
+          <Pin size={sp(2.75)} color={LIME_INK} strokeWidth={2.6} />
         </View>
       ) : null}
       {state.isNew ? (
         <View style={styles.newTag}>
-          <T size={ui(9)} w="bold" c={colors.primaryForeground} style={styles.newText}>
+          <T size={ui(9)} w="semibold" c={LIME_INK} style={styles.newText}>
             NEW
           </T>
         </View>
@@ -291,20 +291,16 @@ export function closestLocked(entries: TrophyEntry[], count: number) {
     .slice(0, count)
 }
 
-/** A soft pool of light on the shelf, falling from above. */
-function Spotlight({ width, height }: { width: number; height: number }) {
+/** A small reflection of the series colour, contained within one shelf cell. */
+function Spotlight({ color }: { color: string }) {
   return (
-    <View pointerEvents="none" style={[styles.spot, { width, height }]}>
-      <Svg width={width} height={height}>
-        <Defs>
-          <RadialGradient id="case-spot" cx="0.5" cy="0.95" rx="0.5" ry="0.8">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity={0.1} />
-            <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Ellipse cx={width / 2} cy={height * 0.95} rx={width / 2} ry={height * 0.8} fill="url(#case-spot)" />
-      </Svg>
-    </View>
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundImage: `radial-gradient(50% 50% at 50% 60%, ${alpha(color, 0.2)} 0%, ${alpha(color, 0)} 100%)` },
+      ]}
+    />
   )
 }
 
@@ -319,7 +315,7 @@ function Ledge() {
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: sp(4), gap: sp(3) },
+  panel: { ...panel, backgroundColor: "transparent", borderRadius: radius["2xl"], padding: sp(4), gap: sp(3) },
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -327,39 +323,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: sp(2.5),
     paddingVertical: sp(1.25),
     borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.04),
+    ...glassControl("#92a8ba"),
   },
   // Out to the panel's edges, so the shelf runs under its border as it scrolls.
   bleed: { marginHorizontal: -sp(4) },
   row: { flexDirection: "row", alignItems: "flex-end" },
   stand: { alignItems: "center", justifyContent: "flex-end" },
-  spot: { position: "absolute", left: 0, top: 0 },
   ledge: { height: sp(3) },
-  ledgeTop: { height: 2, backgroundColor: white(0.16), borderTopWidth: 1, borderTopColor: white(0.28) },
+  ledgeTop: { height: 2, backgroundColor: white(0.06), borderTopWidth: 1, borderTopColor: white(0.18) },
   ledgeShadow: { height: sp(2.5) },
   name: { textAlign: "center", paddingHorizontal: sp(1), marginTop: -sp(1) },
   center: { textAlign: "center" },
   pin: {
     position: "absolute",
-    top: sp(1),
+    top: 0,
     right: sp(2),
     width: sp(5),
     height: sp(5),
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.primary,
+    backgroundColor: "#171d1c",
+    borderWidth: 1,
+    borderColor: alpha(LIME_INK, 0.32),
   },
   newTag: {
     position: "absolute",
-    top: sp(1),
+    top: 0,
     left: sp(2),
     paddingHorizontal: sp(1.5),
     paddingVertical: 1,
     borderRadius: radius.full,
-    backgroundColor: colors.primary,
+    backgroundColor: "#171d1c",
+    borderWidth: 1,
+    borderColor: alpha(LIME_INK, 0.32),
   },
   newText: { letterSpacing: 0.8 },
   lockedStand: { gap: sp(2) },
@@ -375,9 +372,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     paddingVertical: sp(2.5),
     borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: alpha("#ffffff", 0.03),
+    ...glassControl("#92a8ba"),
   },
   countPill: { paddingHorizontal: sp(1.5), borderRadius: radius.full, backgroundColor: white(0.08) },
   retry: { paddingHorizontal: sp(4), paddingVertical: sp(3) },
