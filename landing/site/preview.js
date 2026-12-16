@@ -104,16 +104,28 @@ window.addEventListener('pageshow', updateVideo);
 
 new IntersectionObserver(([entry]) => {
   videoVisible = entry.isIntersecting;
-  updateVideo();
+  updateMotion();
 }).observe(capture);
 
 function updateMotion() {
   cancelAnimationFrame(frame);
   updateVideo();
   motion.textContent = paused ? 'Play motion' : 'Pause motion';
-  if (!paused && !document.hidden) frame = requestAnimationFrame(animate);
+  // Leave the mobile canvas static while the dashboard is in view.
+  if (!paused && !document.hidden && !reduced.matches && !(compact.matches && videoVisible)) {
+    frame = requestAnimationFrame(animate);
+  }
 }
 
+function updatePlaybackRate() {
+  // Keep the original 30 fps cadence on phones.
+  video.defaultPlaybackRate = compact.matches ? 1 : 1.35;
+  video.playbackRate = video.defaultPlaybackRate;
+  updateMotion();
+}
+
+compact.addEventListener('change', updatePlaybackRate);
+reduced.addEventListener('change', updateMotion);
 new ResizeObserver(() => {
   const scale = Math.min(devicePixelRatio, 2);
   terrain.width = terrain.clientWidth * scale;
@@ -126,4 +138,4 @@ motion.addEventListener('click', () => {
   updateMotion();
 });
 document.addEventListener('visibilitychange', updateMotion);
-updateMotion();
+updatePlaybackRate();

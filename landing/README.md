@@ -34,6 +34,7 @@ Use a separate Resend key with contact administration access. Supply it only to 
 The invitation lives at `/beta/`. Both landing links point there. The previous `/support/#beta` bookmark redirects to it, and support retains its own help content. New consent records use the canonical /beta/ source.
 
 The 20-second silent video plays inline at normal speed. Capture the actual scroll container at each frame so the Reanimated bars, cards and charts follow the scroll position. Allow two animation frames after each position change. Hold on the opening grade, rings and meals, training, sleep, readiness and final tracker. Crossfade back to the grade over the final half-second. For blocked autoplay, export the same motion as an animated `scroll.webp` at 396 × 860, 20 fps, 20 seconds. It loads only on fallback playback.
+The silent video plays inline at 1× up to 760px wide and 1.35× on wider screens. The mobile background mesh stays static while the preview is visible. If autoplay is denied, CSS scrolls `scroll.webp`, a 660 × 7025 composite of the same dashboard. When refreshing the recording, update this fallback and align its stops in `style.css` with the new sections.
 
 The icon is a 192px resize of `public/icons/thegrid.png`. Record the React Native app in theGRID-mobile, not the Next.js dashboard. The current capture uses Expo’s browser renderer at 440 × 956 points (iPhone 17 Pro Max dimensions), not a physical iOS device.
 
