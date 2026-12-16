@@ -19,6 +19,7 @@ import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated"
 import { QueryProvider } from "~/data/query"
 import { AppleHealthAutoSync } from "~/features/health/AppleHealthAutoSync"
 import { OnboardingGate } from "~/features/onboarding/OnboardingGate"
+import { PushSetup } from "~/features/push/PushSetup"
 import { useAppPreferences } from "~/features/settings/appPreferences"
 import { ActiveWorkoutGuard } from "~/features/workouts/ActiveWorkoutGuard"
 import { QuickLogProvider } from "~/features/quicklog/QuickLog"
@@ -137,6 +138,7 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
       <AppleHealthAutoSync />
       {/* Friend requests, invites and join requests arrive the moment they are sent: the bell refreshes and a banner drops in. */}
       <LiveUpdates />
+      <PushSetup />
       {/* Plan setup: first run, the retroactive run for older profiles, and Profile → Plan setup. Covers every screen while open. */}
       <OnboardingGate />
     </>

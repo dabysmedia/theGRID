@@ -3,9 +3,8 @@
  * Port of src/components/PushNotificationManager.tsx.
  *
  * The reminder choices are stored on the server and drive the web app's push, so they are
- * ported in full. The web's "Enable notifications on this device" control is web push
- * (a service worker subscription); the server has no way to notify this app yet, so one
- * quiet line stands in its place.
+ * ported in full. In place of the web's "Enable notifications on this device" (web push), the
+ * app shows whether this iPhone gets them (Apple push, ~/features/push) and can turn them on.
  */
 import type { LucideIcon } from "lucide-react-native"
 import {
@@ -13,6 +12,7 @@ import {
   BarChart3,
   Bed,
   Bell,
+  BellRing,
   CheckSquare,
   Dumbbell,
   Flame,
@@ -23,8 +23,8 @@ import {
   Timer,
   Utensils,
 } from "lucide-react-native"
-import { useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { useEffect, useState } from "react"
+import { AppState, Linking, StyleSheet, View } from "react-native"
 
 import {
   NOTIFICATION_BY_KEY,
@@ -38,10 +38,13 @@ import {
 import { ApiError } from "~/api/client"
 import { useApi } from "~/data/query"
 import { Reveal, useHeld } from "~/features/profile/motion"
+import { askPushPermission, pushPermission, registerPushDevice, type PushPermission } from "~/features/push/push"
 import { request, serverError } from "~/features/settings/api"
 import { BlockHeading, HudDivider, Note, Small, SourceIcon, Toggle, snug } from "~/features/settings/parts"
 import { PickerField } from "~/features/settings/PickerField"
 import { alpha, colors, mutedFg, px, radius, sp, white } from "~/theme"
+import { useSession } from "~/session/SessionContext"
+import { Button } from "~/ui/Button"
 import { Defer } from "~/ui/Defer"
 import { haptic } from "~/ui/haptics"
 import { Swap } from "~/ui/Swap"
@@ -69,6 +72,64 @@ const BY_CATEGORY = NOTIFICATION_CATEGORIES.map((category) => ({
   ...category,
   defs: NOTIFICATION_CATALOG.filter((def) => def.category === category.key),
 })).filter((category) => category.defs.length > 0)
+
+/** Whether this iPhone gets notifications, and the way to turn them on. */
+function ThisIPhone() {
+  const { state } = useSession()
+  const userId = state.status === "signedIn" ? state.user.id : null
+  const [permission, setPermission] = useState<PushPermission | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const check = () => void pushPermission().then(setPermission)
+    check()
+    // Back from the iPhone's Settings: show what was chosen there.
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") check()
+    })
+    return () => sub.remove()
+  }, [])
+
+  const turnOn = async () => {
+    setBusy(true)
+    try {
+      if (permission === "denied") {
+        await Linking.openSettings()
+        return
+      }
+      const next = await askPushPermission()
+      setPermission(next)
+      if (next === "granted") {
+        haptic("success")
+        if (userId) await registerPushDevice(userId, { force: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (permission === null) return null
+  const line =
+    permission === "granted"
+      ? "On for this iPhone: the reminders you pick below, and friend requests and invites, even with the app closed."
+      : permission === "denied"
+        ? "Off for this iPhone. Turn them on in the iPhone’s Settings → theGRID → Notifications."
+        : permission === "unavailable"
+          ? "This device can’t get notifications. Your choices below still apply to THEGRID on the web."
+          : "Off for this iPhone. Turn them on for the reminders below, and for friend requests and invites even with the app closed."
+  return (
+    <View style={styles.device}>
+      <Small c={mutedFg(0.7)} leading="relaxed">
+        {line}
+      </Small>
+      {permission === "undetermined" || permission === "denied" ? (
+        <Button variant="outline" size="sm" icon={BellRing} onPress={() => void turnOn()} loading={busy}>
+          {permission === "denied" ? "Open Settings" : "Turn on notifications"}
+        </Button>
+      ) : null}
+    </View>
+  )
+}
 
 export function AlertsSettings() {
   const { data, isLoading, error: loadError, refetch } = useApi<{ preferences: PreferenceRow[] }>(
@@ -122,9 +183,7 @@ export function AlertsSettings() {
         weigh-in.
       </BlockHeading>
 
-      <Small c={mutedFg(0.7)} leading="relaxed">
-        Notifications to this app are not available yet. Your choices below still apply to THEGRID on the web.
-      </Small>
+      <ThisIPhone />
 
       <Reveal open={Boolean(message)} gap={BLOCK_GAP}>
         <Note kind="err">{shownMessage}</Note>
@@ -218,6 +277,7 @@ const ROW_TEXT_GAP = sp(1)
 
 const styles = StyleSheet.create({
   block: { gap: BLOCK_GAP },
+  device: { gap: sp(2), alignItems: "flex-start" },
   reminders: { gap: sp(5) },
   intro: { gap: sp(1) },
   remindersTitle: { textTransform: "uppercase", letterSpacing: px(10) * 0.22 },

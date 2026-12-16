@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError, setActiveUserId, setUnauthorizedHandler } from "~/api/client"
 import { carrySessionOver } from "~/api/handover"
 import { endSession, restoreSession, unlockProfile, type SessionUser } from "~/api/session"
+import { unregisterPushDevice } from "~/features/push/push"
 
 type SessionState =
   | { status: "loading" }
@@ -83,6 +84,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   const signOut = useCallback(async () => {
+    // While the session still works: this phone stops getting the profile's notifications.
+    await unregisterPushDevice()
     try {
       await endSession()
     } catch {
