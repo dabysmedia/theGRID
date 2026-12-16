@@ -11,13 +11,16 @@ CREATE TABLE IF NOT EXISTS beta_limits (
 );
 CREATE INDEX IF NOT EXISTS beta_limits_expiry ON beta_limits(expires);
 
--- The requester's own "request received" email: at most one per request, transactional only.
+-- The requester's own confirmation email, transactional only: at most one per person per state,
+-- 'waiting' ("you're in line") and 'open' (with the TestFlight link, BETA_TESTFLIGHT_OPEN=on).
 -- It has nothing to do with marketing consent (beta_consent) and never touches Resend Contacts.
 -- Existing requests get no confirmation unless the person submits again. Never backfill sends.
-CREATE TABLE IF NOT EXISTS beta_receipts (
-  email TEXT PRIMARY KEY COLLATE NOCASE REFERENCES beta_requests(email) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS beta_confirmations (
+  email TEXT COLLATE NOCASE NOT NULL REFERENCES beta_requests(email) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('waiting', 'open')),
   sent_at TEXT NOT NULL,
-  resend_id TEXT NOT NULL
+  resend_id TEXT NOT NULL,
+  PRIMARY KEY (email, kind)
 );
 
 -- Prior beta_requests have no documented updates consent. Never backfill it.

@@ -9,7 +9,7 @@ const version = '2026-12-15-v1';
 const email = 'waitlist+test@example.com';
 const origin = 'https://thegridfit.com';
 
-function fixture(t, { existing, preference = 'opt_in', failure, confirm, confirmFailure } = {}) {
+function fixture(t, { existing, preference = 'opt_in', failure, open, confirmFailure } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec(read('schema.sql'));
   db.exec(read('schema.sql'));
@@ -22,13 +22,18 @@ function fixture(t, { existing, preference = 'opt_in', failure, confirm, confirm
     },
     TURNSTILE_SECRET: 'test', RESEND_API_KEY: 'support', RESEND_CONTACTS_KEY: 'contacts',
     WAITLIST_SEGMENT_ID: 'segment', WAITLIST_TOPIC_ID: 'topic',
-    ...(confirm ? { BETA_CONFIRMATION: 'on' } : {}),
+    ...(open ? { BETA_TESTFLIGHT_OPEN: 'on' } : {}),
   };
+  // `all` is every outbound call; `calls` leaves out the requester's own confirmation, so the
+  // support, contact and consent tests read exactly as before the confirmation existed.
+  const all = [];
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const path = new URL(url).pathname;
     if (path.endsWith('siteverify')) return Response.json({ success: true, hostname: 'thegridfit.com', action: 'beta' });
-    calls.push({ path, method: opts.method, key: opts.headers.Authorization, body: opts.body && JSON.parse(opts.body) });
+    const call = { path, method: opts.method, key: opts.headers.Authorization, body: opts.body && JSON.parse(opts.body) };
+    all.push(call);
+    if (!(path === '/emails' && call.body.to[0] !== 'support@thegridfit.com')) calls.push(call);
     if (path === '/emails' && confirmFailure && !opts.body.includes('support@thegridfit.com"]')) {
       confirmFailure = false;
       return new Response(null, { status: 500 });
@@ -44,7 +49,7 @@ function fixture(t, { existing, preference = 'opt_in', failure, confirm, confirm
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1' },
     body: JSON.stringify({ email, updates, token: 'test', ...extra }),
   }) });
-  return { calls, query, submit };
+  return { calls, all, env, query, submit };
 }
 
 test('opt-in, case-insensitive retry, exact disclosure and isolated keys', async t => {
@@ -114,74 +119,103 @@ test('stale disclosure, missing Turnstile and honeypot cannot add contacts', asy
 
 const sentTo = (calls, to) => calls.filter(c => c.path === '/emails' && c.body.to[0] === to);
 
-test('confirmation stays off unless BETA_CONFIRMATION=on', async t => {
-  const { calls, query, submit } = fixture(t);
+const link = 'https://testflight.apple.com/join/2vfDkRzm';
+
+for (const open of [false, true]) test('confirmation goes to the requester (' + (open ? 'beta open: with the TestFlight link' : 'default: in line, no link') + ')', async t => {
+  const { all, submit } = fixture(t, { open });
   assert.equal((await submit(version)).status, 200);
-  assert.equal(sentTo(calls, email).length, 0);
-  assert.equal(query('SELECT * FROM beta_receipts').length, 0);
+  const sent = sentTo(all, email);
+  assert.equal(sent.length, 1);
+  const [mail] = sent;
+  assert.equal(mail.body.from, 'theGRID <beta@thegridfit.com>');
+  assert.equal(mail.body.reply_to, 'support@thegridfit.com');
+  assert.equal(mail.key, 'Bearer support');
+  assert.ok(!/unsubscribe/i.test(mail.body.html + mail.body.text));
+  assert.equal(mail.body.topic_id, undefined);
+  const both = mail.body.html + mail.body.text;
+  if (open) {
+    assert.equal(mail.body.subject, 'You’re in: the theGRID beta is open');
+    assert.ok(mail.body.html.includes('href="' + link + '"') && mail.body.text.includes(link));
+    assert.ok(both.includes('Install TestFlight') && both.includes('Create an account') && both.includes('Sign-up is open'));
+    assert.deepEqual(mail.body.attachments.map(a => a.content_id), ['thegrid-logo', 'thegrid-invite']);
+  } else {
+    assert.equal(mail.body.subject, 'You’re in line for the theGRID beta');
+    assert.ok(mail.body.text.includes('You’re in line.') && mail.body.text.includes('invite link comes to this address'));
+    assert.ok(!/testflight\.apple\.com/.test(both));
+    assert.deepEqual(mail.body.attachments.map(a => a.content_id), ['thegrid-logo', 'thegrid-received']);
+  }
+  // The support notice still goes out, and says the requester was confirmed.
+  const [notice] = sentTo(all, 'support@thegridfit.com');
+  assert.ok(notice.body.text.includes(email) && notice.body.text.includes('automatic confirmation'));
 });
 
 for (const optedIn of [true, false]) test('confirmation is transactional and leaves consent alone (' + (optedIn ? 'checked' : 'unchecked') + ')', async t => {
   const updates = optedIn ? version : null;
   // Each run gets its own subtest so its fetch mock and database are its own.
-  const run = async confirm => {
+  const run = async open => {
     let snapshot;
-    await t.test(confirm ? 'on' : 'off', async st => {
-      const f = fixture(st, { confirm });
+    await t.test(open ? 'open' : 'waiting', async st => {
+      const f = fixture(st, { open });
       assert.equal((await f.submit(updates)).status, 200);
-      snapshot = { calls: f.calls, query: sql => f.query(sql) };
+      snapshot = { all: f.all };
       snapshot.consent = f.query('SELECT email, source, consent_version, consent_text, opted_in, sync_status, contact_id FROM beta_consent');
-      snapshot.receipts = f.query('SELECT * FROM beta_receipts').length;
+      snapshot.confirmations = f.query('SELECT kind FROM beta_confirmations').map(r => r.kind);
     });
     return snapshot;
   };
-  const off = await run(false);
-  const on = await run(true);
-  const [receipt] = sentTo(on.calls, email);
-  assert.equal(receipt.body.from, 'theGRID Beta <beta@thegridfit.com>');
-  assert.equal(receipt.body.reply_to, 'support@thegridfit.com');
-  assert.equal(receipt.body.subject, 'We got your theGRID beta request');
-  assert.equal(receipt.key, 'Bearer support');
-  assert.ok(receipt.body.text.includes('Request received.') && receipt.body.html.includes('cid:thegrid-received'));
-  assert.ok(!/unsubscribe/i.test(receipt.body.html + receipt.body.text));
-  assert.equal(receipt.body.topic_id, undefined);
-  assert.deepEqual(receipt.body.attachments.map(a => a.content_id), ['thegrid-logo', 'thegrid-received']);
-  // Same contact calls and identical consent rows as with confirmation off.
+  const waiting = await run(false);
+  const open = await run(true);
   const contactCalls = calls => calls.filter(c => c.path.startsWith('/contacts')).map(c => [c.method, c.path, c.key, c.body]);
-  assert.deepEqual(contactCalls(on.calls), contactCalls(off.calls));
-  assert.equal(on.consent.length, 1);
-  assert.equal(on.consent[0].opted_in, Number(optedIn));
-  assert.deepEqual(on.consent, off.consent);
-  if (!optedIn) assert.equal(contactCalls(on.calls).length, 0);
+  assert.deepEqual(contactCalls(open.all), contactCalls(waiting.all));
+  assert.equal(open.consent.length, 1);
+  assert.equal(open.consent[0].opted_in, Number(optedIn));
+  assert.deepEqual(open.consent, waiting.consent);
+  if (!optedIn) assert.equal(contactCalls(open.all).length, 0);
   // The internal notice is the same message either way.
   // (Mask the request time: the two runs can straddle a second.)
   const notice = calls => JSON.stringify(sentTo(calls, 'support@thegridfit.com'))
     .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, 'TIME').replace(/"Idempotency-Key":"\w+"/g, '');
-  assert.equal(notice(on.calls), notice(off.calls));
-  assert.equal(on.receipts, 1);
-  assert.equal(off.receipts, 0);
+  assert.equal(notice(open.all), notice(waiting.all));
+  assert.deepEqual(waiting.confirmations, ['waiting']);
+  assert.deepEqual(open.confirmations, ['open']);
 });
 
-test('one confirmation per request, even on resubmit', async t => {
-  const { calls, submit } = fixture(t, { confirm: true });
+test('one confirmation per state, even on resubmit; the link follows once the beta opens', async t => {
+  const { all, env, query, submit } = fixture(t);
   await submit(null);
   await submit(version, { email: email.toUpperCase() });
   await submit(version);
-  assert.equal(sentTo(calls, email).length, 1);
+  assert.equal(sentTo(all, email).length, 1);
+  env.BETA_TESTFLIGHT_OPEN = 'on';
+  await submit(version);
+  await submit(null);
+  const sent = sentTo(all, email);
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1].body.text.includes(link));
+  assert.deepEqual(query('SELECT kind FROM beta_confirmations ORDER BY kind').map(r => r.kind), ['open', 'waiting']);
+  assert.equal(sentTo(all, 'support@thegridfit.com').length, 1);
+});
+
+test('after the link went out, closing the flag again sends nothing more', async t => {
+  const { all, env, submit } = fixture(t, { open: true });
+  await submit(version);
+  env.BETA_TESTFLIGHT_OPEN = 'off';
+  await submit(version);
+  assert.equal(sentTo(all, email).length, 1);
 });
 
 test('failed confirmation does not fail the request and retries next time', async t => {
-  const { calls, query, submit } = fixture(t, { confirm: true, confirmFailure: true });
+  const { all, query, submit } = fixture(t, { confirmFailure: true });
   assert.equal((await submit(null)).status, 200);
-  assert.equal(query('SELECT * FROM beta_receipts').length, 0);
+  assert.equal(query('SELECT * FROM beta_confirmations').length, 0);
   assert.equal((await submit(null)).status, 200);
-  assert.equal(query('SELECT * FROM beta_receipts').length, 1);
-  assert.equal(sentTo(calls, 'support@thegridfit.com').length, 1);
+  assert.equal(query('SELECT * FROM beta_confirmations').length, 1);
+  assert.equal(sentTo(all, 'support@thegridfit.com').length, 1);
 });
 
 test('honeypot and failed Turnstile never send a confirmation', async t => {
-  const { calls, submit } = fixture(t, { confirm: true });
+  const { all, submit } = fixture(t, { open: true });
   await submit(version, { website: 'spam' });
   await submit(version, { token: '' });
-  assert.equal(calls.length, 0);
+  assert.equal(all.length, 0);
 });

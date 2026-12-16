@@ -5,6 +5,8 @@ const emailPattern = /^[a-z0-9_+%'-]+(?:\.[a-z0-9_+%'-]+)*@(?:[a-z0-9](?:[a-z0-9
 
 const version = '2026-12-15-v1';
 const disclosure = 'Beta + launch updates, no spam, unsubscribe anytime.';
+// The public TestFlight link, sent once BETA_TESTFLIGHT_OPEN=on (after Apple approves Beta Review).
+const testflightLink = 'https://testflight.apple.com/join/2vfDkRzm';
 
 async function syncContact(env, email) {
   const segment = env.WAITLIST_SEGMENT_ID;
@@ -118,9 +120,10 @@ export async function onRequest({ request, env }) {
           WHERE email = ? AND consent_version = ? AND opted_in = 1 AND sync_status = 'pending'`)
           .bind(id, status, entry.email, version).run()));
     }
-    // Confirmation to the requester: off unless BETA_CONFIRMATION=on. Best effort, so a failed
-    // confirmation never makes the person resubmit; the next verified submission retries it.
-    const confirm = env.BETA_CONFIRMATION === 'on' ? confirmRequest(env, entry) : null;
+    // Confirmation to the requester, always. BETA_TESTFLIGHT_OPEN=on adds the TestFlight link and
+    // install steps. Best effort, so a failed confirmation never makes the person resubmit; the
+    // next verified submission retries it.
+    const confirm = confirmRequest(env, entry, env.BETA_TESTFLIGHT_OPEN === 'on');
     const results = await Promise.allSettled([...jobs, confirm]);
     if (results.slice(0, jobs.length).some(r => r.status === 'rejected')) return unavailable();
     return success();
@@ -157,20 +160,24 @@ async function notifySupport(env, entry) {
 
 // Transactional receipt of the person's own request. Sending key only: it never reads or
 // changes Resend Contacts, topics or the beta_consent ledger, and carries no unsubscribe link.
-async function confirmRequest(env, entry) {
+// At most one per person per state: "waiting" (you're in line) and "open" (with the link). Someone
+// who got "waiting" and submits again after the beta opens gets the link once.
+async function confirmRequest(env, entry, isOpen) {
   const db = env.SIGNUPS;
-  const done = await db.prepare('SELECT resend_id FROM beta_receipts WHERE email = ?').bind(entry.email).run();
+  const kind = isOpen ? 'open' : 'waiting';
+  const done = await db.prepare('SELECT kind FROM beta_confirmations WHERE email = ? AND kind IN (?, ?)')
+    .bind(entry.email, kind, 'open').run();
   if (done.results.length) return;
-  const mail = betaConfirmationEmail();
+  const mail = betaConfirmationEmail(isOpen ? testflightLink : undefined);
   const sent = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
       Authorization: 'Bearer ' + env.RESEND_API_KEY,
       'Content-Type': 'application/json',
-      'Idempotency-Key': await digest('receipt:' + entry.email + ':' + entry.requested_at),
+      'Idempotency-Key': await digest('confirm:' + kind + ':' + entry.email + ':' + entry.requested_at),
     },
     body: JSON.stringify({
-      from: 'theGRID Beta <beta@thegridfit.com>',
+      from: 'theGRID <beta@thegridfit.com>',
       to: [entry.email],
       reply_to: 'support@thegridfit.com',
       subject: mail.subject,
@@ -183,6 +190,6 @@ async function confirmRequest(env, entry) {
   if (!sent.ok) throw new Error('Confirmation failed');
   const { id } = await sent.json();
   if (!id) throw new Error('Confirmation failed');
-  await db.prepare('INSERT OR IGNORE INTO beta_receipts (email, sent_at, resend_id) VALUES (?, ?, ?)')
-    .bind(entry.email, new Date().toISOString(), id).run();
+  await db.prepare('INSERT OR IGNORE INTO beta_confirmations (email, kind, sent_at, resend_id) VALUES (?, ?, ?, ?)')
+    .bind(entry.email, kind, new Date().toISOString(), id).run();
 }
