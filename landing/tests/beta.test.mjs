@@ -132,16 +132,18 @@ for (const open of [false, true]) test('confirmation goes to the requester (' + 
   assert.equal(mail.key, 'Bearer support');
   assert.ok(!/unsubscribe/i.test(mail.body.html + mail.body.text));
   assert.equal(mail.body.topic_id, undefined);
+  assert.ok(mail.body.html.includes('name="color-scheme" content="dark"'));
+  assert.ok(mail.body.html.includes('bgcolor="#0b0e10"'));
   const both = mail.body.html + mail.body.text;
   if (open) {
-    assert.equal(mail.body.subject, 'You’re in: the theGRID beta is open');
+    assert.equal(mail.body.subject, 'theGRID is ready to install');
     assert.ok(mail.body.html.includes('href="' + link + '"') && mail.body.text.includes(link));
     assert.ok(both.includes('Download TestFlight') && both.includes('https://apps.apple.com/app/testflight/id899247664'));
-    assert.ok(both.includes('Join the theGRID beta') && both.includes('New here?') && both.includes('Create an account'));
+    assert.ok(both.includes('Join the theGRID beta') && both.includes('return to this email') && both.includes('Tap Accept, then Install.'));
     assert.deepEqual(mail.body.attachments.map(a => a.content_id), ['thegrid-logo', 'thegrid-invite']);
   } else {
-    assert.equal(mail.body.subject, 'You’re in line for the theGRID beta');
-    assert.ok(mail.body.text.includes('You’re in line.') && mail.body.text.includes('invite link comes to this address'));
+    assert.equal(mail.body.subject, 'You’re on theGRID’s beta waitlist');
+    assert.ok(mail.body.text.includes('You’re in line.') && mail.body.text.includes('We’ll email your TestFlight invite'));
     assert.ok(!/testflight\.apple\.com/.test(both));
     assert.deepEqual(mail.body.attachments.map(a => a.content_id), ['thegrid-logo', 'thegrid-received']);
   }
