@@ -46,7 +46,9 @@ export function useFriends() {
 
 /**
  * Friend actions, one at a time: `busy` names the person (or request) in flight, `error` what
- * failed. The friends list takes the server's answer at once; profile pages and the bell refetch.
+ * failed. The friends list takes the server's answer at once; profile pages and the bell refetch
+ * behind it (nothing waits for them). `feel: false` leaves the haptic to the caller, for a screen
+ * that answers at the tap and lets the server catch up (the bell's tray).
  */
 export function useFriendActions() {
   const client = useQueryClient()
@@ -56,14 +58,14 @@ export function useFriendActions() {
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
 
   const run = useCallback(
-    async (key: string, task: () => Promise<FriendsResponse>, fallback: string, feel: "success" | "light" = "success") => {
+    async (key: string, task: () => Promise<FriendsResponse>, fallback: string, feel: "success" | "light" | false = "success") => {
       setBusy(key)
       setError(null)
       try {
         const next = await task()
         client.setQueryData(["api", userId, FRIENDS_PATH], next)
-        haptic(feel)
-        await client.invalidateQueries({ predicate: (q) => q.queryKey[2] !== FRIENDS_PATH && readsFriends(q.queryKey[2]) })
+        if (feel) haptic(feel)
+        void client.invalidateQueries({ predicate: (q) => q.queryKey[2] !== FRIENDS_PATH && readsFriends(q.queryKey[2]) })
         return true
       } catch (caught) {
         haptic("error")
@@ -83,12 +85,12 @@ export function useFriendActions() {
     /** Asks them to be friends (accepts theirs, if they asked first). */
     request: (personId: string) =>
       run(personId, () => apiSend("POST", FRIENDS_PATH + "/requests", { userId: personId }), "Couldn’t send that."),
-    answer: (requestId: string, action: "accept" | "decline") =>
+    answer: (requestId: string, action: "accept" | "decline", { feel = true }: { feel?: boolean } = {}) =>
       run(
         requestId,
         () => apiSend("POST", FRIENDS_PATH + "/requests/" + encodeURIComponent(requestId), { action }),
         "Couldn’t answer that.",
-        action === "accept" ? "success" : "light",
+        feel ? (action === "accept" ? "success" : "light") : false,
       ),
     cancel: (requestId: string) =>
       run(requestId, () => apiSend("DELETE", FRIENDS_PATH + "/requests/" + encodeURIComponent(requestId)), "Couldn’t cancel it.", "light"),

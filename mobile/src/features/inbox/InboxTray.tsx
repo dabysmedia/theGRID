@@ -24,10 +24,10 @@ import { ColorLayer } from "~/features/hub/areas/grade/parts"
 import { LIME, LIME_150, LIME_300 } from "~/features/hub/areas/training/palette"
 import { HUB_BAR, hubBellSpot } from "~/features/hub/HubHeader"
 import { useInbox, useInboxActions } from "~/features/inbox/data"
+import { FriendRequestRow, useFriendRequestAnswers } from "~/features/inbox/FriendRequests"
 import { inboxTray, useInboxTrayOpen } from "~/features/inbox/tray"
 import { planWeek } from "~/features/plan/planWeek"
-import { useFriendActions, useOpenPerson } from "~/features/profile/friends"
-import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
+import { useOpenPerson } from "~/features/profile/friends"
 import { Btn, Note, SectionDescription, SectionTitle } from "~/features/profile/ui"
 import { parseDayKey } from "~/state/ActiveDate"
 import { alpha, colors, fg, mutedFg, px, radius, sp, white } from "~/theme"
@@ -113,11 +113,14 @@ function TrayContent() {
   const actions = useInboxActions()
   const community = useCommunityAction()
   const joins = useCommunityAction()
-  const friends = useFriendActions()
+  const friendRows = useFriendRequestAnswers(inbox.friendRequests)
   const openPerson = useOpenPerson()
   const week = inbox.items.filter((item) => item.kind === "plan-week")
   const next = inbox.items.filter((item) => item.kind === "plan-next")
   const missed = inbox.items.filter((item): item is MissedItem => item.kind !== "plan-week" && item.kind !== "plan-next")
+  // A request answered here stops counting at the tap, not when the server agrees.
+  const waiting = inbox.count - friendRows.answering
+  const clear = waiting === 0 && friendRows.rows.length === 0
 
   return (
     <>
@@ -127,7 +130,7 @@ function TrayContent() {
           Inbox
         </T>
         <T size={px(11)} c={mutedFg(0.7)}>
-          {inbox.loading ? "" : inbox.count === 0 ? "All caught up" : `${inbox.count} waiting`}
+          {inbox.loading ? "" : waiting === 0 ? "All caught up" : `${waiting} waiting`}
         </T>
       </View>
 
@@ -144,7 +147,7 @@ function TrayContent() {
             Retry
           </Btn>
         </View>
-      ) : inbox.count === 0 ? (
+      ) : clear ? (
         <Animated.View entering={enter.fade} style={styles.clear}>
           <View style={styles.clearMark}>
             <Check size={sp(4.5)} color={LIME_150} strokeWidth={2.4} />
@@ -189,35 +192,20 @@ function TrayContent() {
         </Group>
       )}
 
-      {inbox.friendRequests.length > 0 && (
+      {friendRows.rows.length > 0 && (
         <Group title="Friend requests">
-          {inbox.friendRequests.map((request) => (
-            <Animated.View key={request.id} entering={enter.row} exiting={exit.row} layout={layout.smooth} style={styles.social}>
-              <Press
-                onPress={() => {
+          {friendRows.rows.map(({ request, phase }) => (
+            <Animated.View key={request.id} entering={enter.row} exiting={exit.row} layout={layout.smooth}>
+              <FriendRequestRow
+                request={request}
+                phase={phase}
+                error={friendRows.errorFor(request.id)}
+                onAnswer={(action) => friendRows.answer(request, action)}
+                onOpen={() => {
                   inboxTray.close()
                   openPerson(request.person.id)
                 }}
-                style={styles.socialWho}
-                accessibilityLabel={"Open " + request.person.name + "’s profile"}
-              >
-                <ProfileAvatar user={request.person} size="sm" noPhotoStyle="color" />
-                <T v="xs" c={colors.mutedForeground} style={styles.rowText} numberOfLines={2}>
-                  <T v="xs" w="semibold" c={colors.foreground}>
-                    {request.person.name}
-                  </T>
-                  {" wants to be friends"}
-                </T>
-              </Press>
-              <View style={styles.socialButtons}>
-                <Btn size="sm" icon={Check} disabled={friends.busy != null} busy={friends.busy === request.id} onPress={() => void friends.answer(request.id, "accept")}>
-                  Accept
-                </Btn>
-                <Btn size="sm" variant="ghost" color={colors.mutedForeground} disabled={friends.busy != null} onPress={() => void friends.answer(request.id, "decline")}>
-                  Decline
-                </Btn>
-              </View>
-              {friends.errorFor(request.id) ? <Note kind="error">{friends.errorFor(request.id)}</Note> : null}
+              />
             </Animated.View>
           ))}
         </Group>
