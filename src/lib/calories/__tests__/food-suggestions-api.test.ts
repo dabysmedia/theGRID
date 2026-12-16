@@ -30,7 +30,8 @@ describe("food suggestion persistence", () => {
     expect(await response.json()).toEqual({ picks: [], recent: [], library: [], hiddenNames: ["built"] })
     const batch = await GET(new NextRequest("https://example.test/api/calories/frequent?slots=morning,evening"))
     expect(await batch.json()).toEqual({ morning: [], evening: [] })
-    expect(mocks.readEntries.mock.calls[0][0].where).toEqual({ userId: "profile-a" })
+    // Profile-scoped; a recipe logged whole is left to the Recipes shelf.
+    expect(mocks.readEntries.mock.calls[0][0].where).toEqual({ userId: "profile-a", recipeId: null, ingredients: { none: {} } })
   })
   it("persists a hide only for the authenticated profile", async () => {
     const response = await PATCH(new NextRequest("https://example.test/api/calories/frequent", { method: "PATCH", body: JSON.stringify({ name: "Built", hidden: true }) }))

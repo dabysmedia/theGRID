@@ -33,7 +33,9 @@ export async function GET(req: NextRequest) {
 
     const [entries, profile] = await Promise.all([
       prisma.calorieEntry.findMany({
-        where: { userId },
+        // A recipe logged whole is logged again from the Recipes shelf, with its ingredients;
+        // as a pick it would come back as bare numbers.
+        where: { userId, recipeId: null, ingredients: { none: {} } },
         select: {
           id: true,
           mealType: true,

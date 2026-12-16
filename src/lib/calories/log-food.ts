@@ -71,6 +71,10 @@ export interface CalorieEntry {
   fatsecretFoodId?: string | null
   fatsecretServingId?: string | null
   fatsecretServings?: number | null
+  /** A recipe logged as one food: the recipe it came from (it may have changed since). */
+  recipeId?: string | null
+  /** A recipe logged as one food: its ingredients as they were logged; the row's numbers are their sum. */
+  ingredients?: RecipeIngredient[]
 }
 
 export interface SavedMeal {
@@ -146,6 +150,11 @@ export interface DraftMealItem {
   oneOff?: boolean
   /** Set when the food came from FatSecret: sent back so the row keeps only ids. */
   fatsecret?: FatSecretRef
+  /**
+   * A recipe added as one food: what is in it, for one of the item (its
+   * quantity multiplies them). The item's unit numbers are their sum.
+   */
+  ingredients?: import("@/lib/calories/recipe-draft").DraftIngredient[]
 }
 
 export function draftMealItemTotals(item: DraftMealItem) {

@@ -200,6 +200,7 @@ export function PortionPanel({
   actions,
   onEditSaved,
   onRemoveDraft,
+  addLabel,
 }: {
   portion: PortionState
   slotLabel: string
@@ -208,6 +209,8 @@ export function PortionPanel({
   onEditSaved: (food: SavedMeal) => void
   /** Takes a food out of the meal (from its details view). */
   onRemoveDraft: (id: string) => void
+  /** The add button's words when the food goes somewhere other than the block (a recipe being changed). */
+  addLabel?: string
 }) {
   const { selected, basis } = portion
   if (!selected || !basis) return null
@@ -306,6 +309,7 @@ export function PortionPanel({
       accent={accent}
       actions={action}
       attribution={showsFatSecret([selected.food])}
+      confirmLabel={addLabel}
       onConfirm={portion.confirm}
     />
   )

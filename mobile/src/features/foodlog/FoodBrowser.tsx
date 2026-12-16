@@ -1,6 +1,6 @@
 /**
  * Finding a food, the Search tab. Before typing: this block's few most-logged
- * picks, the saved foods by category, then the recipes. While typing: the
+ * picks (the one gold card), the saved foods by category, then the recipes. While typing: the
  * user's own foods (saved and logged, ranked together), matching recipes,
  * then the food database. Each shelf is a card in the food timeline's
  * language, its foods the timeline's rows. Tapping a food hands it to the
@@ -69,6 +69,8 @@ import { ease, enter, useTimedValue } from "~/ui/motion"
 
 /** How many of this block's picks lead the page. */
 const PICKS_SHOWN = 5
+/** The picks card is gold in every block: the one card on the page that says "start here". */
+const PICKS_COLOR = MACRO_COLOR.fat
 
 /** A match from the user's own foods, ranked across history and saved foods. */
 type LocalHit =
@@ -149,10 +151,12 @@ export function FoodBrowser({
   onAddSaved,
   onAddFrequent,
   onAddRecipe,
+  onOpenRecipe,
   onOpenFood,
   onQueryChange,
   actions,
   added,
+  addedTo,
 }: {
   savedMeals: SavedMeal[]
   recipes: Recipe[]
@@ -172,7 +176,10 @@ export function FoodBrowser({
   onAddCatalog: (food: CatalogFoodResult, portion: PortionSelection) => void
   onAddSaved: (food: SavedMeal, portion: PortionSelection) => void
   onAddFrequent: (food: FrequentFoodSuggestion, portion: PortionSelection) => void
+  /** The +: the recipe goes into the meal whole, as one food. */
   onAddRecipe: (recipe: Recipe) => void
+  /** A recipe was tapped: the screen opens its details (its ingredients, to change). */
+  onOpenRecipe: (recipe: Recipe) => void
   /** A food was tapped: the screen opens its details. */
   onOpenFood: (food: ListedFood) => void
   /** Hiding and restoring suggestions, shared with the details view. */
@@ -181,6 +188,8 @@ export function FoodBrowser({
   added: { name: string; id: number } | null
   /** Replaces the search text (a tapped autocomplete suggestion). */
   onQueryChange?: (query: string) => void
+  /** Where an add goes, for "… added to …" (a recipe being changed); the block when not given. */
+  addedTo?: string
 }) {
   const [catalog, setCatalog] = useState<CatalogFoodResult[]>([])
   const [loading, setLoading] = useState(false)
@@ -460,7 +469,7 @@ export function FoodBrowser({
 
   const recipesShelf = (whenEmpty: string | null) => {
     if (matchingRecipes.length === 0 && whenEmpty == null) return
-    const parts = shelf("recipes", BookOpen, "Recipes", MACRO_COLOR.fat, { action: "newRecipe" })
+    const parts = shelf("recipes", BookOpen, "Recipes", null, { action: "newRecipe" })
     if (matchingRecipes.length === 0 && whenEmpty) parts.push({ type: "note", key: "recipes-empty", text: whenEmpty })
     for (const recipe of matchingRecipes) {
       parts.push({
@@ -480,10 +489,10 @@ export function FoodBrowser({
   }
 
   if (!localQuery) {
-    // Before typing: the block's few regulars, lit like the block you are in,
-    // then everything saved by category, then the recipes.
+    // Before typing: the block's few regulars in the one gold card, then
+    // everything saved by category, then the recipes.
     if (picks.length > 0) {
-      const parts = shelf("picks", Sparkles, `${slotLabel} picks`, slotAccent, { caption: "Most logged", strong: true })
+      const parts = shelf("picks", Sparkles, `${slotLabel} picks`, PICKS_COLOR, { caption: "Most logged", strong: true })
       for (const food of picks) parts.push(frequentRow(food, `pick-${food.id}`))
     }
     {
@@ -576,13 +585,16 @@ export function FoodBrowser({
     const { target, name, calories, protein, fat, carbs, portion, image, recipe } = item
     const row = { name, calories, protein, fat, carbs, portion, image, recipe, accent: slotAccent }
     if (target.kind === "recipe") {
-      const add = () => {
-        setAddedName(target.recipe.name)
-        onAddRecipe(target.recipe)
-      }
       return (
         <Animated.View key={item.key} entering={rowIn}>
-          <FoodRow {...row} onOpen={add} onAdd={add} />
+          <FoodRow
+            {...row}
+            onOpen={() => onOpenRecipe(target.recipe)}
+            onAdd={() => {
+              setAddedName(target.recipe.name)
+              onAddRecipe(target.recipe)
+            }}
+          />
         </Animated.View>
       )
     }
@@ -791,7 +803,7 @@ export function FoodBrowser({
           <T v="sm" c={fg(0.9)} numberOfLines={2} style={styles.fill}>
             {heldAdded}{" "}
             <T v="sm" c={mutedFg(0.8)}>
-              added to {slotLabel.toLowerCase()}
+              added to {addedTo ?? slotLabel.toLowerCase()}
             </T>
           </T>
         </View>

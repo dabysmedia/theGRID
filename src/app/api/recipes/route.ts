@@ -2,12 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveUserId, UserError } from "@/lib/current-user"
 import { normalizeFoodImageUrl } from "@/lib/calories/food-image"
-import {
-  parseRecipeIngredients,
-  recipeNutritionTotals,
-  type RecipeIngredientInput,
-} from "@/lib/calories/recipes"
-import { resolveFatSecretLinkFromBody, type FatSecretLinkColumns } from "@/lib/fatsecret/link-fields"
+import { parseRecipeIngredients, recipeNutritionTotals } from "@/lib/calories/recipes"
+import { ingredientCreateData, withFatSecretIngredients } from "@/lib/calories/recipe-ingredients-server"
 
 const ALLOWED_MEAL_TAGS = new Set(["breakfast", "lunch", "dinner", "snack"])
 
@@ -22,39 +18,6 @@ function normalizeMealTags(body: Record<string, unknown>): string[] | null {
     ),
   ]
   return tags.length > 0 ? tags : null
-}
-
-type IngredientData = RecipeIngredientInput & Partial<FatSecretLinkColumns>
-
-/**
- * Ingredients that came from FatSecret keep their ids; their names and
- * numbers come from FatSecret and the refresh re-requests them (and the
- * recipe's totals with them).
- */
-async function withFatSecretIngredients(items: RecipeIngredientInput[], raw: unknown): Promise<IngredientData[]> {
-  const rawItems = Array.isArray(raw) ? raw : []
-  return Promise.all(
-    items.map(async (item, index) => {
-      const source = rawItems[index]
-      if (!source || typeof source !== "object") return item
-      const link = await resolveFatSecretLinkFromBody(source as Record<string, unknown>)
-      if (!link) return item
-      const n = link.nutrition
-      return {
-        ...item,
-        ...(n ? { name: n.description, calories: n.calories, protein: n.protein, carbs: n.carbs, fat: n.fat } : {}),
-        ...link.columns,
-      }
-    }),
-  )
-}
-
-function ingredientCreateData(items: IngredientData[]) {
-  return items.map((item, sortOrder) => ({
-    ...item,
-    imageUrl: normalizeFoodImageUrl(item.imageUrl),
-    sortOrder,
-  }))
 }
 
 async function parseRecipeBody(req: NextRequest) {

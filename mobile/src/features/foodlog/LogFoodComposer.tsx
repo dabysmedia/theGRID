@@ -51,7 +51,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { FALLBACK_CALORIE_GOAL_MODE, parseCalorieGoalMode } from "@/lib/calorie-goal-mode"
-import type { CalorieEntry, DraftMealItem } from "@/lib/calories/log-food"
+import type { CalorieEntry, DraftMealItem, Recipe } from "@/lib/calories/log-food"
 import { MEAL_SLOT_ACCENT, MEAL_SLOT_LABEL } from "@/lib/calories/meal-slots"
 import { TRACKING_TARGET_DEFAULTS } from "@/lib/tracking-targets"
 
@@ -73,6 +73,7 @@ import { BarcodeScanner } from "~/features/foodlog/capture/BarcodeScanner"
 import { PhotoCalorieEstimator } from "~/features/foodlog/capture/PhotoCalorieEstimator"
 import { QuickAddPanel } from "~/features/foodlog/QuickAddPanel"
 import { RecipeCreator } from "~/features/foodlog/RecipeCreator"
+import { RecipePickBar, RecipeView, useRecipeSheet } from "~/features/foodlog/RecipeView"
 import { RestaurantGallery, RestaurantMenuView } from "~/features/foodlog/RestaurantsPage"
 import { SavedFoodEditor } from "~/features/foodlog/SavedFoodEditor"
 import { SlideOver } from "~/features/foodlog/SlideOver"
@@ -156,7 +157,25 @@ export function LogFoodComposer({
       setDraftMealItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item))),
   })
   const removeDraft = (id: string) => setDraftMealItems((current) => current.filter((item) => item.id !== id))
-  const openDraft = (item: DraftMealItem) => portion.open({ kind: "draft", food: item })
+
+  // A recipe's details: opened from Search, or from a recipe already in the meal.
+  const recipeSheet = useRecipeSheet(state.recipes)
+  const recipeSheetOpen = recipeSheet.sheet != null && !recipeSheet.picking
+  const picking = recipeSheet.sheet != null && recipeSheet.picking
+  const { setAddTarget } = state
+  const { addFrom } = recipeSheet
+  // Picking an ingredient for it: every add on the screen goes to the recipe, not the meal.
+  useEffect(() => {
+    setAddTarget(picking ? addFrom : null)
+    return () => setAddTarget(null)
+  }, [picking, addFrom, setAddTarget])
+
+  /** A food in the meal: a recipe opens as a recipe, anything else in its portion view. */
+  const openDraft = (item: DraftMealItem) => {
+    Keyboard.dismiss()
+    if (item.ingredients && item.ingredients.length > 0) recipeSheet.open({ kind: "draft", item })
+    else portion.open({ kind: "draft", food: item })
+  }
 
   // Opened from a food in the hub's timeline: straight to that food's details, the block's meal behind it.
   const focusedOnce = useRef(false)
@@ -179,7 +198,7 @@ export function LogFoodComposer({
   const portionOpen = portion.selected != null
   const menuOpen = restaurant != null
   /** Something has slid in over the pages: the back swipe belongs to it, not to the screen. */
-  const covered = portionOpen || menuOpen || capture != null || editingSaved || recipeOpen
+  const covered = portionOpen || menuOpen || capture != null || editingSaved || recipeOpen || recipeSheet.sheet != null
 
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !covered })
@@ -253,6 +272,8 @@ export function LogFoodComposer({
     else if (capture != null) setCapture(null)
     else if (menuOpen) setRestaurant(null)
     else if (editingSaved) state.cancelEditSavedMeal()
+    else if (picking) recipeSheet.stopPicking()
+    else if (recipeSheetOpen) recipeSheet.close()
     else if (recipeOpen) closeRecipe()
     else leave()
   }
@@ -275,7 +296,11 @@ export function LogFoodComposer({
 
   const title = portionOpen
     ? "Food details"
-    : menuOpen
+    : recipeSheetOpen
+      ? "Recipe"
+      : picking && !menuOpen
+        ? "Ingredient"
+        : menuOpen
       ? restaurant
       : editingSaved
       ? "Edit saved food"
@@ -308,6 +333,7 @@ export function LogFoodComposer({
     !editingSaved &&
     !portionOpen &&
     !recipeOpen &&
+    recipeSheet.sheet == null &&
     capture !== "barcode" &&
     capture !== "photo" &&
     (draftMealItems.length > 0 || editingMeal)
@@ -328,6 +354,8 @@ export function LogFoodComposer({
         Save changes
       </Button>
     </View>
+  ) : picking && !portionOpen && capture == null ? (
+    <RecipePickBar recipeSheet={recipeSheet} />
   ) : showTray ? (
     <MealTray
       state={state}
@@ -361,8 +389,18 @@ export function LogFoodComposer({
     onAddCatalog: state.handleFoodSelect,
     onAddSaved: state.handleUseSavedMeal,
     onAddFrequent: state.handleUseFrequentFood,
-    // Ingredients drop into the tray below, where the meal is assembled.
-    onAddRecipe: state.handleUseRecipe,
+    // The + adds a recipe whole, as one food; the row opens its details. While
+    // ingredients are being gathered (picking for a recipe, or building one), the row adds it too.
+    onAddRecipe: (recipe: Recipe) => state.handleUseRecipe(recipe),
+    onOpenRecipe: (recipe: Recipe) => {
+      if (picking || state.showRecipeCreator) {
+        state.handleUseRecipe(recipe)
+        return
+      }
+      Keyboard.dismiss()
+      recipeSheet.open({ kind: "recipe", recipe })
+    },
+    addedTo: picking && recipeSheet.sheet ? recipeSheet.sheet.name : undefined,
     onOpenFood: portion.open,
     actions,
   }
@@ -530,6 +568,26 @@ export function LogFoodComposer({
               photoDisabled={state.vacationBlocksLog}
             />
           </SlideOver>
+          <SlideOver open={recipeSheetOpen} onBack={recipeSheet.close}>
+            <RecipeView
+              recipeSheet={recipeSheet}
+              slotLabel={slotLabel}
+              accent={accent}
+              onConfirm={(ingredients, quantity) => {
+                const sheet = recipeSheet.sheet
+                if (!sheet) return
+                if (sheet.source.kind === "draft") {
+                  state.updateDraftRecipe(sheet.source.item.id, ingredients, quantity)
+                } else {
+                  state.handleUseRecipe(sheet.source.recipe, { ingredients, quantity })
+                  setAdded({ name: sheet.name, id: Date.now() })
+                }
+                recipeSheet.close()
+              }}
+              onSaveRecipe={state.handleUpdateRecipe}
+              onDeleteRecipe={state.handleDeleteRecipe}
+            />
+          </SlideOver>
           <SlideOver open={menuOpen} onBack={() => setRestaurant(null)}>
             {restaurant ? (
               <RestaurantMenuView
@@ -558,6 +616,7 @@ export function LogFoodComposer({
                 state.openEditSavedMeal(food)
               }}
               onRemoveDraft={removeDraft}
+              addLabel={picking && recipeSheet.sheet ? `Add to ${recipeSheet.sheet.name}` : undefined}
             />
           </SlideOver>
         </View>

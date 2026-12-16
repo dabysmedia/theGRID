@@ -388,7 +388,7 @@ export function FoodRow({
         pressedOpacity={0.7}
         pressedScale={0.99}
         accessibilityLabel={`${name}. ${summary}`}
-        accessibilityHint={recipe ? "Adds every ingredient" : "Opens the food's details"}
+        accessibilityHint={recipe ? "Opens the recipe" : "Opens the food's details"}
         style={styles.rowMain}
       >
         <FoodArtwork src={image} label={name} recipe={recipe} size="sm" />

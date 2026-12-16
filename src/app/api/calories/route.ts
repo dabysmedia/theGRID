@@ -18,6 +18,45 @@ import {
   resolveFatSecretLinkFromBody,
   type FatSecretLinkColumns,
 } from "@/lib/fatsecret/link-fields"
+import {
+  ingredientCreateData,
+  parseIngredientList,
+  type IngredientData,
+} from "@/lib/calories/recipe-ingredients-server"
+
+/** Every read of a row hands back the recipe's ingredients with it (none on an ordinary food). */
+const withIngredients = { ingredients: { orderBy: { sortOrder: "asc" as const } } }
+
+type Nutrition = { description: string | null; calories: number; protein: number | null; carbs: number | null; fat: number | null }
+
+function sameNutrition(a: Nutrition, b: Nutrition): boolean {
+  const same = (x: number | null, y: number | null) =>
+    (x == null && y == null) || (x != null && y != null && Math.abs(x - y) < 0.05)
+  return (
+    (a.description ?? "").trim() === (b.description ?? "").trim() &&
+    same(a.calories, b.calories) &&
+    same(a.protein, b.protein) &&
+    same(a.carbs, b.carbs) &&
+    same(a.fat, b.fat)
+  )
+}
+
+/**
+ * A recipe logged as one food keeps its ingredients. An update that sends a
+ * list replaces them; one that sends none (an older client, a move to another
+ * block) keeps them while the row's name and numbers are unchanged, and
+ * otherwise lets them go, so the row becomes the user's own numbers (as a
+ * FatSecret link is dropped in the same case).
+ */
+function ingredientsOnUpdate(
+  existing: Nutrition & { recipeId: string | null; _count: { ingredients: number } },
+  next: Nutrition,
+  list: IngredientData[] | undefined,
+) {
+  if (list) return { ingredients: { deleteMany: {}, create: ingredientCreateData(list) } }
+  if (existing._count.ingredients === 0 || sameNutrition(existing, next)) return {}
+  return { recipeId: null, ingredients: { deleteMany: {} } }
+}
 
 /**
  * A FatSecret food (the body carries `fatsecretFoodId` / `fatsecretServingId`
@@ -89,6 +128,7 @@ export async function GET(req: NextRequest) {
     const entries = await prisma.calorieEntry.findMany({
       where,
       orderBy: { createdAt: "desc" },
+      include: withIngredients,
     })
     return NextResponse.json(entries)
   } catch (e) {
@@ -116,16 +156,18 @@ async function calorieEntryData(body: Record<string, unknown>, userId: string) {
   }
   await assertNotVacationBlocked(userId, dateStr.slice(0, 10))
 
-  const calories = Math.round(parseFloat(String(body.calories ?? "").trim()))
-  const calorieError = validateCalorieEntry(calories, {
-    protein: safeOptionalFloat(body.protein),
-    carbs: safeOptionalFloat(body.carbs),
-    fat: safeOptionalFloat(body.fat),
-  })
+  // A recipe logged as one food: its numbers are its ingredients' sum, worked out here.
+  const recipe = await parseIngredientList(body.ingredients)
+  if (recipe === null) throw new UserError("A recipe needs between 1 and 100 valid ingredients.", 400)
+  const calories = recipe ? recipe.totals.calories : Math.round(parseFloat(String(body.calories ?? "").trim()))
+  const protein = recipe ? recipe.totals.protein : safeOptionalFloat(body.protein)
+  const carbs = recipe ? recipe.totals.carbs : safeOptionalFloat(body.carbs)
+  const fat = recipe ? recipe.totals.fat : safeOptionalFloat(body.fat)
+  const calorieError = validateCalorieEntry(calories, { protein, carbs, fat })
   if (calorieError) throw new UserError(calorieError, 400)
   const portionAmount = safeOptionalFloat(body.portionAmount)
 
-  return withFatSecretValues(body, {
+  const values = {
     date,
     mealType,
     mealSlot,
@@ -134,9 +176,9 @@ async function calorieEntryData(body: Record<string, unknown>, userId: string) {
         ? body.description.trim()
         : null,
     calories,
-    protein: safeOptionalFloat(body.protein),
-    carbs: safeOptionalFloat(body.carbs),
-    fat: safeOptionalFloat(body.fat),
+    protein,
+    carbs,
+    fat,
     imageUrl: normalizeFoodImageUrl(body.imageUrl),
     portionAmount:
       portionAmount != null && portionAmount > 0 ? portionAmount : null,
@@ -145,7 +187,22 @@ async function calorieEntryData(body: Record<string, unknown>, userId: string) {
       : null,
     ...(typeof body.oneOff === "boolean" ? { oneOff: body.oneOff } : {}),
     userId,
-  })
+  }
+  if (recipe) {
+    const recipeId = typeof body.recipeId === "string" && body.recipeId.trim() !== "" ? body.recipeId.trim() : null
+    // The links live on the ingredients; the row itself is not one FatSecret food.
+    return { data: { ...values, ...NO_FATSECRET_LINK, recipeId }, ingredients: recipe.items }
+  }
+  return { data: await withFatSecretValues(body, values), ingredients: undefined }
+}
+
+type EntryWrite = Awaited<ReturnType<typeof calorieEntryData>>
+
+function createArgs({ data, ingredients }: EntryWrite) {
+  return {
+    data: { ...data, ...(ingredients ? { ingredients: { create: ingredientCreateData(ingredients) } } : {}) },
+    include: withIngredients,
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -167,14 +224,12 @@ export async function POST(req: NextRequest) {
         ),
       )
       const entries = await prisma.$transaction(
-        data.map((item) => prisma.calorieEntry.create({ data: item })),
+        data.map((item) => prisma.calorieEntry.create(createArgs(item))),
       )
       return NextResponse.json(entries, { status: 201 })
     }
 
-    const entry = await prisma.calorieEntry.create({
-      data: await calorieEntryData(body, userId),
-    })
+    const entry = await prisma.calorieEntry.create(createArgs(await calorieEntryData(body, userId)))
     return NextResponse.json(entry, { status: 201 })
   } catch (e) {
     if (e instanceof UserError) return NextResponse.json({ error: e.message }, { status: e.status })
@@ -224,7 +279,10 @@ export async function PUT(req: NextRequest) {
 
       const existingRows =
         touchedIds.length > 0
-          ? await prisma.calorieEntry.findMany({ where: { id: { in: touchedIds }, userId } })
+          ? await prisma.calorieEntry.findMany({
+              where: { id: { in: touchedIds }, userId },
+              include: { _count: { select: { ingredients: true } } },
+            })
           : []
       if (existingRows.length !== touchedIds.length) {
         return NextResponse.json({ error: "One or more foods were not found." }, { status: 404 })
@@ -237,12 +295,18 @@ export async function PUT(req: NextRequest) {
           entries.map((entry, index) => {
             const id = typeof entry.id === "string" ? entry.id.trim() : ""
             const existing = id ? existingById.get(id) : undefined
+            const { data: values, ingredients } = data[index]
             return id && existing
               ? tx.calorieEntry.update({
                   where: { id },
-                  data: { ...data[index], ...linkOnUpdate(existing, data[index]) },
+                  data: {
+                    ...values,
+                    ...(ingredients ? {} : linkOnUpdate(existing, values)),
+                    ...ingredientsOnUpdate(existing, values, ingredients),
+                  },
+                  include: withIngredients,
                 })
-              : tx.calorieEntry.create({ data: data[index] })
+              : tx.calorieEntry.create(createArgs(data[index]))
           }),
         )
         if (deleteIds.length > 0) {
@@ -281,7 +345,10 @@ export async function PUT(req: NextRequest) {
     })
     if (calorieError) return NextResponse.json({ error: calorieError }, { status: 400 })
 
-    const existing = await prisma.calorieEntry.findFirst({ where: { id, userId } })
+    const existing = await prisma.calorieEntry.findFirst({
+      where: { id, userId },
+      include: { _count: { select: { ingredients: true } } },
+    })
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
     const values = await withFatSecretValues(body, {
@@ -303,6 +370,7 @@ export async function PUT(req: NextRequest) {
         mealSlot,
         ...values,
         ...linkOnUpdate(existing, values),
+        ...ingredientsOnUpdate(existing, values, undefined),
         ...("imageUrl" in body
           ? { imageUrl: normalizeFoodImageUrl(body.imageUrl) }
           : {}),
@@ -315,6 +383,7 @@ export async function PUT(req: NextRequest) {
           ? body.portionUnit
           : null,
       },
+      include: withIngredients,
     })
     return NextResponse.json(entry)
   } catch (e) {

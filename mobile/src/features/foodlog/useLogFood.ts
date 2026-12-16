@@ -8,7 +8,7 @@
  */
 import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react"
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { Platform } from "react-native"
 
 import type { FrequentFoodSuggestion } from "@/lib/calories/frequent-foods"
@@ -24,6 +24,14 @@ import {
   type SavedMeal,
 } from "@/lib/calories/log-food"
 import { LEGACY_MEAL_TYPE_FOR_SLOT, type MealSlot } from "@/lib/calories/meal-slots"
+import {
+  draftIngredientOfRow,
+  ingredientRequestFields,
+  ingredientTotals,
+  ingredientsOfDraft,
+  sameIngredients,
+  type DraftIngredient,
+} from "@/lib/calories/recipe-draft"
 import { inferSavedFoodCategory, type SavedFoodCategory } from "@/lib/calories/saved-food-category"
 import { isVacationBlockingCalendarDay } from "@/lib/vacation-mode"
 
@@ -220,17 +228,36 @@ export function useLogFood({
     { calories: 0, protein: 0, carbs: 0, fat: 0 },
   )
 
+  /**
+   * While a recipe is being changed and an ingredient is being picked for it,
+   * every add (search, a saved food, a restaurant, Quick add) goes to that
+   * recipe instead of the meal. Null the rest of the time.
+   */
+  const addTargetRef = useRef<((item: DraftMealItem) => void) | null>(null)
+  const setAddTarget = useCallback((target: ((item: DraftMealItem) => void) | null) => {
+    addTargetRef.current = target
+  }, [])
+
   /** Adding a food already in the meal raises its amount instead of listing it twice. */
   function pushDraftItem(item: DraftMealItem) {
     haptic("light")
+    if (addTargetRef.current) {
+      addTargetRef.current(item)
+      return
+    }
     setDraftMealItems((previous) => {
       const existing = previous.find((candidate) =>
-        item.savedMealId
-          ? candidate.savedMealId === item.savedMealId
-          : !candidate.savedMealId &&
+        item.ingredients || candidate.ingredients
+          ? // A recipe merges only with the same recipe, made the same way.
+            candidate.recipeId === item.recipeId &&
             candidate.mealSlot === item.mealSlot &&
-            candidate.description === item.description &&
-            candidate.unitCalories === item.unitCalories,
+            sameIngredients(candidate.ingredients ?? [], item.ingredients ?? [])
+          : item.savedMealId
+            ? candidate.savedMealId === item.savedMealId
+            : !candidate.savedMealId &&
+              candidate.mealSlot === item.mealSlot &&
+              candidate.description === item.description &&
+              candidate.unitCalories === item.unitCalories,
       )
       if (existing) {
         const nextQuantity = Math.round((existing.quantity + 1) * 4) / 4
@@ -418,29 +445,98 @@ export function useLogFood({
     )
   }
 
-  /** Every ingredient drops into the meal being built. */
-  function handleUseRecipe(recipe: Recipe) {
+  /**
+   * A recipe goes into the meal as one food, its ingredients riding along
+   * (`ingredients`, for one recipe; `quantity` is how many recipes). The
+   * recipe's details view hands over its own, possibly changed, ingredients.
+   */
+  function handleUseRecipe(
+    recipe: Recipe,
+    custom?: { ingredients: DraftIngredient[]; quantity: number },
+  ) {
     if (vacationBlocksLog) return
-    haptic("light")
-    const nextItems = recipe.ingredients.map((ingredient) =>
-      createDraftItem({
-        mealSlot,
-        description: ingredient.name,
-        unitCalories: ingredient.calories,
-        unitProtein: ingredient.protein,
-        unitCarbs: ingredient.carbs,
-        unitFat: ingredient.fat,
-        imageUrl: ingredient.imageUrl,
-        recipeId: recipe.id,
-        portionAmount: ingredient.portionAmount,
-        portionUnit: ingredient.portionUnit,
-        fatsecret: fatsecretRefOfRow(ingredient),
-      }),
-    )
-    setDraftMealItems((current) => [...current, ...nextItems])
+    const ingredients = custom?.ingredients ?? recipe.ingredients.map(draftIngredientOfRow)
+    if (ingredients.length === 0) return
+    pushDraftItem(recipeDraftItem({ name: recipe.name, imageUrl: recipe.imageUrl, recipeId: recipe.id, ingredients }, custom?.quantity))
     void call(`/api/recipes?id=${recipe.id}`, { method: "PATCH" })
       .then(() => fetchRecipes())
       .catch(() => {})
+  }
+
+  /** The meal item a recipe makes: named after it, its numbers the sum of its ingredients. */
+  function recipeDraftItem(
+    recipe: { name: string; imageUrl: string | null; recipeId?: string; ingredients: DraftIngredient[] },
+    quantity = 1,
+  ): DraftMealItem {
+    const totals = ingredientTotals(recipe.ingredients)
+    return createDraftItem({
+      mealSlot,
+      description: recipe.name,
+      unitCalories: totals.calories,
+      unitProtein: totals.protein,
+      unitCarbs: totals.carbs,
+      unitFat: totals.fat,
+      imageUrl: recipe.imageUrl,
+      recipeId: recipe.recipeId,
+      portionAmount: 1,
+      portionUnit: "serving",
+      quantity: quantity > 0 ? quantity : 1,
+      ingredients: recipe.ingredients,
+    })
+  }
+
+  /** A recipe already in the meal, changed in its details view: new ingredients, new amount. */
+  function updateDraftRecipe(id: string, ingredients: DraftIngredient[], quantity: number) {
+    const totals = ingredientTotals(ingredients)
+    setDraftMealItems((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              unitCalories: totals.calories,
+              unitProtein: totals.protein,
+              unitCarbs: totals.carbs,
+              unitFat: totals.fat,
+              portionAmount: 1,
+              portionUnit: "serving",
+              quantity: quantity > 0 ? quantity : 1,
+              ingredients,
+            }
+          : item,
+      ),
+    )
+  }
+
+  /** Keeps a recipe's changed ingredients as the recipe itself. */
+  async function handleUpdateRecipe(recipe: Recipe, ingredients: DraftIngredient[]): Promise<Recipe | null> {
+    if (ingredients.length === 0) return null
+    try {
+      const tags = savedMealTagList(recipe)
+      const { ok, data } = await send("PUT", `/api/recipes?id=${recipe.id}`, {
+        name: recipe.name,
+        mealTags: tags.length > 0 ? tags : [LEGACY_MEAL_TYPE_FOR_SLOT[mealSlot]],
+        imageUrl: recipe.imageUrl,
+        ingredients: ingredients.map((item) => ingredientRequestFields(item)),
+      })
+      if (!ok) return null
+      const saved = data as Recipe
+      setRecipes((current) => current.map((item) => (item.id === saved.id ? saved : item)))
+      haptic("success")
+      return saved
+    } catch {
+      return null
+    }
+  }
+
+  async function handleDeleteRecipe(recipe: Recipe): Promise<boolean> {
+    try {
+      const { ok } = await call(`/api/recipes?id=${recipe.id}`, { method: "DELETE" })
+      if (!ok) return false
+      setRecipes((current) => current.filter((item) => item.id !== recipe.id))
+      return true
+    } catch {
+      return false
+    }
   }
 
   function openEditSavedMeal(meal: SavedMeal) {
@@ -528,6 +624,13 @@ export function useLogFood({
           portionUnit: item.portionUnit ?? "serving",
           oneOff: item.oneOff === true,
           ...fatsecretRequestFields(item.fatsecret, item.quantity),
+          // A recipe logged whole: the server keeps its ingredients and adds them up itself.
+          ...(item.ingredients && item.ingredients.length > 0
+            ? {
+                recipeId: item.recipeId ?? null,
+                ingredients: item.ingredients.map((ingredient) => ingredientRequestFields(ingredient, item.quantity)),
+              }
+            : {}),
         }
       })
       const { ok, data } = await send(editingMeal ? "PUT" : "POST", "/api/calories", {
@@ -606,15 +709,8 @@ export function useLogFood({
     setRecipeSaving(true)
     setRecipeError(null)
     try {
-      const ingredients = draftMealItems.map((item) => ({
-        name: item.description || "Recipe ingredient",
-        ...draftMealItemTotals(item),
-        portionAmount:
-          item.portionAmount != null ? Math.round(item.portionAmount * item.quantity * 100) / 100 : item.quantity,
-        portionUnit: item.portionUnit ?? "serving",
-        imageUrl: item.imageUrl ?? null,
-        ...fatsecretRequestFields(item.fatsecret, item.quantity),
-      }))
+      // A recipe among the gathered foods brings its own ingredients (and their FatSecret links).
+      const ingredients = draftMealItems.flatMap(ingredientsOfDraft).map((item) => ingredientRequestFields(item))
       const { ok, data } = await send("POST", "/api/recipes", {
         name: recipeName.trim(),
         mealTags: [LEGACY_MEAL_TYPE_FOR_SLOT[mealSlot]],
@@ -899,6 +995,11 @@ export function useLogFood({
     handleUseSavedMeal,
     handleUseFrequentFood,
     handleUseRecipe,
+    recipeDraftItem,
+    updateDraftRecipe,
+    handleUpdateRecipe,
+    handleDeleteRecipe,
+    setAddTarget,
     openEditSavedMeal,
     cancelEditSavedMeal,
     handleUpdateSavedMeal,

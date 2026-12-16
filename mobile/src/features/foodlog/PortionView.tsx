@@ -327,7 +327,7 @@ function UnitTab({ label, selected, onPress }: { label: string; selected: boolea
 }
 
 /** Colour matches the hub: protein blue, carbs green, fat gold. */
-function PortionMacros({
+export function PortionMacros({
   calories,
   protein,
   carbs,

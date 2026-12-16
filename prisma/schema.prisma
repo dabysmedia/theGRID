@@ -239,12 +239,45 @@ model CalorieEntry {
   fatsecretServings  Float?
   /// When FatSecret last answered for this row; refresh runs before it turns 24 hours old.
   nutritionFetchedAt DateTime?
+  /// A recipe logged whole: the recipe it came from (it may since have
+  /// changed or been deleted). The row's numbers are the sum of `ingredients`,
+  /// the recipe as it was logged (amounts included), and follow them when the
+  /// FatSecret refresh rewrites one.
+  recipeId           String?
+  ingredients        CalorieEntryIngredient[]
   userId             String?
   user               User?     @relation(fields: [userId], references: [id])
   createdAt          DateTime  @default(now())
 
   @@index([date])
   @@index([userId])
+  @@index([fatsecretFoodId])
+}
+
+/// One ingredient of a recipe logged as a single food (CalorieEntry.recipeId),
+/// at the amount that was logged. Shaped like RecipeIngredient.
+model CalorieEntryIngredient {
+  id                 String       @id @default(cuid())
+  entryId            String
+  entry              CalorieEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  sortOrder          Int          @default(0)
+  name               String
+  calories           Int
+  protein            Float?
+  carbs              Float?
+  fat                Float?
+  portionAmount      Float        @default(1)
+  portionUnit        String       @default("serving")
+  imageUrl           String?
+  /// FatSecret link, as on RecipeIngredient: ids kept, name and numbers a cache
+  /// re-requested within 24 hours (src/lib/fatsecret/refresh.ts).
+  fatsecretFoodId    String?
+  fatsecretServingId String?
+  fatsecretServings  Float?
+  nutritionFetchedAt DateTime?
+  createdAt          DateTime     @default(now())
+
+  @@index([entryId])
   @@index([fatsecretFoodId])
 }
 

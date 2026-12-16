@@ -8,6 +8,7 @@ import { useCallback, useState, type SetStateAction } from "react"
 
 import { isFoodMeasurementUnit } from "@/lib/calories/measurements"
 import { fatsecretRefOfRow, type DraftMealItem } from "@/lib/calories/log-food"
+import { draftIngredientOfRow } from "@/lib/calories/recipe-draft"
 
 import type { FoodLogRequest } from "~/features/foodlog/types"
 
@@ -18,22 +19,28 @@ function initialDraft(request: FoodLogRequest, leftover: DraftMealItem[]): Draft
   // Editing a block: every food in it becomes an editable line.
   if (request.editingMeal) {
     const { mealSlot, entries } = request.editingMeal
-    return entries.map((entry) => ({
-      id: `entry-${entry.id}`,
-      entryId: entry.id,
-      mealSlot,
-      description: entry.description,
-      quantity: 1,
-      unitCalories: entry.calories,
-      unitProtein: entry.protein,
-      unitCarbs: entry.carbs,
-      unitFat: entry.fat,
-      imageUrl: entry.imageUrl,
-      portionAmount: entry.portionAmount ?? 1,
-      portionUnit: isFoodMeasurementUnit(entry.portionUnit) ? entry.portionUnit : "serving",
-      oneOff: entry.oneOff === true,
-      fatsecret: fatsecretRefOfRow(entry),
-    }))
+    return entries.map((entry): DraftMealItem => {
+      const ingredients =
+        entry.ingredients && entry.ingredients.length > 0 ? entry.ingredients.map(draftIngredientOfRow) : undefined
+      return {
+        id: `entry-${entry.id}`,
+        entryId: entry.id,
+        mealSlot,
+        description: entry.description,
+        quantity: 1,
+        unitCalories: entry.calories,
+        unitProtein: entry.protein,
+        unitCarbs: entry.carbs,
+        unitFat: entry.fat,
+        imageUrl: entry.imageUrl,
+        portionAmount: entry.portionAmount ?? 1,
+        portionUnit: isFoodMeasurementUnit(entry.portionUnit) ? entry.portionUnit : "serving",
+        oneOff: entry.oneOff === true,
+        fatsecret: fatsecretRefOfRow(entry),
+        // A recipe logged whole stays one food, with its ingredients as they were logged.
+        ...(ingredients ? { ingredients, recipeId: entry.recipeId ?? undefined } : {}),
+      }
+    })
   }
   if (request.editingEntry) return []
   // Adding: keep what was gathered for this block and never logged.
