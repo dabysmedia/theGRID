@@ -10,11 +10,12 @@ import { StyleSheet, View } from "react-native"
 import Animated from "react-native-reanimated"
 
 import { useLogSaved } from "~/data/query"
-import { StepHeading, heroCard, rise, useArea } from "~/features/onboarding/parts"
+import { glassControl } from "~/features/hub/glass"
+import { StepHeading, areaCard, rise, useArea } from "~/features/onboarding/parts"
 import { pickAvatarImage, uploadAvatar } from "~/features/profile/avatarUpload"
 import { ProfileAvatar } from "~/features/profile/ProfileAvatar"
 import { useSession } from "~/session/SessionContext"
-import { colors, px, sp } from "~/theme"
+import { colors, px } from "~/theme"
 import { Button } from "~/ui/Button"
 import { haptic } from "~/ui/haptics"
 import { T } from "~/ui/Text"
@@ -58,22 +59,24 @@ export function PhotoStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="photo" title="Add your photo">
-        It&apos;s how your crew spots you on the Crew Board and the leaderboard. You can change it any time from your
-        profile.
+      <StepHeading step="photo" title="Add a profile photo">
+        Help friends recognize you on the leaderboard. You can change your photo anytime.
       </StepHeading>
-      <Animated.View entering={rise(2)} style={[heroCard(color), styles.card]}>
-        {user ? <ProfileAvatar user={user} size="xl" noPhotoStyle="color" /> : null}
-        <Button color={color} icon={ImageUp} onPress={() => void choose()} loading={busy}>
-          {busy ? "Saving…" : hasPhoto ? "Choose another photo" : "Choose a photo"}
+      <Animated.View entering={rise(2)} style={[areaCard(color, true), styles.card]}>
+        <View style={styles.halo}>
+          {user ? <ProfileAvatar user={user} size="xl" noPhotoStyle="color" /> : null}
+        </View>
+        <T size={21} w="semibold" style={styles.center}>{user?.name}</T>
+        <Button style={[glassControl(color, true), styles.choose]} color={color} icon={ImageUp} onPress={() => void choose()} loading={busy}>
+          {busy ? "Saving…" : hasPhoto ? "Change photo" : "Choose a photo"}
         </Button>
         {message ? (
           <T size={px(12)} c={colors.destructive} accessibilityRole="alert" style={styles.center}>
             {message}
           </T>
         ) : (
-          <T v="hudCaption" style={styles.center}>
-            JPEG, PNG or WebP, up to 12 MB. Cropped to a square.
+          <T size={12} c="#aeb6c0" style={styles.center}>
+            JPEG, PNG or WebP · Up to 25 MB
           </T>
         )}
       </Animated.View>
@@ -82,7 +85,9 @@ export function PhotoStep() {
 }
 
 const styles = StyleSheet.create({
-  step: { paddingHorizontal: sp(1), paddingTop: sp(3), paddingBottom: sp(6) },
-  card: { alignItems: "center", gap: sp(4), paddingVertical: sp(6), paddingHorizontal: sp(4) },
+  step: { paddingTop: 16, paddingBottom: 28 },
+  card: { alignItems: "center", gap: 16, paddingVertical: 36, paddingHorizontal: 18 },
+  halo: { borderRadius: 100, padding: 11, backgroundColor: "#0c1015", borderWidth: 1, borderColor: "#ddea4166", boxShadow: "0 0 32px rgba(216,234,40,0.17)" },
+  choose: { minHeight: 46, borderRadius: 26, paddingHorizontal: 24 },
   center: { textAlign: "center" },
 })

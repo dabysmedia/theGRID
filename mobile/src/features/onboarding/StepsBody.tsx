@@ -1,8 +1,6 @@
-/**
- * Phase, weight, body and activity. Port of src/components/onboarding/StepsBody.tsx.
- */
 import { format, parseISO } from "date-fns"
-import { Scale, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react-native"
+import Svg, { Circle, Line, Path } from "react-native-svg"
+import { barSheen, inset } from "~/features/hub/glass"
 import { useState } from "react"
 import { StyleSheet, TextInput, View } from "react-native"
 import Animated from "react-native-reanimated"
@@ -31,40 +29,54 @@ import {
   Reading,
   StepHeading,
   areaCard,
-  extraLight,
   rise,
   useArea,
   useWizard,
 } from "~/features/onboarding/parts"
-import { colors, px, rem, sp, white } from "~/theme"
+import { colors, px, sp, white } from "~/theme"
 import { Press } from "~/ui/Press"
-import { T } from "~/ui/Text"
+import { T, fontFamily } from "~/ui/Text"
 
 /* ─── phase ──────────────────────────────────────────────── */
 
-const PHASES: Record<CalorieGoalMode, { icon: LucideIcon; title: string; description: string; rule: string }> = {
+const PHASES: Record<CalorieGoalMode, { title: string; description: string; rule: string }> = {
   cut: {
-    icon: TrendingDown,
     title: "Cut",
-    description: "Lose fat and keep the muscle you have.",
-    rule: "Eating at or under your target counts as a hit.",
+    description: "Lose fat while preserving muscle.",
+    rule: "At or below your calorie target.",
   },
   maintain: {
-    icon: Scale,
     title: "Maintain",
     description: "Hold your weight and train well.",
-    rule: "Landing within 5% of your target counts as a hit.",
+    rule: "Within 5% of your calorie target.",
   },
   bulk: {
-    icon: TrendingUp,
     title: "Bulk",
     description: "Gain muscle on a controlled surplus.",
-    rule: "Eating at or over your target counts as a hit.",
+    rule: "At or above your calorie target.",
   },
 }
 
 /** Read order for the cards: down, level, up. */
 const PHASE_ORDER: CalorieGoalMode[] = ["cut", "maintain", "bulk"]
+
+/** A directional cue only, never a projected weight or a simulated history. */
+function PhaseMark({ mode, selected }: { mode: CalorieGoalMode; selected: boolean }) {
+  const { color } = useArea()
+  const stroke = selected ? color : "#adb6bf"
+  const start = mode === "maintain" ? 23 : mode === "cut" ? 10 : 36
+  const end = 46 - start
+  return (
+    <Svg width={46} height={46} viewBox="0 0 46 46">
+      {[10, 23, 36].map((y) => (
+        <Line key={y} x1={2} x2={44} y1={y} y2={y} stroke={white(0.18)} strokeDasharray="2 3" />
+      ))}
+      <Path d={`M3 ${start} C19 ${start} 22 ${end} 40 ${end}`} stroke={stroke} strokeWidth={2.4} fill="none" />
+      <Circle cx={40} cy={end} r={6} fill={stroke} fillOpacity={0.18} />
+      <Circle cx={40} cy={end} r={3} fill={stroke} />
+    </Svg>
+  )
+}
 
 export function PhaseStep() {
   const { draft, update, prefill } = useWizard()
@@ -72,9 +84,8 @@ export function PhaseStep() {
   const current = prefill.calorieGoalMode
   return (
     <View style={styles.step}>
-      <StepHeading step="phase" title="What phase are you in?">
-        This decides which side of your calorie target counts as a good day. You can switch phases whenever your goal
-        changes.
+      <StepHeading step="phase" title="Choose your phase">
+        Your phase sets your calorie target and how it counts toward your daily grade.
       </StepHeading>
       <View accessibilityRole="radiogroup" accessibilityLabel="Phase" style={styles.list}>
         {PHASE_ORDER.map((mode, index) => {
@@ -86,13 +97,14 @@ export function PhaseStep() {
               selected={draft.mode === mode}
               // Changing phase changes the recommendation, so hand-edited numbers reset.
               onSelect={() => update({ mode, customTargets: null })}
-              icon={phase.icon}
+              centered
+              glyph={<PhaseMark mode={mode} selected={draft.mode === mode} />}
               title={phase.title}
               description={phase.description}
               badge={current === mode ? <Chip tone="quiet">Current</Chip> : null}
               detail={
                 <DetailBlock>
-                  <T v="hudMicro">How a day is scored</T>
+                  <T v="hudLabel" size={10} c="#b2bbc3">Hit your goal</T>
                   <T v="xs" c={ink} style={styles.rule}>
                     {phase.rule}
                   </T>
@@ -142,13 +154,13 @@ export function WeightStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="weight" title={last ? "Is this still your weight?" : "What do you weigh right now?"}>
+      <StepHeading step="weight" title={last ? "Confirm your weight" : "Your current weight"}>
         {last
-          ? "This is your latest weigh-in. Confirm it, or slide to today's number and it will be logged."
-          : "Your calorie and protein numbers start from this. A morning weight is the most reliable."}
+          ? "Keep your last weigh-in or enter a new one for today."
+          : "We use your weight to set calorie and protein targets. A morning weigh-in works best."}
       </StepHeading>
 
-      <Animated.View entering={rise(2)} style={[areaCard(color), styles.weightCard]} accessibilityLabel="Weight">
+      <Animated.View entering={rise(2)} style={[areaCard(color, true), styles.weightCard]} accessibilityLabel="Weight">
         <View style={styles.inset}>
           <CardHeading
             title={last ? (changed ? "New weigh-in · today" : `Last weigh-in · ${formatWeighInDate(last.date)}`) : "First weigh-in"}
@@ -171,7 +183,7 @@ export function WeightStep() {
                 pressedScale={1}
                 accessibilityLabel={`${draft.weight.toFixed(1)} ${spoken}. Tap to type a weight.`}
               >
-                <T size={rem(3.25)} tabular c={"rgba(225, 229, 234, 0.9)"} style={styles.bigNumber}>
+                <T size={56} tabular c="#f6f8fa" style={styles.bigNumber}>
                   {draft.weight.toFixed(1)}
                 </T>
               </Press>
@@ -197,12 +209,15 @@ export function WeightStep() {
                 style={[styles.bigNumber, styles.bigInput]}
               />
             )}
-            <T v="hudUnit" style={styles.unit}>
+            <T size={19} w="semibold" c={ink} style={styles.unit}>
               {unit}
             </T>
           </View>
         </View>
 
+        <T size={13} tabular c="#b6c2ca" style={styles.converted}>
+          ≈ {(kg ? draft.weight * LB_PER_KG : draft.weight / LB_PER_KG).toFixed(1)} {kg ? "lb" : "kg"}
+        </T>
         <View style={styles.rulerWell}>
           <RulerPicker
             label="Weight"
@@ -220,7 +235,7 @@ export function WeightStep() {
       </Animated.View>
 
       <Animated.View entering={rise(3)}>
-        <T v="hudCaption" style={styles.hint}>
+        <T size={13} c="#a9b4bf" style={styles.hint}>
           Drag the scale, or tap the number to type it.
         </T>
       </Animated.View>
@@ -242,12 +257,12 @@ export function BodyStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="body" title="A few details for the math">
-        Resting metabolism depends on sex, age and height. These are only used to work out your calories.
+      <StepHeading step="body" title="Your measurements">
+        Sex, age and height help estimate how much energy you burn at rest.
       </StepHeading>
 
-      <Animated.View entering={rise(2)}>
-        <T v="hudMicro" style={styles.fieldLabel}>
+      <Animated.View entering={rise(2)} style={[areaCard(color), styles.sex]}>
+        <T v="hudLabel" size={11} style={styles.fieldLabel}>
           Sex
         </T>
         <AreaSegmented
@@ -256,16 +271,16 @@ export function BodyStep() {
           onChange={(sex) => patch({ sex })}
           options={SEXES.map((sex) => ({ value: sex, label: SEX_LABELS[sex] }))}
         />
-        <T v="hudCaption" style={styles.sexNote}>
-          The equation only has two settings. Pick the one closer to your hormone profile.
+        <T size={12} c="#a9b4bf" style={styles.sexNote}>
+          Choose the closer match for the calorie formula.
         </T>
       </Animated.View>
 
-      <Animated.View entering={rise(3)} style={[areaCard(color), styles.measureCard, styles.firstMeasure]} accessibilityLabel="Age">
+      <Animated.View entering={rise(3)} style={[areaCard(color), styles.measureCard]} accessibilityLabel="Age">
         <View style={styles.measureHead}>
-          <T v="hudMicro">Age</T>
+          <T v="hudLabel" size={11}>Age</T>
           <View style={styles.measureValue}>
-            <T v="lg" w="semibold" tabular style={styles.measureNumber}>
+            <T size={24} w="semibold" tabular style={styles.measureNumber}>
               {draft.ageYears}
             </T>
             <T v="xs" c={colors.mutedForeground} style={styles.measureUnit}>
@@ -290,9 +305,9 @@ export function BodyStep() {
 
       <Animated.View entering={rise(4)} style={[areaCard(color), styles.measureCard]} accessibilityLabel="Height">
         <View style={styles.measureHead}>
-          <T v="hudMicro">Height</T>
+          <T v="hudLabel" size={11}>Height</T>
           <View style={styles.measureValue}>
-            <T v="lg" w="semibold" tabular style={styles.measureNumber}>
+            <T size={24} w="semibold" tabular style={styles.measureNumber}>
               {formatHeight(draft.heightCm)}
             </T>
             <T v="xs" c={colors.mutedForeground} style={styles.measureUnitWide}>
@@ -335,6 +350,7 @@ function LevelMeter({ level, total, selected }: { level: number; total: number; 
             key={index}
             style={[
               styles.meterBar,
+              barSheen,
               {
                 height: `${38 + (index / Math.max(total - 1, 1)) * 62}%`,
                 backgroundColor: lit ? (selected ? color : `${color}73`) : white(0.09),
@@ -355,10 +371,10 @@ export function ActivityStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="activity" title="How active is a normal day?">
+      <StepHeading step="activity" title="Your typical day">
         {steps != null
-          ? "Your synced steps picked a starting point. Count your job and your training too, then adjust if it is off."
-          : "Count your job, your steps and your training together. Pick the closest fit, not your best week."}
+          ? "We used your step average as a starting point. Include work and workouts, too."
+          : "Think about a normal week, including your job, daily steps and workouts."}
       </StepHeading>
 
       {steps != null ? (
@@ -387,7 +403,7 @@ export function ActivityStep() {
               glyph={<LevelMeter level={index + 1} total={ACTIVITY_LEVELS.length} selected={selected} />}
               title={definition.label}
               description={definition.description}
-              badge={suggested === level ? <Chip>Matches your steps</Chip> : null}
+              badge={suggested === level ? <Chip>Suggested</Chip> : null}
               centered
             />
           )
@@ -398,38 +414,26 @@ export function ActivityStep() {
 }
 
 const styles = StyleSheet.create({
-  step: { paddingHorizontal: sp(1), paddingTop: sp(3), paddingBottom: sp(6) },
-  list: { gap: sp(2) },
-  rule: { marginTop: sp(1), lineHeight: rem(0.75) * 1.375 },
-  weightCard: { paddingTop: sp(3.5) },
-  inset: { paddingHorizontal: sp(3.5) },
-  weightRow: { marginTop: sp(3), flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: sp(3) },
-  bigNumber: {
-    fontFamily: extraLight,
-    fontSize: rem(3.25),
-    lineHeight: rem(3.25),
-    letterSpacing: rem(3.25) * -0.025,
-    fontVariant: ["tabular-nums"],
-  },
-  bigInput: {
-    minWidth: rem(11),
-    height: rem(3.25),
-    padding: 0,
-    color: colors.foreground,
-    borderBottomWidth: 1,
-    borderBottomColor: white(0.25),
-  },
-  unit: { paddingBottom: sp(1.5) },
-  rulerWell: { marginTop: sp(4), borderTopWidth: 1, borderTopColor: white(0.06), paddingTop: sp(1) },
-  rulerWellTight: { marginTop: sp(2), borderTopWidth: 1, borderTopColor: white(0.06), paddingTop: sp(1) },
-  hint: { marginTop: sp(3), paddingHorizontal: sp(0.5) },
-  fieldLabel: { marginBottom: sp(2), paddingHorizontal: sp(0.5) },
-  sexNote: { marginTop: sp(2), paddingHorizontal: sp(0.5) },
-  measureCard: { marginTop: sp(2.5), paddingTop: sp(3.5) },
-  firstMeasure: { marginTop: sp(4) },
+  step: { paddingTop: 16, paddingBottom: 28 },
+  list: { gap: 11 },
+  rule: { marginTop: 3, lineHeight: 19 },
+  weightCard: { paddingTop: 20 },
+  inset: { paddingHorizontal: 18 },
+  weightRow: { marginTop: 30, flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 7 },
+  bigNumber: { fontFamily: fontFamily.semibold, fontSize: 56, lineHeight: 69, letterSpacing: -2.4, fontVariant: ["tabular-nums"] },
+  bigInput: { flexShrink: 1, minWidth: 155, height: 74, padding: 0, color: colors.foreground, borderBottomWidth: 1, borderBottomColor: white(0.25) },
+  unit: { letterSpacing: -0.45 },
+  converted: { textAlign: "center", marginTop: 2 },
+  rulerWell: { ...inset, marginTop: 26, borderTopWidth: 1, borderTopColor: white(0.08), paddingTop: 12 },
+  rulerWellTight: { ...inset, marginTop: 10, borderTopWidth: 1, borderTopColor: white(0.06), paddingTop: 6 },
+  hint: { marginTop: 14, textAlign: "center" },
+  sex: { padding: 16 },
+  fieldLabel: { marginBottom: 9 },
+  sexNote: { marginTop: 8 },
+  measureCard: { marginTop: 12, paddingTop: 14 },
   measureHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: sp(3), paddingHorizontal: sp(3.5) },
   measureValue: { flexDirection: "row", alignItems: "baseline" },
-  measureNumber: { lineHeight: rem(1.125), letterSpacing: rem(1.125) * -0.025 },
+  measureNumber: { lineHeight: 29, letterSpacing: -0.8 },
   measureUnit: { marginLeft: sp(1) },
   measureUnitWide: { marginLeft: sp(1.5) },
   meter: { height: sp(7), flexDirection: "row", alignItems: "flex-end", gap: 3 },

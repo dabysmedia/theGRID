@@ -22,7 +22,7 @@ import Animated, {
 } from "react-native-reanimated"
 
 import { hapticTick, useArea } from "~/features/onboarding/parts"
-import { mutedFg, px, rem } from "~/theme"
+import { px, rem } from "~/theme"
 import { T } from "~/ui/Text"
 
 const MaskedView = MaskedViewClass as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
@@ -200,7 +200,7 @@ export function RulerPicker({
         {/* Labels sit outside the span's clip, so the first and last are not cut in half. */}
         <View style={[styles.labels, { left: pad }]} pointerEvents="none">
           {labels.map(({ index, text }) => (
-            <T key={index} size={px(10)} w="medium" tabular c={mutedFg(0.75)} style={[styles.label, { left: index * tickPx - LABEL_BOX / 2 }]}>
+            <T key={index} size={px(10)} w="medium" tabular c="#9faab6" style={[styles.label, { left: index * tickPx - LABEL_BOX / 2 }]}>
               {text}
             </T>
           ))}
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   labels: { position: "absolute", top: 0, bottom: 0, width: 0 },
   tick: { position: "absolute", bottom: 0 },
   label: { position: "absolute", top: rem(0.35), width: LABEL_BOX, textAlign: "center", letterSpacing: px(10) * 0.06 },
-  needle: { position: "absolute", left: "50%", top: rem(0.15), bottom: 0, width: 2, marginLeft: -1, borderRadius: 2 },
+  needle: { position: "absolute", left: "50%", top: rem(1.85), bottom: 0, width: 2, marginLeft: -1, borderRadius: 2 },
   cap: {
     position: "absolute",
     top: -1,

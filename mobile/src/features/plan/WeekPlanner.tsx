@@ -44,7 +44,9 @@ import {
 
 import { ApiError } from "~/api/client"
 import { apiSend } from "~/data/query"
-import { AreaProvider, AreaSegmented, CardHeading, IconTile, Reading, Tick, rise, useArea } from "~/features/onboarding/parts"
+import { setGlass, setInk } from "~/features/onboarding/glass"
+import { panel, inset, glassControl, barSheen } from "~/features/hub/glass"
+import { StepHeading, areaCard, AreaProvider, AreaSegmented, CardHeading, IconTile, Reading, Tick, rise, useArea } from "~/features/onboarding/parts"
 import { LIME } from "~/features/hub/areas/training/palette"
 import { Toggle } from "~/features/settings/parts"
 import { parseDayKey } from "~/state/ActiveDate"
@@ -153,7 +155,7 @@ export function plannerAction(planner: WeekPlanner): { label: string; onPress: (
     }
   }
   const next = PLANNER_STEPS[planner.stepIndex + 1]!
-  return { label: `Next: ${PLANNER_STEP_INFO[next].title}`, onPress: planner.next, last: false }
+  return { label: next === "cardio" ? "Continue to cardio" : "Review schedule", onPress: planner.next, last: false }
 }
 
 /** "week" or "rotation". */
@@ -201,25 +203,8 @@ export function PlannerBody({ planner }: { planner: WeekPlanner }) {
   )
 }
 
-/** A step's head: its icon in a tile, the question in plain white, a line under it. */
 function PlanHeading({ icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
-  return (
-    <View style={styles.heading}>
-      <Animated.View entering={rise(0)} style={styles.headingRow}>
-        <IconTile icon={icon} size={sp(10)} />
-        <T size={rem(1.25)} w="semibold" style={styles.title} accessibilityRole="header">
-          {title}
-        </T>
-      </Animated.View>
-      {children ? (
-        <Animated.View entering={rise(1)}>
-          <T size={px(13)} c={colors.mutedForeground} style={styles.lead}>
-            {children}
-          </T>
-        </Animated.View>
-      ) : null}
-    </View>
-  )
+  return <StepHeading step="week" chapter="Schedule" icon={icon} title={title}>{children}</StepHeading>
 }
 
 /**
@@ -266,11 +251,11 @@ function LiftsStep({ planner }: { planner: WeekPlanner }) {
         : `${count.workouts - count.goal} over your goal of ${count.goal}. Fine by us.`
   return (
     <>
-      <PlanHeading icon={PLANNER_STEP_INFO.days.icon} title="What are you training?">
-        Tap a day, then pick what you’re doing. Tap another day and pick again until it looks right.
+      <PlanHeading icon={PLANNER_STEP_INFO.days.icon} title={`Plan your ${noun}`}>
+        Tap a day to pick a lift or make it a rest day. You can add cardio next.
       </PlanHeading>
 
-      <Animated.View entering={rise(2)} style={styles.card} accessibilityLiveRegion="polite">
+      <Animated.View entering={rise(2)} style={[areaCard(LIME, true), styles.card]} accessibilityLiveRegion="polite">
         <CardHeading title={shortRange(data.period.startDate, data.period.endDate)}>
           <Tick value={count.workouts}>
             <T size={px(11)} w="semibold" tabular>
@@ -404,11 +389,11 @@ function CardioStep({ planner }: { planner: WeekPlanner }) {
   ]
   return (
     <>
-      <PlanHeading icon={PLANNER_STEP_INFO.cardio.icon} title="Any cardio?">
-        Optional. Tap a day and pick how long. On a lifting day, say if it comes before or after the lift.
+      <PlanHeading icon={PLANNER_STEP_INFO.cardio.icon} title="Add cardio">
+        Tap a day to set minutes and timing, or continue without cardio.
       </PlanHeading>
 
-      <Animated.View entering={rise(2)} style={styles.card}>
+      <Animated.View entering={rise(2)} style={[areaCard(CARDIO_BLUE, true), styles.card]}>
         <CardHeading title={shortRange(data.period.startDate, data.period.endDate)}>
           <Tick value={total}>
             <T size={px(11)} w="semibold" tabular>
@@ -488,14 +473,13 @@ function ReviewStep({ planner }: { planner: WeekPlanner }) {
         : `${count.workouts - count.goal} over goal`
   return (
     <>
-      <PlanHeading icon={PLANNER_STEP_INFO.review.icon} title={`Your ${noun}, planned`}>
+      <PlanHeading icon={PLANNER_STEP_INFO.review.icon} title={`Review your ${noun}`}>
         {draft.repeat
-          ? `It repeats: each new ${noun} is filled in from this one and the hub stops asking.`
-          : `Just this ${noun}; the hub asks again next ${noun}.`}{" "}
-        Plans never cost you a grade. A missed day only asks where it should go.
+          ? `This schedule repeats every ${noun}. You can change it anytime.`
+          : `This schedule applies to the current ${noun} only.`} Missed plans don’t lower your grade.
       </PlanHeading>
 
-      <Animated.View entering={rise(2)} style={styles.card}>
+      <Animated.View entering={rise(2)} style={[areaCard(LIME), styles.card]}>
         <CardHeading title={shortRange(data.period.startDate, data.period.endDate)}>
           <T size={px(11)} w="semibold" tabular>
             {count.workouts}
@@ -567,7 +551,7 @@ function TimelineRow({
         <T size={px(11)} w="semibold" c={day.today ? colors.primary : kind === "rest" ? mutedFg(0.6) : fg(0.9)}>
           {day.label}
         </T>
-        <T size={px(10)} c={mutedFg(0.5)} tabular>
+        <T size={px(10)} c="#929eaa" tabular>
           {day.today ? "Today" : format(parseDayKey(day.date), "MMM d")}
         </T>
       </View>
@@ -578,7 +562,7 @@ function TimelineRow({
         </View>
       </View>
       <View style={styles.rowText}>
-        <T v="sm" w={kind === "rest" ? "regular" : "semibold"} c={kind === "rest" ? mutedFg(0.55) : fg(0.92)} numberOfLines={2}>
+        <T v="sm" w={kind === "rest" ? "regular" : "semibold"} c={kind === "rest" ? "#9da7b1" : fg(0.92)} numberOfLines={2}>
           {title}
         </T>
         {detail ? (
@@ -687,27 +671,23 @@ function DayDisc({
       accessibilityLabel={`${format(date, "EEEE, MMMM d")}${day.today ? ", today" : ""}${done ? `, trained ${day.done.workouts.join(" and ")}` : ""}, ${description}`}
       style={[styles.discSlot, !editable ? styles.locked : null]}
     >
-      <T size={px(10)} w={day.today ? "bold" : "medium"} c={day.today ? colors.primary : mutedFg(0.7)} numberOfLines={1}>
+      <T size={px(10)} w={day.today ? "bold" : "medium"} c={day.today ? colors.primary : "#97a3af"} numberOfLines={1}>
         {day.label}
       </T>
-      <View style={styles.disc}>
-        <View style={[styles.discRing, day.today ? styles.discToday : null]}>
-          <T size={px(13)} w="medium" c={mutedFg(0.85)} tabular>
+      <View style={[styles.disc, picking && { borderRadius: 999, boxShadow: `0 0 0 2px #11161b, 0 0 0 3px ${color}` }]}>
+        <View style={[styles.discRing, day.today ? styles.discToday : null, on && styles.discHidden]}>
+          <T size={px(13)} w="medium" c="#a9b2bc" tabular>
             {format(date, "d")}
           </T>
         </View>
         <Animated.View
           style={[
             styles.discLit,
-            {
-              backgroundColor: color,
-              backgroundImage: `linear-gradient(160deg, ${tint(color, 62)}, ${color})`,
-              boxShadow: `0 0 14px ${wash(color, 40)}`,
-            },
+            color === CARDIO_BLUE ? glassControl(CARDIO_BLUE, true) : setGlass,
             bloom,
           ]}
         >
-          <T size={px(13)} w="bold" c="#0b0d10" tabular>
+          <T size={14} w="bold" c={color === CARDIO_BLUE ? "#b5e1ff" : setInk} tabular>
             {format(date, "d")}
           </T>
         </Animated.View>
@@ -717,8 +697,8 @@ function DayDisc({
           </Animated.View>
         ) : null}
       </View>
-      <Tick value={label}>
-        <T size={px(9)} w="semibold" c={on ? ink : mutedFg(0.45)} numberOfLines={1} style={styles.discCaption}>
+      <Tick value={label} style={styles.captionWrap}>
+        <T size={px(9)} w="semibold" c={on ? ink : "#99a2ad"} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={styles.discCaption}>
           {label}
         </T>
       </Tick>
@@ -779,8 +759,8 @@ function RepeatCard({
         </T>
         <T v="xs" c={colors.mutedForeground} style={styles.note}>
           {on
-            ? `Each new ${noun} is filled in from this one, and the hub stops asking.${past ? " Days already gone only shape the repeat." : ""}`
-            : `Just this ${noun}. Turn on and every ${noun} plans itself.`}
+            ? `Reuse this schedule each ${noun}.${past ? " Past days only change future repeats." : ""}`
+            : `Plan this ${noun} only.`}
         </T>
       </View>
       <Toggle value={on} onValueChange={onChange} label={`Repeat every ${noun}`} />
@@ -820,32 +800,21 @@ export function OptionPill({
   )
 }
 
-const DISC = sp(9.5)
 const NODE = sp(3)
 
 const styles = StyleSheet.create({
-  step: { gap: sp(3), paddingBottom: sp(6) },
-  heading: { marginBottom: sp(2) },
-  headingRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
-  title: { flex: 1, minWidth: 0, lineHeight: rem(1.25) * 1.2, letterSpacing: rem(1.25) * -0.015 },
-  lead: { marginTop: sp(2.5), lineHeight: px(13) * 1.6 },
+  step: { gap: 12, paddingBottom: 6 },
   note: { lineHeight: rem(0.75) * 1.5 },
-  card: {
-    gap: sp(3),
-    padding: sp(3.5),
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.03),
-    boxShadow: `inset 0 1px 0 ${white(0.05)}`,
-  },
+  card: { gap: 16, paddingHorizontal: 12, paddingVertical: 18 },
 
+  captionWrap: { maxWidth: "100%" },
   discGrid: { gap: sp(3) },
   discRow: { flexDirection: "row", gap: sp(1) },
   discSlot: { flex: 1, minWidth: 0, alignItems: "center", gap: sp(1.25) },
   locked: { opacity: 0.45 },
-  disc: { width: DISC, height: DISC },
+  disc: { width: "100%", maxWidth: 42, aspectRatio: 1 },
   discRing: {
+    ...inset,
     ...absoluteFill,
     borderRadius: 9999,
     borderWidth: 1,
@@ -855,6 +824,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   discToday: { borderColor: alpha(colors.primary, 0.6), borderWidth: 1.5 },
+  discHidden: { opacity: 0 },
   discLit: { ...absoluteFill, borderRadius: 9999, alignItems: "center", justifyContent: "center" },
   doneMark: {
     position: "absolute",
@@ -889,22 +859,13 @@ const styles = StyleSheet.create({
   bars: { flexDirection: "row", gap: sp(1) },
   bar: { flex: 1, height: rem(0.25), borderRadius: 999, overflow: "hidden", backgroundColor: white(0.08) },
   barOver: { backgroundColor: white(0.04) },
-  barFill: { flex: 1, borderRadius: 999, transformOrigin: "left" },
+  barFill: { ...barSheen, flex: 1, borderRadius: 999, transformOrigin: "left" },
 
-  repeat: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: sp(3),
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.025),
-    padding: sp(3.5),
-  },
+  repeat: { ...panel, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 20, padding: 15 },
   repeatText: { flex: 1, minWidth: 0, gap: sp(1) },
 
   timeline: { marginTop: sp(1) },
-  row: { flexDirection: "row", alignItems: "stretch", gap: sp(2.5), minHeight: sp(11) },
+  row: { flexDirection: "row", alignItems: "stretch", gap: sp(2.5), minHeight: 51 },
   rowDay: { width: sp(12), paddingTop: sp(0.25) },
   rail: { width: sp(3.5), alignItems: "center" },
   railLine: { position: "absolute", top: sp(2.5), bottom: -sp(2.5), width: 1, backgroundColor: white(0.09) },

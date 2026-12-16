@@ -1,11 +1,6 @@
-/**
- * Plan setup's kit, port of src/components/onboarding/parts.tsx (and the
- * matching rules in onboarding.css): the wizard's context, the step heading,
- * chips, choice cards, the segmented control, the number stepper, the hub ring
- * as an instrument, and the session tiles. Every piece takes its colour from
- * the step it sits in (`useArea`), the way the web's panes set `--ob-area`.
- */
-import { Minus, Plus, type LucideIcon } from "lucide-react-native"
+/** Shared controls for Plan Setup and its weekly planner. */
+import { barSheen, glassControl, inset, panel } from "~/features/hub/glass"
+import { Check, Minus, Plus, type LucideIcon } from "lucide-react-native"
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import {
   Platform,
@@ -62,7 +57,7 @@ export type WizardContextValue = {
   mode: WizardMode
   next: () => void
   back: () => void
-  goTo: (step: WizardStep) => void
+  editFromReview: (step: WizardStep) => void
   /** Persists the draft right now, before the in-app browser opens for a provider sign-in. */
   persistNow: () => void
   /** The provider sign-in came back: the wizard is still here, so it need not reopen on next launch. */
@@ -167,15 +162,17 @@ export function hapticTick() {
 
 /* ─── surfaces ───────────────────────────────────────────── */
 
-/** `.ob-area-card`: a card that holds one instrument, with the area's colour in its corner. */
-export function areaCard(color: string): ViewStyle {
+/** Smoked glass with a restrained reflection from the current instrument. */
+export function areaCard(color: string, strong = false): ViewStyle {
   return {
+    ...panel,
     overflow: "hidden",
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.08),
-    backgroundColor: white(0.03),
-    backgroundImage: `radial-gradient(120% 90% at 0% 0%, ${wash(color, 11)} 0%, ${wash(color, 0)} 62%)`,
+    borderRadius: strong ? 26 : 21,
+    borderTopColor: wash(color, strong ? 38 : 22),
+    backgroundImage: [
+      `radial-gradient(110% 130% at 0% 0%, ${wash(color, strong ? 15 : 7)} 0%, ${wash(color, 0)} 64%)`,
+      panel.backgroundImage,
+    ].join(", "),
   }
 }
 
@@ -203,9 +200,7 @@ export function IconTile({ icon: Icon, size, quiet = false }: { icon: LucideIcon
       style={[
         styles.tile,
         { width: size, height: size },
-        quiet
-          ? { borderColor: white(0.1), backgroundColor: white(0.05) }
-          : { borderColor: wash(color, 28), backgroundColor: wash(color, 10) },
+        quiet ? inset : glassControl(color),
       ]}
     >
       <Icon size={size >= sp(11) ? sp(5) : ui(18)} color={quiet ? colors.mutedForeground : color} strokeWidth={1.75} />
@@ -215,33 +210,36 @@ export function IconTile({ icon: Icon, size, quiet = false }: { icon: LucideIcon
 
 /* ─── step chrome ────────────────────────────────────────── */
 
-/**
- * The head of a step, set like a hub section header: the area's icon tile, the
- * question in the area's colour, and a supporting line underneath. `icon` stands in for the step's own.
- */
 export function StepHeading({
   step,
   title,
   icon,
+  chapter,
   children,
 }: {
   step: PaneKey
   title: ReactNode
   icon?: LucideIcon
+  chapter?: string
   children?: ReactNode
 }) {
-  const { ink } = useArea()
+  const { color } = useArea()
+  const area = paneArea(step)
+  const Icon = icon ?? area.icon
   return (
     <View style={styles.heading}>
-      <Animated.View entering={rise(0)} style={styles.headingRow}>
-        <IconTile icon={icon ?? paneArea(step).icon} size={sp(11)} />
-        <T size={rem(1.375)} w="semibold" c={ink} style={styles.title} accessibilityRole="header">
+      <Animated.View entering={rise(0)}>
+        <View style={styles.headingRow}>
+          <Icon size={16} strokeWidth={2} color={color} />
+          <T v="hudTitle" size={11} c={color}>{chapter ?? area.chapter}</T>
+        </View>
+        <T size={31} w="bold" c="#f6f8fa" style={styles.title} accessibilityRole="header">
           {title}
         </T>
       </Animated.View>
       {children ? (
         <Animated.View entering={rise(1)}>
-          <T size={px(13)} c={colors.mutedForeground} style={styles.lead}>
+          <T size={15} c="#acb5bf" style={styles.lead}>
             {children}
           </T>
         </Animated.View>
@@ -254,7 +252,7 @@ export function StepHeading({
 export function CardHeading({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <View style={styles.cardHeading}>
-      <T v="hudMicro" numberOfLines={1} style={styles.shrink}>
+      <T v="hudLabel" size={10.5} w="semibold" c="#b5bec7" style={styles.shrink}>
         {title}
       </T>
       {children != null ? <View style={styles.cardReading}>{children}</View> : null}
@@ -284,7 +282,7 @@ export function Chip({ children, tone = "area", dot = false }: { children: React
   return (
     <View style={[styles.chip, surface]}>
       {dot ? <View style={[styles.chipDot, { backgroundColor: text, boxShadow: `0 0 6px ${text}` }]} /> : null}
-      <T size={rem(0.5625)} w="bold" c={text} style={styles.chipText} numberOfLines={1}>
+      <T size={9.5} w="bold" c={text} style={styles.chipText} numberOfLines={1}>
         {children}
       </T>
     </View>
@@ -300,7 +298,9 @@ function Radio({ selected }: { selected: boolean }) {
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }))
   return (
     <View style={[styles.radio, { borderColor: selected ? color : alpha(colors.mutedForeground, 0.4) }]}>
-      <Animated.View style={[styles.radioDot, { backgroundColor: color, boxShadow: `0 0 8px ${wash(color, 60)}` }, dot]} />
+      <Animated.View style={[styles.radioDot, { backgroundColor: color, boxShadow: `0 0 9px ${wash(color, 32)}` }, barSheen, dot]}>
+        <Check size={13} color="#0b1016" strokeWidth={3} />
+      </Animated.View>
     </View>
   )
 }
@@ -317,7 +317,7 @@ type ChoiceCardProps = {
   badge?: ReactNode
   /** Detail that opens when the card is selected. */
   detail?: ReactNode
-  /** Always-visible content across the full width of the card, under everything else. */
+  /** Content across the full width, under the choice. */
   footer?: ReactNode
   index?: number
   disabled?: boolean
@@ -351,7 +351,8 @@ export function ChoiceCard({
     <Animated.View entering={rise(index)}>
       <Press
         onPress={() => {
-          if (!selected) haptic("select")
+          if (selected) return
+          haptic("select")
           onSelect()
         }}
         feedback={false}
@@ -361,7 +362,7 @@ export function ChoiceCard({
         accessibilityState={{ checked: selected, disabled }}
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}
-        style={styles.choice}
+        style={[styles.choice, selected && { borderColor: wash(color, 40), borderTopColor: wash(color, 66), borderLeftColor: wash(color, 46) }]}
       >
         <Animated.View
           pointerEvents="none"
@@ -383,13 +384,13 @@ export function ChoiceCard({
           ) : null}
           <View style={styles.choiceText}>
             <View style={styles.choiceTitleRow}>
-              <T v="sm" w="semibold" style={styles.choiceTitle}>
+              <T size={17} w="semibold" c={selected ? tint(color, 48) : "#eef1f4"} style={styles.choiceTitle}>
                 {title}
               </T>
               {badge}
             </View>
             {description ? (
-              <T v="xs" c={colors.mutedForeground} style={styles.choiceDescription}>
+              <T size={13.5} c="#aeb7c0" style={styles.choiceDescription}>
                 {description}
               </T>
             ) : null}
@@ -442,7 +443,7 @@ export function AreaSegmented<T extends string | number>({
   const at = options.findIndex((option) => option.value === value)
   const n = options.length
   // The thumb's width and each slot's stride, in points; worklets read numbers only.
-  const slot = width > 0 ? (width - PAD * 2 - (n - 1) * GAP) / n : 0
+  const slot = width > 0 ? (width - 2 - PAD * 2 - (n - 1) * GAP) / n : 0
   const target = Math.max(at, 0) * (slot + GAP)
   const shown = at >= 0 && slot > 0
   const x = useSharedValue(0)
@@ -471,7 +472,7 @@ export function AreaSegmented<T extends string | number>({
       {shown ? (
         <Animated.View
           pointerEvents="none"
-          style={[styles.segThumb, { width: slot, borderColor: wash(color, 30), backgroundColor: wash(color, 12) }, thumb]}
+          style={[styles.segThumb, glassControl(color, true), { width: slot }, thumb]}
         />
       ) : null}
       {options.map((option) => {
@@ -482,7 +483,8 @@ export function AreaSegmented<T extends string | number>({
             feedback={false}
             pressedScale={0.97}
             onPress={() => {
-              if (!on) haptic("select")
+              if (on) return
+              haptic("select")
               onChange(option.value)
             }}
             accessibilityRole="radio"
@@ -490,11 +492,11 @@ export function AreaSegmented<T extends string | number>({
             accessibilityLabel={option.accessibilityLabel}
             style={styles.segOption}
           >
-            <T size={px(13)} w="semibold" c={on ? ink : colors.mutedForeground} numberOfLines={1} style={styles.segLabel}>
+            <T size={13} w="semibold" c={on ? ink : "#adb5bf"} numberOfLines={1} adjustsFontSizeToFit style={styles.segLabel}>
               {option.label}
             </T>
             {option.sub != null ? (
-              <T size={px(10)} tabular c={colors.mutedForeground} numberOfLines={1} style={styles.segSub}>
+              <T size={11} tabular c="#abb5bf" numberOfLines={1} adjustsFontSizeToFit style={styles.segSub}>
                 {option.sub}
               </T>
             ) : null}
@@ -505,7 +507,7 @@ export function AreaSegmented<T extends string | number>({
   )
 }
 
-const PAD = 2
+const PAD = 4
 const GAP = 2
 
 /* ─── numbers ────────────────────────────────────────────── */
@@ -532,9 +534,7 @@ export function RoundButton({
   accessibilityLabel: string
 }) {
   const { color } = useArea()
-  const surface = quiet
-    ? { borderColor: white(0.1), backgroundColor: white(0.03) }
-    : { borderColor: wash(color, 26), backgroundColor: wash(color, 9) }
+  const surface = glassControl(quiet ? "#82909f" : color)
   return (
     <Press
       onPress={onPress}
@@ -656,8 +656,8 @@ const STEEL = "#3f4650"
 
 /** The web's `--hub-ring-size`: clamp(4.5rem, 11svh, 6rem), as RingsArea sizes the hub's rings. */
 export function useRingSize(): number {
-  const { height } = useWindowDimensions()
-  return Math.max(rem(4.5), Math.min(height * 0.11, rem(6)))
+  const { width } = useWindowDimensions()
+  return Math.min(104, (width - 80) / 3)
 }
 
 /**
@@ -756,7 +756,7 @@ export function InstrumentRing({
         </Svg>
         <View style={styles.ringCenter} pointerEvents="none">
           <Icon size={sp(4)} color={color} strokeWidth={2} />
-          <T v="hudStat" style={styles.ringValue} numberOfLines={1}>
+          <T size={13} w="bold" tabular style={styles.ringValue} numberOfLines={1} adjustsFontSizeToFit>
             {value}
           </T>
         </View>
@@ -764,7 +764,7 @@ export function InstrumentRing({
       <View style={styles.ringLabels}>
         <T v="hudLabel">{label}</T>
         {caption != null ? (
-          <T v="hudCaption" numberOfLines={1}>
+          <T size={11} c="#abb6c0" numberOfLines={1}>
             {caption}
           </T>
         ) : null}
@@ -790,15 +790,15 @@ export function SessionTiles({ week, compact = false }: { week: WeekDayPlan[]; c
               styles.sessionTile,
               { height: compact ? sp(6) : sp(8) },
               day.focus
-                ? { borderColor: wash(color, 32), backgroundColor: wash(color, 12) }
+                ? glassControl(color)
                 : { borderColor: white(0.06), backgroundColor: white(0.03) },
             ]}
           >
-            <T size={px(10)} w="semibold" c={day.focus ? ink : mutedFg(0.35)} numberOfLines={1} style={styles.tileText}>
+            <T size={11} w="semibold" c={day.focus ? ink : mutedFg(0.65)} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.tileText}>
               {day.focus ?? "·"}
             </T>
           </View>
-          <T size={px(10)} c={mutedFg(0.65)}>
+          <T size={11} c="#aab5c1">
             {day.day}
           </T>
         </View>
@@ -818,22 +818,16 @@ export function describeWeek(week: WeekDayPlan[]): string {
 
 /* ─── type ───────────────────────────────────────────────── */
 
-/** Kelly Slab headline on the welcome and the last screen. */
-export const display = { fontFamily: "KellySlab_400Regular", letterSpacing: 0 }
-
-/** Geist's lightest face, for the big weight reading. */
-export const extraLight = "Geist_200ExtraLight"
-
 export const relaxed = (size: number) => Math.round(size * 162.5) / 100
 
 const styles = StyleSheet.create({
-  heading: { marginBottom: sp(4) },
-  headingRow: { flexDirection: "row", alignItems: "center", gap: sp(3) },
-  title: { flex: 1, minWidth: 0, lineHeight: rem(1.375) * 1.2, letterSpacing: rem(1.375) * -0.018 },
-  lead: { marginTop: sp(3), lineHeight: relaxed(px(13)) },
-  tile: { alignItems: "center", justifyContent: "center", borderRadius: radius.xl, borderWidth: 1 },
-  cardHeading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: sp(3) },
-  cardReading: { flexShrink: 0, flexDirection: "row", alignItems: "baseline" },
+  heading: { marginBottom: 22, marginTop: 11 },
+  headingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 11 },
+  title: { lineHeight: 36, letterSpacing: -1.15 },
+  lead: { marginTop: 9, lineHeight: 22, letterSpacing: -0.15 },
+  tile: { alignItems: "center", justifyContent: "center", borderRadius: 15, borderWidth: 1, borderColor: white(0.09) },
+  cardHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap" },
+  cardReading: { flexShrink: 1, flexDirection: "row", alignItems: "baseline" },
   shrink: { flexShrink: 1, minWidth: 0 },
   chip: {
     flexDirection: "row",
@@ -847,29 +841,23 @@ const styles = StyleSheet.create({
   },
   chipDot: { width: rem(0.3125), height: rem(0.3125), borderRadius: 999 },
   chipText: { letterSpacing: rem(0.5625) * 0.14, textTransform: "uppercase", lineHeight: rem(0.5625) * 1.5 },
-  choice: {
-    overflow: "hidden",
-    borderRadius: radius["2xl"],
-    borderWidth: 1,
-    borderColor: white(0.1),
-    backgroundColor: white(0.025),
-    padding: sp(3.5),
-  },
-  choiceLit: { ...absoluteFill, top: -1, left: -1, right: -1, bottom: -1, borderRadius: radius["2xl"], borderWidth: 1 },
-  choiceRow: { flexDirection: "row", alignItems: "flex-start", gap: sp(3) },
+  choice: { ...panel, overflow: "hidden", borderRadius: 21, padding: 15 },
+  choiceLit: { ...absoluteFill, borderRadius: 20 },
+  choiceRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   centered: { alignItems: "center" },
-  glyph: { width: sp(10), height: sp(10), alignItems: "center", justifyContent: "center" },
+  glyph: { width: 46, height: 46, alignItems: "center", justifyContent: "center" },
   choiceText: { flex: 1, minWidth: 0 },
   choiceTitleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: sp(2), rowGap: sp(1) },
-  choiceTitle: { lineHeight: rem(0.875) * 1.25 },
-  choiceDescription: { marginTop: sp(1), lineHeight: relaxed(rem(0.75)) },
+  choiceTitle: { lineHeight: 22, letterSpacing: -0.4, flexShrink: 1 },
+  choiceDescription: { marginTop: 4, lineHeight: 19 },
   radioWrap: { paddingTop: sp(0.5) },
   radioCentered: { paddingTop: 0 },
-  radio: { width: rem(1.125), height: rem(1.125), borderRadius: 999, borderWidth: 1, padding: 3 },
-  radioDot: { flex: 1, borderRadius: 999 },
+  radio: { width: 21, height: 21, borderRadius: 999, borderWidth: 1 },
+  radioDot: { flex: 1, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   footer: { marginTop: sp(3) },
   detailBlock: { marginTop: sp(2.5), borderTopWidth: 1, borderTopColor: white(0.07), paddingTop: sp(2.5) },
   seg: {
+    ...inset,
     flexDirection: "row",
     gap: GAP,
     padding: PAD,
@@ -879,13 +867,13 @@ const styles = StyleSheet.create({
     backgroundColor: white(0.03),
   },
   segThumb: { position: "absolute", top: PAD, bottom: PAD, left: PAD, borderRadius: radius.xl - 3, borderWidth: 1 },
-  segOption: { flex: 1, minWidth: 0, minHeight: sp(10), alignItems: "center", justifyContent: "center", paddingVertical: sp(2), paddingHorizontal: sp(1) },
+  segOption: { flex: 1, minWidth: 0, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: sp(2), paddingHorizontal: sp(1) },
   segLabel: { lineHeight: px(13) * 1.25, textAlign: "center" },
   segSub: { marginTop: sp(0.5), textAlign: "center" },
   round: { alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1 },
   roundDisabled: { opacity: 0.3 },
   stepper: { flexDirection: "row", alignItems: "center", gap: sp(1.5) },
-  stepperValue: { flex: 1, minWidth: 0, minHeight: sp(8), alignItems: "center", justifyContent: "center" },
+  stepperValue: { flex: 1, minWidth: 0, minHeight: 44, alignItems: "center", justifyContent: "center" },
   stepperNumber: { flexDirection: "row", alignItems: "baseline" },
   tight: { letterSpacing: rem(1) * -0.025 },
   unit: { marginLeft: sp(0.5) },
@@ -916,7 +904,7 @@ const styles = StyleSheet.create({
   },
   rotated: { transform: [{ rotate: "-90deg" }] },
   ringCenter: { ...absoluteFill, alignItems: "center", justifyContent: "center" },
-  ringValue: { marginTop: sp(0.5) },
+  ringValue: { marginTop: 2, maxWidth: "66%" },
   ringLabels: { alignItems: "center", minWidth: 0 },
   tiles: { flexDirection: "row", gap: sp(1) },
   tileSlot: { flex: 1, minWidth: 0, alignItems: "center", gap: sp(1) },

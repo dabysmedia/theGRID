@@ -1,8 +1,3 @@
-/**
- * Each step of plan setup belongs to one of the hub's areas and wears that
- * area's colour. Port of src/components/onboarding/areas.ts: the colours are
- * the web's CATEGORY_THEME values for workouts, calories, weight and steps.
- */
 import {
   CalendarDays,
   CalendarRange,
@@ -31,24 +26,23 @@ export type StepArea = {
   icon: LucideIcon
 }
 
-/** CATEGORY_THEME.workouts / calories / weight / steps (src/lib/category-theme.ts). */
-const ACCENT = "#c4d632"
-const FOOD = "#ef4444"
-const BODY = "#14b8a6"
-const MOVE = "#22c55e"
+const ACCENT = "#e3ed19"
+const FOOD = "#ff9166"
+const BODY = "#58e6d3"
+const MOVE = "#43ed91"
 
 export const STEP_AREA: Record<WizardStep, StepArea> = {
   welcome: { chapter: "Plan setup", color: ACCENT, icon: Sparkles },
-  devices: { chapter: "Sync", color: MOVE, icon: Watch },
+  devices: { chapter: "Health data", color: MOVE, icon: Watch },
   phase: { chapter: "Nutrition", color: FOOD, icon: Crosshair },
-  weight: { chapter: "Nutrition", color: BODY, icon: Weight },
-  body: { chapter: "Nutrition", color: BODY, icon: Ruler },
-  activity: { chapter: "Nutrition", color: MOVE, icon: Footprints },
+  weight: { chapter: "Measurements", color: BODY, icon: Weight },
+  body: { chapter: "Measurements", color: BODY, icon: Ruler },
+  activity: { chapter: "Movement", color: MOVE, icon: Footprints },
   plan: { chapter: "Nutrition", color: FOOD, icon: Flame },
   "training-goal": { chapter: "Training", color: ACCENT, icon: Dumbbell },
   frequency: { chapter: "Training", color: ACCENT, icon: CalendarDays },
   split: { chapter: "Training", color: ACCENT, icon: LayoutGrid },
-  commit: { chapter: "Lock in", color: ACCENT, icon: Fingerprint },
+  commit: { chapter: "Plan review", color: ACCENT, icon: Fingerprint },
   done: { chapter: "Ready", color: ACCENT, icon: Check },
 }
 

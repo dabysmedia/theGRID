@@ -10,27 +10,15 @@
 import * as WebBrowser from "expo-web-browser"
 import { Activity, ChevronRight, Dumbbell, Flame, HeartPulse, Watch, type LucideIcon } from "lucide-react-native"
 import { useState, type ReactNode } from "react"
-import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native"
+import { ActivityIndicator, StyleSheet, TextInput, View, useWindowDimensions } from "react-native"
 import Animated from "react-native-reanimated"
 
 import { ApiError } from "~/api/client"
 import { useLogSaved } from "~/data/query"
 import { AREA_COLOR } from "~/features/onboarding/areas"
-import {
-  CardHeading,
-  Chip,
-  InstrumentRing,
-  Reading,
-  StepHeading,
-  display,
-  heroCard,
-  relaxed,
-  rise,
-  useArea,
-  usePop,
-  useRingSize,
-  useWizard,
-} from "~/features/onboarding/parts"
+import { glassControl, panel } from "~/features/hub/glass"
+import { PlanTerrain } from "./PlanTerrain"
+import { areaCard, Chip, StepHeading, relaxed, rise, useArea, usePop, useWizard } from "./parts"
 import { request, serverError } from "~/features/settings/api"
 import { colors, mutedFg, px, radius, rem, sp, tint, wash, white } from "~/theme"
 import { Button } from "~/ui/Button"
@@ -41,95 +29,62 @@ import { T, fontFamily } from "~/ui/Text"
 
 /* ─── welcome ────────────────────────────────────────────── */
 
-/** 2342 → "2.3k", the way the hub's calorie ring writes its goal. */
-function compactCalories(value: number): string {
-  return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value))
-}
-
 export function firstNameOf(name: string): string {
   return name.trim().split(/\s+/)[0] || ""
 }
 
 export function WelcomeStep() {
   const { prefill, mode } = useWizard()
-  const { color } = useArea()
-  const ringSize = useRingSize()
-  const firstName = firstNameOf(prefill.name) || "there"
+  const firstName = firstNameOf(prefill.name)
   const { googleHealth, garmin, others } = prefill.wearables
-  const synced = googleHealth.connected || garmin.connected || others.length > 0
-  const savedCalories = prefill.targets.calories
+  const source = googleHealth.connected ? "Google Health" : garmin.connected ? "Garmin" : others[0]
+  const saved = mode !== "first"
   const period = prefill.workCycleEnabled ? "rotation" : "week"
-
-  const title =
-    mode === "first" ? `Welcome, ${firstName}.` : mode === "returning" ? `Welcome back, ${firstName}.` : "Update your plan."
-  const body =
-    mode === "first"
-      ? "Your grid is dark. Two minutes to light it up: connect your data, set what you eat and set how you train."
-      : mode === "returning"
-        ? "theGRID now builds your plan with you. It starts from what you have already logged, so most of this is confirming."
-        : "Run through your goal, calories and training again. Everything opens with what you have saved now."
-
+  const { height, width } = useWindowDimensions()
+  const compact = height < 775
+  const headlineSize = Math.min(compact ? 42 : 60, width * 0.135)
+  const rows = [
+    { icon: Watch, label: "Health data", color: AREA_COLOR.move, value: source ?? "Optional" },
+    { icon: Flame, label: "Nutrition", color: AREA_COLOR.food,
+      value: saved && prefill.targets.calories ? `${prefill.targets.calories.toLocaleString("en-US")} cal / day` : "Calories & macros" },
+    { icon: Dumbbell, label: "Training", color: AREA_COLOR.accent,
+      value: saved && prefill.returning ? `${prefill.trainingDays} days / ${period}` : "Goal & schedule" },
+  ]
   return (
-    <View style={styles.centeredStep}>
+    <View style={[styles.centeredStep, compact && { paddingVertical: 16 }]}>
       <Animated.View entering={rise(0)}>
-        <T v="hudMicro">Takes about two minutes</T>
+        <T v="hudTitle" size={11} c="#c6d0d7">
+          {saved ? "Welcome back" : "Welcome"}{firstName ? `, ${firstName}` : ""}
+        </T>
+        <T size={headlineSize} w="bold" maxFontSizeMultiplier={1.08} c="#f6f8fa"
+          style={[styles.display, { lineHeight: headlineSize * 1.04 }]} accessibilityRole="header">
+          {saved ? "Refine" : "One day."}{"\n"}
+          <T size={headlineSize} w="bold" c={AREA_COLOR.accent}
+            style={[styles.display, { lineHeight: headlineSize * 1.04 }]}>
+            {saved ? "your plan." : "One grade."}
+          </T>
+        </T>
+        <T size={16} c="#b4bdc6" style={styles.body}>
+          {saved ? "Start with your current targets and adjust them to fit your routine."
+            : "Set your nutrition and training targets in about two minutes."}
+        </T>
       </Animated.View>
       <Animated.View entering={rise(1)}>
-        <T size={rem(1.75)} style={styles.display} accessibilityRole="header">
-          {title}
-        </T>
+        <PlanTerrain height={compact ? 88 : Math.min(196, height * 0.19)} />
       </Animated.View>
-      <Animated.View entering={rise(2)}>
-        <T size={px(13)} c={colors.mutedForeground} style={styles.body}>
-          {body}
-        </T>
+      <Animated.View entering={rise(2)} style={[areaCard(AREA_COLOR.accent), styles.overview]}>
+        {rows.map(({ icon: Icon, label, color, value }, i) => (
+          <View key={label} style={[styles.overviewRow, compact && { minHeight: 50, paddingVertical: 6 }, i > 0 && styles.divider]}>
+            <View style={[styles.overviewIcon, glassControl(color)]}>
+              <Icon size={18} color={color} strokeWidth={1.9} />
+            </View>
+            <T size={15} w="semibold">{label}</T>
+            <T size={13} c="#acb5bf" style={styles.overviewValue}>{value}</T>
+          </View>
+        ))}
       </Animated.View>
-
-      {/* The three instruments this sets, as they will sit on the hub. */}
-      <Animated.View entering={rise(3)} style={[heroCard(color), styles.ringsCard]} accessibilityLabel="What this sets up">
-        <View style={styles.ringsHeading}>
-          <CardHeading title={mode === "first" ? "What gets set" : "What you have now"}>
-            <Reading>3 instruments</Reading>
-          </CardHeading>
-        </View>
-        <View style={styles.rings}>
-          <InstrumentRing
-            index={0}
-            size={ringSize}
-            icon={Watch}
-            color={AREA_COLOR.move}
-            fraction={synced ? 1 : 0}
-            value={synced ? "Live" : "—"}
-            label="Sync"
-            caption={synced ? "/ connected" : "/ your watch"}
-          />
-          <InstrumentRing
-            index={1}
-            size={ringSize}
-            icon={Flame}
-            color={AREA_COLOR.food}
-            fraction={0}
-            value={mode !== "first" && savedCalories != null ? compactCalories(savedCalories) : "—"}
-            label="Fuel"
-            caption="/ cal + macros"
-          />
-          <InstrumentRing
-            index={2}
-            size={ringSize}
-            icon={Dumbbell}
-            color={AREA_COLOR.accent}
-            fraction={0}
-            value={mode !== "first" && prefill.returning ? `${prefill.trainingDays}×` : "—"}
-            label="Train"
-            caption={`/ a ${period}`}
-          />
-        </View>
-      </Animated.View>
-
-      <Animated.View entering={rise(4)}>
-        <T v="hudCaption" style={styles.caption}>
-          Nothing is saved until the last step. You can redo this any time from your profile.
-        </T>
+      <Animated.View entering={rise(3)}>
+        <T size={12} c="#97a2ae" style={[styles.caption, compact && { marginTop: 9 }]}>You can revisit Plan Setup in Settings.</T>
       </Animated.View>
     </View>
   )
@@ -176,16 +131,12 @@ function SourceRow({ icon: Icon, tint: tone, name, devices, index, state, connec
       entering={rise(index)}
       style={[
         styles.source,
-        connected && {
-          borderColor: wash(color, 40),
-          backgroundColor: wash(color, 4),
-          backgroundImage: `radial-gradient(120% 110% at 0% 0%, ${wash(color, 13)} 0%, ${wash(color, 0)} 64%)`,
-        },
+        connected && areaCard(color, true),
         state === "soon" && styles.sourceSoon,
       ]}
     >
       <View style={styles.sourceRow}>
-        <View style={[styles.sourceTile, { borderColor: wash(tone, 28), backgroundColor: wash(tone, 10) }, dim && styles.dimTile]}>
+        <View style={[styles.sourceTile, glassControl(tone), dim && styles.dimTile]}>
           <Icon size={rem(1)} color={tone} strokeWidth={1.75} />
         </View>
         <View style={[styles.sourceText, dim && styles.dimText]}>
@@ -211,7 +162,7 @@ function SourceRow({ icon: Icon, tint: tone, name, devices, index, state, connec
             disabled={busy}
             accessibilityLabel={open ? `Cancel ${name}` : `Connect ${name}`}
             accessibilityState={{ expanded: open, busy }}
-            style={[styles.pill, { borderColor: wash(color, 26), backgroundColor: wash(color, 9) }]}
+            style={[styles.pill, glassControl(color, true)]}
           >
             {busy ? (
               <ActivityIndicator size="small" color={tint(color, 68)} />
@@ -325,9 +276,8 @@ export function DevicesStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="devices" title="Connect your health data">
-        Steps, sleep, heart rate and weigh-ins come in on their own. The more theGRID can see, the closer your calorie
-        numbers get to the truth.
+      <StepHeading step="devices" title="Connect a device">
+        Sync steps, sleep and heart rate from one source. You can also log by hand.
       </StepHeading>
 
       {notice ? (
@@ -348,15 +298,15 @@ export function DevicesStep() {
       ) : null}
 
       <Animated.View entering={rise(2)}>
-        <T v="hudMicro" style={styles.listLabel}>
-          Supported sources
+        <T v="hudLabel" size={11} style={styles.listLabel}>
+          Available connections
         </T>
       </Animated.View>
       <View style={styles.list}>
         <SourceRow
           icon={Activity}
           tint="#2dd4bf"
-          name="Google Health / Fitbit"
+          name="Google Health"
           devices="Fitbit, Pixel Watch"
           index={3}
           state={
@@ -377,7 +327,7 @@ export function DevicesStep() {
           icon={Watch}
           tint="#60a5fa"
           name="Garmin Connect"
-          devices="Forerunner, Fenix, Venu and more"
+          devices="Garmin watches"
           index={4}
           state={garmin.connected ? "connected" : anyConnected ? "blocked" : "available"}
           connectedNote="Syncing activity, sleep and weigh-ins"
@@ -459,10 +409,10 @@ export function DevicesStep() {
       </View>
 
       <Animated.View entering={rise(7)}>
-        <T v="xs" c={mutedFg(0.8)} style={styles.footnote}>
+        <T v="xs" c="#a6afb9" style={styles.footnote}>
           {anyConnected
-            ? `${linked} is feeding this profile. One source at a time keeps a night of sleep or a walk from counting twice.`
-            : "No watch? Skip this. You can log by hand, and connect a device later in Settings."}
+            ? `${linked} is feeding this profile. One source keeps your activity from counting twice.`
+            : "You can connect a device later in Settings."}
         </T>
       </Animated.View>
     </View>
@@ -470,20 +420,22 @@ export function DevicesStep() {
 }
 
 const styles = StyleSheet.create({
-  step: { paddingHorizontal: sp(1), paddingTop: sp(3), paddingBottom: sp(6) },
-  centeredStep: { flexGrow: 1, justifyContent: "center", paddingHorizontal: sp(1), paddingVertical: sp(8) },
-  display: { ...display, marginTop: sp(2), lineHeight: rem(1.75) * 1.1, color: colors.foreground },
-  body: { marginTop: sp(3), maxWidth: rem(24), lineHeight: relaxed(px(13)) },
-  ringsCard: { marginTop: sp(6), paddingHorizontal: sp(2), paddingTop: sp(3.5), paddingBottom: sp(4) },
-  ringsHeading: { paddingHorizontal: sp(1.5) },
-  rings: { marginTop: sp(4), flexDirection: "row", gap: sp(1) },
-  caption: { marginTop: sp(4) },
+  step: { paddingTop: 16, paddingBottom: 28 },
+  centeredStep: { flexGrow: 1, justifyContent: "center", paddingVertical: 24 },
+  display: { marginTop: 13, letterSpacing: -2.4 },
+  body: { marginTop: 14, lineHeight: 23, maxWidth: 337, letterSpacing: -0.2 },
+  overview: { marginTop: -14, paddingHorizontal: 16, paddingVertical: 4 },
+  overviewIcon: { height: 35, width: 35, alignItems: "center", justifyContent: "center", borderRadius: 12 },
+  overviewRow: { flexDirection: "row", alignItems: "center", gap: 11, minHeight: 63, paddingVertical: 10 },
+  overviewValue: { flexShrink: 1, marginLeft: "auto", textAlign: "right" },
+  divider: { borderTopWidth: 1, borderTopColor: white(0.08) },
+  caption: { marginTop: 16, textAlign: "center" },
   notice: { marginBottom: sp(3), borderRadius: radius.xl, borderWidth: 1, paddingHorizontal: sp(3), paddingVertical: sp(2) },
   snug: { lineHeight: rem(0.75) * 1.375 },
   listLabel: { marginBottom: sp(2), paddingHorizontal: sp(0.5) },
   list: { gap: sp(2) },
-  source: { overflow: "hidden", borderRadius: radius["2xl"], borderWidth: 1, borderColor: white(0.1), backgroundColor: white(0.025) },
-  sourceSoon: { borderStyle: "dashed", backgroundColor: "transparent" },
+  source: { ...panel, overflow: "hidden", borderRadius: 21 },
+  sourceSoon: { opacity: 0.8 },
   sourceRow: { flexDirection: "row", alignItems: "center", gap: sp(3), padding: sp(3.5) },
   sourceTile: { width: sp(10), height: sp(10), alignItems: "center", justifyContent: "center", borderRadius: radius.xl, borderWidth: 1 },
   dimTile: { opacity: 0.45 },
@@ -492,7 +444,7 @@ const styles = StyleSheet.create({
   sourceName: { lineHeight: rem(0.875) * 1.25 },
   sourceDevices: { marginTop: sp(1), lineHeight: rem(0.75) * 1.375 },
   pill: {
-    minHeight: rem(2.25),
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -506,7 +458,7 @@ const styles = StyleSheet.create({
   rowError: { paddingHorizontal: sp(3.5), paddingBottom: sp(3) },
   form: { gap: sp(1.5), borderTopWidth: 1, borderTopColor: white(0.07), paddingHorizontal: sp(3.5), paddingTop: sp(3), paddingBottom: sp(3.5) },
   input: {
-    minHeight: sp(10),
+    minHeight: 46,
     paddingHorizontal: sp(3),
     paddingVertical: sp(2),
     borderRadius: radius.lg,
@@ -517,6 +469,6 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.regular,
     fontSize: rem(1),
   },
-  formActions: { marginTop: sp(1.5), flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(3) },
+  formActions: { flexWrap: "wrap", marginTop: sp(1.5), flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(3) },
   footnote: { marginTop: sp(4), paddingHorizontal: sp(0.5), lineHeight: relaxed(rem(0.75)) },
 })

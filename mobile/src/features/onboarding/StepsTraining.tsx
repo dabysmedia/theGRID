@@ -1,6 +1,5 @@
-/**
- * Training goal, frequency and split. Port of src/components/onboarding/StepsTraining.tsx.
- */
+import { setGlass, setInk } from "./glass"
+import { barSheen, inset } from "~/features/hub/glass"
 import { BicepsFlexed, Check, HeartPulse, Weight, type LucideIcon } from "lucide-react-native"
 import { useEffect } from "react"
 import { StyleSheet, View } from "react-native"
@@ -16,7 +15,6 @@ import {
   resolveStyleForGoal,
   sampleSessions,
   sampleWeek,
-  splitReason,
   trainingWeekdays,
   type TrainingGoal,
 } from "@/lib/onboarding/training"
@@ -28,19 +26,18 @@ import {
   CardHeading,
   ChoiceCard,
   Chip,
-  DetailBlock,
   Reading,
   SessionTiles,
   StepHeading,
   Tick,
   describeWeek,
-  heroCard,
+  areaCard,
   relaxed,
   rise,
   useArea,
   useWizard,
 } from "~/features/onboarding/parts"
-import { colors, mutedFg, px, radius, rem, sp, tint, wash, white } from "~/theme"
+import { colors, mutedFg, px, rem, sp, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { ease, easeOut } from "~/ui/motion"
 import { Press } from "~/ui/Press"
@@ -64,7 +61,7 @@ function prescriptionOf(style: TrainingStyle): { label: string; value: string }[
   return [
     { label: "Sets", value: definition.workingSetTarget != null ? String(definition.workingSetTarget) : "Auto" },
     { label: "Reps", value: repMin === repMax ? String(repMin) : `${repMin}–${repMax}` },
-    { label: "RIR", value: String(rules?.targetRir ?? 2) },
+    { label: "Reps left", value: String(rules?.targetRir ?? 2) },
   ]
 }
 
@@ -72,9 +69,8 @@ export function TrainingGoalStep() {
   const { draft, update, prefill } = useWizard()
   return (
     <View style={styles.step}>
-      <StepHeading step="training-goal" title="What are you training for?">
-        This sets how the workout coach programs every set: the reps it asks for, how many sets, and how close to
-        failure you go.
+      <StepHeading step="training-goal" title="Your training goal">
+        Pick a priority to set your reps, working sets and how close to failure you train.
       </StepHeading>
       <View accessibilityRole="radiogroup" accessibilityLabel="Training goal" style={styles.list}>
         {TRAINING_GOALS.map((goal, index) => {
@@ -98,9 +94,10 @@ export function TrainingGoalStep() {
                   {keepsStyle ? TRAINING_STYLE_DEFINITIONS[style].shortLabel : definition.prescription}
                 </Chip>
               }
-              detail={
-                <DetailBlock>
-                  <T v="hudMicro">
+              centered
+              footer={selected ? (
+                <View style={styles.prescription}>
+                  <T size={12} w="medium" c="#bec7cf">
                     {keepsStyle
                       ? `Keeps your ${TRAINING_STYLE_DEFINITIONS[style].label} style`
                       : `Coach set to ${TRAINING_STYLE_DEFINITIONS[style].label}`}
@@ -108,7 +105,7 @@ export function TrainingGoalStep() {
                   <View style={styles.readings}>
                     {prescriptionOf(style).map((reading) => (
                       <View key={reading.label} style={styles.reading}>
-                        <T v="hudMicro" numberOfLines={1}>
+                        <T v="hudLabel" size={10} numberOfLines={1}>
                           {reading.label}
                         </T>
                         <T v="base" w="bold" tabular numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.readingValue}>
@@ -117,8 +114,8 @@ export function TrainingGoalStep() {
                       </View>
                     ))}
                   </View>
-                </DetailBlock>
-              }
+                </View>
+              ) : null}
             />
           )
         })}
@@ -130,18 +127,17 @@ export function TrainingGoalStep() {
 /* ─── frequency ──────────────────────────────────────────── */
 
 const FREQUENCY_NOTE: Record<number, string> = {
-  2: "Two solid sessions is enough to keep building. Rest days sit between them.",
-  3: "The classic. Every other day, with the weekend free.",
-  4: "Two on, one off, two on. Room to recover without long gaps.",
-  5: "A serious week. Two rest days keep it sustainable.",
-  6: "Six days a week. Sleep and food have to keep up with this.",
+  2: "Two sessions with several recovery days between them.",
+  3: "Train every other weekday and keep the weekend free.",
+  4: "Two days on, a midweek break, then two more sessions.",
+  5: "A midweek break and a rest day on Sunday.",
+  6: "Six sessions with one full day off.",
 }
 
-const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"]
+const WEEKDAY_LETTERS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 /** A number to pick, set like a day on the hub calendar: a ring marks the choice (`.ob-pick`). */
 function DayPick({ option, selected, onPress }: { option: number; selected: boolean; onPress: () => void }) {
-  const { color } = useArea()
   return (
     <Press
       onPress={onPress}
@@ -152,12 +148,10 @@ function DayPick({ option, selected, onPress }: { option: number; selected: bool
       accessibilityLabel={`${option} days`}
       style={[
         styles.pick,
-        selected
-          ? { borderColor: color, boxShadow: `0 0 16px -3px ${wash(color, 60)}` }
-          : { borderColor: "transparent" },
+        selected ? setGlass : inset,
       ]}
     >
-      <T v="base" w="semibold" tabular c={selected ? colors.foreground : colors.mutedForeground}>
+      <T size={21} w="bold" tabular c={selected ? setInk : "#acb6bf"}>
         {option}
       </T>
     </Press>
@@ -166,7 +160,6 @@ function DayPick({ option, selected, onPress }: { option: number; selected: bool
 
 /** One slot of the week: a lit disc with a check on a training day, a dot on a rest day. */
 function WeekMark({ on, label, index }: { on: boolean; label: string; index: number }) {
-  const { color } = useArea()
   const lit = useSharedValue(on ? 1 : 0)
   useEffect(() => {
     lit.value = withDelay(index * 28, withTiming(on ? 1 : 0, { duration: 320, easing: ease, reduceMotion: ReduceMotion.System }))
@@ -183,18 +176,14 @@ function WeekMark({ on, label, index }: { on: boolean; label: string; index: num
         <Animated.View
           style={[
             styles.markLit,
-            {
-              backgroundColor: color,
-              backgroundImage: `linear-gradient(160deg, ${tint(color, 62)}, ${color})`,
-              boxShadow: `0 0 12px ${wash(color, 38)}`,
-            },
+            setGlass,
             bloom,
           ]}
         >
-          <Check size={sp(3.5)} color="#000000" strokeWidth={3} />
+          <Check size={sp(3.5)} color={setInk} strokeWidth={2.6} />
         </Animated.View>
       </View>
-      <T size={px(10)} w={on ? "semibold" : "regular"} c={on ? colors.foreground : mutedFg(0.65)} numberOfLines={1}>
+      <T size={px(10)} w={on ? "semibold" : "regular"} c={on ? colors.foreground : "#96a3b0"} numberOfLines={1}>
         {label}
       </T>
     </View>
@@ -211,7 +200,7 @@ function DayBar({ on, index }: { on: boolean; index: number }) {
   const grow = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }))
   return (
     <View style={styles.bar}>
-      <Animated.View style={[styles.barFill, { backgroundColor: color, transformOrigin: "left" }, grow]} />
+      <Animated.View style={[styles.barFill, barSheen, { backgroundColor: color, transformOrigin: "left" }, grow]} />
     </View>
   )
 }
@@ -231,13 +220,13 @@ export function FrequencyStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="frequency" title={`How many days a ${period} can you train?`}>
-        Pick what you can keep up in a normal {period}, not your best one. This becomes your workout goal.
+      <StepHeading step="frequency" title="Training frequency">
+        Set a goal you can repeat. You’ll choose the exact days after saving your plan.
       </StepHeading>
 
       <Animated.View entering={rise(2)}>
-        <T v="hudMicro" style={styles.fieldLabel}>
-          Days a {period}
+        <T v="hudLabel" size={11} style={styles.fieldLabel}>
+          Days per {period}
         </T>
         <View accessibilityRole="radiogroup" accessibilityLabel={`Training days per ${period}`} style={styles.picks}>
           {options.map((option) => (
@@ -246,7 +235,8 @@ export function FrequencyStep() {
                 option={option}
                 selected={days === option}
                 onPress={() => {
-                  if (days !== option) haptic("select")
+                  if (days === option) return
+                  haptic("select")
                   update({ trainingDays: option, split: null })
                 }}
               />
@@ -256,15 +246,16 @@ export function FrequencyStep() {
       </Animated.View>
 
       {/* The hub's training instrument, showing the week this sets. */}
-      <Animated.View entering={rise(3)} style={[heroCard(color), styles.weekCard]} accessibilityLiveRegion="polite">
-        <CardHeading title={onRotation ? "Each rotation" : "A normal week"}>
-          <Tick value={days}>
-            <T size={px(11)} w="semibold" tabular>
-              {days}
-            </T>
-          </Tick>
-          <Reading> sessions</Reading>
+      <Animated.View entering={rise(3)} style={[areaCard(color, true), styles.weekCard]} accessibilityLiveRegion="polite">
+        <CardHeading title={onRotation ? "Session order" : "Sample week"}>
+          <Reading>{onRotation ? "Work rotation" : `${7 - days} rest ${days === 6 ? "day" : "days"}`}</Reading>
         </CardHeading>
+        <View style={styles.frequency}>
+          <Tick value={days}>
+            <T size={48} tabular w="bold" style={styles.days}>{days}</T>
+          </Tick>
+          <T size={15} c="#c5ced5">sessions per {period}</T>
+        </View>
 
         <View style={styles.marks} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {slots.map((slot, index) => (
@@ -279,7 +270,7 @@ export function FrequencyStep() {
         </View>
 
         <T v="xs" c={colors.mutedForeground} style={styles.note}>
-          {onRotation ? "Counted across your work rotation, so shift days do not break the streak." : FREQUENCY_NOTE[days]}
+          {onRotation ? "Your goal follows your work rotation, even when your shift days change." : FREQUENCY_NOTE[days]}
         </T>
       </Animated.View>
     </View>
@@ -299,8 +290,8 @@ export function SplitStep() {
 
   return (
     <View style={styles.step}>
-      <StepHeading step="split" title={`${TRAINING_SPLIT_DEFINITIONS[recommended].label} fits ${days} days best`}>
-        {splitReason(recommended, days, period)}
+      <StepHeading step="split" title="Choose your split">
+        Training {days} days per {period} to {TRAINING_GOAL_DEFINITIONS[goal].label.toLowerCase()}. Select a split to preview your sessions.
       </StepHeading>
 
       <View accessibilityRole="radiogroup" accessibilityLabel="Training split" style={styles.list}>
@@ -315,20 +306,13 @@ export function SplitStep() {
             : `Sample week: ${describeWeek(week)}`
           return (
             <View key={option.split}>
-              {index === 1 ? (
-                <Animated.View entering={rise(3)}>
-                  <T v="hudMicro" style={styles.orOwn}>
-                    Or choose your own
-                  </T>
-                </Animated.View>
-              ) : null}
               <ChoiceCard
-                index={2 + index + (index > 0 ? 1 : 0)}
+                index={2 + index}
                 selected={chosen === option.split}
                 onSelect={() => update({ split: option.split === recommended ? null : option.split })}
                 title={definition.label}
                 description={option.note}
-                accessibilityLabel={`${definition.label}. ${option.note}. ${spoken}.`}
+                accessibilityLabel={`${definition.label}. ${isRecommended ? "Recommended. " : ""}${option.note}. ${spoken}.`}
                 badge={
                   isRecommended ? (
                     <Chip>Recommended</Chip>
@@ -338,7 +322,7 @@ export function SplitStep() {
                     <Chip tone="quiet">Current</Chip>
                   ) : null
                 }
-                footer={<SessionTiles week={week} compact={!isRecommended} />}
+                footer={chosen === option.split ? <SessionTiles week={week} /> : undefined}
               />
             </View>
           )
@@ -349,34 +333,22 @@ export function SplitStep() {
 }
 
 const styles = StyleSheet.create({
-  step: { paddingHorizontal: sp(1), paddingTop: sp(3), paddingBottom: sp(6) },
-  list: { gap: sp(2) },
-  readings: { marginTop: sp(2), flexDirection: "row", gap: sp(1.5) },
-  reading: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: white(0.07),
-    backgroundColor: white(0.03),
-    paddingHorizontal: sp(2.5),
-    paddingVertical: sp(2),
-  },
-  readingValue: { marginTop: sp(0.5), lineHeight: rem(1) * 1.25 },
-  fieldLabel: { marginBottom: sp(2), paddingHorizontal: sp(0.5) },
-  picks: { flexDirection: "row", gap: sp(2) },
+  step: { paddingTop: 16, paddingBottom: 28 },
+  list: { gap: 11 },
+  prescription: { paddingTop: 12, borderTopWidth: 1, borderTopColor: white(0.09) },
+  readings: { marginTop: 10, flexDirection: "row", gap: 6 },
+  reading: { ...inset, flex: 1, minWidth: 0, borderRadius: 13, paddingHorizontal: 8, paddingVertical: 9, alignItems: "center" },
+  readingValue: { marginTop: 2, lineHeight: 24 },
+  fieldLabel: { marginBottom: 10 },
+  picks: { flexDirection: "row", gap: 9 },
   pickSlot: { flex: 1, minWidth: 0, alignItems: "center" },
   pick: {
-    width: "100%",
-    maxWidth: sp(12),
-    aspectRatio: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 999,
-    borderWidth: 2,
-    backgroundColor: white(0.05),
+    width: "100%", maxWidth: 74, minHeight: 56, alignItems: "center", justifyContent: "center",
+    borderRadius: 17, borderWidth: 1, borderColor: white(0.12),
   },
-  weekCard: { marginTop: sp(4), padding: sp(3.5) },
+  weekCard: { marginTop: 22, padding: 17 },
+  frequency: { marginTop: 14, flexDirection: "row", alignItems: "baseline", gap: 9 },
+  days: { lineHeight: 54, letterSpacing: -2 },
   marks: { marginTop: sp(3), flexDirection: "row", gap: sp(1) },
   markSlot: { flex: 1, minWidth: 0, alignItems: "center", gap: sp(1) },
   mark: { width: "100%", maxWidth: sp(9), aspectRatio: 1 },
@@ -397,5 +369,4 @@ const styles = StyleSheet.create({
   bar: { flex: 1, minWidth: 0, height: sp(1.5), overflow: "hidden", borderRadius: 999, backgroundColor: white(0.08) },
   barFill: { flex: 1, borderRadius: 999 },
   note: { marginTop: sp(2.5), minHeight: sp(8), lineHeight: relaxed(rem(0.75)) },
-  orOwn: { marginBottom: sp(2), marginTop: sp(4), paddingHorizontal: sp(0.5) },
 })

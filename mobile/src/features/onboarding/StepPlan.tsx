@@ -1,13 +1,9 @@
-/**
- * The plan: a short "building your plan" beat, then maintenance, pace, the
- * daily target as a dial and the macros. Port of src/components/onboarding/StepPlan.tsx.
- */
-import { Check, Flame, Minus, Plus, RotateCcw } from "lucide-react-native"
+/** The daily target, its inputs and the macro editor. */
+import { barSheen, glassControl } from "~/features/hub/glass"
+import { Flame, Minus, Plus, RotateCcw } from "lucide-react-native"
 import { useEffect, useId, useState } from "react"
-import { StyleSheet, TextInput, View } from "react-native"
+import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native"
 import Animated, {
-  Easing,
-  FadeIn,
   ReduceMotion,
   useAnimatedProps,
   useAnimatedStyle,
@@ -43,7 +39,6 @@ import {
   StepHeading,
   Tick,
   areaCard,
-  heroCard,
   relaxed,
   rise,
   stepOnGrid,
@@ -53,12 +48,9 @@ import {
 import { colors, px, radius, rem, sp, wash, white } from "~/theme"
 import { haptic } from "~/ui/haptics"
 import { absoluteFill } from "~/ui/layout"
-import { ease, useCountUp } from "~/ui/motion"
+import { ease } from "~/ui/motion"
 import { Press } from "~/ui/Press"
 import { T, fontFamily } from "~/ui/Text"
-
-/** How long the plan "works" before it is shown. Enough to register, not to wait on. */
-const CALCULATING_MS = 2400
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
@@ -93,87 +85,6 @@ function DialTicks() {
   )
 }
 
-/* ─── calculating ────────────────────────────────────────── */
-
-function Calculating({ lines }: { lines: string[] }) {
-  const { color, ink } = useArea()
-  const size = rem(8.5)
-  const progress = useSharedValue(0)
-  useEffect(() => {
-    progress.value = withTiming(1, {
-      duration: CALCULATING_MS,
-      easing: Easing.bezier(0.45, 0.05, 0.25, 1),
-      reduceMotion: ReduceMotion.System,
-    })
-  }, [progress])
-  const arc = useAnimatedProps(() => ({ strokeDashoffset: DIAL_CIRCUMFERENCE * (1 - progress.value) }))
-  const percent = useCountUp(100, { durationMs: CALCULATING_MS })
-
-  return (
-    <View style={styles.calculating} accessibilityRole="progressbar" accessibilityLabel="Building your plan">
-      <View style={{ width: size, height: size }}>
-        <View style={[styles.dialGlow, { backgroundImage: `radial-gradient(circle, ${wash(color, 22)} 0%, ${wash(color, 0)} 70%)` }]} />
-        <Svg width={size} height={size} viewBox="0 0 120 120" style={styles.rotated}>
-          <DialTicks />
-          <Circle cx={60} cy={60} r={DIAL_RADIUS} fill="none" stroke={white(0.07)} strokeWidth={7} />
-          <AnimatedCircle
-            cx={60}
-            cy={60}
-            r={DIAL_RADIUS}
-            fill="none"
-            stroke={color}
-            strokeOpacity={0.16}
-            strokeWidth={12}
-            strokeLinecap="round"
-            strokeDasharray={DIAL_CIRCUMFERENCE}
-            animatedProps={arc}
-          />
-          <AnimatedCircle
-            cx={60}
-            cy={60}
-            r={DIAL_RADIUS}
-            fill="none"
-            stroke={color}
-            strokeWidth={7}
-            strokeLinecap="round"
-            strokeDasharray={DIAL_CIRCUMFERENCE}
-            animatedProps={arc}
-          />
-        </Svg>
-        <View style={styles.dialCenter} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <View style={styles.percentRow}>
-            <T size={rem(1.75)} w="semibold" tabular style={styles.percent}>
-              {Math.round(percent ?? 0)}
-            </T>
-            <T v="sm" w="medium" c={colors.mutedForeground}>
-              %
-            </T>
-          </View>
-        </View>
-      </View>
-      <T size={rem(1.375)} w="semibold" c={ink} style={styles.calcTitle}>
-        Building your plan
-      </T>
-      <View style={styles.calcLines}>
-        {lines.map((line, index) => (
-          <Animated.View
-            key={line}
-            entering={FadeIn.duration(420).easing(ease).delay(200 + Math.round(index * (CALCULATING_MS / (lines.length + 0.6))))}
-            style={styles.calcLine}
-          >
-            <View style={[styles.calcCheck, { borderColor: wash(color, 28), backgroundColor: wash(color, 10) }]}>
-              <Check size={sp(3)} color={color} strokeWidth={3} />
-            </View>
-            <T v="xs" c={colors.mutedForeground}>
-              {line}
-            </T>
-          </Animated.View>
-        ))}
-      </View>
-    </View>
-  )
-}
-
 /* ─── calorie dial ───────────────────────────────────────── */
 
 /**
@@ -185,7 +96,8 @@ function CalorieDial({ calories, maintenance, onChange }: { calories: number; ma
   const gradientId = "obDial" + useId().replace(/[^a-zA-Z0-9]/g, "")
   const [text, setText] = useState<string | null>(null)
   const { min, max } = TARGET_LIMITS.calories
-  const size = rem(10)
+  const { width } = useWindowDimensions()
+  const size = Math.max(124, Math.min(width - 202, 190))
   const clamp = (n: number) => Math.max(min, Math.min(max, n))
   const parse = (raw: string) => {
     const parsed = Number.parseFloat(raw)
@@ -270,7 +182,7 @@ function CalorieDial({ calories, maintenance, onChange }: { calories: number; ma
               style={styles.dialValue}
             >
               <Tick value={calories}>
-                <T size={rem(2)} w="semibold" tabular style={styles.dialNumber}>
+                <T size={size * 0.19} w="bold" tabular style={styles.dialNumber} maxFontSizeMultiplier={1.1}>
                   {shown}
                 </T>
               </Tick>
@@ -311,17 +223,10 @@ function CalorieDial({ calories, maintenance, onChange }: { calories: number; ma
 
 export function PlanStep() {
   const { draft, update, plan } = useWizard()
-  const [calculating, setCalculating] = useState(!draft.planRevealed)
 
   useEffect(() => {
-    if (!calculating) return
-    const timer = setTimeout(() => {
-      setCalculating(false)
-      update({ planRevealed: true })
-      haptic("light")
-    }, CALCULATING_MS + 250)
-    return () => clearTimeout(timer)
-  }, [calculating, update])
+    if (!draft.planRevealed) update({ planRevealed: true })
+  }, [draft.planRevealed, update])
 
   if (!plan || !draft.mode) {
     return (
@@ -330,18 +235,6 @@ export function PlanStep() {
           Go back and finish the earlier steps, then your plan will be worked out here.
         </StepHeading>
       </View>
-    )
-  }
-
-  if (calculating) {
-    return (
-      <Calculating
-        lines={
-          plan.source === "measured" && plan.measured
-            ? [`Reading ${plan.measured.completeDays} days of your food log`, "Fitting your weight trend", "Balancing your macros"]
-            : ["Estimating your resting metabolism", "Adding your daily activity", "Balancing your macros"]
-        }
-      />
     )
   }
 
@@ -369,13 +262,13 @@ function MacroShare({ share, color, index }: { share: number; color: string; ind
     flex.value = withTiming(share, { duration: 520, easing: ease, reduceMotion: ReduceMotion.System })
   }, [flex, share])
   const style = useAnimatedStyle(() => ({ flexGrow: flex.value, transform: [{ scaleX: grow.value }] }))
-  return <Animated.View style={[styles.macroShare, { backgroundColor: color, transformOrigin: "left" }, style]} />
+  return <Animated.View style={[styles.macroShare, barSheen, { backgroundColor: color, transformOrigin: "left" }, style]} />
 }
 
 function PlanReveal({ plan, mode }: { plan: DerivedPlan; mode: CalorieGoalMode }) {
   const { draft, update, prefill } = useWizard()
   const { color } = useArea()
-  const maintenanceShown = useCountUp(plan.maintenanceKcal, { durationMs: 1100 })
+  const { width } = useWindowDimensions()
   const { targets } = plan
   const shares = macroCalorieShares(targets)
   const targetError = validateMacroTargets(targets)
@@ -390,50 +283,64 @@ function PlanReveal({ plan, mode }: { plan: DerivedPlan; mode: CalorieGoalMode }
 
   return (
     <View style={styles.step}>
-      <StepHeading step="plan" title="Here are your numbers" />
-
-      <Animated.View entering={rise(1)} style={heroCard(color)}>
-        {/* What you burn */}
-        <View style={styles.section} accessibilityLabel="Maintenance calories">
+      <StepHeading step="plan" title="Your daily targets" />
+      <Animated.View entering={rise(1)} style={areaCard(color, true)}>
+        {/* What you eat */}
+        <View style={styles.section} accessibilityLabel="Daily target">
           <View style={styles.sectionHead}>
-            <T v="hudMicro">Maintenance</T>
-            <Chip tone={plan.source === "measured" ? "area" : "quiet"}>{plan.source === "measured" ? "Measured" : "Estimated"}</Chip>
+            <T v="hudTitle" c="#ffad89" style={styles.phase}>{mode} · {width < 380 ? "Target" : "Daily calories"}</T>
+            {plan.edited ? <Chip tone="quiet">Edited</Chip> : <Chip>Recommended</Chip>}
           </View>
-          <View style={styles.maintenanceRow}>
-            <T size={rem(1.75)} w="semibold" tabular style={styles.maintenance}>
-              {(Math.round((maintenanceShown ?? 0) / 10) * 10).toLocaleString("en-US")}
-            </T>
-            <T v="xs" c={colors.mutedForeground}>
-              cal a day
-            </T>
+          <View style={styles.dialWrap}>
+            <CalorieDial calories={targets.calories} maintenance={plan.maintenanceKcal} onChange={(value) => edit("calories", value)} />
           </View>
-          <T v="xs" c={colors.mutedForeground} style={styles.explain}>
-            {plan.source === "measured" && plan.measured
-              ? `Read from ${plan.measured.completeDays} fully logged days of food against your weight trend. This is what your body has actually been burning.`
-              : "Estimated from your resting metabolism (Mifflin-St Jeor) and your activity. A measured figure replaces it once you have a few weeks of food and weigh-ins logged."}
-          </T>
-          {plan.measured ? (
-            <AreaSegmented
-              style={styles.sourcePick}
-              label="Maintenance source"
-              value={plan.source}
-              onChange={(source) => update({ maintenanceSource: source, customTargets: null })}
-              options={[
-                {
-                  value: "measured" as const,
-                  label: "Your data",
-                  sub: `${(Math.round(plan.measured.kcal / 10) * 10).toLocaleString("en-US")} cal`,
-                },
-                { value: "formula" as const, label: "Formula", sub: `${plan.formulaKcal.toLocaleString("en-US")} cal` },
-              ]}
-            />
+          <View style={styles.gapLine}>
+            <Tick value={targets.calories}>
+              <T v="xs" w="medium" style={styles.center}>
+                {gap === 0 ? "At maintenance" : `${Math.abs(gap).toLocaleString("en-US")} cal ${gap < 0 ? "under" : "over"} maintenance`}
+              </T>
+            </Tick>
+            {mode !== "maintain" && !plan.edited ? (
+              <T v="xs" c="#b8bec6">
+                {"  "}
+                {signed(perWeek, 1)} {unitLabel} a week
+              </T>
+            ) : null}
+          </View>
+          <View style={styles.notchKey}>
+            <View style={[styles.notchSwatch, { backgroundColor: GOAL_LINE }]} />
+            <T size={12} c="#b7c2ce">Maintenance · {plan.maintenanceKcal.toLocaleString("en-US")} cal</T>
+          </View>
+          {plan.target.limited && !plan.edited ? (
+            <T size={px(11)} c={colors.mutedForeground} style={[styles.center, styles.limited]}>
+              Your recommended deficit is capped at 25% of maintenance.
+            </T>
           ) : null}
         </View>
 
+        <View style={[styles.section, styles.divided]}>
+          <CardHeading title="Macros">
+            <Reading>
+              {MACRO_ORDER.map((macro, index) => (
+                <T key={macro} size={px(11)} c={colors.mutedForeground}>
+                  {index > 0 ? " · " : null}
+                  <T size={px(11)} w="semibold" tabular>
+                    {targets[macro]}
+                  </T>{" "}
+                  <T size={px(11)} w="bold" c={MACRO_COLOR[macro]}>
+                    {MACRO_LETTER[macro]}
+                  </T>
+                </T>
+              ))}
+            </Reading>
+          </CardHeading>
+
+          <MacroBar shares={shares} />
+        </View>
         {/* How fast */}
         {mode !== "maintain" ? (
           <View style={[styles.section, styles.divided]}>
-            <T v="hudMicro" style={styles.paceLabel}>
+            <T v="hudLabel" size={11} style={styles.paceLabel}>
               {mode === "cut" ? "How fast to lose" : "How fast to gain"}
             </T>
             <AreaSegmented
@@ -449,76 +356,26 @@ function PlanReveal({ plan, mode }: { plan: DerivedPlan; mode: CalorieGoalMode }
           </View>
         ) : null}
 
-        {/* What you eat */}
-        <View style={[styles.section, styles.divided]} accessibilityLabel="Daily target">
-          <View style={styles.sectionHead}>
-            <T v="hudMicro">Daily target</T>
-            {plan.edited ? <Chip tone="quiet">Edited</Chip> : <Chip>Recommended</Chip>}
-          </View>
-          <View style={styles.dialWrap}>
-            <CalorieDial calories={targets.calories} maintenance={plan.maintenanceKcal} onChange={(value) => edit("calories", value)} />
-          </View>
-          <View style={styles.gapLine}>
-            <Tick value={targets.calories}>
-              <T v="xs" w="medium" style={styles.center}>
-                {gap === 0 ? "At maintenance" : `${Math.abs(gap).toLocaleString("en-US")} cal ${gap < 0 ? "under" : "over"} maintenance`}
-              </T>
-            </Tick>
-            {mode !== "maintain" && !plan.edited ? (
-              <T v="xs" c={colors.mutedForeground}>
-                {" · "}
-                {signed(perWeek, 1)} {unitLabel} a week
-              </T>
-            ) : null}
-          </View>
-          <View style={styles.notchKey}>
-            <View style={[styles.notchSwatch, { backgroundColor: GOAL_LINE }]} />
-            <T v="hudCaption">marks your maintenance</T>
-          </View>
-          {plan.target.limited && !plan.edited ? (
-            <T size={px(11)} c={colors.mutedForeground} style={[styles.center, styles.limited]}>
-              Softened: theGRID never recommends cutting more than a quarter below maintenance.
-            </T>
-          ) : null}
-        </View>
       </Animated.View>
 
-      {/* Macros */}
       <Animated.View entering={rise(2)} style={[areaCard(color), styles.macros]} accessibilityLabel="Daily targets">
-        <CardHeading title="Macros">
-          <Reading>
-            {MACRO_ORDER.map((macro, index) => (
-              <T key={macro} size={px(11)} c={colors.mutedForeground}>
-                {index > 0 ? " · " : null}
-                <T size={px(11)} w="semibold" tabular>
-                  {targets[macro]}
-                </T>{" "}
-                <T size={px(11)} w="bold" c={MACRO_COLOR[macro]}>
-                  {MACRO_LETTER[macro]}
-                </T>
-              </T>
-            ))}
-          </Reading>
-        </CardHeading>
-
-        <MacroBar shares={shares} />
-
+        <CardHeading title="Adjust macros"><Reading>Grams per day</Reading></CardHeading>
         <View style={styles.macroList}>
           {MACRO_ORDER.map((macro, index) => (
             <View key={macro} style={[styles.macroRow, index > 0 && styles.macroDivider]}>
-              <View style={[styles.letter, { borderColor: `${MACRO_COLOR[macro]}40`, backgroundColor: `${MACRO_COLOR[macro]}14` }]}>
+              {width >= 370 && <View style={[styles.letter, { borderColor: `${MACRO_COLOR[macro]}40`, backgroundColor: `${MACRO_COLOR[macro]}14` }]}>
                 <T v="xs" w="bold" c={MACRO_COLOR[macro]}>
                   {MACRO_LETTER[macro]}
                 </T>
-              </View>
+              </View>}
               <View style={styles.macroText}>
-                <T v="sm" w="semibold" style={styles.macroName}>
+                <T size={15} w="semibold" c={width < 370 ? MACRO_COLOR[macro] : colors.foreground} style={styles.macroName}>
                   {MACRO_LABEL[macro]}
                 </T>
-                <T size={px(11)} tabular c={colors.mutedForeground} numberOfLines={1} style={styles.macroSub}>
+                <T size={px(11)} tabular c="#9faab5" style={styles.macroSub}>
                   {Math.round(shares[macro] * 100)}% ·{" "}
                   {macro === "protein" && plan.weightLb > 0
-                    ? `${(targets.protein / plan.weightLb).toFixed(2)} g/lb`
+                    ? `${(targets[macro] * (prefill.weightUnit === "kg" ? LB_PER_KG : 1) / plan.weightLb).toFixed(2)} g/${unitLabel}`
                     : `${(targets[macro] * KCAL_PER_G[macro]).toLocaleString("en-US")} cal`}
                 </T>
               </View>
@@ -546,44 +403,77 @@ function PlanReveal({ plan, mode }: { plan: DerivedPlan; mode: CalorieGoalMode }
           {plan.edited ? (
             <Press onPress={() => update({ customTargets: null })} style={styles.pillLink} pressedScale={0.96}>
               <RotateCcw size={sp(3)} color={colors.mutedForeground} strokeWidth={2} />
-              <T size={px(11)} w="medium" c={colors.mutedForeground}>
+              <T size={12} w="medium" c="#cbd4dc">
                 Back to recommended
               </T>
             </Press>
           ) : (
-            <T v="hudCaption">Tap any number to type it.</T>
+            <T size={12} c="#abb5bf">Tap a number to type a value.</T>
           )}
           {offerSaved && savedCalories != null ? (
             <Press onPress={() => edit("calories", savedCalories)} style={styles.pillLink} pressedScale={0.96}>
-              <T size={px(11)} w="medium" c={colors.mutedForeground}>
+              <T size={12} w="medium" c="#cbd4dc">
                 Keep my current {savedCalories.toLocaleString("en-US")} cal
               </T>
             </Press>
           ) : null}
         </View>
       </Animated.View>
+      <Animated.View entering={rise(3)} style={[areaCard(GOAL_LINE), styles.maintenanceCard]}>
+        {/* What you burn */}
+        <View style={styles.section} accessibilityLabel="Maintenance calories">
+          <View style={styles.sectionHead}>
+            <T v="hudLabel" size={11}>Maintenance</T>
+            <Chip tone={plan.source === "measured" ? "area" : "quiet"}>{plan.source === "measured" ? "Measured" : "Estimated"}</Chip>
+          </View>
+          <View style={styles.maintenanceRow}>
+            <T size={rem(1.75)} w="semibold" tabular style={styles.maintenance}>
+              {plan.maintenanceKcal.toLocaleString("en-US")}
+            </T>
+            <T v="xs" c={colors.mutedForeground}>
+              cal a day
+            </T>
+          </View>
+          <T v="xs" c={colors.mutedForeground} style={styles.explain}>
+            {plan.source === "measured" && plan.measured
+              ? `Based on ${plan.measured.completeDays} days of food logs and your weight trend.`
+              : "Estimated from your resting metabolism and activity using the Mifflin-St Jeor equation."}
+          </T>
+          {plan.measured ? (
+            <AreaSegmented
+              style={styles.sourcePick}
+              label="Maintenance source"
+              value={plan.source}
+              onChange={(source) => update({ maintenanceSource: source, customTargets: null })}
+              options={[
+                {
+                  value: "measured" as const,
+                  label: "Your data",
+                  sub: `${(Math.round(plan.measured.kcal / 10) * 10).toLocaleString("en-US")} cal`,
+                },
+                { value: "formula" as const, label: "Formula", sub: `${plan.formulaKcal.toLocaleString("en-US")} cal` },
+              ]}
+            />
+          ) : null}
+        </View>
+
+      </Animated.View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  step: { paddingHorizontal: sp(1), paddingTop: sp(3), paddingBottom: sp(6) },
-  calculating: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: sp(1), paddingVertical: sp(8) },
+  step: { paddingTop: 16, paddingBottom: 28 },
+  maintenanceCard: { marginTop: 12 },
   rotated: { transform: [{ rotate: "-90deg" }] },
   dialGlow: { position: "absolute", top: "14%", left: "14%", right: "14%", bottom: "14%", borderRadius: 999 },
   dialCenter: { ...absoluteFill, alignItems: "center", justifyContent: "center" },
-  percentRow: { flexDirection: "row", alignItems: "baseline" },
-  percent: { lineHeight: rem(1.75), letterSpacing: rem(1.75) * -0.025 },
-  calcTitle: { marginTop: sp(6), letterSpacing: rem(1.375) * -0.018 },
-  calcLines: { marginTop: sp(4), gap: sp(2), alignItems: "flex-start" },
-  calcLine: { flexDirection: "row", alignItems: "center", gap: sp(2) },
-  calcCheck: { width: sp(5), height: sp(5), borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  dialRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(3.5) },
+  dialRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 4 },
   dialValue: { marginTop: sp(1), paddingHorizontal: sp(1), borderRadius: radius.lg },
-  dialNumber: { lineHeight: rem(2), letterSpacing: rem(2) * -0.025 },
+  dialNumber: { lineHeight: 38, letterSpacing: -1 },
   dialInput: {
     marginTop: sp(1),
-    width: sp(24),
+    width: 90,
     height: sp(9),
     padding: 0,
     borderBottomWidth: 1,
@@ -594,9 +484,10 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontVariant: ["tabular-nums"],
   },
-  dialUnit: { marginTop: sp(1.5) },
+  dialUnit: { marginTop: 2 },
   section: { padding: sp(3.5) },
   divided: { borderTopWidth: 1, borderTopColor: white(0.07) },
+  phase: { flexShrink: 1 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: sp(3) },
   maintenanceRow: { marginTop: sp(1.5), flexDirection: "row", alignItems: "baseline", gap: sp(1.5) },
   maintenance: { lineHeight: rem(1.75), letterSpacing: rem(1.75) * -0.025 },
@@ -610,16 +501,16 @@ const styles = StyleSheet.create({
   notchSwatch: { width: sp(2.5), height: 2, borderRadius: 999 },
   limited: { marginTop: sp(2), lineHeight: relaxed(px(11)) },
   macros: { marginTop: sp(2.5), padding: sp(3.5) },
-  macroBar: { marginTop: sp(3), height: rem(0.375), flexDirection: "row", gap: 3 },
+  macroBar: { marginTop: sp(3), height: 9, flexDirection: "row", gap: 3 },
   macroShare: { flexBasis: 0, minWidth: 0, borderRadius: 999 },
   macroList: { marginTop: sp(3) },
-  macroRow: { flexDirection: "row", alignItems: "center", gap: sp(2.5), paddingVertical: sp(2.5) },
+  macroRow: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: sp(2.5) },
   macroDivider: { borderTopWidth: 1, borderTopColor: white(0.06) },
   letter: { width: sp(8), height: sp(8), borderRadius: radius.lg, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   macroText: { flex: 1, minWidth: 0 },
   macroName: { lineHeight: rem(0.875) * 1.25 },
   macroSub: { marginTop: sp(0.5) },
-  stepper: { width: rem(8.75), flexShrink: 0 },
+  stepper: { width: "53%", minWidth: 135, maxWidth: 180 },
   error: { marginTop: sp(1) },
   macroFoot: {
     flexDirection: "row",
@@ -631,6 +522,5 @@ const styles = StyleSheet.create({
     borderTopColor: white(0.06),
     paddingTop: sp(2.5),
   },
-  /* pillLinkClass: a quiet inline link with a 32pt row. */
-  pillLink: { minHeight: sp(8), flexDirection: "row", alignItems: "center", gap: sp(1), paddingHorizontal: sp(1.5), borderRadius: radius.lg },
+  pillLink: { ...glassControl("#8b99a6"), minHeight: 44, flexDirection: "row", alignItems: "center", gap: sp(1), paddingHorizontal: sp(1.5), borderRadius: radius.lg },
 })

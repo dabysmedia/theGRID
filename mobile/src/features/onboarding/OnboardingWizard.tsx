@@ -1,20 +1,8 @@
-/**
- * Plan setup: the full-screen wizard. Port of src/components/onboarding/OnboardingWizard.tsx.
- *
- * The web floats it as a glass card over the page; here, like the hub, the
- * glass is the page itself: the hub's background, its header row (wordmark,
- * Not now, avatar), the hub rail (back, area dot, chapter, counter), one pill
- * per step in that step's area colour, the step, and the step's action. The
- * outgoing step stays mounted for a moment to slide out as the next slides in.
- *
- * A profile just made with an account also gets the app's photo step after the
- * welcome (./StepPhoto): a pane of the wizard's own, around the shared steps.
- * Once the plan is saved, every run plans its first week (./StepWeek, the weekly
- * planning wizard's steps), another pane of its own, before the last screen.
- */
+/** Full-screen plan setup. The optional profile photo and first-week planner
+ * surround the shared plan steps. Keep the outgoing pane for its exit only. */
 import MaskedViewClass from "@react-native-masked-view/masked-view"
 import { LinearGradient as Fade } from "expo-linear-gradient"
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement } from "react"
+import { useContext, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement } from "react"
 import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ViewProps } from "react-native"
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -28,16 +16,14 @@ import {
   initialDraft,
   isStepComplete,
   restoreDraft,
-  selectedSplit,
   type WizardDraft,
   type WizardStep,
 } from "@/lib/onboarding/wizard"
 import { normalizePlanMode, type PlanMode, type WeekPlanResponse } from "@/lib/week-plan"
-import { TRAINING_SPLIT_DEFINITIONS } from "@/lib/workouts/training-split"
 
 import { apiSend, useApi, useLogSaved } from "~/data/query"
 import { PROGRESS_STEPS, paneArea, type PaneKey } from "~/features/onboarding/areas"
-import { Action, StillTopGrid, WIZARD_GUTTER, WizardHeader, WizardProgress, WizardRail } from "~/features/onboarding/chrome"
+import { Action, WIZARD_GUTTER, WizardHeader, WizardProgress } from "~/features/onboarding/chrome"
 import {
   AreaProvider,
   WizardProvider,
@@ -53,12 +39,13 @@ import { ActivityStep, BodyStep, PhaseStep, WeightStep } from "~/features/onboar
 import { DevicesStep, WelcomeStep } from "~/features/onboarding/StepsIntro"
 import { FrequencyStep, SplitStep, TrainingGoalStep } from "~/features/onboarding/StepsTraining"
 import { clearDraft, clearResume, markResume, writeDraft } from "~/features/onboarding/store"
-import { plannerAction, useWeekPlanner } from "~/features/plan/WeekPlanner"
+import { PLANNER_STEPS, PLANNER_STEP_INFO, plannerAction, useWeekPlanner } from "~/features/plan/WeekPlanner"
 import { useAuthFlags } from "~/session/AuthConfig"
 import { useSession } from "~/session/SessionContext"
 import { dayKeyOf } from "~/state/ActiveDate"
 import { colors, rem } from "~/theme"
-import { AppBackground } from "~/ui/AppBackground"
+import { HubBackground } from "~/features/hub/HubBackground"
+import { LIME_INK } from "~/features/hub/glass"
 import { absoluteFill } from "~/ui/layout"
 import { ease } from "~/ui/motion"
 
@@ -130,6 +117,7 @@ export function OnboardingWizard({
   onClose,
 }: OnboardingWizardProps) {
   const insets = useSafeAreaInsets()
+  const backgroundOffset = useSharedValue(0)
   const { state } = useSession()
   const user = state.status === "signedIn" ? state.user : null
   const { accountLogin } = useAuthFlags()
@@ -149,6 +137,8 @@ export function OnboardingWizard({
     return gap && stepIndex(restored.step) > stepIndex(gap) ? { ...restored, step: gap } : restored
   })
   const [transition, setTransition] = useState<{ prev: PaneKey | null; dir: 1 | -1 }>({ prev: null, dir: 1 })
+  // A review edit visits only the dependent preview, with Back to cancel.
+  const [beforeEdit, setBeforeEdit] = useState<WizardDraft | null>(null)
   const [saveState, setSaveState] = useState<SaveState>("idle")
   const [saveError, setSaveError] = useState("")
 
@@ -270,9 +260,15 @@ export function OnboardingWizard({
       goToPhoto()
       return
     }
+    if (beforeEdit) {
+      if (current.step === "phase") return goTo("plan")
+      if (current.step === "frequency" || current.step === "training-goal") return goTo("split")
+      setBeforeEdit(null)
+      return goTo("commit")
+    }
     const following = WIZARD_STEPS[stepIndex(current.step) + 1]
     if (following) goTo(following)
-  }, [goTo, goToPhoto, prefill, withPhoto])
+  }, [beforeEdit, goTo, goToPhoto, prefill, withPhoto])
 
   const back = useCallback(() => {
     if (onPhotoRef.current) {
@@ -286,13 +282,19 @@ export function OnboardingWizard({
     }
     const current = draftRef.current.step
     if (current === "done" || saveStateRef.current === "saving" || saveStateRef.current === "saved") return
+    if (beforeEdit) {
+      setDraft(beforeEdit)
+      setBeforeEdit(null)
+      goTo("commit")
+      return
+    }
     if (withPhoto && current === AFTER_PHOTO) {
       goToPhoto()
       return
     }
     const previous = WIZARD_STEPS[stepIndex(current) - 1]
     if (previous) goTo(previous)
-  }, [goTo, goToPhoto, planner, withPhoto])
+  }, [beforeEdit, goTo, goToPhoto, planner, withPhoto])
 
   /* ── commit ── */
 
@@ -326,11 +328,11 @@ export function OnboardingWizard({
 
   /* ── chrome ── */
 
-  // Not on the first week either: it has its own "Skip for now", and the plan is already saved.
-  const dismissible = mode !== "first" && saveState !== "saving" && step !== "done" && !onWeek
+  // After saving there is only the optional schedule to skip.
+  const dismissible = mode !== "first" && saveState !== "saving" && saveState !== "saved" && step !== "done" && !onWeek
   const dismiss = useCallback(() => onClose("dismissed"), [onClose])
   const canGoBack = onWeek
-    ? (planner?.stepIndex ?? 0) > 0
+    ? !planner?.saving && (planner?.stepIndex ?? 0) > 0
     : onPhoto || (step !== "welcome" && step !== "done" && saveState !== "saving" && saveState !== "saved")
 
   // Android's back: a step back, then Not now; the screens underneath never see it while setup is up.
@@ -355,17 +357,24 @@ export function OnboardingWizard({
       const next = plannerAction(planner)
       return { label: next.label, onPress: next.onPress }
     }
+    if (beforeEdit) {
+      const label = step === "phase" ? "Check targets"
+        : step === "training-goal" || step === "frequency" ? "Check split" : "Return to review"
+      return { label, onPress: next }
+    }
     switch (step) {
       case "welcome":
-        return { label: mode === "first" ? "Get started" : mode === "returning" ? "Tune my plan" : "Start", onPress: next }
+        return { label: mode === "first" ? "Build my plan" : "Review my plan", onPress: next }
       case "devices":
         return { label: anyWearable ? "Continue" : "Skip for now", onPress: next }
       case "weight":
-        return { label: weightUnchanged ? "Yes, that is right" : "Continue", onPress: next }
+        return { label: weightUnchanged ? "Confirm weight" : "Continue", onPress: next }
+      case "activity":
+        return { label: "See my targets", onPress: next }
       case "plan":
         return { label: "Use this plan", onPress: next, hidden: !draft.planRevealed }
       case "split":
-        return { label: `Train ${TRAINING_SPLIT_DEFINITIONS[selectedSplit(draft)].label}`, onPress: next }
+        return { label: "Review my plan", onPress: next }
       case "commit":
         return null
       case "done":
@@ -376,16 +385,13 @@ export function OnboardingWizard({
   })()
 
   const area = paneArea(onStage)
-  // The steps that count toward progress, the photo step first when there is one.
-  const progressSteps: PaneKey[] = [...(withPhoto ? (["photo"] as const) : []), ...PROGRESS_STEPS, "week"]
-  // Position among the steps that count: 0 on the welcome, all of them on the last screen.
-  const position = onStage === "done" ? progressSteps.length : progressSteps.indexOf(onStage) + 1
-  const counter =
-    onStage === "welcome"
-      ? `${progressSteps.length} steps`
-      : onStage === "done"
-        ? "Set"
-        : `${String(position).padStart(2, "0")} / ${progressSteps.length}`
+  // Saving ends the plan sequence. Week planning has its own optional sequence.
+  const progressSteps = onWeek
+    ? PLANNER_STEPS.map((key) => ({ key, color: PLANNER_STEP_INFO[key].color }))
+    : [...(withPhoto ? ["photo" as const] : []), ...PROGRESS_STEPS].map((key) => ({ key, color: LIME_INK }))
+  const position = onWeek ? (planner?.stepIndex ?? 0) + 1 : progressSteps.findIndex(({ key }) => key === onStage) + 1
+  const counter = beforeEdit ? "Editing" : onStage === "welcome" ? "Plan setup" : onStage === "done" ? "Complete"
+    : [position, progressSteps.length].map((n) => String(n).padStart(2, "0")).join(" / ")
 
   const context: WizardContextValue = {
     draft,
@@ -396,7 +402,12 @@ export function OnboardingWizard({
     mode,
     next,
     back,
-    goTo,
+    editFromReview: (target) => {
+      setBeforeEdit(draft)
+      setSaveError("")
+      setSaveState("idle")
+      goTo(target)
+    },
     persistNow,
     resumed,
     saveState,
@@ -447,8 +458,7 @@ export function OnboardingWizard({
       accessibilityViewIsModal
       accessibilityLabel="Set up your plan"
     >
-      <AppBackground />
-      <StillTopGrid />
+      <HubBackground scrolled={backgroundOffset} />
 
       <Animated.View
         style={[
@@ -462,10 +472,14 @@ export function OnboardingWizard({
           frameStyle,
         ]}
       >
-        {/* The hub's header row: wordmark, Not now, avatar. */}
         <WizardHeader
+          editing={beforeEdit != null}
+          onBack={canGoBack ? back : undefined}
+          counter={counter}
           close={
-            dismissible
+            onWeek && !planner?.saving
+              ? { text: "Skip schedule", label: "Skip planning for now", onPress: weekPane.skip, skip: true }
+              : dismissible && !beforeEdit
               ? {
                   text: mode === "redo" ? "Close" : "Not now",
                   label: mode === "redo" ? "Close without saving" : "Not now",
@@ -473,46 +487,38 @@ export function OnboardingWizard({
                 }
               : null
           }
-          user={user}
         />
 
-        {/* The hub's rail: back chevron, status dot and where you are. */}
-        <WizardRail chapter={area.chapter} counter={counter} color={area.color} canGoBack={canGoBack} onBack={back} />
-
-        <WizardProgress
-          steps={progressSteps.map((item) => ({ key: item, color: paneArea(item).color }))}
-          position={position}
-          current={onStage !== "done"}
-          label="Setup progress"
-          valueText={
-            onStage === "welcome"
-              ? "Not started"
-              : onStage === "done"
-                ? "Finished"
-                : `Step ${position} of ${progressSteps.length}: ${area.chapter}`
-          }
-        />
+        {onStage !== "welcome" && onStage !== "done" && (
+          <WizardProgress
+            steps={progressSteps}
+            position={position}
+            current
+            label={onWeek ? "Schedule progress" : "Setup progress"}
+            valueText={`Step ${position} of ${progressSteps.length}, ${area.chapter}`}
+          />
+        )}
 
         <WizardProvider value={context}>
           <WeekPaneContext.Provider value={weekPane}>
-          <View style={styles.stage} onLayout={onStageLayout}>
-            {Platform.OS === "web" ? (
-              stagePanes
-            ) : (
-              <MaskedView
-                style={styles.stageMask}
-                maskElement={
-                  <Fade
-                    colors={["transparent", "#000", "#000", "transparent"]}
-                    locations={[0, fadeTop, fadeBottom, 1]}
-                    style={StyleSheet.absoluteFill}
-                  />
-                }
-              >
-                {stagePanes}
-              </MaskedView>
-            )}
-          </View>
+            <View style={styles.stage} onLayout={onStageLayout}>
+              {Platform.OS === "web" ? (
+                stagePanes
+              ) : (
+                <MaskedView
+                  style={styles.stageMask}
+                  maskElement={
+                    <Fade
+                      colors={["transparent", "#000", "#000", "transparent"]}
+                      locations={[0, fadeTop, fadeBottom, 1]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  }
+                >
+                  {stagePanes}
+                </MaskedView>
+              )}
+            </View>
           </WeekPaneContext.Provider>
         </WizardProvider>
 
@@ -521,7 +527,7 @@ export function OnboardingWizard({
           onPress={action?.onPress}
           hidden={actionHidden}
           complete={complete}
-          color={area.color}
+          secondary={onPhoto ? !user?.avatarUrl : onStage === "devices" && !anyWearable}
           arrow={onStage !== "done"}
         />
       </Animated.View>
@@ -533,6 +539,7 @@ export function OnboardingWizard({
 
 /** One step's pane. The outgoing one stays a moment to slide out; the incoming one slides in. */
 function Pane({ step, active, dir }: { step: PaneKey; active: boolean; dir: 1 | -1 }) {
+  const week = useContext(WeekPaneContext)
   const StepView = step === "photo" ? PhotoStep : step === "week" ? WeekStep : STEP_VIEWS[step]
   const opacity = useSharedValue(0)
   const shift = useSharedValue(PANE_IN_SHIFT * dir)
@@ -555,6 +562,7 @@ function Pane({ step, active, dir }: { step: PaneKey; active: boolean; dir: 1 | 
     >
       <AreaProvider step={step}>
         <ScrollView
+          key={step === "week" ? week?.planner?.step : step}
           style={styles.paneScroll}
           contentContainerStyle={styles.paneContent}
           keyboardShouldPersistTaps="handled"
