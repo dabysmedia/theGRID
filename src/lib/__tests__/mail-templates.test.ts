@@ -60,12 +60,18 @@ describe("beta requester mail", () => {
     }
   })
 
-  it("the public invite has the open link, the sign-up step, and no personal-link wording", async () => {
+  it("the public invite is three numbered steps: two buttons, then what to tap in the app", async () => {
     const link = "https://testflight.apple.com/join/2vfDkRzm"
+    const app = "https://apps.apple.com/app/testflight/id899247664"
     const message = await transactionalEmail({ kind: "invite", email: "alex@example.com", link, public: true })
     expect(message.subject).toBe("You’re in: the theGRID beta is open")
-    expect(message.html.match(new RegExp(`href="${link}"`, "g"))).toHaveLength(2)
-    expect(message.text).toMatch(/01: Install TestFlight[\s\S]*03: Open theGRID and tap “New here\? Create an account”\. Sign-up is open/)
+    expect(message.html).toMatch(new RegExp(`href="${app}"[^>]*>Download TestFlight`))
+    expect(message.html).toMatch(new RegExp(`href="${link}"[^>]*>Join the theGRID beta`))
+    expect(message.html.match(/<a /g)).toHaveLength(2)
+    expect(message.html).toContain("New here?")
+    expect(message.text).toContain("1. Get TestFlight\nDownload TestFlight: " + app)
+    expect(message.text).toContain("2. Join the beta\nJoin the theGRID beta: " + link)
+    expect(message.text).toContain("3. Open theGRID and tap “New here? Create an account”")
     expect(message.html + message.text).not.toMatch(/just for you|don’t share/i)
     expect(message.html + message.text).not.toMatch(/unsubscribe/i)
     expect(message.inline.map((i) => i.contentId)).toEqual(["thegrid-logo", "thegrid-invite"])

@@ -25,10 +25,13 @@ type Content = {
   code?: string
   details?: [string, string][]
   action?: { label: string; url: string; caption: string }
+  /** Big numbered steps, each with its own button, or (no url) a picture of what to tap in the app. */
+  steps?: { title: string; button?: { label: string; url: string }; tap?: [string, string] }[]
   note: string
 }
 
 const SUPPORT = "support@thegridfit.com"
+const TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664"
 const TESTFLIGHT_LINK = /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]+$/
 
 function content(input: Template): Content {
@@ -102,17 +105,12 @@ function content(input: Template): Content {
         subject: "You’re in: the theGRID beta is open",
         category: "TestFlight invite",
         title: "You’re in.",
-        intro: "Thanks for signing up. The theGRID beta is open, and your spot is ready. Set it up on your iPhone:",
-        details: [
-          ["01", "Install TestFlight from the App Store."],
-          ["02", "On that iPhone, tap the button below, then Accept and Install."],
-          ["03", "Open theGRID and tap “New here? Create an account”. Sign-up is open, so it takes a minute."],
+        intro: "The beta is open. Three steps on your iPhone:",
+        steps: [
+          { title: "Get TestFlight", button: { label: "Download TestFlight", url: TESTFLIGHT_APP } },
+          { title: "Join the beta", button: { label: "Join the theGRID beta", url: input.link } },
+          { title: "Open theGRID and tap", tap: ["New here?", "Create an account"] },
         ],
-        action: {
-          label: "Join the beta on TestFlight",
-          url: input.link,
-          caption: "Beta spots are limited, so set it up soon.",
-        },
         note: "Found a bug or have an idea? Reply to this email, or take a screenshot in theGRID to send it through TestFlight.",
       }
       return {
@@ -205,6 +203,54 @@ function Action({ action }: { action: NonNullable<Content["action"]> }) {
 }
 
 /**
+ * Three big numbered steps for a phone screen: a glass card each, the number in a lime tile, and a
+ * full-width pill button that is plain HTML text, so it works with images off.
+ */
+function Steps({ steps }: { steps: NonNullable<Content["steps"]> }) {
+  return (
+    <table role="presentation" cellPadding="0" cellSpacing="0" width="100%" style={{ marginTop: 22 }}>
+      <tbody>{steps.map((step, index) => (
+        <tr key={step.title}><td style={{ paddingTop: index ? 12 : 0 }}>
+          <table role="presentation" cellPadding="0" cellSpacing="0" width="100%" style={{ ...glass, padding: 0 }}>
+            <tbody>
+              <tr>
+                <td width="60" style={{ padding: "18px 0 0 18px", verticalAlign: "middle" }}>
+                  <div style={{
+                    width: 44, height: 44, borderRadius: 13, backgroundColor: "#2a3014", border: "1px solid #596133",
+                    textAlign: "center", color: lime, font: "bold 22px/44px Courier New, monospace",
+                  }}>{index + 1}</div>
+                </td>
+                <td style={{ padding: "18px 18px 0 12px", verticalAlign: "middle", fontFamily: font, fontSize: 21, fontWeight: 700, letterSpacing: "-.5px", lineHeight: "26px", color: "#f6f7f5" }}>
+                  {step.title}
+                </td>
+              </tr>
+              <tr><td colSpan={2} style={{ padding: "14px 18px 18px" }}>
+                {step.button ? (
+                  <a href={step.button.url} style={{
+                    display: "block", textAlign: "center", borderRadius: 60, backgroundColor: "#e3ed34",
+                    padding: "16px 12px", textDecoration: "none", fontFamily: font, fontWeight: 700,
+                    fontSize: 18, letterSpacing: "-.3px", color: "#0b0e10",
+                  }}>{step.button.label} →</a>
+                ) : step.tap ? (
+                  <div style={{
+                    borderRadius: 18, border: "1px dashed #8a9230", backgroundColor: "#151a12",
+                    padding: "13px 16px", fontFamily: font,
+                  }}>
+                    <span style={{ color: lime, fontWeight: 700, fontSize: 18 }}>+</span>
+                    <span style={{ color: "#f6f7f5", fontWeight: 700, fontSize: 18, marginLeft: 10 }}>{step.tap[0]}</span>
+                    <span style={{ color: "#c6cccf", fontSize: 16, marginLeft: 8 }}>{step.tap[1]}</span>
+                  </div>
+                ) : null}
+              </td></tr>
+            </tbody>
+          </table>
+        </td></tr>
+      ))}</tbody>
+    </table>
+  )
+}
+
+/**
  * Dot-grid notebook texture for the page (the broadcast letter's recipe). Clients that drop
  * gradients, such as Gmail, show the plain page colour. Only the requester emails use it so far.
  */
@@ -272,6 +318,7 @@ function TransactionalEmail({ message, kind }: EmailProps) {
                   <p style={{ fontSize: 17, lineHeight: "25px", color: "#c6cccf", margin: 0 }}>{message.intro}</p>
                   <DetailPanel message={message} kind={kind} />
                   {message.action && <Action action={message.action} />}
+                  {message.steps && <Steps steps={message.steps} />}
                   <p style={{ margin: "26px 0 0", paddingTop: 20, borderTop: "1px solid #303638", color: "#abb4b6", fontSize: 15, lineHeight: "23px" }}>{message.note}</p>
                   <p style={{ fontSize: 13, margin: "24px 0 0", color: "#959fa2" }}>thegridfit.com</p>
                 </td></tr>
@@ -309,6 +356,8 @@ export async function transactionalEmail(input: Template) {
     message.title, message.intro, message.code, message.code && expiry,
     ...(message.details ?? []).map(([label, value]) => label + ": " + value),
     message.action && message.action.label + ": " + message.action.url + "\n" + message.action.caption,
+    ...(message.steps ?? []).map((step, i) =>
+      `${i + 1}. ${step.title}${step.tap ? ` “${step.tap.join(" ")}”` : ""}${step.button ? `\n${step.button.label}: ${step.button.url}` : ""}`),
     message.note, "theGRID · thegridfit.com",
   ].filter(Boolean).join("\n\n")
   return {
