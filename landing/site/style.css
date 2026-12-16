@@ -26,6 +26,9 @@ em { font-style: normal; color: var(--lime) }
 h2 { font-size: clamp(22px, 2.2vw, 32px); letter-spacing: -.045em; margin: 0 }
 p { color: #aeb3b6; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.55; letter-spacing: -.015em }
 .copy p { max-width: 440px; margin: 14px 0 34px }
+.copy p strong { display: block; margin-top: .6em; color: #f7f8f6; text-wrap: balance }
+.copy p strong span { display: inline-block }
+.beta-action small { display: block; margin-top: 5px; font: 400 13px/1.4 'Helvetica Neue', Arial, sans-serif; color: #aeb3b6 }
 .actions { justify-content: start; gap: 26px; font-size: 15px; font-weight: bold; flex-wrap: wrap }
 .actions button { display: flex; align-items: center; gap: 10px; padding: 10px 17px; border-radius: 14px; text-align: left; font: 11px Arial; background: #161819; color: #e5e6e7 }
 .actions strong { display: block; font-size: 22px; letter-spacing: -.04em; line-height: 1.1 }
@@ -35,38 +38,71 @@ p { color: #aeb3b6; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.55; lett
 .phone::before, .phone::after { content: ''; position: absolute; background: #575952; height: 4em; width: .28em; left: -.25em; top: 13em; border-radius: .3em; box-shadow: 0 5em #575952 }
 .phone::after { left: 100%; height: 6em; top: 18em; box-shadow: none }
 .display { position: relative; aspect-ratio: 440 / 956; border-radius: 3.8em; overflow: hidden; background: radial-gradient(ellipse 75% 20% at 50% 0, #1b1d0e, #0b0e10); padding-top: .85em }
-.island { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); top: 1.42em; width: 7.25em; height: 2.15em; border-radius: 2em; background: #000; display: flex; align-items: center; justify-content: end; padding-right: .66em; pointer-events: none }
+.island { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); top: 1.7em; width: 3.25em; height: 1.52em; border-radius: 2em; background: #000; display: flex; align-items: center; justify-content: end; padding-right: .4em; pointer-events: none }
 .island::after { content: ''; width: .75em; height: .75em; border-radius: 50%; background: radial-gradient(circle at 65% 35%, #222945, #070a12 55%, #10121a) }
-#capture { position: relative; aspect-ratio: 660 / 1434; overflow: hidden; background: url(grade.webp) center / cover; pointer-events: none; mask-image: linear-gradient(transparent, black .55em) }
+#capture { position: relative; aspect-ratio: 660 / 1434; overflow: hidden; background: url(grade.webp?v=beta-2) center / cover; pointer-events: none; mask-image: linear-gradient(transparent, black .55em) }
 #capture video { display: block; width: 100%; height: 100% }
 #capture video::-webkit-media-controls { display: none !important }
 #capture video::-webkit-media-controls-start-playback-button { display: none !important }
-#capture.fallback { background: #0b0e10 }
 #capture.fallback video { display: none }
-#capture.fallback::before { content: ''; position: absolute; inset: 0 0 auto; aspect-ratio: 660 / 7025; background: url(scroll.webp) top / 100% auto no-repeat; animation: dashboard-scroll 17s ease-in-out infinite paused }
-#capture.fallback.running::before { animation-play-state: running }
-#capture.fallback::after { content: ''; position: absolute; inset: 0 0 auto; height: 6%; background: url(grade.webp) top / 100% auto }
-@keyframes dashboard-scroll {
-  0% { transform: translateY(0); opacity: 0 }
-  2%, 9% { transform: translateY(0); opacity: 1 }
-  23%, 28% { transform: translateY(-20.71%) }
-  41%, 46% { transform: translateY(-37.15%) }
-  59%, 64% { transform: translateY(-54.23%) }
-  74%, 78% { transform: translateY(-66.19%) }
-  90%, 96% { transform: translateY(-79.59%); opacity: 1 }
-  100% { transform: translateY(-79.59%); opacity: 0 }
-}
+#capture.fallback.running { background-image: url(scroll.webp?v=beta-2) }
 footer { padding: 25px 0; border-top: var(--border); font-size: 14px; color: #a9acae }
 article { max-width: 710px; margin: 55px auto 80px; flex: 1 }
 article h1 { font-size: clamp(44px,7vw,82px); line-height: 1.05; margin-bottom: .5em }
 article h2 { margin-top: 1.4em }
 article p { font-size: 18px }
-#beta { position: relative; isolation: isolate; margin: 38px 0 44px; padding: 32px 0 40px; border-block: var(--border); scroll-margin-top: 24px }
-#beta h2 { margin: 0; font-size: clamp(27px, 4vw, 36px); letter-spacing: -.055em }
-#beta p { font-size: 16px; margin: 10px 0 26px }
+.invitation { isolation: isolate; position: relative }
+.invitation::before, .invitation::after {
+  content: ''; position: absolute; inset-block: 0; left: calc(50% - 50vw); width: 100vw; z-index: -1; pointer-events: none;
+  mask-image: radial-gradient(ellipse 58% 55% at 50% 40%, black, transparent);
+}
+.invitation::before { background: radial-gradient(ellipse at 50% 28%, #d4ef2110, transparent 40%) }
+/* Cut a soft opening in the dots alone. The halo and ripple stay intact. */
+.invitation::after {
+  --button-x: calc(50% + min(45vw, 355px) - 94px);
+  --button-y: calc(50% + 126px);
+  background: radial-gradient(circle, #d5e2dc17 .75px, transparent 1px) center / 14px 14px;
+  mask-image: radial-gradient(ellipse 58% 55% at 50% 40%, black, transparent),
+    radial-gradient(ellipse 320px 148px at var(--button-x) var(--button-y), transparent 30%, #0003 55%, black);
+  mask-composite: intersect;
+}
+@media (min-width: 761px) {
+  /* Follow the diagonal from the lower left to the upper right on wide screens.
+     Keep the entire lower-right region clear, even beyond the form. */
+  .invitation::after {
+    mask-image: radial-gradient(ellipse 58% 55% at 50% 40%, black, transparent),
+      linear-gradient(146deg, black calc(50% - 170px), #000b calc(50% - 65px),
+        #0002 calc(50% + 48px), transparent calc(50% + 112px));
+  }
+}
+#beta { position: relative; isolation: isolate; margin: auto; width: min(100%,710px); padding: 76px 0 110px }
+.invite-mark { position: relative; width: 80px; margin: 0 auto 46px }
+.invite-mark img {
+  display: block; border-radius: 25%; border: 1px solid #f7ffb440;
+  box-shadow: 0 12px 25px #0008, 0 0 52px #d6ee2426;
+}
+.invite-mark::before, .invite-mark::after {
+  content: ''; position: absolute; inset: -16px; border-radius: 50%; z-index: -1;
+  border: 1px solid #e3ed1921;
+}
+.invite-mark::after {
+  inset: -30px; border: 0;
+  background: repeating-conic-gradient(#e3ed1959 0deg 1deg, transparent 1deg 6deg);
+  mask-image: radial-gradient(closest-side, transparent 92%, black 94% 98%, transparent);
+}
+#beta h1 { margin: 0; font-size: clamp(42px, 5.5vw, 64px); line-height: 1.03; letter-spacing: -.059em; text-align: center }
+#beta h1 em { white-space: nowrap }
+#beta p { font-size: 17px; margin: 18px auto 36px; text-align: center; max-width: 490px; text-wrap: balance }
+@media (max-width: 620px) {
+  #beta { padding: 55px 0 72px }
+  #beta h1 { font-size: min(11.4vw, 54px) }
+  #beta p { font-size: 16px; margin: 16px auto 26px }
+  .invite-mark { width: 64px; margin-bottom: 44px }
+  .invite-mark img { width: 64px; height: 64px }
+}
 #signup { position: relative }
 #signup::before {
-  content: ''; position: absolute; z-index: -1; inset: -34px -4vw -65px 5%; pointer-events: none;
+  content: ''; position: absolute; z-index: -1; inset: -72px -4vw auto 5%; height: 240px; pointer-events: none;
   background: radial-gradient(ellipse 33% 42% at 79% 55%, #cadf3033, transparent),
     repeating-radial-gradient(ellipse 84% 150% at 31% 162%, transparent 0 9px, #e3ed1954 10px, transparent 11px);
   mask-image: radial-gradient(ellipse 54% 45% at 69% 53%, #000 10%, transparent 100%),
@@ -101,7 +137,8 @@ article p { font-size: 18px }
 @media (max-width: 560px) {
   .signup-row:not([hidden]) { grid-template-columns: minmax(0, 1fr) }
   .signup-row button { margin-top: 3px }
-  #signup::before { inset: 15% -4vw -32% -4vw }
+  .invitation::after { --button-x: 50%; --button-y: calc(50% + 145px) }
+  #signup::before { inset: -12px -4vw auto; height: 260px }
   .join { gap: 2px }
 }
 .signup-row button:disabled { opacity: .65; cursor: wait }
@@ -149,6 +186,31 @@ article aside { color: var(--lime); padding: 18px; border: 1px solid #c8ef3240; 
 .legal th, .legal td { padding: 11px 14px; vertical-align: top; border-bottom: var(--border); font-size: 15px }
 .legal tr:last-child td { border-bottom: 0 }
 .legal { width: 100%; min-width: 0 }
-.signup-row .updates { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; color: #c6cccf; font-weight: 400; line-height: 1.5; cursor: pointer }
-.updates input { flex: none; width: 17px; height: 17px; margin: 2px 0; accent-color: var(--lime) }
+.signup-row .updates {
+  display: flex; align-items: center; gap: 11px; justify-self: start; margin-inline: 22px;
+  padding: 6px 0; min-height: 44px; color: #c6cccf; font-weight: 400; line-height: 1.5;
+  cursor: pointer; text-wrap: pretty;
+}
+.updates input {
+  appearance: none; flex: none; display: grid; place-items: center; margin: 0;
+  width: 20px; height: 20px; border-radius: 6px; cursor: pointer;
+  border: 1px solid #ecf6ae52;
+  background: linear-gradient(150deg, #f8ffca1c, transparent 58%), #121618;
+  box-shadow: inset 0 1px #ffffff25, inset 0 -2px 4px #0006, 0 1px 3px #0005;
+  transition: border-color .18s, box-shadow .18s;
+}
+.updates:hover input { border-color: #e9f483a6 }
+.updates input:checked {
+  border-color: #ecf693ab;
+  background: linear-gradient(150deg, #efff7933, transparent 65%), #262d13;
+  box-shadow: inset 0 1px #ffffdf66, 0 0 12px #e3ed1926;
+}
+.updates input:checked::after {
+  content: ''; width: 5px; height: 10px; margin-top: -2px;
+  border: solid var(--lime); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
 .updates input:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px }
+@media (forced-colors: active) {
+  .updates input { appearance: auto }
+  .updates input:checked::after { content: none }
+}

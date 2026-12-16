@@ -6,9 +6,8 @@
   <title>Support — theGRID</title>
   <meta name="description" content="Get help with theGRID, join the beta, delete your account, or make a privacy request.">
   <link rel="icon" href="../thegrid.png">
-  <link rel="stylesheet" href="../style.css?v=waitlist-1">
-  <script defer src="../beta.js?v=1"></script>
-  <script defer src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>
+  <link rel="stylesheet" href="../style.css?v=beta-2">
+  <script>if (location.hash === '#beta') location.replace('../beta/index.html')</script>
 </head>
 <body>
   <header><a class="brand" href="../index.html"><img src="../thegrid.png" alt="" width="39" height="39">the<b>GRID</b></a><a href="../index.html">← Home</a></header>
@@ -16,25 +15,7 @@
     <h1>Support</h1>
     <p>For assistance with theGRID, contact <a href="mailto:support@thegridfit.com">support@thegridfit.com</a>.</p>
 
-    <section id="beta" aria-labelledby="beta-title">
-      <h2 id="beta-title">Join the TestFlight beta</h2>
-      <p>Submit your email address to request access. If a place becomes available, we will send an invitation through Apple’s TestFlight.</p>
-      <form id="signup" action="/api/beta" method="post">
-      <div class="signup-row">
-        <label for="beta-email">Email address</label>
-        <div class="email-field">
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 6 9 7 9-7"/></svg>
-          <input id="beta-email" type="email" name="email" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com">
-        </div>
-        <button type="submit">Request invite <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-        <label class="updates"><input type="checkbox" name="updates" value="2026-12-15-v1"> Beta + launch updates, no spam, unsubscribe anytime.</label>
-      </div>
-      <input class="trap" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <div class="cf-turnstile" data-sitekey="0x4AAAAAAGwSs-M3nO7kX6EA" data-action="beta" data-theme="dark" data-size="flexible" data-appearance="interaction-only" data-error-callback="betaCheckFailed"></div>
-      <div id="feedback" role="status" aria-live="polite"></div>
-      <noscript>Enable JavaScript to request beta access.</noscript>
-      </form>
-    </section>
+    <p id="beta-link"><a href="../beta/index.html">Join the TestFlight beta ↗</a></p>
 
     <nav class="toc" aria-label="Contents">
       <a href="#problem">Reporting a problem</a>

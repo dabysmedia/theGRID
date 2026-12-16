@@ -57,8 +57,8 @@ test('opt-in, case-insensitive retry, exact disclosure and isolated keys', async
   assert.equal((await submit(version)).status, 200);
   assert.equal((await submit(version, { email: email.toUpperCase() })).status, 200);
   const [record] = query('SELECT * FROM beta_consent');
-  assert.ok(read('site/support/index.html').includes('value="' + record.consent_version + '"> ' + record.consent_text));
-  assert.equal(record.source, origin + '/support/#beta');
+  assert.ok(read('site/beta/index.html').includes('value="' + record.consent_version + '"> ' + record.consent_text));
+  assert.equal(record.source, origin + '/beta/');
   assert.equal(record.sync_status, 'synced');
   assert.equal(record.contact_id, 'contact');
   assert.equal(query('SELECT * FROM beta_consent').length, 1);

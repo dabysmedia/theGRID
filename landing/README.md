@@ -31,8 +31,10 @@ Use a separate Resend key with contact administration access. Supply it only to 
 
 ## Refresh assets
 
-The silent video plays inline at 1.35×. If autoplay is denied, CSS scrolls `scroll.webp`, a 660 × 7025 composite of the same dashboard. When refreshing the recording, update this fallback and align its stops in `style.css` with the new sections.
+The invitation lives at `/beta/`. Both landing links point there. The previous `/support/#beta` bookmark redirects to it, and support retains its own help content. New consent records use the canonical /beta/ source.
+
+The 20-second silent video plays inline at normal speed. Capture the actual scroll container at each frame so the Reanimated bars, cards and charts follow the scroll position. Allow two animation frames after each position change. Hold on the opening grade, rings and meals, training, sleep, readiness and final tracker. Crossfade back to the grade over the final half-second. For blocked autoplay, export the same motion as an animated `scroll.webp` at 396 × 860, 20 fps, 20 seconds. It loads only on fallback playback.
 
 The icon is a 192px resize of `public/icons/thegrid.png`. Record the React Native app in theGRID-mobile, not the Next.js dashboard. The current capture uses Expo’s browser renderer at 440 × 956 points (iPhone 17 Pro Max dimensions), not a physical iOS device.
 
-Use an isolated demo database with “You (locked in)”, a 55-minute ARM-Aggedon workout and one 31-minute 5K. Check the calculated S grade, wait for data to settle, and exclude developer overlays and personal information. Save the opening frame at 3× as `grade.webp` for reduced motion and autoplay fallback. Scroll down the Hub through meals, training, steps, sleep, recovery and hydration. Export a silent, looping H.264 MP4 at 660 × 1434, 30 fps with fast start as `dashboard.mp4`.
+Use an isolated demo database with “You (locked in)”, a 55-minute ARM-Aggedon workout and one 31-minute 5K. Check the calculated S grade, wait for data to settle, and exclude developer overlays and personal information. Save the opening frame at 3× as `grade.webp` for reduced motion and autoplay fallback. Scroll down the Hub through meals, training, steps, sleep, weight, readiness, cardio, water and fasting. Export a silent, looping H.264 MP4 at 660 × 1434, 60 fps with fast start as `dashboard.mp4`.

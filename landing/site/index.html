@@ -4,38 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>theGRID — Earn your day.</title>
-  <meta name="description" content="One grade for the whole day. Track training, steps, sleep and food in theGRID. Now in beta on iPhone.">
+  <meta name="description" content="See where you stand with one daily grade. Bring your crew. Keep each other showing up. Join the iPhone beta on TestFlight.">
   <link rel="icon" href="thegrid.png">
-  <link rel="stylesheet" href="style.css?v=legal-2">
-  <script src="preview.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=beta-3">
+  <script src="preview.js?v=beta-2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="index.html"><img src="thegrid.png" alt="" width="39" height="39">the<b>GRID</b></a>
-    <nav><a href="support/index.html">Support</a><a class="join" href="support/index.html#beta">Request beta access <span>↗</span></a></nav>
+    <nav><a href="support/index.html">Support</a><a class="join" href="beta/index.html">Join the beta <span>↗</span></a></nav>
   </header>
   <main class="hero">
     <canvas id="terrain" aria-hidden="true"></canvas>
     <section class="copy">
       <div class="eyebrow"><i></i> iOS beta</div>
       <h1>Earn<br><em>your day.</em></h1>
-      <h2>One grade for the whole day.</h2>
-      <p>Training, steps, sleep, and nutrition come together in one daily grade. See what counted and where you can still improve.</p>
+      <p>Log workouts and meals. Sync sleep, steps and habits. theGRID turns it into one daily grade, so you always know where you stand. <strong>Bring your crew. <span>Keep each other showing up.</span></strong></p>
       <div class="actions">
         <button disabled aria-label="Coming soon to the App Store"><svg width="26" height="31" viewBox="0 0 26 31" aria-hidden="true"><path fill="currentColor" d="M18.6 0c.3 3.4-2.6 7-6.1 6.9C12.3 3.8 15.1.5 18.6 0M25 10.6c-5.2 3.3-4.4 10 1 12.1-1.2 3.4-4.1 8.3-7.1 8.1-2.2 0-3.2-1.3-5.9-1.3S9 31 7.2 30.7C3.9 30.4 0 22.6 0 16.7 0 11.2 3.4 7.5 7.8 7.5c2.1 0 4 1.4 5.3 1.4 2.6 0 6.9-4.1 11.9 1.7"/></svg><span>Coming soon to the<strong>App Store</strong></span></button>
-        <a href="support/index.html#beta">Join the TestFlight beta <span>↗</span></a>
+        <div class="beta-action">
+          <a href="beta/index.html">Join the beta <span aria-hidden="true">↗</span></a>
+          <small>iPhone · TestFlight</small>
+        </div>
       </div>
     </section>
     <section class="tour" aria-label="Mobile dashboard preview with demo data">
       <div class="phone">
         <div class="display">
           <div class="island" aria-hidden="true"></div>
-          <div id="capture" role="img" aria-label="A day in theGRID: S grade, ARM-Aggedon workout, one run, meals, steps, sleep, weight, recovery and hydration.">
-            <video src="dashboard.mp4" poster="grade.webp" muted playsinline loop disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+          <div id="capture" role="img" aria-label="A day in theGRID: S grade, ARM-Aggedon workout, one run, meals, steps, sleep, weight, readiness, cardio, water and fasting.">
+            <video src="dashboard.mp4?v=beta-2" poster="grade.webp?v=beta-2" muted playsinline loop disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
           </div>
         </div>
       </div>
     </section>
   </main>
-  <footer><div>© 2026 theGRID <button id="motion" hidden>Pause motion</button></div><nav><a href="privacy/index.html">Privacy Policy</a><a href="privacy/index.html#health-data">Consumer Health Data</a><a href="terms/index.html">Terms</a><a href="support/index.html">Contact</a></nav></footer>
+  <footer><div>© 2026 theGRID <button id="motion" hidden>Pause motion</button></div><nav><a href="privacy/index.html">Privacy Policy</a><a href="privacy/index.html#health-data">Consumer Health Data</a><a href="terms/index.html">Terms</a><a href="support/index.html">Support</a></nav></footer>
 </body>
 </html>

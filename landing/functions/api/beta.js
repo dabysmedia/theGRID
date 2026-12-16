@@ -70,7 +70,7 @@ async function permitted(db, ip, secret) {
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const db = env.SIGNUPS;
-  const success = () => reply(200, 'Request received. Look for a TestFlight invitation if a spot opens up.');
+  const success = () => reply(200, 'Request received. Check your inbox for an email from theGRID.');
   const unavailable = () => reply(503, 'We couldn’t finish your request. Please try again shortly.');
   if (request.method !== 'POST') return reply(405, 'Use the signup form.');
   if (!hosts.has(url.hostname) || request.headers.get('Origin') !== url.origin) return reply(403, 'Use the signup form on thegridfit.com.');
@@ -107,7 +107,7 @@ export async function onRequest({ request, env }) {
       db.prepare(`INSERT INTO beta_consent
         (email, submitted_at, source, consent_version, consent_text, opted_in, sync_status)
         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email, consent_version, opted_in) DO NOTHING`)
-        .bind(email, now, url.origin + '/support/#beta', version, disclosure, Number(optedIn), optedIn ? 'pending' : 'not_requested'),
+        .bind(email, now, url.origin + '/beta/', version, disclosure, Number(optedIn), optedIn ? 'pending' : 'not_requested'),
       db.prepare('SELECT sync_status FROM beta_consent WHERE email = ? AND consent_version = ? AND opted_in = ?')
         .bind(email, version, Number(optedIn)),
     ]);

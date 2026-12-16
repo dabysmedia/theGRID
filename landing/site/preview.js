@@ -5,8 +5,6 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const capture = document.querySelector('#capture');
 const video = capture.querySelector('video');
 video.muted = true;
-video.defaultPlaybackRate = 1.35;
-video.playbackRate = video.defaultPlaybackRate;
 const phone = document.querySelector('.phone');
 const compact = matchMedia('(max-width: 760px)');
 let videoVisible = false;
@@ -100,6 +98,8 @@ function updateVideo() {
     });
   }
 }
+video.addEventListener('error', () => capture.classList.add('fallback'));
+if (video.error) capture.classList.add('fallback');
 window.addEventListener('pageshow', updateVideo);
 
 new IntersectionObserver(([entry]) => {
