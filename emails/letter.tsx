@@ -1,4 +1,5 @@
 import React from "react"
+import { canvas, darkBackground, MailTheme } from "../src/lib/mail/theme"
 import { render } from "@react-email/render"
 
 export type Letter = {
@@ -16,7 +17,6 @@ export type Letter = {
 
 const unsubscribe = "{{{RESEND_UNSUBSCRIBE_URL}}}"
 const lime = "#e3ed34"
-const paper = "#0b0e10"
 const font = "Arial, Helvetica, sans-serif"
 const paragraph = { margin: "0 0 19px", fontSize: 17, lineHeight: "27px", color: "#d1d6d7" }
 const table = { role: "presentation", cellPadding: 0, cellSpacing: 0, width: "100%" }
@@ -45,15 +45,12 @@ export async function broadcastLetter(copy: Letter) {
   if (!copy.message.trim() || !copy.subject.trim()) throw Error("A subject and message are required")
   if (copy.action && new URL(copy.action.url).protocol !== "https:") throw Error("Use an HTTPS button link")
   const paragraphs = copy.message.trim().split(/\r?\n\s*\r?\n/)
-  const html = await render(<html lang="en">
+  const html = await render(<html lang="en" style={canvas}>
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <meta name="color-scheme" content="dark light" />
-      <meta name="supported-color-schemes" content="dark light" />
+      <MailTheme />
       <title>{copy.subject}</title>
       <style>{`
-        :root { color-scheme: dark light }
-        a[x-apple-data-detectors] { color: inherit !important }
         @media only screen and (max-width:480px) {
           .page { padding:24px 22px 0 !important }
           .body { padding:25px 22px 24px !important }
@@ -62,9 +59,9 @@ export async function broadcastLetter(copy: Letter) {
         }
       `}</style>
     </head>
-    <body style={{ margin: 0, backgroundColor: paper, fontFamily: font }}>
+    <body {...darkBackground} style={{ ...canvas, margin: 0, fontFamily: font }}>
       <div style={{ display: "none", maxHeight: 0, overflow: "hidden" }}>{copy.preheader}</div>
-      <table {...table} style={{ backgroundColor: paper,
+      <table {...table} {...darkBackground} className="grid-canvas" style={{ ...canvas,
         backgroundImage: "radial-gradient(circle at 1px 1px, rgba(205,220,222,.065) .6px, transparent 1px)",
         backgroundSize: "13px 13px",
       }}><tbody><tr><td align="center">

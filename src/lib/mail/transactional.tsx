@@ -1,4 +1,5 @@
 import React from "react"
+import { canvas, darkBackground, MailTheme } from "./theme"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { render } from "@react-email/render"
@@ -6,7 +7,7 @@ import { render } from "@react-email/render"
 type Template =
   | { kind: "verify"; code: string; claim?: boolean }
   | { kind: "reset"; code: string }
-  | { kind: "welcome" | "deleted" }
+  | { kind: "welcome" | "deleted" | "existing" | "changed" }
   | { kind: "waitlist"; email: string; requestedAt: string }
   /** The requester's own confirmation that their TestFlight request arrived. Transactional, never marketing. */
   | { kind: "received"; email: string }
@@ -25,8 +26,7 @@ type Content = {
   code?: string
   details?: [string, string][]
   action?: { label: string; url: string; caption: string }
-  /** Big numbered steps, each with its own button, or (no url) a picture of what to tap in the app. */
-  steps?: { title: string; button?: { label: string; url: string }; tap?: [string, string] }[]
+  steps?: { label: string; url: string; hint: string }[]
   note: string
 }
 
@@ -55,6 +55,22 @@ function content(input: Template): Content {
           : "Didn’t request this code? You can ignore this email.",
       }
     }
+    case "existing":
+      return {
+        subject: "You already have a theGRID account",
+        category: "Account security",
+        title: "You already have an account.",
+        intro: "Someone tried to create a theGRID account with this email. Sign in instead. If you forgot your password, choose “Forgot password” on the sign-in screen.",
+        note: "If this wasn’t you, you can ignore this email. Your account is unchanged.",
+      }
+    case "changed":
+      return {
+        subject: "Your theGRID password changed",
+        category: "Account security",
+        title: "Password changed.",
+        intro: "The password for your theGRID account was just changed, and other devices were signed out.",
+        note: "If this wasn’t you, reset your password from the sign-in screen right away.",
+      }
     case "welcome":
       return {
         subject: "Welcome to theGRID",
@@ -89,29 +105,24 @@ function content(input: Template): Content {
       }
     case "received":
       return {
-        subject: "You’re in line for the theGRID beta",
+        subject: "You’re on theGRID’s beta waitlist",
         category: "TestFlight request",
         title: "You’re in line.",
-        intro: "Thanks for signing up to test theGRID. Your spot is saved.",
-        details: [
-          ["01", "The beta opens on iPhone through Apple’s TestFlight app."],
-          ["02", "When it opens, your invite link comes to this address."],
-        ],
-        note: "Questions? Reply to this email. It comes straight to us.",
+        intro: "We’ll email your TestFlight invite when the iPhone beta opens.",
+        note: "Questions? Reply to this email.",
       }
     case "invite":
       if (!TESTFLIGHT_LINK.test(input.link)) throw new Error("Expected a https://testflight.apple.com/join/… link")
       if (input.public) return {
-        subject: "You’re in: the theGRID beta is open",
+        subject: "theGRID is ready to install",
         category: "TestFlight invite",
         title: "You’re in.",
-        intro: "The beta is open. Three steps on your iPhone:",
+        intro: "Sign-up is open on iPhone.",
         steps: [
-          { title: "Get TestFlight", button: { label: "Download TestFlight", url: TESTFLIGHT_APP } },
-          { title: "Join the beta", button: { label: "Join the theGRID beta", url: input.link } },
-          { title: "Open theGRID and tap", tap: ["New here?", "Create an account"] },
+          { label: "Download TestFlight", url: TESTFLIGHT_APP, hint: "Once it’s installed, return to this email." },
+          { label: "Join the theGRID beta", url: input.link, hint: "Tap Accept, then Install." },
         ],
-        note: "Found a bug or have an idea? Reply to this email, or take a screenshot in theGRID to send it through TestFlight.",
+        note: "Found a bug? Reply to this email.",
       }
       return {
         subject: "Your theGRID beta invite",
@@ -202,49 +213,32 @@ function Action({ action }: { action: NonNullable<Content["action"]> }) {
   )
 }
 
-/**
- * Three big numbered steps for a phone screen: a glass card each, the number in a lime tile, and a
- * full-width pill button that is plain HTML text, so it works with images off.
- */
+// The landing form's glass, composited over the email canvas for clients without backdrop blur.
+// Keep the base fill, border and text independent of gradients and shadows.
 function Steps({ steps }: { steps: NonNullable<Content["steps"]> }) {
   return (
     <table role="presentation" cellPadding="0" cellSpacing="0" width="100%" style={{ marginTop: 22 }}>
       <tbody>{steps.map((step, index) => (
-        <tr key={step.title}><td style={{ paddingTop: index ? 12 : 0 }}>
-          <table role="presentation" cellPadding="0" cellSpacing="0" width="100%" style={{ ...glass, padding: 0 }}>
-            <tbody>
-              <tr>
-                <td width="60" style={{ padding: "18px 0 0 18px", verticalAlign: "middle" }}>
-                  <div style={{
-                    width: 44, height: 44, borderRadius: 13, backgroundColor: "#2a3014", border: "1px solid #596133",
-                    textAlign: "center", color: lime, font: "bold 22px/44px Courier New, monospace",
-                  }}>{index + 1}</div>
-                </td>
-                <td style={{ padding: "18px 18px 0 12px", verticalAlign: "middle", fontFamily: font, fontSize: 21, fontWeight: 700, letterSpacing: "-.5px", lineHeight: "26px", color: "#f6f7f5" }}>
-                  {step.title}
-                </td>
-              </tr>
-              <tr><td colSpan={2} style={{ padding: "14px 18px 18px" }}>
-                {step.button ? (
-                  <a href={step.button.url} style={{
-                    display: "block", textAlign: "center", borderRadius: 60, backgroundColor: "#e3ed34",
-                    padding: "16px 12px", textDecoration: "none", fontFamily: font, fontWeight: 700,
-                    fontSize: 18, letterSpacing: "-.3px", color: "#0b0e10",
-                  }}>{step.button.label} →</a>
-                ) : step.tap ? (
-                  <div style={{
-                    borderRadius: 18, border: "1px dashed #8a9230", backgroundColor: "#151a12",
-                    padding: "13px 16px", fontFamily: font,
-                  }}>
-                    <span style={{ color: lime, fontWeight: 700, fontSize: 18 }}>+</span>
-                    <span style={{ color: "#f6f7f5", fontWeight: 700, fontSize: 18, marginLeft: 10 }}>{step.tap[0]}</span>
-                    <span style={{ color: "#c6cccf", fontSize: 16, marginLeft: 8 }}>{step.tap[1]}</span>
-                  </div>
-                ) : null}
-              </td></tr>
-            </tbody>
-          </table>
-        </td></tr>
+        <tr key={index}>
+          <td width="48" valign="top" style={{ paddingTop: 12 }}>
+            <div style={{ ...glass, borderRadius: 10, width: 32, textAlign: "center", color: lime, font: "bold 14px/32px Courier New, monospace" }}>
+              {String(index + 1).padStart(2, "0")}
+            </div>
+            {index < steps.length - 1 && (
+              <div aria-hidden="true" style={{ margin: "8px 0 0 16px", height: 72, borderLeft: "1px dashed #77813d" }} />
+            )}
+          </td>
+          <td valign="top" style={{ fontFamily: font, paddingBottom: index < steps.length - 1 ? 24 : 0 }}>
+            <a href={step.url} style={{
+              display: "block", textAlign: "center", borderRadius: 99, padding: "16px 8px",
+              backgroundColor: "#171b11", border: "1px solid #4d532e",
+              backgroundImage: "radial-gradient(ellipse at 18% -24%,rgba(251,255,206,.22),transparent 55%),linear-gradient(165deg,rgba(239,255,121,.118),transparent 51%,rgba(220,233,92,.071))",
+              boxShadow: "inset 0 1px 0 #ffffdf66,inset 0 -1px 1px #f7ff9229,inset 1px 0 5px #ffffff12,0 6px 16px #0005",
+              textDecoration: "none", font: "600 16px/24px Arial, sans-serif", letterSpacing: "-.025em", color: "#f5ffa5",
+            }}>{step.label}<span style={{ color: lime, fontSize: 20, verticalAlign: "middle" }}>&nbsp; →</span></a>
+            <div style={{ textAlign: "center", marginTop: 12, color: "#c6cccf", fontSize: 15, lineHeight: "22px", textWrap: "balance" }}>{step.hint}</div>
+          </td>
+        </tr>
       ))}</tbody>
     </table>
   )
@@ -257,6 +251,10 @@ function Steps({ steps }: { steps: NonNullable<Content["steps"]> }) {
 const notebook = {
   backgroundImage: "radial-gradient(circle at 1px 1px, rgba(205,220,222,.07) .6px, transparent 1px)",
   backgroundSize: "13px 13px",
+}
+
+function hasArtwork(kind: Template["kind"]) {
+  return kind !== "existing" && kind !== "changed"
 }
 
 function TransactionalEmail({ message, kind }: EmailProps) {
@@ -273,15 +271,12 @@ function TransactionalEmail({ message, kind }: EmailProps) {
     </h1>
   )
   return (
-    <html lang="en">
+    <html lang="en" style={canvas}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="color-scheme" content="dark light" />
-        <meta name="supported-color-schemes" content="dark light" />
+        <MailTheme />
         <title>{message.subject}</title>
         <style>{`
-          :root { color-scheme: dark light; supported-color-schemes: dark light }
-          a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important }
           @media only screen and (max-width: 480px) {
             .outer { padding: 20px 0 !important }
             .inner { padding: 0 20px !important }
@@ -292,9 +287,9 @@ function TransactionalEmail({ message, kind }: EmailProps) {
           }
         `}</style>
       </head>
-      <body style={{ backgroundColor: "#0b0e10", margin: 0, fontFamily: font, ...(dotted ? notebook : {}) }}>
+      <body {...darkBackground} style={{ ...canvas, margin: 0, fontFamily: font, ...(dotted ? notebook : {}) }}>
         <div style={{ display: "none", maxHeight: 0, overflow: "hidden", opacity: 0 }}>{message.intro}</div>
-        <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ backgroundColor: "#0b0e10", ...(dotted ? notebook : {}) }}>
+        <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" {...darkBackground} className="grid-canvas" style={{ ...canvas, ...(dotted ? notebook : {}) }}>
           <tbody><tr><td className="outer" align="center" style={{ padding: "32px 12px" }}>
             <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ maxWidth: 600 }}>
               <tbody>
@@ -310,9 +305,9 @@ function TransactionalEmail({ message, kind }: EmailProps) {
                   </table>
                   {welcome && headline}
                 </td></tr>
-                <tr><td style={{ padding: welcome ? "0 0 14px" : "20px 0 14px" }}>
+                {hasArtwork(kind) ? <tr><td style={{ padding: welcome ? "0 0 14px" : "20px 0 14px" }}>
                   <img src={`cid:thegrid-${kind}`} alt="" width="600" style={{ display: "block", width: "100%", height: "auto", maxWidth: 600 }} />
-                </td></tr>
+                </td></tr> : <tr><td style={{ height: 32 }} /></tr>}
                 <tr><td className="inner" align={leftAligned ? "left" : "center"} style={{ padding: "0 52px", fontFamily: font, color: "#f6f7f5" }}>
                   {!welcome && headline}
                   <p style={{ fontSize: 17, lineHeight: "25px", color: "#c6cccf", margin: 0 }}>{message.intro}</p>
@@ -341,8 +336,10 @@ export type InlineImage = { filename: string; contentId: string; content: string
 const artDir = () => path.join(process.cwd(), "public", "email-art")
 
 async function inlineImages(kind: Template["kind"]): Promise<InlineImage[]> {
+  const images = [["logo", "thegrid-logo"]]
+  if (hasArtwork(kind)) images.push([kind, `thegrid-${kind}`])
   return Promise.all(
-    [["logo", "thegrid-logo"], [kind, `thegrid-${kind}`]].map(async ([file, contentId]) => ({
+    images.map(async ([file, contentId]) => ({
       filename: file + ".png",
       contentId,
       content: (await readFile(path.join(artDir(), file + ".png"))).toString("base64"),
@@ -357,7 +354,7 @@ export async function transactionalEmail(input: Template) {
     ...(message.details ?? []).map(([label, value]) => label + ": " + value),
     message.action && message.action.label + ": " + message.action.url + "\n" + message.action.caption,
     ...(message.steps ?? []).map((step, i) =>
-      `${i + 1}. ${step.title}${step.tap ? ` “${step.tap.join(" ")}”` : ""}${step.button ? `\n${step.button.label}: ${step.button.url}` : ""}`),
+      `${i + 1}. ${step.label}: ${step.url}\n${step.hint}`),
     message.note, "theGRID · thegridfit.com",
   ].filter(Boolean).join("\n\n")
   return {

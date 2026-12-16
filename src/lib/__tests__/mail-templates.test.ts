@@ -36,12 +36,12 @@ describe("beta requester mail", () => {
     const message = await transactionalEmail({ kind: "received", email: "alex+test@example.com" })
     expect(message.to).toEqual(["alex+test@example.com"])
     expect(message.reply_to).toBe("support@thegridfit.com")
-    expect(message.subject).toBe("You’re in line for the theGRID beta")
+    expect(message.subject).toBe("You’re on theGRID’s beta waitlist")
     expect(message.html).not.toContain("<a ")
     expect(message.html + message.text).not.toMatch(/unsubscribe/i)
     expect(message.html).not.toContain("alex+test@example.com")
     expect(message.inline.map((i) => i.contentId)).toEqual(["thegrid-logo", "thegrid-received"])
-    for (const line of ["You’re in line.", "your invite link comes to this address", "Reply to this email"]) {
+    for (const line of ["You’re in line.", "We’ll email your TestFlight invite", "Reply to this email"]) {
       expect(message.text).toContain(line)
       expect(message.html.replace(/<[^>]+>/g, "")).toContain(line)
     }
@@ -60,18 +60,22 @@ describe("beta requester mail", () => {
     }
   })
 
-  it("the public invite is three numbered steps: two buttons, then what to tap in the app", async () => {
+  it("the public invite guides readers back to the email between two install links", async () => {
     const link = "https://testflight.apple.com/join/2vfDkRzm"
     const app = "https://apps.apple.com/app/testflight/id899247664"
     const message = await transactionalEmail({ kind: "invite", email: "alex@example.com", link, public: true })
-    expect(message.subject).toBe("You’re in: the theGRID beta is open")
+    expect(message.subject).toBe("theGRID is ready to install")
     expect(message.html).toMatch(new RegExp(`href="${app}"[^>]*>Download TestFlight`))
     expect(message.html).toMatch(new RegExp(`href="${link}"[^>]*>Join the theGRID beta`))
     expect(message.html.match(/<a /g)).toHaveLength(2)
-    expect(message.html).toContain("New here?")
-    expect(message.text).toContain("1. Get TestFlight\nDownload TestFlight: " + app)
-    expect(message.text).toContain("2. Join the beta\nJoin the theGRID beta: " + link)
-    expect(message.text).toContain("3. Open theGRID and tap “New here? Create an account”")
+    for (const body of [message.html, message.text]) {
+      expect(body).toMatch(/Download TestFlight[\s\S]*return to this email[\s\S]*Join the theGRID beta/)
+      expect(body).not.toMatch(/New here|Create an account|3\. Open/)
+    }
+    expect(message.html).toContain("Tap Accept, then Install.")
+    expect(message.text).toContain("Tap Accept, then Install.")
+    expect(message.text).toContain("1. Download TestFlight: " + app)
+    expect(message.text).toContain("2. Join the theGRID beta: " + link)
     expect(message.html + message.text).not.toMatch(/just for you|don’t share/i)
     expect(message.html + message.text).not.toMatch(/unsubscribe/i)
     expect(message.inline.map((i) => i.contentId)).toEqual(["thegrid-logo", "thegrid-invite"])
@@ -127,5 +131,44 @@ describe("inline images reach Resend", () => {
       ["welcome.png", "thegrid-welcome"],
     ])
     expect(body.html).toContain('src="cid:thegrid-welcome"')
+  })
+})
+
+describe("dark-only mail", () => {
+  it("keeps the same dark canvas even without a stylesheet in every mail family", async () => {
+    const { businessLetter } = await import("../../../emails/business")
+    const { businessCopy } = await import("../../../emails/business-copy")
+    const { broadcastLetter } = await import("../../../emails/letter")
+    const { letter } = await import("../../../emails/letter-copy")
+    const { alreadyHaveAccountEmail, passwordChangedEmail } = await import("@/lib/auth/emails")
+    const email = "alex@example.com"
+    const link = "https://testflight.apple.com/join/EXAMPLE1"
+    const notices = await Promise.all([alreadyHaveAccountEmail(email), passwordChangedEmail(email)])
+    for (const notice of notices) {
+      expect(notice.inline?.map(image => image.contentId)).toEqual(["thegrid-logo"])
+      expect(notice.html).not.toContain("<a ")
+      expect(notice.text).toContain("sign-in screen")
+    }
+    const messages = await Promise.all([
+      ...notices, businessLetter(businessCopy), broadcastLetter(letter),
+      transactionalEmail({ kind: "verify", code: "012345" }),
+      transactionalEmail({ kind: "reset", code: "012345" }),
+      transactionalEmail({ kind: "welcome" }), transactionalEmail({ kind: "deleted" }),
+      transactionalEmail({ kind: "waitlist", email, requestedAt: "2026-12-16T00:00:00Z" }),
+      transactionalEmail({ kind: "received", email }),
+      transactionalEmail({ kind: "invite", email, link }),
+      transactionalEmail({ kind: "invite", email, link, public: true }),
+    ])
+    for (const { html } of messages) {
+      expect(html).toContain('name="color-scheme" content="dark"')
+      expect(html).toContain('name="supported-color-schemes" content="dark"')
+      expect(html).not.toContain("dark light")
+      for (const tag of ["body", "table"]) {
+        const opening = html?.match(new RegExp("<" + tag + "[^>]*>"))?.[0]
+        expect(opening).toContain('bgcolor="#0b0e10"')
+        expect(opening).toContain("background-color:#0b0e10")
+        expect(opening).toContain("color:#f6f7f5")
+      }
+    }
   })
 })

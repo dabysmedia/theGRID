@@ -9,6 +9,8 @@ import { businessCopy } from "./business-copy"
 const samples = [
   { kind: "verify", code: "048291" },
   { kind: "reset", code: "762054" },
+  { kind: "existing" },
+  { kind: "changed" },
   { kind: "welcome" },
   { kind: "deleted" },
   { kind: "waitlist", email: "alex@example.com", requestedAt: "2026-12-15T04:22:48Z" },
@@ -27,7 +29,7 @@ async function preview() {
   await writeFile(folder + "/business.html", business.html)
   await writeFile(folder + "/business.txt", business.text)
   for (const sample of samples) {
-    await artwork(sample.kind, folder + "/art")
+    if (sample.kind !== "existing" && sample.kind !== "changed") await artwork(sample.kind, folder + "/art")
     const email = await transactionalEmail(sample)
     const html = email.html
       .replace(`cid:thegrid-${sample.kind}`, `art/${sample.kind}.png`)

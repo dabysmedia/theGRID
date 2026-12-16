@@ -128,7 +128,7 @@ async function sendEmailCode(
 async function sendAlreadyHaveAccount(email: string, ip: string): Promise<void> {
   await limit(`code:email:${email}`, RATE_RULES.codeEmail)
   await limit(`code:ip:${ip}`, RATE_RULES.codeIp)
-  await sendMail(alreadyHaveAccountEmail(email))
+  await sendMail(await alreadyHaveAccountEmail(email))
 }
 
 /**
@@ -454,7 +454,7 @@ export async function resetPassword(input: { email: unknown; code: unknown; pass
   })
   await revokeUserSessions(account.userId)
   await rateLimitReset(`login:email:${email}`)
-  await sendMail(passwordChangedEmail(email))
+  await sendMail(await passwordChangedEmail(email))
   return account.userId
 }
 
@@ -482,7 +482,7 @@ export async function changePassword(input: {
     data: { passwordHash: await hashPassword(password), passwordChangedAt: new Date() },
   })
   await revokeUserSessions(input.userId, input.keepSessionId)
-  if (account.email) await sendMail(passwordChangedEmail(account.email))
+  if (account.email) await sendMail(await passwordChangedEmail(account.email))
 }
 
 // ---------------------------------------------------------------------------------------------

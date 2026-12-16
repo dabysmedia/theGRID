@@ -1,4 +1,5 @@
 import React from "react"
+import { canvas, darkBackground, MailTheme } from "../src/lib/mail/theme"
 import { render } from "@react-email/render"
 
 // Direct correspondence only. Subscriber campaigns use broadcastLetter.
@@ -14,7 +15,6 @@ export type BusinessLetter = {
 }
 
 const table = { role: "presentation", width: "100%", cellPadding: 0, cellSpacing: 0 }
-const paper = "#0b0e10"
 const ink = "#f6f7f5"
 const font = "Arial, Helvetica, sans-serif"
 const paragraph = { margin: "0 0 14px", fontSize: 16, lineHeight: "24px", color: "#d4d9db" }
@@ -28,23 +28,20 @@ export async function businessLetter(copy: BusinessLetter) {
   if (!copy.subject.trim() || !copy.message.trim()) throw Error("A subject and message are required")
   const paragraphs = copy.message.trim().split(/\r?\n\s*\r?\n/)
   const affiliation = [copy.role, copy.company].filter(Boolean).join(" · ")
-  const html = await render(<html lang="en">
+  const html = await render(<html lang="en" style={canvas}>
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <meta name="color-scheme" content="dark light" />
-      <meta name="supported-color-schemes" content="dark light" />
+      <MailTheme />
       <title>{copy.subject}</title>
       <style>{`
-        :root { color-scheme: dark light }
-        a[x-apple-data-detectors] { color: inherit !important }
         @media only screen and (max-width:480px) {
           .sheet { padding: 20px 22px 28px !important }
           .subject { font-size: 22px !important; line-height: 27px !important }
         }
       `}</style>
     </head>
-    <body style={{ margin: 0, backgroundColor: paper, fontFamily: font }}>
-      <table {...table} style={{ backgroundColor: paper }}><tbody><tr><td align="center">
+    <body {...darkBackground} style={{ ...canvas, margin: 0, fontFamily: font }}>
+      <table {...table} {...darkBackground} className="grid-canvas" style={{ ...canvas }}><tbody><tr><td align="center">
         <table {...table} style={{ maxWidth: 600 }}><tbody><tr>
           <td className="sheet" align="left" style={{
             padding: "28px 40px 34px", fontFamily: font, color: ink, overflowWrap: "anywhere",
