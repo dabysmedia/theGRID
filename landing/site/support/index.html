@@ -3,22 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Support &amp; beta access — theGRID</title>
+  <title>Support — theGRID</title>
+  <meta name="description" content="Get help with theGRID, join the beta, delete your account, or make a privacy request.">
   <link rel="icon" href="../thegrid.png">
-  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../style.css?v=waitlist-1">
+  <script defer src="../beta.js?v=1"></script>
+  <script defer src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>
 </head>
 <body>
   <header><a class="brand" href="../index.html"><img src="../thegrid.png" alt="" width="39" height="39">the<b>GRID</b></a><a href="../index.html">← Home</a></header>
-  <article>
+  <article class="legal">
     <h1>Support</h1>
-    <p>Need help with theGRID? Email <a href="mailto:support@thegridfit.com">support@thegridfit.com</a>.</p>
-    <h2 id="beta">Join the TestFlight beta</h2>
-    <p>theGRID is in beta for iPhone. The App Store release is still ahead. Send us your preferred invitation email address to request a spot. If a spot is available, look for an invitation to install the app through Apple’s TestFlight.</p>
-    <p><a href="mailto:support@thegridfit.com?subject=TestFlight%20beta%20request">Request an invitation ↗</a></p>
-    <h2>Report a problem</h2>
-    <p>Include your device model, iOS version, app build, and what happened. Please leave out passwords, login codes, and health details. Crop sensitive information from screenshots.</p>
-    <h2>Privacy and account requests</h2>
-    <p>To ask about your information or request a copy, correction, or deletion, <a href="mailto:support@thegridfit.com?subject=Privacy%20request">contact us from your account email</a>. We may need to verify your identity first.</p>
+    <p>For assistance with theGRID, contact <a href="mailto:support@thegridfit.com">support@thegridfit.com</a>.</p>
+
+    <section id="beta" aria-labelledby="beta-title">
+      <h2 id="beta-title">Join the TestFlight beta</h2>
+      <p>Submit your email address to request access. If a place becomes available, we will send an invitation through Apple’s TestFlight.</p>
+      <form id="signup" action="/api/beta" method="post">
+      <div class="signup-row">
+        <label for="beta-email">Email address</label>
+        <div class="email-field">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 6 9 7 9-7"/></svg>
+          <input id="beta-email" type="email" name="email" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com">
+        </div>
+        <button type="submit">Request invite <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <label class="updates"><input type="checkbox" name="updates" value="2026-12-15-v1"> Beta + launch updates, no spam, unsubscribe anytime.</label>
+      </div>
+      <input class="trap" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="cf-turnstile" data-sitekey="0x4AAAAAAGwSs-M3nO7kX6EA" data-action="beta" data-theme="dark" data-size="flexible" data-appearance="interaction-only" data-error-callback="betaCheckFailed"></div>
+      <div id="feedback" role="status" aria-live="polite"></div>
+      <noscript>Enable JavaScript to request beta access.</noscript>
+      </form>
+    </section>
+
+    <nav class="toc" aria-label="Contents">
+      <a href="#problem">Reporting a problem</a>
+      <a href="#signin">Account access</a>
+      <a href="#delete">Account deletion</a>
+      <a href="#privacy">Privacy requests</a>
+      <a href="#subscription">Subscriptions and billing</a>
+    </nav>
+
+    <h2 id="problem">Reporting a problem</h2>
+    <p>Please include your device model, iOS version, app build number, and a description of the issue. Do not include passwords, sign-in codes or health information, and remove any sensitive information from screenshots before sending them.</p>
+
+    <h2 id="signin">Account access</h2>
+    <p>To reset your password, select <strong>Forgot password?</strong> on the sign-in screen. We will send a 6-digit code to your account email address; the code expires after 15 minutes. If you no longer have access to that email address, <a href="mailto:support@thegridfit.com?subject=Account%20access">contact support</a> and we will help you verify ownership of the account.</p>
+
+    <h2 id="delete">Account deletion</h2>
+    <p>You can delete your account at any time:</p>
+    <ol>
+      <li><strong>iPhone app:</strong> Settings → Account → Delete.</li>
+      <li><strong>Web app:</strong> Profile → Settings → Account sign-in → Delete account.</li>
+      <li>Confirm with your password, or with your PIN if your profile does not yet have an email sign-in.</li>
+    </ol>
+    <p>Deletion is immediate and permanent. It removes your profile and all associated information, including entries, photos, journal entries, wearable connections, API keys and community memberships. Backup copies are deleted within 90 days. If your account has an email sign-in, you will receive a confirmation email.</p>
+    <p><strong>If you cannot access your account,</strong> <a href="mailto:support@thegridfit.com?subject=Account%20deletion%20request">email support from the email address associated with your account</a> to request deletion. We will verify your identity, complete the deletion within 30 days, and confirm when it is done.</p>
+    <p>Deleting your account does not cancel a subscription purchased through Apple, and does not delete your accounts with wearable platforms such as Google, Garmin, Strava or Whoop.</p>
+
+    <h2 id="privacy">Privacy requests</h2>
+    <p>To request a copy of your information, a correction, deletion, withdrawal of consent, or an appeal of a prior decision, <a href="mailto:support@thegridfit.com?subject=Privacy%20request">email support from the email address associated with your account</a>. We will verify your identity and respond within 45 days. See Section 14 of our <a href="../privacy/index.html#rights">Privacy Policy</a>.</p>
+
+    <h2 id="subscription">Subscriptions and billing</h2>
+    <p>Paid subscriptions are not yet offered; until they are, the Service is provided without charge. Once offered, subscriptions will be available monthly at US$15.00 or annually at US$99.99, with a 30-day free trial for eligible new subscribers. A trial converts automatically to a paid subscription unless cancelled at least 24 hours before it ends. A subscription purchased in the iPhone app also includes access to the web app when you sign in with the same account.</p>
+    <ul>
+      <li><strong>Manage or cancel:</strong> on your iPhone, open Settings → your name → Subscriptions.</li>
+      <li><strong>Restore a purchase:</strong> select Restore Purchases in the app.</li>
+      <li><strong>Refunds:</strong> handled by Apple at <a href="https://reportaproblem.apple.com">reportaproblem.apple.com</a>.</li>
+    </ul>
+    <p>Full terms are in Section 4 of our <a href="../terms/index.html#subscriptions">Terms of Use</a>.</p>
   </article>
   <footer>© 2026 theGRID <nav><a href="../privacy/index.html">Privacy Policy</a><a href="../terms/index.html">Terms</a></nav></footer>
 </body>

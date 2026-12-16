@@ -61,6 +61,54 @@ article { max-width: 710px; margin: 55px auto 80px; flex: 1 }
 article h1 { font-size: clamp(44px,7vw,82px); line-height: 1.05; margin-bottom: .5em }
 article h2 { margin-top: 1.4em }
 article p { font-size: 18px }
+#beta { position: relative; isolation: isolate; margin: 38px 0 44px; padding: 32px 0 40px; border-block: var(--border); scroll-margin-top: 24px }
+#beta h2 { margin: 0; font-size: clamp(27px, 4vw, 36px); letter-spacing: -.055em }
+#beta p { font-size: 16px; margin: 10px 0 26px }
+#signup { position: relative }
+#signup::before {
+  content: ''; position: absolute; z-index: -1; inset: -34px -4vw -65px 5%; pointer-events: none;
+  background: radial-gradient(ellipse 33% 42% at 79% 55%, #cadf3033, transparent),
+    repeating-radial-gradient(ellipse 84% 150% at 31% 162%, transparent 0 9px, #e3ed1954 10px, transparent 11px);
+  mask-image: radial-gradient(ellipse 54% 45% at 69% 53%, #000 10%, transparent 100%),
+    linear-gradient(to right, #000 76%, #000d 83%, #0004 93%, transparent 100%);
+  mask-composite: intersect;
+}
+.signup-row:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 11px 12px }
+.signup-row label { grid-column: 1 / -1; font-size: 14px; font-weight: 600; color: #d9dddf }
+.email-field, .signup-row button, .join {
+  display: flex; align-items: center; gap: 12px; border-radius: 99px;
+  -webkit-backdrop-filter: blur(13px) saturate(165%); backdrop-filter: blur(13px) saturate(165%);
+  transition: box-shadow .2s, background-color .2s, transform .2s;
+}
+.email-field { min-height: 58px; padding: 0 21px; color: #98a0a6; background: linear-gradient(112deg,#ffffff09,#ffffff02),#0b0f13aa; border: 1px solid #ffffff30; box-shadow: inset 0 3px 8px #0008, 0 1px #ffffff19 }
+.email-field svg { flex: none }
+.email-field:focus-within { color: var(--lime); border-color: #e7f88ca6; box-shadow: inset 0 3px 9px #0008, 0 0 0 3px #deed1912 }
+.email-field input { appearance: none; width: 100%; min-width: 0; padding: 15px 0; background: transparent; color: #fff; border: none; outline: none; font: inherit; font-size: 16px; caret-color: var(--lime) }
+.email-field input::placeholder { color: #949b9f; opacity: 1 }
+.email-field input:autofill { -webkit-text-fill-color: white; box-shadow: inset 0 0 0 60px #101315 }
+.signup-row button, .join {
+  appearance: none; position: relative; justify-content: center; color: #f5ffa5;
+  background: radial-gradient(ellipse at 18% -24%, #fbffce38, transparent 55%),
+    linear-gradient(165deg,#efff791e,transparent 51%,#dce95c12),#a4b62014;
+  border: 1px solid #e9f48342; cursor: pointer;
+  box-shadow: inset 0 1px 0 #ffffdf66, inset 0 -1px 1px #f7ff9229, inset 1px 0 5px #ffffff12, 0 6px 16px #0005;
+}
+.signup-row button { min-height: 58px; padding: 0 25px; font: 600 16px Arial, sans-serif; letter-spacing: -.025em }
+.signup-row button svg { color: var(--lime); transition: transform .2s }
+.signup-row button:hover, .join:hover { background-color: #d5ee2829; color: white }
+.signup-row button:hover svg { transform: translateX(3px) }
+.signup-row button:active, .join:active { transform: scale(.98) }
+@media (max-width: 560px) {
+  .signup-row:not([hidden]) { grid-template-columns: minmax(0, 1fr) }
+  .signup-row button { margin-top: 3px }
+  #signup::before { inset: 15% -4vw -32% -4vw }
+  .join { gap: 2px }
+}
+.signup-row button:disabled { opacity: .65; cursor: wait }
+.trap { position: absolute; width: 1px; height: 1px; clip-path: inset(100%); pointer-events: none }
+#feedback:not(:empty) { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #ffffff08; border: var(--border) }
+#feedback { line-height: 1.5; color: var(--lime) }
+#feedback.error { color: #ffada4 }
 article aside { color: var(--lime); padding: 18px; border: 1px solid #c8ef3240; border-radius: 14px; background: #c8ef320a; line-height: 1.45 }
 @media (max-width: 1000px) {
   body { width: 90% }
@@ -85,3 +133,22 @@ article aside { color: var(--lime); padding: 18px; border: 1px solid #c8ef3240; 
   footer { flex-direction: column-reverse; gap: 20px; font-size: 13px }
   nav { gap: 20px }
 }
+.legal h3 { font-size: 19px; letter-spacing: -.02em; margin: 1.6em 0 0 }
+.legal li, .legal td, .legal th { color: #aeb3b6; font-size: 17px; line-height: 1.55; letter-spacing: -.01em }
+.legal li { margin: .45em 0 }
+.legal li strong, .legal p strong, .legal td:first-child { color: #f7f8f6 }
+.legal code { font-size: .9em; color: #f7f8f6 }
+.legal .meta { font-size: 14px; color: #8b9093; margin: 18px 0 0 }
+.legal .flag { color: var(--lime); font-size: 15px; border-left: 2px solid var(--lime); padding-left: 12px }
+.legal h2 { scroll-margin-top: 20px }
+.toc { display: flex; flex-wrap: wrap; justify-content: start; gap: 8px 18px; margin: 28px 0 8px; padding: 18px 0; border-block: var(--border); font-size: 14px }
+.toc a { color: #c9cdcf }
+.table { overflow-x: auto; margin: 18px 0; border: var(--border); border-radius: 12px }
+.legal table { border-collapse: collapse; width: 100%; min-width: 520px }
+.legal th { text-align: left; color: #f7f8f6; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; background: #ffffff08 }
+.legal th, .legal td { padding: 11px 14px; vertical-align: top; border-bottom: var(--border); font-size: 15px }
+.legal tr:last-child td { border-bottom: 0 }
+.legal { width: 100%; min-width: 0 }
+.signup-row .updates { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; color: #c6cccf; font-weight: 400; line-height: 1.5; cursor: pointer }
+.updates input { flex: none; width: 17px; height: 17px; margin: 2px 0; accent-color: var(--lime) }
+.updates input:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px }

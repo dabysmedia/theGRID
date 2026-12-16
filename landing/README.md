@@ -1,12 +1,26 @@
 # thegridfit.com
 
-Open `site/index.html` locally to review the standalone site. No build, API, app session, or environment variables are required. Only `landing/site` is public; never upload the repository root.
+The static site is in `site/`. Beta signup requires the Pages Function in `functions/api/beta.js`. Do not upload the repository root or use dashboard drag-and-drop; that omits Functions.
 
 ## Cloudflare Pages preview
 
-Use a separate free Pages project. Direct Upload the contents of `landing/site` to a new project with no custom domain, or use Git integration with root `landing`, build command `exit 0`, and output folder `site`. Keep the Railway app and its configuration separate. Review all four pages on the generated `pages.dev` URL. This preview is publicly reachable unless access is restricted.
+From this directory deploy with `npx wrangler pages deploy site --project-name thegridfit --branch main`. The production project binds D1 `thegridfit-beta` as `SIGNUPS`. Apply `schema.sql` before first deployment. Configure `TURNSTILE_SECRET` and `RESEND_API_KEY` as encrypted Pages secrets only; the public site key belongs in the support page. Use a sending-only Resend key for the verified thegridfit.com domain. Production hostnames must be allowed by Turnstile and the Function.
 
-Do not attach a domain or change DNS until Carlos explicitly approves the preview. Confirm existing app and mail records before cutover.
+The signup endpoint stores one row per email, with UTC time and the Resend acceptance ID. A null ID indicates a pending notification; resubmitting retries with the same idempotency key. Resend acceptance does not prove inbox delivery. Rate limiting allows five attempts per ten-minute window per hashed IP. Expired counters are purged on the next attempt.
+
+The requester confirmation ("Request received.", `betaConfirmationEmail` in `lib/beta-email.js`) is off unless the Pages variable `BETA_CONFIRMATION` is `on`. Apply `schema.sql` first, since it adds `beta_receipts`. When enabled, each verified request gets one transactional email from beta@thegridfit.com with reply-to support@thegridfit.com, sent with the sending-only key. It never reads or changes Resend Contacts, topics or `beta_consent`, and has no unsubscribe link. A failed send doesn't fail the signup; the next verified submission retries it. Existing requests are never backfilled. Regenerate the module from the app checkout with `npm run emails:export-beta -- <theGRID-site>/landing/lib/beta-email.js`. The TestFlight invite (`kind: "invite"` in the app's `src/lib/mail/transactional.tsx`) is a template only and is never sent automatically.
+
+## Waitlist consent and email streams
+
+Apply `npx wrangler d1 execute thegridfit-beta --remote --file schema.sql` from landing before deploying. This additive migration never subscribes legacy rows. Test with `node --test tests/beta.test.mjs` (Node 24).
+
+Use a separate Resend key with contact administration access. Supply it only to the setup process as RESEND_CONTACTS_KEY and store it as a production Pages secret. Keep RESEND_API_KEY sending-only. Run `node scripts/waitlist.mjs audit` then `node scripts/waitlist.mjs setup`. Set the returned WAITLIST_SEGMENT_ID and WAITLIST_TOPIC_ID in production Pages before deploying. Setup uses global Contacts, Segments and Topics. It does not send a campaign.
+
+- Each distinct email, disclosure version and checkbox choice is recorded once in beta_consent with the first UTC timestamp and canonical source. Change the HTML value, disclosure and server version together when the promise changes. An unchecked request is never permission to send updates. It does not change a prior subscription.
+- Only checked submissions sync. Existing global or topic opt-outs are preserved. Resend can report the default opt-out just like an explicit unsubscribe, so existing opted-out contacts must change their own preferences. The ledger describes signup history. Current eligibility comes from Resend.
+- Monitor `SELECT sync_status, count(*) FROM beta_consent GROUP BY sync_status` and requests with null resend_id. A new verified submission retries pending steps. Notification and contact sync run independently. Check Resend before retrying old notifications outside its idempotency window.
+- Send beta and launch updates through Resend Broadcasts only. Always select both Waitlist and Beta + launch updates and include a visible unsubscribe link with href `{{{RESEND_UNSUBSCRIBE_URL}}}`. Never use a D1 export or the transactional send endpoint for campaigns. The support notification and account mail stay transactional.
+- After deployment use a unique controlled address, check the box, submit through Turnstile, then run `node scripts/waitlist.mjs verify <test-email>`. Compare with a targeted D1 join on beta_requests.email = beta_consent.email and look up resend_id for delivery status.
 
 ## Release checklist
 
